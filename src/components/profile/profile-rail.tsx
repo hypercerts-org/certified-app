@@ -4,51 +4,39 @@
 
 import { Card, CopyableId, Heading, Skeleton } from "@hypercerts-org/ui-react";
 import { connection } from "next/server";
-import { Suspense } from "react";
-import { FundingStat } from "@/components/funding/funding";
 import { LocationCard } from "@/components/maps/location-card";
 import { OrgTeamCard } from "@/components/profile/profile-org-membership";
 import { skeletonSlots } from "@/components/records/cards";
-import { badgeStats } from "@/components/records/record-rail";
-import { type Stat, StatRow } from "@/components/ui/stat-row";
+import { badgeStats, InNumbers } from "@/components/records/record-rail";
+import type { Stat } from "@/components/ui/stat-row";
 import { TileSlot } from "@/components/ui/tile-slot";
 import { formatCount, nameOf, plural } from "@/lib/format";
-import {
-  getActorPlace,
-  getBadgeCount,
-  getEndorsementSummary,
-  getEvaluationCount,
-  getIssuedBadgeCount,
-  getListCount,
-  hasFunding,
-} from "@/server/hypercerts/queries";
+import { getAccountStats, getActorPlace, getFundingSummary } from "@/server/hypercerts/queries";
 import type { ActorDetail } from "@/server/hypercerts/views";
 
-/**
- * The account's figures: the endorsements it gave, the badges it holds and
- * issues, its lists, and (on its own, as adding it up can take a while) the
- * funding it received. Only those it has; no card when it has none.
- */
+/** The account's public figures and the funding it received. */
 async function Figures({ did, base }: { did: string; base: string }) {
   await connection(); // per visit: not in the cached page (profile layout)
-  const [endorsements, badges, issued, lists, evaluations, received] = await Promise.all([
-    getEndorsementSummary(did),
-    getBadgeCount(did, ["accepted", "unanswered"]),
-    getIssuedBadgeCount(did),
-    getListCount(did),
-    getEvaluationCount(did),
-    hasFunding({ to: did }),
+  const [[account], funding] = await Promise.all([
+    getAccountStats(did),
+    getFundingSummary({ to: did }),
   ]);
+  const { endorsementsGiven, badgesIssued: issued, lists, evaluations } = account;
   const stats: Stat[] = [];
-  if (endorsements.given > 0) {
+  if (endorsementsGiven > 0) {
     stats.push({
       label: "Endorses",
-      value: endorsements.given,
+      value: endorsementsGiven,
       href: `${base}/endorsements/given`,
       tone: "indigo",
     });
   }
-  stats.push(...badgeStats(badges, base));
+  stats.push(
+    ...badgeStats(
+      { value: account.badgesAccepted + account.badgesUnanswered, capped: false },
+      base,
+    ),
+  );
   if (issued > 0) {
     stats.push({
       label: issued === 1 ? "Badge issued" : "Badges issued",
@@ -57,38 +45,23 @@ async function Figures({ did, base }: { did: string; base: string }) {
       tone: "indigo",
     });
   }
-  if (lists.value > 0) {
+  if (lists > 0) {
     stats.push({
-      label: lists.value === 1 && !lists.capped ? "List" : "Lists",
+      label: plural(lists, "List", "Lists"),
       value: lists,
       href: `${base}/lists`,
       tone: "pine",
     });
   }
-  if (evaluations.value > 0) {
+  if (evaluations > 0) {
     stats.push({
-      label: plural(evaluations.capped ? 2 : evaluations.value, "Evaluation", "Evaluations"),
+      label: plural(evaluations, "Evaluation", "Evaluations"),
       value: evaluations,
       href: `${base}/evaluations`,
       tone: "ochre",
     });
   }
-  if (stats.length === 0 && !received) return null;
-  return (
-    <Card variant="panel" className="overview-box rail-card">
-      <Heading level={2} size="heading">
-        In numbers
-      </Heading>
-      <div className="rail-figures">
-        {stats.length > 0 && <StatRow label="In numbers" stats={stats} />}
-        {received && (
-          <Suspense fallback={null}>
-            <FundingStat filter={{ to: did }} base={base} />
-          </Suspense>
-        )}
-      </div>
-    </Card>
-  );
+  return <InNumbers stats={stats} funding={funding} base={base} />;
 }
 
 /** Where an organization is: its place takes a geocoder, so it comes on its own. */

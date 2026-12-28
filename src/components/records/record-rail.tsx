@@ -4,10 +4,8 @@
 
 import { Card, CopyableId, Heading } from "@hypercerts-org/ui-react";
 import { connection } from "next/server";
-import { Suspense } from "react";
-import { FundingStat } from "@/components/funding/funding";
 import { type Stat, StatRow } from "@/components/ui/stat-row";
-import { type Count, getRecordBadgeCount, hasRecordFunding } from "@/server/hypercerts/queries";
+import { type Count, getFundingSummary, getRecordBadgeCount } from "@/server/hypercerts/queries";
 
 /** The badges figure, a record's or an account's: none when there are none. */
 export const badgeStats = (badges: Count, base: string): Stat[] =>
@@ -22,11 +20,7 @@ export const badgeStats = (badges: Count, base: string): Stat[] =>
       ]
     : [];
 
-/**
- * A record's figures: a project's activities, its badges, and (on its own, as
- * adding it up can take a while) the funding it received, each leading to
- * its tab. Only those it has; no card when it has none.
- */
+/** A record's activities, badges and funding. */
 export async function RecordFigures({
   uri,
   base,
@@ -38,7 +32,10 @@ export async function RecordFigures({
   activities?: number;
 }) {
   await connection(); // per visit: not in the cached page
-  const [badges, funded] = await Promise.all([getRecordBadgeCount(uri), hasRecordFunding(uri)]);
+  const [badges, funding] = await Promise.all([
+    getRecordBadgeCount(uri),
+    getFundingSummary({ for: uri }),
+  ]);
   const stats: Stat[] = [];
   if (activities > 0) {
     stats.push({
@@ -49,7 +46,22 @@ export async function RecordFigures({
     });
   }
   stats.push(...badgeStats(badges, base));
-  if (stats.length === 0 && !funded) return null;
+  return <InNumbers stats={stats} funding={funding} base={base} />;
+}
+
+/** Profiles and records share a rail. Self-reported amounts never enter the received total. */
+export function InNumbers({
+  stats,
+  funding,
+  base,
+}: {
+  stats: Stat[];
+  funding: Awaited<ReturnType<typeof getFundingSummary>>;
+  base: string;
+}) {
+  const received = funding.totals[0];
+  const total = received ?? funding.recipientOnlyTotals[0];
+  if (!stats.length && !total) return null;
   return (
     <Card variant="panel" className="overview-box rail-card">
       <Heading level={2} size="heading">
@@ -57,10 +69,18 @@ export async function RecordFigures({
       </Heading>
       <div className="rail-figures">
         {stats.length > 0 && <StatRow label="In numbers" stats={stats} />}
-        {funded && (
-          <Suspense fallback={null}>
-            <FundingStat filter={{ for: uri }} base={base} />
-          </Suspense>
+        {total && (
+          <StatRow
+            label="Funding"
+            stats={[
+              {
+                label: received ? "Received" : "Self-reported",
+                value: total.amount,
+                href: `${base}/funding`,
+                tone: received ? "terracotta" : undefined,
+              },
+            ]}
+          />
         )}
       </div>
     </Card>

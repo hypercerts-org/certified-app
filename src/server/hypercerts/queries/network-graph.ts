@@ -400,7 +400,7 @@ export async function getNetworkGraphData(): Promise<NetworkGraphData> {
   });
   const rawDids = body
     ? [...new Set(itemUrisOf(body.collection.record).map((uri) => uri.split("/")[2]))]
-    : await readTrustedEvaluatorDidsFromPds().catch(
+    : await readTrustedEvaluatorDidsFromPds({ strict: true }).catch(
         softFail(null, "[network-graph] trusted evaluators' PDS read failed"),
       );
   // A PDS that is down mustn't take the graph with it: keep it briefly, without the list.

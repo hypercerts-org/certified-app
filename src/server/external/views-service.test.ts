@@ -36,11 +36,13 @@ vi.mock("@/server/telemetry/log", () => ({
 }));
 
 const {
+  callView,
   FeedServiceError,
   getNetworkFeed,
   getTrustedEvaluatorDids,
   getTrustedEvaluators,
   HYPERCERTS_FEED_ID,
+  readTrustedEvaluatorDidsFromPds,
   TRUSTED_EVALUATORS_URI,
 } = await import("./views-service");
 
@@ -97,6 +99,38 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe("typed Views procedures", () => {
+  it("sends a public account scope directly, without cookies or feed options", async () => {
+    const body = { actors: [AUTHOR, SUBJECT] };
+    const result = { accounts: [{ did: AUTHOR }, { did: SUBJECT }] };
+    const fetch = vi.fn(async (_url: URL, _init: RequestInit) => Response.json(result));
+    vi.stubGlobal("fetch", fetch);
+    await expect(callView("getAccountStats", body)).resolves.toEqual(result);
+    expect(fetch).toHaveBeenCalledOnce();
+    const [url, init] = fetch.mock.calls[0];
+    expect(url.pathname).toBe("/xrpc/org.hypercerts.view.getAccountStats");
+    expect(init).toMatchObject({
+      method: "POST",
+      cache: "no-store",
+      redirect: "error",
+      body: JSON.stringify(body),
+    });
+    expect(init.headers).toEqual({
+      "content-type": "application/json",
+      accept: "application/json",
+    });
+  });
+
+  it("surfaces an invalid portfolio cursor without retrying or returning empty projects", async () => {
+    const fetch = vi.fn(async () => Response.json({ error: "InvalidCursor" }, { status: 400 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(
+      callView("getPortfolio", { actors: [AUTHOR], trustedRecorders: [], cursor: "old" }),
+    ).rejects.toMatchObject({ status: 400, code: "InvalidCursor" });
+    expect(fetch).toHaveBeenCalledOnce();
+  });
 });
 
 describe("public events through Views", () => {
@@ -503,6 +537,26 @@ describe("public events through Views", () => {
 });
 
 describe("workspace history through Views", () => {
+  it("expires first pages on writes by any member of the scope and leaves cursors uncached", async () => {
+    const { getCombinedWorkspaceHistory } = await import(
+      "@/server/hypercerts/queries/workspace-history"
+    );
+    vi.stubGlobal("fetch", async () => Response.json({ feed: [], cursor: "more" }));
+    const { cursor } = await getCombinedWorkspaceHistory(VIEWER, [AUTHOR]);
+    expect(cacheLife).toHaveBeenCalledWith({ stale: 0, revalidate: 15, expire: 60 });
+    for (const did of [VIEWER, AUTHOR]) {
+      expect(vi.mocked(cacheTag).mock.calls.flat()).toEqual(
+        expect.arrayContaining([tags.feed(did), tags.actorLikes(did), tags.actorReposts(did)]),
+      );
+    }
+    vi.mocked(cacheLife).mockClear();
+    await getCombinedWorkspaceHistory(VIEWER, [AUTHOR], cursor ?? undefined);
+    await getCombinedWorkspaceHistory(
+      VIEWER,
+      Array.from({ length: 22 }, (_, i) => `did:web:g${i}.test`),
+    );
+    expect(cacheLife).not.toHaveBeenCalled();
+  });
   it("uses the badge definition owner's icon when an authorized issuer awards it", async () => {
     const { getWorkspaceHistory } = await import("@/server/hypercerts/queries/workspace-history");
     const badge = `at://${VIEWER}/app.certified.badge.definition/one`;
@@ -1743,7 +1797,7 @@ describe("getTrustedEvaluators", () => {
     });
 
     const dids = await getTrustedEvaluatorDids();
-    expect(mocks.readPublicRecord).toHaveBeenCalledWith(TRUSTED_EVALUATORS_URI, { strict: true });
+    expect(mocks.readPublicRecord).toHaveBeenCalledWith(TRUSTED_EVALUATORS_URI, undefined);
     expect(dids).toEqual([EVALUATOR, AUTHOR]);
     expect(cacheTag).toHaveBeenCalledWith(tags.list(TRUSTED_EVALUATORS_URI));
     expect(cacheLife).toHaveBeenCalledExactlyOnceWith("public");
@@ -1758,12 +1812,10 @@ describe("getTrustedEvaluators", () => {
     expect(vi.mocked(cacheLife).mock.calls).toEqual([["seconds"], ["seconds"]]);
   });
 
-  it("keeps a failed PDS read only seconds, so each feed load doesn't wait for a PDS that is down", async () => {
-    mocks.getList.mockResolvedValueOnce(null);
-    mocks.readPublicRecord.mockRejectedValueOnce(new Error("PDS down"));
-
-    expect(await getTrustedEvaluatorDids()).toEqual([]);
-    expect(cacheLife).toHaveBeenCalledExactlyOnceWith("seconds");
+  it("asks for a strict read when the caller must know that the PDS failed", async () => {
+    mocks.readPublicRecord.mockResolvedValueOnce(null);
+    await readTrustedEvaluatorDidsFromPds({ strict: true });
+    expect(mocks.readPublicRecord).toHaveBeenCalledWith(TRUSTED_EVALUATORS_URI, { strict: true });
   });
 
   it("ignores non-account-list records on PDS fallback", async () => {

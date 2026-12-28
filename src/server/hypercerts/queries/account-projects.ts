@@ -1,392 +1,176 @@
-// The projects an account and its organizations created or funded, with their
-// activities: the Projects page of a profile and of a workspace.
+// Public and workspace Projects share a portfolio. Load its pages together so
+// the role and account filters, sorting and map all see the same projects.
 import "server-only";
 
+import { jsonToLex, l } from "@atproto/lex";
 import { org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
 import { nameOf } from "@/lib/format";
+import { isAtUri } from "@/lib/records/validate";
+import { callView } from "@/server/external/views-service";
 import { readPages } from "@/server/hypercerts/read-pages";
-import { logError } from "@/server/telemetry/log";
+import { softFail } from "@/server/telemetry/soft-fail";
 import { tags } from "../cache";
 import {
-  type ActivityCard,
   collectionOf,
   didOf,
-  isTrustedFundingReceipt,
-  type Place,
   type ProjectCard,
-  plainLocation,
-  rkeyOf,
-  toActivityCard,
+  projectTimeframe,
+  TRUSTED_FUNDING_PLATFORMS,
+  toPlace,
   toProjectCard,
-  toReceipt,
-  trustedFundingAuthors,
 } from "../views";
-import { getActorCards } from "./actors";
-import {
-  type AtUri,
-  api,
-  chunks,
-  type Did,
-  fetchActivitiesByUris,
-  fetchCollectionsByUris,
-  MAX_BATCH_URIS,
-  placeOf,
-  requestOptions,
-  withHandlesIn,
-} from "./client";
+import { mapBounded, placeOf, withHandles } from "./client";
 
-/** What a workspace's Projects and activities lists. */
-type Work = {
-  projects: ProjectCard[];
-  /** The account's own activities, newest first. */
-  activities: ActivityCard[];
-  /** Other accounts' activities that sit in its projects. */
-  others: ActivityCard[];
-  /** Whether there were more activities or projects than were loaded. */
-  truncated: boolean;
-};
-
-const MAX_WORK = 500;
-
-async function ownActivities(did: string): Promise<{ items: ActivityCard[]; more: boolean }> {
-  "use cache";
-  cacheLife("public");
-  cacheTag(tags.activities(did));
-
-  return readPages(
-    async (cursor) => {
-      const page = await api.call(
-        org.hypercerts.claim.listActivities,
-        { authors: [did as Did], limit: 100, cursor },
-        requestOptions(),
-      );
-      return { items: page.activities.map(toActivityCard), cursor: page.cursor };
-    },
-    { items: MAX_WORK },
-  );
-}
-
-// upstream: api-portfolio-network
-/**
- * An account's projects and activities, for its workspace: every activity
- * it published, every project, and the activities other accounts published
- * that its projects hold.
- */
-async function getWork(did: string): Promise<Work> {
-  "use cache";
-  cacheLife("public");
-  cacheTag(tags.activities(did));
-  cacheTag(tags.projects(did));
-
-  const [activities, projects] = await Promise.all([
-    ownActivities(did),
-    readPages(
-      async (cursor) => {
-        const page = await api.call(
-          org.hypercerts.collection.listCollections,
-          { authors: [did as Did], types: ["project"], limit: 100, cursor },
-          requestOptions(),
-        );
-        const items = await withPlaces(page.collections);
-        return { items, cursor: page.cursor };
-      },
-      { items: MAX_WORK },
-    ),
-  ]);
-
-  const own = new Set(activities.items.map((activity) => activity.uri));
-  const allForeign = [...new Set(projects.items.flatMap((project) => project.activityUris))].filter(
-    (uri) => !own.has(uri) && didOf(uri) !== did,
-  );
-  const foreignCap = Math.min(MAX_WORK, MAX_BATCH_URIS);
-  const foreign = allForeign.slice(0, foreignCap);
-  const others = (await fetchActivitiesByUris(foreign)).map(toActivityCard);
-
-  return {
-    projects: projects.items,
-    activities: activities.items,
-    others: await withHandlesIn(others, "author"),
-    truncated: activities.more || projects.more || allForeign.length > foreignCap,
-  };
-}
-
-function newestFirst(
-  a: { createdAt: string | null; uri: string },
-  b: { createdAt: string | null; uri: string },
-): number {
-  const ta = a.createdAt ? Date.parse(a.createdAt) : 0;
-  const tb = b.createdAt ? Date.parse(b.createdAt) : 0;
-  if (ta !== tb) return tb - ta;
-  return rkeyOf(b.uri).localeCompare(rkeyOf(a.uri));
-}
-
-/** Who owns a project or activity in a combined personal + groups workspace view. */
-export type ProjectOwner = {
-  did: string;
-  name: string;
-  isGroup: boolean;
-};
-
-/** How an account (or one of its groups) relates to a project on Workspace → Projects. */
+export type ProjectOwner = { did: string; name: string; isGroup: boolean };
 export type ProjectRole = "created" | "funded";
-
-/** One project in a workspace's Projects portfolio, with role and personal/group involvement. */
 export type AccountProject = {
   project: ProjectCard;
-  /** Who created/owns the project (resolved for personal, groups, and third-party authors). */
   owner: ProjectOwner | null;
-  /** Activities belonging to this project (used to compute its timeframe). */
-  activities: ActivityCard[];
-  /** For each role, whether the personal account and/or a group has that role on this project. */
+  timeframe: ReturnType<typeof projectTimeframe>;
   involvement: Record<ProjectRole, { personal: boolean; group: boolean }>;
 };
 
-/** Project cards with their places. Only coordinates stored as a blob take another read. */
-async function withPlaces(
-  collections: Parameters<typeof toProjectCard>[0][],
-): Promise<ProjectCard[]> {
-  return Promise.all(
-    collections.map(async (collection) => {
-      const card = toProjectCard(collection);
-      if (card.point) return card;
-      const place = await inlinePlace(collection);
-      return place ? { ...card, location: place.short ?? card.location, point: place.point } : card;
-    }),
+const didField = l.string({ format: "did" });
+const text = l.optional(l.string());
+const date = l.optional(l.string({ format: "datetime" }));
+const scope = l.object({ personal: l.boolean(), group: l.boolean() });
+const web = l.typedRef(() => org.hypercerts.defs.uri);
+const location = l.object({
+  did: didField,
+  name: l.string(),
+  locationType: text,
+  value: text,
+  blobCid: l.optional(l.string({ format: "cid" })),
+});
+const project = l.object({
+  uri: l.string({ format: "at-uri" }),
+  did: didField,
+  title: text,
+  shortDescription: text,
+  createdAt: date,
+  startDate: date,
+  endDate: date,
+  avatar: l.optional(l.typedUnion([web, l.typedRef(() => org.hypercerts.defs.smallImage)], true)),
+  banner: l.optional(l.typedUnion([web, l.typedRef(() => org.hypercerts.defs.largeImage)], true)),
+  location: l.optional(location),
+  displayName: text,
+  isOrganization: l.optional(l.boolean()),
+  created: scope,
+  funded: scope,
+});
+const page = l.object({
+  projects: l.array(project, { maxLength: 100 }),
+  cursor: l.optional(l.string({ minLength: 1, maxLength: 4096 })),
+});
+
+async function toCard(row: l.InferOutput<typeof project>) {
+  const card = toProjectCard({ uri: row.uri, did: row.did, record: { ...row, activityUris: [] } });
+  if (!row.location) return card;
+  const { did, name, locationType, value, blobCid } = row.location;
+  const record: Parameters<typeof placeOf>[0] = {
+    name,
+    locationType,
+    location: blobCid
+      ? { $type: "org.hypercerts.defs#smallBlob", blob: { ref: blobCid } }
+      : value
+        ? { $type: "app.certified.location#string", string: value }
+        : undefined,
+  };
+  const place = await placeOf(record, did, { reverseGeocode: false }).catch(
+    softFail(toPlace(record), "[account projects] location lookup failed", { uri: row.uri }),
   );
+  return place ? { ...card, location: place.short, point: place.point } : card;
 }
 
-/** The place of a location the API returned in full (stored as a blob, it is read). */
-async function inlinePlace(collection: Parameters<typeof toProjectCard>[0]): Promise<Place | null> {
-  const location = collection.location?.record;
-  if (!location) return null;
-  try {
-    return await placeOf(plainLocation(location.record), location.did, { reverseGeocode: false });
-  } catch (err) {
-    unstable_rethrow(err);
-    logError("[account projects] project location lookup failed", err, { uri: collection.uri });
-    return null;
-  }
-}
-
-async function fetchActivityCards(sortedUris: string[]): Promise<ActivityCard[]> {
-  "use cache";
-  cacheLife("public");
-  for (const did of new Set(sortedUris.map(didOf).filter((d): d is string => Boolean(d)))) {
-    cacheTag(tags.activities(did));
-  }
-  return (await fetchActivitiesByUris(sortedUris)).map(toActivityCard);
-}
-
-async function fetchProjectsForItemUris(uris: string[]): Promise<ProjectCard[]> {
-  if (uris.length === 0) return [];
-  // 50, not 100: each batch reads one page of projects, and more items per
-  // batch would match more projects than that page holds.
-  const batches = chunks(uris, 50);
-  const pages = await Promise.all(
-    batches.map((batch) =>
-      api.call(
-        org.hypercerts.collection.listCollections,
-        { itemUris: batch as AtUri[], types: ["project"], limit: 100 },
-        requestOptions(),
-      ),
-    ),
-  );
-  const byUri = new Map<string, Parameters<typeof toProjectCard>[0]>();
-  for (const page of pages) {
-    for (const collection of page.collections) byUri.set(collection.uri, collection);
-  }
-  return withPlaces([...byUri.values()]);
-}
-
-async function getFundedProjects(
-  did: string,
-): Promise<{ projects: ProjectCard[]; truncated: boolean }> {
-  "use cache";
-  cacheLife("public");
-  cacheTag(tags.projects(did));
-  cacheTag(tags.funding(did));
-
-  const trusted = trustedFundingAuthors(did);
-  const receiptsPage = await readPages(
+async function fetchPortfolio(actors: string[]) {
+  const [did] = actors;
+  const hasGroups = actors.length > 1;
+  const trustedRecorders = TRUSTED_FUNDING_PLATFORMS;
+  const { items, more } = await readPages(
     async (cursor) => {
-      const page = await api.call(
-        org.hypercerts.funding.listReceipts,
-        { from: [did], authors: trusted, limit: 100, cursor },
-        requestOptions(),
-      );
-      return { items: page.receipts, cursor: page.cursor };
+      const raw = await callView("getPortfolio", { actors, trustedRecorders, limit: 100, cursor });
+      if (raw === undefined) throw new Error("Missing Views portfolio");
+      const result = page.parse(jsonToLex(raw));
+      if (result.cursor && (result.cursor === cursor || !result.projects.length)) {
+        throw new Error("Portfolio cursor did not advance");
+      }
+      return { items: result.projects, cursor: result.cursor };
     },
-    { items: MAX_WORK },
+    { pages: 100 },
   );
 
-  const receiptTargets = [
-    ...new Set(
-      receiptsPage.items
-        .map(toReceipt)
-        .filter((r) => isTrustedFundingReceipt(r, did))
-        .map((r) => r.forUri)
-        .filter((u): u is string => Boolean(u)),
+  const groups = new Set(actors.slice(1));
+  const projects = new Map<string, (typeof items)[number]>();
+  for (const row of items) {
+    if (
+      !isAtUri(row.uri) ||
+      didOf(row.uri) !== row.did ||
+      collectionOf(row.uri) !== "org.hypercerts.collection" ||
+      row.created.personal !== (row.did === did) ||
+      row.created.group !== groups.has(row.did) ||
+      (!hasGroups && row.funded.group) ||
+      !(row.created.personal || row.created.group || row.funded.personal || row.funded.group)
+    )
+      throw new Error("Invalid project in Views portfolio");
+    projects.set(row.uri, row);
+  }
+  const rows = [...projects.values()];
+  // Only unnamed indexed owners need a verified handle as a display fallback.
+  const [cards, unnamed] = await Promise.all([
+    mapBounded(rows, 8, toCard),
+    withHandles(
+      rows
+        .filter((row) => !row.displayName && row.isOrganization !== undefined)
+        .map((row) => ({
+          did: row.did,
+          displayName: row.did,
+          handle: null,
+          isOrganization: !!row.isOrganization,
+          description: null,
+          avatarUrl: null,
+        })),
     ),
-  ];
-  const fundedProjectUris = receiptTargets.filter(
-    (uri) => collectionOf(uri) === "org.hypercerts.collection",
-  );
-  const fundedActivityUris = receiptTargets.filter(
-    (uri) => collectionOf(uri) === "org.hypercerts.claim.activity",
-  );
-
-  const [fundedDirectViews, fundedViaActivities] = await Promise.all([
-    fundedProjectUris.length > 0 ? fetchCollectionsByUris(fundedProjectUris) : Promise.resolve([]),
-    fetchProjectsForItemUris(fundedActivityUris),
   ]);
-
-  const fundedDirect = await withPlaces(
-    fundedDirectViews.filter((view) => view.record.type === "project"),
+  const names = new Map(unnamed.map((actor) => [actor.did, nameOf(actor)]));
+  const entries = rows.map(
+    (row, i): AccountProject => ({
+      project: cards[i],
+      owner:
+        row.created.personal && !hasGroups
+          ? null
+          : {
+              did: row.did,
+              name:
+                row.displayName || names.get(row.did) || (row.created.personal ? "You" : row.did),
+              isGroup: !row.created.personal && (row.created.group || (row.isOrganization ?? true)),
+            },
+      timeframe: projectTimeframe([
+        {
+          startDate: row.startDate ?? null,
+          endDate: row.endDate ?? null,
+          createdAt: null,
+        },
+      ]),
+      involvement: { created: row.created, funded: row.funded },
+    }),
   );
-  const fundedMap = new Map<string, ProjectCard>();
-  for (const p of fundedDirect) fundedMap.set(p.uri, p);
-  for (const p of fundedViaActivities) fundedMap.set(p.uri, p);
-
-  return {
-    projects: [...fundedMap.values()],
-    truncated: receiptsPage.more || fundedProjectUris.length > MAX_BATCH_URIS,
-  };
+  return { entries, hasGroups, truncated: more };
 }
 
-/**
- * Full project portfolio for Workspace → Projects: projects created by `did`
- * (and any `groupDids` on a personal workspace), plus projects funded by those
- * accounts, with activity dates and owner info resolved.
- */
-export async function getAccountProjects(
-  did: string,
-  groupDids: string[],
-): Promise<{
-  entries: AccountProject[];
-  hasGroups: boolean;
-  truncated: boolean;
-}> {
-  const uniqueGroups = [...new Set(groupDids.filter((groupDid) => groupDid !== did))];
-  const allDids = [did, ...uniqueGroups];
-  const hasGroups = uniqueGroups.length > 0;
+const dependencies = [tags.projects, tags.activities, tags.funding, tags.actor];
 
-  const [works, fundedList] = await Promise.all([
-    Promise.all(allDids.map(getWork)),
-    Promise.all(allDids.map(getFundedProjects)),
-  ]);
+async function publicPortfolio(actors: string[]) {
+  "use cache";
+  cacheLife("public");
+  for (const actor of actors) cacheTag(...dependencies.map((tag) => tag(actor)));
+  return fetchPortfolio(actors);
+}
 
-  const emptyInvolvement = (): Record<ProjectRole, { personal: boolean; group: boolean }> => ({
-    created: { personal: false, group: false },
-    funded: { personal: false, group: false },
-  });
-
-  const projectByUri = new Map<string, ProjectCard>();
-  const involvementByUri = new Map<
-    string,
-    Record<ProjectRole, { personal: boolean; group: boolean }>
-  >();
-
-  const record = (project: ProjectCard, role: ProjectRole, isPersonal: boolean) => {
-    if (!projectByUri.has(project.uri)) projectByUri.set(project.uri, project);
-    const inv = involvementByUri.get(project.uri) ?? emptyInvolvement();
-    if (isPersonal) inv[role].personal = true;
-    else inv[role].group = true;
-    involvementByUri.set(project.uri, inv);
-  };
-
-  allDids.forEach((accountDid, index) => {
-    const isPersonal = accountDid === did;
-    const work = works[index];
-    const funded = fundedList[index];
-    for (const p of work.projects) record(p, "created", isPersonal);
-    for (const p of funded.projects) record(p, "funded", isPersonal);
-  });
-
-  // Collect already-loaded activities and fetch any missing ones for related projects
-  // so every project gets its true activity-derived period.
-  const activityByUri = new Map<string, ActivityCard>();
-  for (const work of works) {
-    for (const a of work.activities) activityByUri.set(a.uri, a);
-    for (const a of work.others) {
-      if (!activityByUri.has(a.uri)) activityByUri.set(a.uri, a);
-    }
-  }
-  const allMissingActivityUris = [
-    ...new Set(
-      [...projectByUri.values()]
-        .flatMap((p) => p.activityUris)
-        .filter((uri) => !activityByUri.has(uri)),
-    ),
-  ].sort();
-  const missingCap = Math.min(MAX_WORK, MAX_BATCH_URIS);
-  const missingActivityUris = allMissingActivityUris.slice(0, missingCap);
-  // Resolve any uncached project activities and project owner display names in parallel.
-  const authorDids = [
-    ...new Set([...allDids, ...[...projectByUri.values()].map((p) => p.authorDid)]),
-  ];
-  const [extraActivities, actors] = await Promise.all([
-    missingActivityUris.length > 0
-      ? fetchActivityCards(missingActivityUris).catch((err) => {
-          unstable_rethrow(err);
-          logError("[account projects] extra project activities lookup failed", err, {
-            did,
-            count: missingActivityUris.length,
-          });
-          return [] as ActivityCard[];
-        })
-      : Promise.resolve([] as ActivityCard[]),
-    authorDids.length > 0
-      ? getActorCards(authorDids).catch((err) => {
-          unstable_rethrow(err);
-          logError("[account projects] project owner cards lookup failed", err, {
-            did,
-            count: authorDids.length,
-          });
-          return [] as Awaited<ReturnType<typeof getActorCards>>;
-        })
-      : Promise.resolve([] as Awaited<ReturnType<typeof getActorCards>>),
-  ]);
-  for (const card of extraActivities) {
-    activityByUri.set(card.uri, card);
-  }
-  const actorByDid = new Map(actors.map((a) => [a.did, a]));
-  const groupSet = new Set(uniqueGroups);
-
-  const ownerFor = (authorDid: string): ProjectOwner | null => {
-    const actor = actorByDid.get(authorDid);
-    if (authorDid === did) {
-      return hasGroups
-        ? { did: authorDid, name: actor ? nameOf(actor) : "You", isGroup: false }
-        : null;
-    }
-    if (groupSet.has(authorDid)) {
-      return { did: authorDid, name: actor ? nameOf(actor) : authorDid, isGroup: true };
-    }
-    return {
-      did: authorDid,
-      name: actor ? nameOf(actor) : authorDid,
-      isGroup: actor ? actor.isOrganization : true,
-    };
-  };
-
-  const entries: AccountProject[] = [...projectByUri.values()].sort(newestFirst).map((project) => ({
-    project,
-    owner: ownerFor(project.authorDid),
-    activities: project.activityUris.flatMap((uri) => {
-      const act = activityByUri.get(uri);
-      return act ? [act] : [];
-    }),
-    involvement: involvementByUri.get(project.uri) ?? emptyInvolvement(),
-  }));
-
-  return {
-    entries,
-    hasGroups,
-    truncated:
-      works.some((w) => w.truncated) ||
-      fundedList.some((f) => f.truncated) ||
-      allMissingActivityUris.length > missingCap,
-  };
+export async function getAccountProjects(did: string, groupDids: string[]) {
+  const actors = [...new Set([did, ...groupDids])];
+  // A larger workspace cannot fit all invalidation tags in a single cache entry.
+  return actors.length * dependencies.length > 128
+    ? fetchPortfolio(actors)
+    : publicPortfolio(actors);
 }

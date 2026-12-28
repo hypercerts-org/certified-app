@@ -11,9 +11,8 @@ import {
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/ui/route-tabs";
 import { formatCount } from "@/lib/format";
 import {
-  getEndorsementSummary,
+  getAccountStats,
   getEndorsements,
-  getFollowCounts,
   getFollowedProjects,
   getFollows,
 } from "@/server/hypercerts/queries";
@@ -30,9 +29,9 @@ async function EndorsementsContent({
   tab: "received" | "given";
 }) {
   const { actor, base } = await loading;
-  const [page, counts] = await Promise.all([
+  const [page, [counts]] = await Promise.all([
     getEndorsements(actor.did, tab),
-    getEndorsementSummary(actor.did),
+    getAccountStats(actor.did),
   ]);
   return (
     <div className="profile-list-page">
@@ -43,12 +42,12 @@ async function EndorsementsContent({
           {
             label: "Received",
             href: `${base}/endorsements`,
-            count: tabCount(counts.receivedCount),
+            count: tabCount(counts.endorsementsReceived),
           },
           {
             label: "Given",
             href: `${base}/endorsements/given`,
-            count: tabCount(counts.given),
+            count: tabCount(counts.endorsementsGiven),
           },
         ]}
       />
@@ -94,9 +93,9 @@ async function FollowsContent({
   tab: "followers" | "following";
 }) {
   const { actor, base } = await loading;
-  const [page, counts, projects] = await Promise.all([
+  const [page, [counts], projects] = await Promise.all([
     getFollows(actor.did, tab),
-    getFollowCounts(actor.did),
+    getAccountStats(actor.did),
     tab === "following" ? getFollowedProjects(actor.did) : Promise.resolve(null),
   ]);
   return (

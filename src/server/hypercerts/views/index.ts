@@ -38,7 +38,6 @@ export {
   type BadgeCard,
   type BadgeDetail,
   ENDORSEMENT_BADGE_TYPE,
-  type EndorsementCard,
   type EndorsementRef,
   isAllowedBadgeIssuer,
   PLAIN_ENDORSEMENT,
@@ -88,6 +87,7 @@ export {
   isTrustedFundingPlatform,
   isTrustedFundingReceipt,
   MAEARTH_DID,
+  TRUSTED_FUNDING_PLATFORMS,
   trustedFundingAuthors,
   trustedFundingPlatformName,
 } from "./funding-sources";

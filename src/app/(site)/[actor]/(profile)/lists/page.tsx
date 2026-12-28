@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { ListChecks } from "@/components/icons";
 import { ListGroups, ListGroupsSkeleton } from "@/components/profile/profile-lists";
 import { Empty } from "@/components/ui/empty";
-import { getListCount, getLists } from "@/server/hypercerts/queries";
+import { getAccountStats, getLists } from "@/server/hypercerts/queries";
 import { loadProfileTab, profileTabMetadata } from "@/server/routing/profile-route";
 
 export function generateMetadata(
@@ -18,7 +18,7 @@ export function generateMetadata(
     parent,
     "Lists",
     "/lists",
-    async (did) => (await getListCount(did)).value === 0,
+    async (did) => (await getAccountStats(did))[0].lists === 0,
   );
 }
 

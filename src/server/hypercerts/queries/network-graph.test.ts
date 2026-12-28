@@ -202,6 +202,7 @@ describe("getNetworkGraphData award flooding resistance (F32 / #342)", () => {
     const data = await getNetworkGraphData();
     expect(data.edges).toHaveLength(1);
     expect(data.trustedDids).toEqual([]);
+    expect(mocks.readTrustedEvaluatorDidsFromPds).toHaveBeenCalledWith({ strict: true });
     expect(mocks.cacheLife).toHaveBeenCalledExactlyOnceWith("minutes");
 
     mocks.cacheLife.mockClear();
