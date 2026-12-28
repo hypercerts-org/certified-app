@@ -27,10 +27,11 @@ export const manages = ({ role }: Membership) => role === "admin" || role === "o
 /** More than anyone plausibly belongs to; a guard against a looping cursor. */
 const MAX_PAGES = 10;
 
-/** Every organization the session's user belongs to on CGS, with their role. */
-export async function getMembershipsFresh(session: OAuthSession): Promise<Membership[]> {
+async function readMembershipsFresh(
+  session: OAuthSession,
+): Promise<{ items: Membership[]; more: boolean }> {
   const context = await sdkContext(session);
-  const { items } = await readPages(
+  return readPages(
     async (cursor) => {
       const result = await listGroupMemberships(context, { limit: 100, cursor });
       return {
@@ -40,7 +41,11 @@ export async function getMembershipsFresh(session: OAuthSession): Promise<Member
     },
     { pages: MAX_PAGES },
   );
-  return items;
+}
+
+/** Every organization the session's user belongs to on CGS, with their role. */
+export async function getMembershipsFresh(session: OAuthSession): Promise<Membership[]> {
+  return (await readMembershipsFresh(session)).items;
 }
 
 // Memberships for display (the account menu, pages, acting as), kept in Valkey
@@ -83,19 +88,33 @@ export async function forgetMemberships(did: string): Promise<void> {
 /**
  * Whether the session's user belongs to `did`: their own account, or any
  * organization they are a member of on CGS (asked live, never cached).
+ * Throws when the membership list hit its page cap without finding `did`, so
+ * truncation is never misread as "not a member".
  */
 export async function isMember(session: OAuthSession, did: string): Promise<boolean> {
   if (did === session.did) return true;
-  return (await getMembershipsFresh(session)).some((m) => m.groupDid === did);
+  const { items, more } = await readMembershipsFresh(session);
+  if (items.some((m) => m.groupDid === did)) return true;
+  if (more) {
+    throw new Error(`Membership check truncated after ${MAX_PAGES} pages; could not verify ${did}`);
+  }
+  return false;
 }
 
 /**
  * Whether the session's user may edit profile `did`: their own, or an
- * organization they manage.
+ * organization they manage. Throws when the membership list hit its page cap
+ * without finding `did`, so truncation is never misread as "not allowed".
  */
 export async function canEdit(session: OAuthSession, did: string): Promise<boolean> {
   if (did === session.did) return true;
-  return (await getMembershipsFresh(session)).some((m) => m.groupDid === did && manages(m));
+  const { items, more } = await readMembershipsFresh(session);
+  const match = items.find((m) => m.groupDid === did);
+  if (match) return manages(match);
+  if (more) {
+    throw new Error(`Edit check truncated after ${MAX_PAGES} pages; could not verify ${did}`);
+  }
+  return false;
 }
 
 /** Every member of group `groupDid`, asked of CGS past every cache (requires membership). */

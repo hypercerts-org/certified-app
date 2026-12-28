@@ -116,6 +116,32 @@ describe("SDK-backed memberships", () => {
     expect(await canEdit(SESSION, outsider)).toBe(false);
   });
 
+  it("throws instead of returning false when CGS membership paging is truncated without finding the group", async () => {
+    let page = 0;
+    sdk.listGroupMemberships.mockImplementation(async () => ({
+      items: [{ groupDid: `did:plc:other${++page}`.padEnd(32, "a"), role: "member", joinedAt }],
+      cursor: `cursor-${page}`,
+    }));
+
+    await expect(isMember(SESSION, org)).rejects.toThrow(/truncated/i);
+    page = 0;
+    await expect(canEdit(SESSION, org)).rejects.toThrow(/truncated/i);
+
+    // A group already found within the cap still resolves cleanly even when truncated.
+    page = 0;
+    sdk.listGroupMemberships.mockImplementation(async () => ({
+      items: [
+        page === 0
+          ? { groupDid: memberOf, role: "member", joinedAt }
+          : { groupDid: `did:plc:other${page}`.padEnd(32, "a"), role: "member", joinedAt },
+      ],
+      cursor: `cursor-${++page}`,
+    }));
+    expect(await isMember(SESSION, memberOf)).toBe(true);
+    page = 0;
+    expect(await canEdit(SESSION, memberOf)).toBe(false);
+  });
+
   describe("memberships for display", () => {
     it("asks CGS once, then shows the cached list without another SDK call", async () => {
       const first = await getMembershipsForDisplay(SESSION);
