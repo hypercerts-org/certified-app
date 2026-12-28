@@ -15,11 +15,13 @@ import type { ProjectCard } from "./projects";
 /** A badge or project as a feed row names it: its title and its page. */
 export type FeedLink = { title: string; href: string };
 
-/** What a gift post names: an account, or the project or activity it was for. */
-export type FeedTarget =
+/** A badge or gift can go to an account, a project or an activity. */
+export type FeedRecipient =
   | { kind: "account"; actor: ActorCard }
-  | { kind: "record"; uri: string; title: string; href: string; imageUrl: string | null }
-  | { kind: "wallet"; address: string; label: string; href: string | null };
+  | { kind: "record"; uri: string; title: string; href: string; imageUrl: string | null };
+
+export type FeedTarget =
+  FeedRecipient | { kind: "wallet"; address: string; label: string; href: string | null };
 
 /** A row of the feed: one event, or a day's events of one kind together. */
 export type FeedRow = { key: string; dateLabel: string | null } & (
@@ -37,7 +39,7 @@ export type FeedRow = { key: string; dateLabel: string | null } & (
     }
   | { kind: "endorsedBy"; issuer: ActorCard; badge: string | null; note: string | null }
   | { kind: "badge"; badge: BadgeCard }
-  | { kind: "awarded"; badge: FeedLink; count: number; recipients: ActorCard[] }
+  | { kind: "awarded"; badge: FeedLink; count: number; recipients: FeedRecipient[] }
   | { kind: "followers" | "following"; count: number; actors: ActorCard[] }
   | { kind: "projectsFollowed"; count: number; projects: FeedLink[] }
   | {

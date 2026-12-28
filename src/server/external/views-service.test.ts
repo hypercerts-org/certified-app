@@ -206,7 +206,60 @@ describe("public events through Views", () => {
         kind: "badge",
         badge: { title: "Steward", ownerDid: SUBJECT, issuer: { did: VIEWER }, status: "accepted" },
       },
-      { kind: "awarded", recipients: [{ did: VIEWER }], badge: { title: "Steward" } },
+      {
+        kind: "awarded",
+        recipients: [{ kind: "account", actor: { did: VIEWER } }],
+        badge: { title: "Steward" },
+      },
+    ]);
+  });
+
+  it("links a project award and keeps mixed recipients in Views order with the full count", async () => {
+    const { getProfileFeed } = await import("@/server/hypercerts/queries/event-pages");
+    const projectUri = `at://${SUBJECT_TWO}/org.hypercerts.collection/reef`;
+    const project = {
+      kind: "record",
+      uri: projectUri,
+      title: "Reef",
+      href: `/${SUBJECT_TWO}/project/reef`,
+    };
+    const badge = { title: "Steward", href: `/${SUBJECT}/badge/sea` };
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        feed: [
+          event("awarded", ENDORSEMENT_URI, recordRef(projectUri), definition),
+          groupView({
+            kind: "awarded",
+            sortAt,
+            count: 5,
+            actors: [{ ref: accountRef(AUTHOR) }],
+            subjects: [
+              { ref: recordRef(projectUri) },
+              { ref: accountRef(VIEWER) },
+              { ref: recordRef(CERT_URI) },
+            ],
+            summary: { uri: `${ENDORSEMENT_URI}2`, context: recordRef(definition) },
+          }),
+        ],
+        records: [
+          { uri: definition, title: badge.title },
+          { uri: projectUri, title: project.title },
+          { uri: CERT_URI, title: "Survey" },
+        ],
+      }),
+    );
+    expect((await getProfileFeed(AUTHOR)).items).toMatchObject([
+      { kind: "awarded", count: 1, badge, recipients: [project] },
+      {
+        kind: "awarded",
+        count: 5,
+        badge,
+        recipients: [
+          project,
+          { kind: "account", actor: { did: VIEWER } },
+          { kind: "record", uri: CERT_URI, title: "Survey", href: `/${AUTHOR}/activity/act1` },
+        ],
+      },
     ]);
   });
 

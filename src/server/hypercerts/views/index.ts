@@ -70,7 +70,7 @@ export {
   toAge,
   toExploreProject,
 } from "./explore";
-export type { FeedLink, FeedRow, FeedTarget } from "./feed";
+export type { FeedLink, FeedRecipient, FeedRow, FeedTarget } from "./feed";
 export {
   awardSubject,
   formatDate,

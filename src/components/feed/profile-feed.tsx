@@ -157,7 +157,7 @@ const targetKey = (target: FeedTarget) =>
       ? target.address
       : target.uri;
 
-/** A gift's account or record, by name, to its page. */
+/** Link an award or gift target by name. */
 function TargetName({ target }: { target: FeedTarget }) {
   if (target.kind === "account") return <Name actor={target.actor} />;
   if (target.kind === "wallet") {
@@ -174,11 +174,11 @@ function TargetName({ target }: { target: FeedTarget }) {
       <span className="post-wallet">{target.label}</span>
     );
   }
-  return (
-    <IntentLink href={target.href} className="post-name" dir="auto">
-      {target.title}
-    </IntentLink>
-  );
+  return <PageLink link={target} />;
+}
+
+function targetNames(targets: FeedTarget[]) {
+  return targets.map((target) => <TargetName key={targetKey(target)} target={target} />);
 }
 
 /**
@@ -355,19 +355,16 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         line: (
           <>
             {me} awarded <PageLink link={row.badge} /> to{" "}
-            {row.recipients.length > 0 ? (
-              <Names
-                items={row.recipients.map((actor) => <Name key={actor.did} actor={actor} />)}
-                count={row.count}
-              />
-            ) : (
-              formatCount(row.count, "account", "accounts")
-            )}
+            <Names
+              items={targetNames(row.recipients)}
+              count={row.count}
+              others={row.recipients.length ? "others" : "recipients"}
+            />
           </>
         ),
         body:
           row.count > 1 && row.recipients.length > 1 ? (
-            <AvatarStack avatars={row.recipients.map(avatarOf)} total={row.count} ring="panel" />
+            <TargetFaces targets={row.recipients} total={row.count} />
           ) : undefined,
       };
     case "followers":
@@ -421,9 +418,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
     case "gifts": {
       const [main, ...others] = row.totals;
       const tab = `${subject?.href ?? actorHref(owner)}/funding${FUNDING_TAB[row.direction]}`;
-      const targets = row.targets.map((target) => (
-        <TargetName key={targetKey(target)} target={target} />
-      ));
+      const targets = targetNames(row.targets);
       // Received: from the donors; given and recorded: to what it was for.
       const named =
         targets.length > 0 ? (

@@ -9,6 +9,7 @@ import {
   type ActorCard,
   collectionOf,
   didOf,
+  type FeedRecipient,
   type FeedRow,
   type FeedTarget,
   formatDate,
@@ -90,7 +91,7 @@ async function events(
         : undefined;
     const targets = (kind === "follower" ? actors : subjects)
       .slice(0, named)
-      .flatMap((ref): FeedTarget[] => {
+      .flatMap((ref): FeedRecipient[] => {
         if (ref.did) return [{ kind: "account", actor: actor(ref.did) }];
         if (!ref.uri) return [];
         const item = records.get(ref.uri);
@@ -139,7 +140,7 @@ function gifts({
   base,
   count,
   summary,
-  targets,
+  targets: recipients,
 }: Event): Extract<FeedRow, { kind: "gifts" }> {
   const direction =
     kind === "gift-received" ? "received" : kind === "gift-given" ? "given" : "recorded";
@@ -149,12 +150,13 @@ function gifts({
   }
   const { amount, from } = record;
   const currency = record.currency?.trim().toUpperCase();
+  let targets: FeedTarget[] = recipients;
   if (!summary) {
     const value = amount === undefined ? null : Number(amount);
     if (!isCountableFundingReceipt({ value, currency: currency ?? null }))
       throw new Error("Invalid payment");
     if (direction !== "received" && !targets.length && record.to?.value)
-      targets.push(toWalletTarget(record.to.value, record.paymentNetwork ?? null));
+      targets = [toWalletTarget(record.to.value, record.paymentNetwork ?? null)];
   }
   const totals = summary
     ? (summary.totals ?? [])
@@ -241,7 +243,7 @@ function profilePost(item: Event): FeedRow {
       return { ...base, kind: "endorsedBy", badge: label, note, issuer: view.actorCard };
     case "awarded": {
       const link = eventLink(badge?.uri, badge);
-      if (link) return { ...base, kind, count, badge: link, recipients: actors };
+      if (link) return { ...base, kind, count, badge: link, recipients: targets };
       break;
     }
     case "badge":
