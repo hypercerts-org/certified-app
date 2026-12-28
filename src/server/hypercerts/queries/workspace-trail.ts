@@ -171,11 +171,8 @@ function trimSnippet(text: string | null | undefined, max = 140): string | null 
   return cleaned.length <= max ? cleaned : `${cleaned.slice(0, max - 1).trimEnd()}…`;
 }
 
-async function trailSourcePage(
-  source: TrailSource,
-  did: string,
-  cursor: string | undefined,
-): Promise<{ items: RawEvent[]; cursor: string | null }> {
+/** A source's first page, the only one cached; a later one is at a cursor and read fresh. */
+async function firstSourcePage(source: TrailSource, did: string) {
   "use cache";
   publicData(tags.feed(did));
   cacheTag(tags.actorLikes(did));
@@ -183,7 +180,14 @@ async function trailSourcePage(
   cacheTag(tags.projects(did));
   cacheTag(tags.follows(did));
   cacheTag(tags.endorsements(did));
+  return trailSourcePage(source, did, undefined);
+}
 
+async function trailSourcePage(
+  source: TrailSource,
+  did: string,
+  cursor: string | undefined,
+): Promise<{ items: RawEvent[]; cursor: string | null }> {
   const limit = SOURCE_PAGE;
   const authors = [did as Did];
 
@@ -454,6 +458,7 @@ type SourcePage<T> = { items: T[]; cursor: string | null };
  * Takes up to `count` items, newest first, from `sources`, each read a page at
  * a time from where `state` says it stopped, and moves `state` past them. A
  * source that would need more than `maxPages` pages waits for the next request.
+ * At most `concurrency` sources are read at a time.
  */
 async function takeNewest<S extends string, T extends { time: number }>(
   sources: readonly S[],
@@ -461,6 +466,7 @@ async function takeNewest<S extends string, T extends { time: number }>(
   readPage: (source: S, cursor: string | undefined) => Promise<SourcePage<T>>,
   count: number,
   maxPages: number,
+  concurrency = sources.length,
 ): Promise<{ taken: { source: S; item: T }[]; more: boolean }> {
   const pages = new Map<S, SourcePage<T>>();
   const fetches = new Map<S, number>();
@@ -487,7 +493,7 @@ async function takeNewest<S extends string, T extends { time: number }>(
     }
   };
 
-  await Promise.all(sources.map(load));
+  for (const batch of chunks([...sources], concurrency)) await Promise.all(batch.map(load));
 
   const taken: { source: S; item: T }[] = [];
   while (taken.length < count) {
@@ -562,19 +568,19 @@ async function resolveAttachments(
 
 /**
  * Chronological trail of everything `did` authored or acted on, newest first,
- * with a merged multi-source cursor for "Load more". Canonicalizes the cursor
- * before entering `"use cache"` so malformed or uncanonicalized cursors cannot
- * create unbounded cache entries.
+ * with a merged multi-source cursor for "Load more". Only the first page is
+ * cached: the caller chooses the cursor, so a page at one is read fresh and
+ * cursors cannot create unbounded cache entries.
  */
 export async function getWorkspaceTrail(
   did: string,
   cursor?: string,
 ): Promise<Page<WorkspaceTrailItem>> {
-  const decoded = decodeTrailCursor(cursor);
-  const canonicalCursor = decoded ? encodeTrailCursor(decoded) : undefined;
-  return getWorkspaceTrailCached(did, canonicalCursor);
+  const state = decodeTrailCursor(cursor);
+  return state ? loadTrailPage(did, state) : getWorkspaceTrailCached(did);
 }
 
+/** Cached, so `cursor` is never the caller's: only one made here from cached pages. */
 async function getWorkspaceTrailCached(
   did: string,
   cursor?: string,
@@ -590,10 +596,14 @@ async function getWorkspaceTrailCached(
   const state: TrailState =
     decodeTrailCursor(cursor) ??
     Object.fromEntries(TRAIL_SOURCES.map((source) => [source, { c: null, o: 0 }]));
+  return loadTrailPage(did, state);
+}
+
+async function loadTrailPage(did: string, state: TrailState): Promise<Page<WorkspaceTrailItem>> {
   const { taken: merged, more: hasMore } = await takeNewest(
     TRAIL_SOURCES,
     state,
-    (source, at) => trailSourcePage(source, did, at),
+    (source, at) => (at ? trailSourcePage(source, did, at) : firstSourcePage(source, did)),
     TRAIL_PAGE,
     MAX_SOURCE_PAGES_PER_REQUEST,
   );
@@ -904,6 +914,8 @@ function decodeCombinedTrailCursor(
 }
 
 const MAX_COMBINED_PAGES_PER_DID = 2;
+/** Accounts whose trails a combined trail reads at a time, however many groups there are. */
+const COMBINED_TRAIL_CONCURRENCY = 5;
 
 export type WorkspaceTrailScope = "all" | "groups" | "personal";
 
@@ -941,21 +953,28 @@ export async function getCombinedWorkspaceTrail(
   }
 
   const allDids = scope === "groups" ? groups : [did, ...groups];
+  const fromCaller = decodeCombinedTrailCursor(cursor, allDids);
   const state: CombinedTrailState =
-    decodeCombinedTrailCursor(cursor, allDids) ??
-    Object.fromEntries(allDids.map((d) => [d, { c: null, o: 0 }]));
+    fromCaller ?? Object.fromEntries(allDids.map((d) => [d, { c: null, o: 0 }]));
 
+  // What the caller's cursor chooses (an account's page, which accounts are on
+  // this one) is never a cache key. Without one, cursors come from cached pages.
   const { taken, more: hasMore } = await takeNewest(
     allDids,
     state,
-    (actorDid, at) => getWorkspaceTrail(actorDid, at),
+    (actorDid, at) =>
+      fromCaller ? getWorkspaceTrail(actorDid, at) : getWorkspaceTrailCached(actorDid, at),
     TRAIL_PAGE,
     MAX_COMBINED_PAGES_PER_DID,
+    COMBINED_TRAIL_CONCURRENCY,
   );
 
   const usedActors = [...new Set(taken.map((entry) => entry.source))];
+  const readCards = fromCaller
+    ? async (dids: string[]) => [...(await actorCards(dids)).values()]
+    : getActorCards;
   const cards = new Map<string, ActorCard>(
-    (usedActors.length > 0 ? await getActorCards(usedActors) : []).map((card) => [card.did, card]),
+    (usedActors.length > 0 ? await readCards(usedActors) : []).map((card) => [card.did, card]),
   );
 
   const items: WorkspaceTrailItem[] = taken.map(({ source: actorDid, item }) => {

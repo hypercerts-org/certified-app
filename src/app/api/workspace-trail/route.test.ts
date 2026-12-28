@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   connection: vi.fn(async () => {}),
   getUser: vi.fn(),
+  countInWindow: vi.fn(),
   mayPublishForAccount: vi.fn(),
   getMemberships: vi.fn(),
   getWorkspaceTrail: vi.fn(),
@@ -19,6 +20,7 @@ vi.mock("@/server/auth/dal", () => ({
   getUser: mocks.getUser,
   SessionUnavailableError: class SessionUnavailableError extends Error {},
 }));
+vi.mock("@/server/valkey", () => ({ countInWindow: mocks.countInWindow }));
 vi.mock("@/server/groups/memberships", () => ({
   mayPublishForAccount: mocks.mayPublishForAccount,
   getMemberships: mocks.getMemberships,
@@ -37,6 +39,7 @@ const orgDid = "did:plc:org111111111111111111111";
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getUser.mockResolvedValue({ did: userDid });
+  mocks.countInWindow.mockResolvedValue(1);
   mocks.mayPublishForAccount.mockResolvedValue(true);
   mocks.getMemberships.mockResolvedValue([{ groupDid: orgDid, role: "owner" }]);
   mocks.getWorkspaceTrail.mockResolvedValue({ items: [], cursor: null });
@@ -77,6 +80,35 @@ describe("GET /api/workspace-trail", () => {
     expect(res.status).toBe(403);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(mocks.getWorkspaceTrail).not.toHaveBeenCalled();
+  });
+
+  it("limits each signed-in account, since a page at a cursor is read fresh", async () => {
+    const url = `http://localhost:3000/api/workspace-trail?did=${encodeURIComponent(orgDid)}`;
+
+    mocks.countInWindow.mockResolvedValueOnce(31);
+    const limited = await GET(new NextRequest(url));
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("cache-control")).toBe("private, no-store");
+    expect(await limited.json()).toEqual({ error: "RateLimited" });
+    expect(mocks.mayPublishForAccount).not.toHaveBeenCalled();
+    expect(mocks.getWorkspaceTrail).not.toHaveBeenCalled();
+    expect(mocks.getCombinedWorkspaceTrail).not.toHaveBeenCalled();
+    // The budget belongs to who is asking, not to the workspace they ask about.
+    expect(mocks.countInWindow).toHaveBeenCalledWith(`workspace-trail:${userDid}`, 60);
+
+    mocks.countInWindow.mockResolvedValueOnce(30);
+    expect((await GET(new NextRequest(url))).status).toBe(200);
+  });
+
+  it("still answers when the rate limit store is down", async () => {
+    mocks.countInWindow.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+    const res = await GET(
+      new NextRequest(
+        `http://localhost:3000/api/workspace-trail?did=${encodeURIComponent(orgDid)}`,
+      ),
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.getWorkspaceTrail).toHaveBeenCalledWith(orgDid, undefined);
   });
 
   it("combines user and group trails on the personal workspace and drops oversized cursors", async () => {
