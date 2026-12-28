@@ -1,5 +1,7 @@
+import { cacheLife, cacheTag } from "next/cache";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { groupNetworkFeed } from "@/lib/records/feed-grouping";
+import { tags } from "@/server/hypercerts/cache";
 
 vi.mock("server-only", () => ({}));
 
@@ -1093,6 +1095,17 @@ describe("getTrustedEvaluators", () => {
     const dids = await getTrustedEvaluatorDids();
     expect(mocks.resolvePublicRecord).toHaveBeenCalledWith(TRUSTED_EVALUATORS_URI);
     expect(dids).toEqual([EVALUATOR, AUTHOR]);
+    expect(cacheTag).toHaveBeenCalledWith(tags.list(TRUSTED_EVALUATORS_URI));
+    expect(cacheLife).toHaveBeenCalledExactlyOnceWith("public");
+  });
+
+  it("retries an empty PDS result promptly for both feed scope and filter cards", async () => {
+    mocks.getList.mockResolvedValueOnce(null);
+    mocks.resolvePublicRecord.mockResolvedValueOnce(null);
+
+    expect(await getTrustedEvaluators()).toEqual([]);
+    expect(mocks.getActorCards).not.toHaveBeenCalled();
+    expect(vi.mocked(cacheLife).mock.calls).toEqual([["seconds"], ["seconds"]]);
   });
 
   it("ignores non-account-list records on PDS fallback", async () => {

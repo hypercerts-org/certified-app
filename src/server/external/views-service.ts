@@ -430,21 +430,28 @@ export async function readTrustedEvaluatorDidsFromPds(): Promise<string[]> {
   return record?.type === "list:accounts" ? itemUrisToDids(itemUrisOf(record)) : [];
 }
 
+// An empty result can mean the owner's PDS was temporarily unavailable.
+function evaluatorCacheLife(dids: string[]) {
+  if (dids.length === 0) cacheLife("seconds");
+  else cacheLife("public");
+}
+
+// Share the public list across instances: an index miss adds a PDS round trip
+// before Views can start. Viewer-specific exclusions are applied by the caller.
 async function cachedTrustedEvaluatorDids(): Promise<string[]> {
-  "use cache";
-  cacheLife("public");
+  "use cache: remote";
   cacheTag(tags.list(TRUSTED_EVALUATORS_URI));
   const list = await getList(TRUSTED_EVALUATORS_DID, TRUSTED_EVALUATORS_RKEY);
-  // Each listed account once, in the list's order; fall back to the owner's
-  // PDS when the indexer doesn't have the curated list indexed.
-  return list ? itemUrisToDids(list.itemUris) : await readTrustedEvaluatorDidsFromPds();
+  const dids = list ? itemUrisToDids(list.itemUris) : await readTrustedEvaluatorDidsFromPds();
+  evaluatorCacheLife(dids);
+  return dids;
 }
 
 async function cachedTrustedEvaluators(): Promise<ActorCard[]> {
   "use cache";
-  cacheLife("public");
   cacheTag(tags.list(TRUSTED_EVALUATORS_URI));
   const dids = await cachedTrustedEvaluatorDids();
+  evaluatorCacheLife(dids);
   if (dids.length === 0) return [];
   for (const did of dids) cacheTag(tags.actor(did));
   return await getActorCards(dids);
