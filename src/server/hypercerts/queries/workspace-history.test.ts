@@ -269,6 +269,7 @@ describe("getWorkspaceHistory", () => {
     const followedProjectUri = `at://${peerDid}/org.hypercerts.collection/fp1`;
     const goneUri = `at://${peerDid}/org.hypercerts.claim.activity/gone`;
     const badgeUri = `at://${userDid}/app.certified.badge.definition/b1`;
+    const badgeIcon = "bafkreie4co62vc6zxwzeiwrlzpupc6f3iaprdvz3q3zcszb6rugrpvgxzu";
 
     mocks.apiCall.mockImplementation(async (endpoint: unknown, params: Record<string, unknown>) => {
       if (endpoint === org.hypercerts.claim.listActivities) {
@@ -363,7 +364,11 @@ describe("getWorkspaceHistory", () => {
               record: { subject: { did: peerDid }, createdAt: at(12) },
               badge: {
                 uri: badgeUri,
-                record: { badgeType: "recognition", title: "Reef Guardian" },
+                record: {
+                  badgeType: "recognition",
+                  title: "Reef Guardian",
+                  icon: { ref: badgeIcon },
+                },
               },
             },
             {
@@ -474,6 +479,10 @@ describe("getWorkspaceHistory", () => {
     const page = await getWorkspaceHistory(userDid);
 
     expect(page.cursor).toBeNull();
+    // A badge shows its own icon.
+    expect(page.items.find((item) => item.target?.label === "Reef Guardian")?.imageUrl).toBe(
+      `https://cdn.bsky.app/img/avatar_thumbnail/plain/${userDid}/${badgeIcon}@jpeg`,
+    );
     expect(page.items.map(({ key, time, imageUrl: _imageUrl, ...item }) => item)).toEqual([
       {
         kind: "project",

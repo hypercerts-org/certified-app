@@ -144,7 +144,7 @@ function badgeTypeLabel(type: string | null): string | null {
 }
 
 /** A badge's icon: a blob in the repository of the account that defined it. */
-function badgeIconUrl(ownerDid: string, icon: unknown): string | null {
+export function badgeIconUrl(ownerDid: string, icon: unknown): string | null {
   const cid = blobCid(icon);
   return cid ? blobImageUrl(ownerDid, cid, "thumbnail") : null;
 }

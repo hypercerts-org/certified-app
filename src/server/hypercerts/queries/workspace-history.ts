@@ -22,6 +22,7 @@ import { tags } from "../cache";
 import {
   type ActorCard,
   awardSubject,
+  badgeIconUrl,
   collectionOf,
   didOf,
   formatDate,
@@ -339,9 +340,7 @@ async function historySourcePage(
                     rkey: rkeyOf(badgeUri),
                   })
                 : "",
-              imageUrl: badgeUri
-                ? imageUrl(didOf(badgeUri), award.badge?.record.icon, "avatar")
-                : null,
+              imageUrl: badgeUri ? badgeIconUrl(didOf(badgeUri), award.badge?.record.icon) : null,
               recipient: subject,
             };
           }),
