@@ -2,14 +2,16 @@
 //
 // - Interactive `<form>` elements declare `method="post"` (unless they are an
 //   explicit search form via `method="get"`, `role="search"`, or `<search>`, a
-//   Server Action `action={fn}`, or spread shared props like `formProps` in
-//   `src/components/records/record-form.tsx`, which sets `method: "post"`), so
+//   Server Action `action={fn}`, or spread `formProps`, which
+//   `src/components/records/record-form.tsx` gives `method: "post"`), so
 //   a pre-hydration submit cannot leak answers into the URL query string.
 // - `getServiceAuth` is called only in `src/server/groups/cgs.ts`, which
 //   verifies `iss`, `aud`, and `lxm` via `assertServiceAuthToken`.
 // - `"use cache"` and `"use cache: remote"` functions do not swallow errors
-//   with `.catch(...)` or `softFail(...)`, which would cache degraded results
-//   for every visitor. Deliberate exceptions are ratchet-locked in security.json.
+//   with `.catch(...)`, `softFail(...)` or a `catch` that throws nothing, which
+//   would cache degraded results for every visitor. Deliberate exceptions are
+//   ratchet-locked in security.json. An error swallowed in a function the
+//   cached one calls goes unseen.
 
 import { describe, it } from "vitest";
 import {
@@ -56,9 +58,11 @@ function jsxStringValue(attr: Node): string | undefined {
 
 function isSafeForm(attributes: Node[]): boolean {
   for (const attr of attributes) {
-    // Spread props such as `{...formProps}` from src/components/records/record-form.tsx
-    // (which sets `method: "post"`).
-    if (attr.type === "JSXSpreadAttribute") return true;
+    // `{...formProps}` from src/components/records/record-form.tsx sets `method: "post"`.
+    if (attr.type === "JSXSpreadAttribute") {
+      if ((attr.argument as Node & { name?: string }).name === "formProps") return true;
+      continue;
+    }
     if (attr.type !== "JSXAttribute") continue;
     const name = (attr.name as Node & { name?: string }).name;
     if (name === "method") {
@@ -158,6 +162,17 @@ function isSoftFailCall(node: Node): boolean {
   return callee.name === "softFail" || callee.property?.name === "softFail";
 }
 
+/** A `catch { … }` that throws nothing, whatever the error. */
+function isSilentCatchClause(node: Node): boolean {
+  if (node.type !== "CatchClause") return false;
+  let throws = false;
+  walk(node.body, (inner) => {
+    if (inner.type === "ThrowStatement") throws = true;
+    return undefined;
+  });
+  return !throws;
+}
+
 function countSwallowedIn(root: unknown): number {
   let count = 0;
   const skipped = new Set<Node>();
@@ -167,7 +182,7 @@ function countSwallowedIn(root: unknown): number {
       for (const arg of (inner.arguments as Node[]) ?? []) {
         if (isSoftFailCall(arg)) skipped.add(arg);
       }
-    } else if (isSoftFailCall(inner) && !skipped.has(inner)) {
+    } else if (isSilentCatchClause(inner) || (isSoftFailCall(inner) && !skipped.has(inner))) {
       count++;
     }
     return undefined;
@@ -175,7 +190,7 @@ function countSwallowedIn(root: unknown): number {
   return count;
 }
 
-/** Counts `.catch(...)` and `softFail(...)` calls inside `"use cache"` / `"use cache: remote"` functions. */
+/** Counts `.catch(...)`, `softFail(...)` and silent `catch` clauses inside `"use cache"` / `"use cache: remote"` functions. */
 function countCacheSwallowedErrors(source: Source): number {
   if (hasCacheDirectiveInStatements(source.program.body)) {
     return countSwallowedIn(source.program);
@@ -244,7 +259,7 @@ describe("security", { timeout: 30_000 }, () => {
       const limit = allowed[source.file] ?? 0;
       if (count > limit) {
         problems.push(
-          `${source.file}: ${count} \`.catch(...)\` / \`softFail(...)\` call(s) inside cached function(s) (allowed ${limit}). ` +
+          `${source.file}: ${count} \`.catch(...)\`, \`softFail(...)\` or silent \`catch\` inside cached function(s) (allowed ${limit}). ` +
             `Let errors throw out of \`"use cache"\` / \`"use cache: remote"\` functions and degrade at the uncached caller so transient failures are not cached. ${RAISE_HINT}`,
         );
       } else if (source.file in allowed && count < limit) {
