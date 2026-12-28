@@ -44,7 +44,7 @@ export {
   hasAwardsTo,
   listBadgeHolders,
 } from "./badges";
-export { chunks } from "./client";
+export { chunks, mapBounded } from "./client";
 export { getCommentCounts, listComments } from "./comments";
 export {
   evaluationIndexed,

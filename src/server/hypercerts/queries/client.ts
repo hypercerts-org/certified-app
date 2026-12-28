@@ -136,7 +136,7 @@ export const MAX_BATCH_URIS = 500;
 const BATCH_CONCURRENCY = 5;
 
 /** Runs async `work` over `items` with at most `concurrency` in-flight at once. */
-async function mapBounded<T, R>(
+export async function mapBounded<T, R>(
   items: readonly T[],
   concurrency: number,
   work: (item: T) => Promise<R>,

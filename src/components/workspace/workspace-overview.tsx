@@ -56,6 +56,7 @@ import {
   getReceivedEndorsementCount,
   getWorkspaceTrail,
   getYourBadgeCount,
+  mapBounded,
   type WorkspaceTrailScope,
 } from "@/server/hypercerts/queries";
 import type { ActorDetail } from "@/server/hypercerts/views";
@@ -286,13 +287,16 @@ function sumRawStats(rows: readonly AccountRawStats[]): AccountRawStats {
   };
 }
 
+/** How many accounts' one-at-a-time figures (about five API calls each) are read at once. */
+const ACCOUNTS_AT_ONCE = 5;
+
 /** One account's figures, or up to 100 added up: the counts that take several accounts in one call. */
 async function loadStats(dids: string[]): Promise<AccountRawStats> {
   const [projects, endorsementsReceived, followers, accounts] = await Promise.all([
     getProjectCount(...dids),
     getReceivedEndorsementCount(...dids),
     getFollowerCount(...dids),
-    Promise.all(dids.map(loadAccountStats)),
+    mapBounded(dids, ACCOUNTS_AT_ONCE, loadAccountStats),
   ]);
   return { ...sumRawStats(accounts), projects, endorsementsReceived, followers };
 }
@@ -393,7 +397,8 @@ async function loadFiguresByScope(
 ): Promise<Record<WorkspaceTrailScope, OverviewFigure[]>> {
   const [personalStats, groupStats] = await Promise.all([
     loadStats([did]),
-    Promise.all(chunks(groupDids).map(loadStats)),
+    // A hundred organizations, then the next: ACCOUNTS_AT_ONCE bounds them all together.
+    mapBounded(chunks(groupDids), 1, loadStats),
   ]);
 
   const combinedGroupsStats = sumRawStats(groupStats);
