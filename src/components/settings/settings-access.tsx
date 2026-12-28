@@ -17,7 +17,7 @@ import { getDid, getHandle } from "@/server/external/identity";
 import { getOwnershipTransferStatus, type OwnershipTransferStatus } from "@/server/groups/cgs";
 import type { Membership } from "@/server/groups/cgs-members";
 import { getGroupMembers, getMemberships } from "@/server/groups/memberships";
-import { type GroupMemberRow, hydrateGroupMembers } from "@/server/groups/organizations";
+import { type GroupMemberRow, withActorCards } from "@/server/groups/organizations";
 import { getActor } from "@/server/hypercerts/queries";
 import { logError } from "@/server/telemetry/log";
 import { SettingsRowsSkeleton, SettingsSection } from "./settings-frame";
@@ -196,7 +196,7 @@ export type GroupAccess =
     }
   | GroupAccessDenied;
 
-function resolveGroupMembership(
+function findGroupMembership(
   groupDid: l.DidString,
   user: User,
   membershipsResult:
@@ -250,7 +250,7 @@ export const groupSettingsLayoutAccess = cache(async (groupDid: l.DidString) => 
     "[group-settings] memberships failed",
     { groupDid },
   );
-  return resolveGroupMembership(groupDid, user, membershipsResult);
+  return findGroupMembership(groupDid, user, membershipsResult);
 });
 
 const groupSettingsAccess = cache(async (groupDid: l.DidString): Promise<GroupAccess> => {
@@ -266,7 +266,7 @@ const groupSettingsAccess = cache(async (groupDid: l.DidString): Promise<GroupAc
   if (!session) return { status: "signed-out", groupDid };
   if (session === "expired") return { status: "expired", groupDid };
 
-  const member = resolveGroupMembership(groupDid, user, membershipsResult);
+  const member = findGroupMembership(groupDid, user, membershipsResult);
   if (member.status !== "ok") return member;
   return { ...member, session, pdsDomain: PDS_DOMAIN() };
 });
@@ -330,7 +330,7 @@ export const loadGroupMembers = cache(async (groupDid: l.DidString): Promise<Gro
     logError("[group-settings] members failed", err, { groupDid });
     return null;
   });
-  return hydrateGroupMembers(Array.isArray(raw) ? raw : []);
+  return withActorCards(Array.isArray(raw) ? raw : []);
 });
 
 /** Pending ownership transfer status for `groupDid`, cached per request. */

@@ -9,9 +9,9 @@ const mocks = {
   getUser: vi.fn(),
   readOAuthSession: vi.fn(),
   readCachedMemberships: vi.fn(),
-  listMembershipsForDisplay: vi.fn(),
+  getMembershipsForDisplay: vi.fn(),
   readCachedGroupMembers: vi.fn(),
-  listGroupMembersForDisplay: vi.fn(),
+  getGroupMembersForDisplay: vi.fn(),
   logError: vi.fn(),
 };
 
@@ -25,9 +25,9 @@ vi.mock("@/server/groups/cgs-members", async (importOriginal) => {
   return {
     ...actual,
     readCachedMemberships: (...args: unknown[]) => mocks.readCachedMemberships(...args),
-    listMembershipsForDisplay: (...args: unknown[]) => mocks.listMembershipsForDisplay(...args),
+    getMembershipsForDisplay: (...args: unknown[]) => mocks.getMembershipsForDisplay(...args),
     readCachedGroupMembers: (...args: unknown[]) => mocks.readCachedGroupMembers(...args),
-    listGroupMembersForDisplay: (...args: unknown[]) => mocks.listGroupMembersForDisplay(...args),
+    getGroupMembersForDisplay: (...args: unknown[]) => mocks.getGroupMembersForDisplay(...args),
   };
 });
 vi.mock("@/server/telemetry/log", () => ({
@@ -49,11 +49,11 @@ beforeEach(() => {
     { groupDid: ORG_ADMIN, role: "admin" },
     { groupDid: ORG_MEMBER, role: "member" },
   ]);
-  mocks.listMembershipsForDisplay.mockResolvedValue([{ groupDid: ORG_ADMIN, role: "owner" }]);
+  mocks.getMembershipsForDisplay.mockResolvedValue([{ groupDid: ORG_ADMIN, role: "owner" }]);
   mocks.readCachedGroupMembers.mockResolvedValue([
     { did: USER, role: "owner", addedAt: "2026-11-01T00:00:00Z" },
   ]);
-  mocks.listGroupMembersForDisplay.mockResolvedValue([
+  mocks.getGroupMembersForDisplay.mockResolvedValue([
     { did: USER, role: "admin", addedAt: "2026-11-01T00:00:00Z" },
   ]);
 });
@@ -84,7 +84,7 @@ describe("getMemberships & getGroupMembers", () => {
     ]);
     await getGroupMembers(ORG_ADMIN);
     expect(mocks.readOAuthSession).toHaveBeenCalledTimes(1);
-    expect(mocks.listGroupMembersForDisplay).toHaveBeenCalledWith(FAKE_SESSION, ORG_ADMIN);
+    expect(mocks.getGroupMembersForDisplay).toHaveBeenCalledWith(FAKE_SESSION, ORG_ADMIN);
   });
 });
 

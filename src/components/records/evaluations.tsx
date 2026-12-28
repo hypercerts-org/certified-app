@@ -3,13 +3,13 @@
 import { ProfileFeedSkeleton } from "@/components/feed/profile-feed";
 import { EvaluationsList } from "@/components/records/evaluations-list";
 import { mayEditAccount } from "@/server/groups/memberships";
-import { listActorEvaluations } from "@/server/hypercerts/queries";
-import { profileActor } from "@/server/routing/profile-route";
+import { getActorEvaluations } from "@/server/hypercerts/queries";
+import type { Profile } from "@/server/routing/profile-route";
 
-export async function ProfileEvaluations({ params }: { params: Promise<{ actor: string }> }) {
-  const { actor } = await profileActor(params);
+export async function ProfileEvaluations({ loading }: { loading: Promise<Profile> }) {
+  const { actor } = await loading;
   const [initial, canDelete] = await Promise.all([
-    listActorEvaluations(actor.did),
+    getActorEvaluations(actor.did),
     mayEditAccount(actor.did),
   ]);
   return (

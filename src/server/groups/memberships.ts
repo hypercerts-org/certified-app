@@ -10,8 +10,8 @@ import { cache } from "react";
 import { getUser, readOAuthSession, SessionUnavailableError } from "@/server/auth/dal";
 import {
   type GroupMember,
-  listGroupMembersForDisplay,
-  listMembershipsForDisplay,
+  getGroupMembersForDisplay,
+  getMembershipsForDisplay,
   type Membership,
   manages,
   readCachedGroupMembers,
@@ -78,7 +78,7 @@ export const getMemberships = cache(async (): Promise<Membership[] | "expired" |
   const session = await readOAuthSession();
   if (session === null) return null;
   if (session === "expired") return "expired";
-  return listMembershipsForDisplay(session);
+  return getMembershipsForDisplay(session);
 });
 
 async function rememberedGroupMembers(groupDid: string, callerDid: string): Promise<GroupMember[]> {
@@ -112,7 +112,7 @@ export const getGroupMembers = cache(
     const session = await readOAuthSession();
     if (session === null) return null;
     if (session === "expired") return "expired";
-    return listGroupMembersForDisplay(session, groupDid);
+    return getGroupMembersForDisplay(session, groupDid);
   },
 );
 

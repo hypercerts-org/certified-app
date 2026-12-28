@@ -1,15 +1,27 @@
 // Read the Views response envelope and validate optional viewer reaction URIs.
 import "server-only";
+
 import { l } from "@atproto/lex";
 import type { FeedEngagement } from "@/lib/records/feed-grouping";
 import { isAtUri } from "@/lib/records/validate";
 
-export function readWirePage(data: Record<string, unknown>, viewerDid: string) {
+// These answers aren't typed here yet, so they are read a field at a time.
+export function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+export function asString(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+export function toWirePage(data: Record<string, unknown>, viewerDid: string) {
   return {
     feed: Array.isArray(data.feed) ? data.feed : [],
     actors: Array.isArray(data.actors) ? data.actors : [],
     records: Array.isArray(data.records) ? data.records : [],
-    engagement: readEngagement(Array.isArray(data.engagement) ? data.engagement : [], viewerDid),
+    engagement: toEngagementByUri(Array.isArray(data.engagement) ? data.engagement : [], viewerDid),
     cursor: typeof data.cursor === "string" && data.cursor ? data.cursor : null,
   };
 }
@@ -34,7 +46,7 @@ function isReaction(value: string | null, did: string, kind: "like" | "repost") 
 }
 
 /** Leave incomplete rows to the existing batched readers. Missing is different from zero. */
-function readEngagement(rows: unknown[], viewerDid: string) {
+function toEngagementByUri(rows: unknown[], viewerDid: string) {
   const result = new Map<string, FeedEngagement>();
   for (const raw of rows) {
     const parsed = engagement.safeParse(raw);

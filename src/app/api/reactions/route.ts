@@ -11,7 +11,7 @@ import {
   PRIVATE_NO_STORE_HEADERS,
   PUBLIC_CACHE_HEADERS,
 } from "@/server/http/api-response";
-import { getReactions, listReactors } from "@/server/hypercerts/queries";
+import { getReactions, getReactors } from "@/server/hypercerts/queries";
 
 /**
  * GET /api/reactions?subject=at://...&kind=like|repost&cursor=...
@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
     if (!isReactionKind(kind)) return jsonError("InvalidKind", 400);
     const cursor = cursorParam(searchParams.get("cursor"));
     try {
-      const page = await listReactors(subject, kind, cursor);
+      const page = await getReactors(subject, kind, cursor);
       return Response.json(page, { headers: PUBLIC_CACHE_HEADERS });
     } catch (err) {
       return apiUnavailable("[reactions] GET /api/reactions?subject failed", err, {

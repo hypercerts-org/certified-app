@@ -18,7 +18,7 @@ export type CommentItem = {
   rkey: string;
   text: string;
   createdAt: string;
-  date: string | null;
+  dateLabel: string | null;
   author: ActorCard;
 };
 
@@ -31,15 +31,15 @@ export function commentTitle(text: string): string {
   if (encoder.encode(singleLine).length <= MAX_COMMENT_TITLE_BYTES) return singleLine;
   const ellipsis = "…";
   const budget = MAX_COMMENT_TITLE_BYTES - encoder.encode(ellipsis).length;
-  let out = "";
+  let title = "";
   let bytes = 0;
   for (const { segment } of segmenter.segment(singleLine)) {
     const size = encoder.encode(segment).length;
     if (bytes + size > budget) break;
-    out += segment;
+    title += segment;
     bytes += size;
   }
-  return `${out.trimEnd()}${ellipsis}`;
+  return `${title.trimEnd()}${ellipsis}`;
 }
 
 /** Validates a comment draft before sending it. */

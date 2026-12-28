@@ -7252,7 +7252,7 @@ a:has(> .link-pending[data-look="dim"][data-pending]) {
   font-weight: var(--hc-weight-medium);
 }
 
-/* Workspace overview: section head, consolidated stats panel, personal trail,
+/* Workspace overview: section head, consolidated stats panel, personal history,
    identity box avatar. */
 .overview-section-head {
   display: flex;
@@ -7779,20 +7779,20 @@ a.overview-dossier-link:hover .overview-dossier-label {
   white-space: nowrap;
 }
 
-.trail-list {
+.history-list {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.trail-row {
+.history-row {
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
   padding-block: var(--space-3);
 }
 
-.trail-icon {
+.history-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -7805,13 +7805,13 @@ a.overview-dossier-link:hover .overview-dossier-label {
   color: var(--hc-text-muted);
 }
 
-.trail-icon-image {
+.history-icon-image {
   overflow: hidden;
   border: var(--divider);
   background: var(--hc-surface-tint);
 }
 
-.trail-icon-image img {
+.history-icon-image img {
   display: block;
   inline-size: 100%;
   block-size: 100%;
@@ -7819,13 +7819,13 @@ a.overview-dossier-link:hover .overview-dossier-label {
   object-position: center;
 }
 
-.trail-icon-skeleton {
+.history-icon-skeleton {
   flex: none;
   inline-size: 2rem;
   block-size: 2rem;
 }
 
-.trail-body {
+.history-body {
   flex: 1 1 0;
   min-inline-size: 0;
   display: flex;
@@ -7833,7 +7833,7 @@ a.overview-dossier-link:hover .overview-dossier-label {
   gap: var(--space-1);
 }
 
-.trail-line {
+.history-line {
   margin: 0;
   font-size: var(--hc-type-body-sm);
   line-height: var(--hc-type-body-sm-lh);
@@ -7841,30 +7841,30 @@ a.overview-dossier-link:hover .overview-dossier-label {
   overflow-wrap: anywhere;
 }
 
-.trail-action {
+.history-action {
   color: var(--hc-text-muted);
 }
 
-.trail-actor,
-.trail-target {
+.history-actor,
+.history-target {
   color: var(--hc-text-ink);
   font-weight: var(--hc-weight-strong);
   text-decoration: none;
   text-underline-offset: var(--link-underline-offset);
 }
 
-.trail-actor:hover,
-.trail-actor:focus-visible,
-.trail-target:hover,
-.trail-target:focus-visible {
+.history-actor:hover,
+.history-actor:focus-visible,
+.history-target:hover,
+.history-target:focus-visible {
   text-decoration: underline;
 }
 
-.trail-snippet {
+.history-snippet {
   --clamp-lines: 2;
 }
 
-.trail-date {
+.history-date {
   flex: none;
   color: var(--hc-text-muted);
   font-size: var(--hc-type-micro);

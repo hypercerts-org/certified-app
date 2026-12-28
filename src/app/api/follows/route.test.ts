@@ -3,15 +3,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getProjectFollowers: vi.fn(),
-  listFollows: vi.fn(),
-  listProjectsFollowed: vi.fn(),
+  getFollows: vi.fn(),
+  getFollowedProjects: vi.fn(),
   logError: vi.fn(),
 }));
 
 vi.mock("@/server/hypercerts/queries", () => ({
   getProjectFollowers: mocks.getProjectFollowers,
-  listFollows: mocks.listFollows,
-  listProjectsFollowed: mocks.listProjectsFollowed,
+  getFollows: mocks.getFollows,
+  getFollowedProjects: mocks.getFollowedProjects,
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
@@ -40,13 +40,13 @@ describe("GET /api/follows", () => {
         )
       ).status,
     ).toBe(400);
-    expect(mocks.listFollows).not.toHaveBeenCalled();
-    expect(mocks.listProjectsFollowed).not.toHaveBeenCalled();
+    expect(mocks.getFollows).not.toHaveBeenCalled();
+    expect(mocks.getFollowedProjects).not.toHaveBeenCalled();
     expect(mocks.getProjectFollowers).not.toHaveBeenCalled();
   });
 
   it("dispatches followers, following, projects, and project-followers with public caching", async () => {
-    mocks.listFollows.mockResolvedValueOnce({ items: [{ uri: "f1" }], cursor: "c2" });
+    mocks.getFollows.mockResolvedValueOnce({ items: [{ uri: "f1" }], cursor: "c2" });
     const r1 = await GET(
       new NextRequest(
         `http://localhost:3000/api/follows?kind=following&actor=${validDid}&cursor=c1`,
@@ -54,10 +54,10 @@ describe("GET /api/follows", () => {
     );
     expect(r1.status).toBe(200);
     expect(r1.headers.get("cache-control")).toContain("s-maxage=60");
-    expect(mocks.listFollows).toHaveBeenCalledWith(validDid, "following", "c1");
+    expect(mocks.getFollows).toHaveBeenCalledWith(validDid, "following", "c1");
     expect(await r1.json()).toEqual({ items: [{ uri: "f1" }], cursor: "c2" });
 
-    mocks.listProjectsFollowed.mockResolvedValueOnce({
+    mocks.getFollowedProjects.mockResolvedValueOnce({
       items: [{ follow: { uri: "p1" } }],
       cursor: null,
     });
@@ -65,7 +65,7 @@ describe("GET /api/follows", () => {
       new NextRequest(`http://localhost:3000/api/follows?kind=projects&actor=${validDid}`),
     );
     expect(r2.status).toBe(200);
-    expect(mocks.listProjectsFollowed).toHaveBeenCalledWith(validDid, undefined);
+    expect(mocks.getFollowedProjects).toHaveBeenCalledWith(validDid, undefined);
 
     mocks.getProjectFollowers.mockResolvedValueOnce({
       items: [{ uri: "pf1" }],
@@ -82,7 +82,7 @@ describe("GET /api/follows", () => {
   });
 
   it("returns 503 with private no-store when upstream fails", async () => {
-    mocks.listFollows.mockRejectedValueOnce(new Error("indexer unavailable"));
+    mocks.getFollows.mockRejectedValueOnce(new Error("indexer unavailable"));
     const res = await GET(
       new NextRequest(`http://localhost:3000/api/follows?kind=followers&actor=${validDid}`),
     );

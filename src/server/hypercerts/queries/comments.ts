@@ -7,11 +7,11 @@ import { COMMENT_CONTENT_TYPE, type CommentItem } from "@/lib/records/comments";
 import { logError } from "@/server/telemetry/log";
 import { tags } from "../cache";
 import { formatDate, type Page, plainText, rkeyOf, toActorCard } from "../views";
-import { type AtUri, api, chunks, publicData, read, uniqueSubjects, withHandlesIn } from "./client";
+import { type AtUri, api, chunks, requestOptions, uniqueSubjects, withHandlesIn } from "./client";
 
 const COMMENTS_PAGE_SIZE = 20;
 
-async function cachedCommentCounts(unique: string[]): Promise<Record<string, number>> {
+async function fetchCommentCounts(unique: string[]): Promise<Record<string, number>> {
   "use cache";
   cacheLife("public");
   for (const uri of unique) cacheTag(tags.context(uri));
@@ -22,7 +22,7 @@ async function cachedCommentCounts(unique: string[]): Promise<Record<string, num
       const res = await api.call(
         org.hypercerts.context.getCommentCounts,
         { subjects: batch as AtUri[] },
-        read(),
+        requestOptions(),
       );
       for (const item of res.counts) {
         counts[item.subject] = item.commentCount;
@@ -41,7 +41,7 @@ export async function getCommentCounts(subjects: string[]): Promise<Record<strin
   const unique = uniqueSubjects(subjects);
   if (unique.length === 0) return {};
   try {
-    return await cachedCommentCounts(unique);
+    return await fetchCommentCounts(unique);
   } catch (err) {
     logError("[comments] getCommentCounts failed", err, { count: unique.length });
     return {};
@@ -49,16 +49,17 @@ export async function getCommentCounts(subjects: string[]): Promise<Record<strin
 }
 
 /**
- * Lists comments (`org.hypercerts.context.attachment` with `contentType: "comment"`)
+ * Comments (`org.hypercerts.context.attachment` with `contentType: "comment"`)
  * for `subject`, newest first.
  */
-export async function listComments(
+export async function getComments(
   subject: string,
   cursor?: string,
   limit = COMMENTS_PAGE_SIZE,
 ): Promise<Page<CommentItem>> {
   "use cache";
-  publicData(tags.context(subject));
+  cacheLife("public");
+  cacheTag(tags.context(subject));
 
   const { attachments, cursor: nextCursor } = await api.call(
     org.hypercerts.context.listAttachments,
@@ -69,17 +70,15 @@ export async function listComments(
       limit,
       cursor,
     },
-    read(),
+    requestOptions(),
   );
 
   const rows: CommentItem[] = attachments.flatMap((view) => {
-    const rec = view.record as Record<string, unknown>;
+    const rec = view.record;
     const text =
-      plainText(rec.description)?.trim() ||
-      (typeof rec.shortDescription === "string" ? rec.shortDescription.trim() : "") ||
-      (typeof rec.title === "string" ? rec.title.trim() : "");
+      plainText(rec.description)?.trim() || rec.shortDescription?.trim() || rec.title.trim();
     if (!text) return [];
-    const createdAt = typeof rec.createdAt === "string" ? rec.createdAt : "";
+    const { createdAt } = rec;
     return [
       {
         uri: view.uri,
@@ -87,7 +86,7 @@ export async function listComments(
         rkey: rkeyOf(view.uri),
         text,
         createdAt,
-        date: formatDate(createdAt),
+        dateLabel: formatDate(createdAt),
         author: toActorCard(view.author),
       },
     ];

@@ -53,13 +53,16 @@ describe("toReceipt", () => {
       to: { kind: "account", did: "did:plc:org" },
       viaDid: "did:plc:maearth",
       forUri: "at://did:plc:org/org.hypercerts.collection/p1",
-      date: "19 Nov 2026",
+      dateLabel: "19 Nov 2026",
     });
   });
 
   it("keeps an anonymous sender and a wallet address apart", () => {
     expect(toReceipt(view({})).from).toEqual({ kind: "anonymous" });
-    expect(toReceipt(view({ from: { value: "0xef48" } })).from).toEqual({
+    expect(
+      toReceipt(view({ from: { $type: "org.hypercerts.funding.receipt#text", value: "0xef48" } }))
+        .from,
+    ).toEqual({
       kind: "text",
       value: "0xef48",
     });
@@ -94,13 +97,12 @@ describe("toReceipt", () => {
     }
   });
 
-  it("drops malformed DIDs and handle-authority AT-URIs from account parties (F4)", () => {
-    expect(toReceipt(view({ from: { did: "did:plc:trailing:" } })).from).toEqual({
-      kind: "anonymous",
-    });
-    expect(
-      toReceipt(view({ from: { uri: "at://example.com/org.hypercerts.claim.activity/1" } })).from,
-    ).toEqual({ kind: "anonymous" });
+  it("names no account for a record addressed by handle (F4)", () => {
+    const from = {
+      $type: "com.atproto.repo.strongRef",
+      uri: "at://example.com/org.hypercerts.claim.activity/1",
+    };
+    expect(toReceipt(view({ from })).from).toEqual({ kind: "anonymous" });
   });
 });
 

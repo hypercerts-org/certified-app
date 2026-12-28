@@ -5,21 +5,20 @@ const mocks = vi.hoisted(() => ({
   apiCall: vi.fn(),
   actorCards: vi.fn(async () => new Map()),
   withHandles: vi.fn(async <T>(cards: T[]) => cards),
-  resolveRecordTitles: vi.fn(async () => new Map()),
+  getRecordTitles: vi.fn(async () => new Map()),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("./actors", () => ({ actorCards: mocks.actorCards }));
-vi.mock("./work", () => ({ resolveRecordTitles: mocks.resolveRecordTitles }));
+vi.mock("./record-titles", () => ({ getRecordTitles: mocks.getRecordTitles }));
 vi.mock("./client", () => ({
   api: { call: mocks.apiCall },
-  publicData: vi.fn(),
-  read: () => ({}),
+  requestOptions: () => ({}),
   withHandles: mocks.withHandles,
 }));
 
-const { getFundingSummary, listReceiptsPage } = await import("./funding");
+const { getFundingSummary, getReceipts } = await import("./funding");
 
 const RECIPIENT = "did:plc:recipient111111111111111";
 const DONOR = "did:plc:donor111111111111111111111";
@@ -303,7 +302,7 @@ describe("funding queries provenance and count filtering (F3, F16, #329)", () =>
     expect(selfOnly.senderRecordedTotals).toEqual([{ currency: "USD", amount: "$10,000,000.00" }]);
   });
 
-  it("scopes listReceiptsPage by trusted authors and annotates provenance on each row", async () => {
+  it("scopes getReceipts by trusted authors and annotates provenance on each row", async () => {
     const projectUri = `at://${RECIPIENT}/org.hypercerts.collection/p1`;
     mocks.apiCall.mockResolvedValueOnce({
       receipts: [
@@ -323,7 +322,7 @@ describe("funding queries provenance and count filtering (F3, F16, #329)", () =>
       cursor: undefined,
     });
 
-    const page = await listReceiptsPage({ for: projectUri });
+    const page = await getReceipts({ for: projectUri });
     const params = mocks.apiCall.mock.calls[0]?.[1] as { forUris?: string[]; authors?: string[] };
     expect(params.forUris).toEqual([projectUri]);
     expect(params.authors).toEqual([RECIPIENT, MAEARTH_DID, GAINFOREST_DID, BIOME_TRUST_DID]);

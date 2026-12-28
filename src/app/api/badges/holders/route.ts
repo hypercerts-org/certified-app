@@ -4,7 +4,7 @@
 import type { NextRequest } from "next/server";
 import { cursorParam, isAtUri } from "@/lib/records/validate";
 import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
-import { getBadge, listBadgeHolders } from "@/server/hypercerts/queries";
+import { getBadge, getBadgeHolders } from "@/server/hypercerts/queries";
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
     // The definition says who may issue it: the same filter as the page's.
     const badge = await getBadge(uri);
     if (!badge) return jsonError("BadgeNotFound", 404);
-    const page = await listBadgeHolders(
+    const page = await getBadgeHolders(
       uri,
       response,
       badge.allowedIssuers,

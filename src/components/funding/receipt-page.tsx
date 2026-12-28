@@ -14,8 +14,6 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { notFound } from "next/navigation";
-import { cache } from "react";
 import { avatarOf, identityOf } from "@/components/accounts/actor";
 import { ReceiptRail } from "@/components/funding/receipt-rail";
 import {
@@ -36,15 +34,7 @@ import { actorHref, actorSegment } from "@/lib/navigation/routes";
 import { isEvmAddress } from "@/lib/records/validate";
 import type { ReceiptDetail } from "@/server/hypercerts/queries";
 import { type ActorCard, type ReceiptParty, toWalletTarget } from "@/server/hypercerts/views";
-import { findReceipt } from "@/server/routing/record-params";
 import { trimMetaDescription } from "@/server/seo/metadata";
-
-export type ReceiptParams = Promise<{ actor: string; rkey: string }>;
-
-/** The receipt at these params, or a 404. Shared by metadata and the page. */
-export const receiptFrom = cache(
-  async (params: ReceiptParams) => (await findReceipt(await params)) ?? notFound(),
-);
 
 /** Canonical path for a receipt, using the recorder's handle when known. */
 export function receiptCanonicalPath(receipt: ReceiptDetail): string {
@@ -78,7 +68,7 @@ export function receiptPageDescription(receipt: ReceiptDetail): string {
   else if (receipt.from.kind === "anonymous") parts.push("from an anonymous supporter");
   if (receipt.toActor) parts.push(`to ${nameOf(receipt.toActor)}`);
   if (receipt.forTitle) parts.push(`for ${receipt.forTitle}`);
-  if (receipt.date) parts.push(`on ${receipt.date}`);
+  if (receipt.dateLabel) parts.push(`on ${receipt.dateLabel}`);
   return trimMetaDescription(
     receipt.notes,
     `${parts.join(" ")}, recorded by ${recorder} on Certified.`,
@@ -144,8 +134,7 @@ function ReceiptPartyCell({
 }
 
 /** The full funding receipt page: header across the top, transfer + notes on the left, rail on the right. */
-export async function ReceiptPage({ params }: { params: ReceiptParams }) {
-  const { receipt } = await receiptFrom(params);
+export function ReceiptPage({ receipt }: { receipt: ReceiptDetail }) {
   const canonicalPath = receiptCanonicalPath(receipt);
   const title = receiptPageTitle(receipt);
   const recorderIdentity = identityOf(receipt.recorder);
@@ -153,7 +142,7 @@ export async function ReceiptPage({ params }: { params: ReceiptParams }) {
   const fallbackActor = receipt.toActor ?? receipt.fromActor ?? receipt.recorder;
   const fallbackHref = `${actorHref(fallbackActor)}/funding`;
   const showVia = Boolean(receipt.viaActor || receipt.viaText);
-  const whenIso = receipt.occurredAtIso ?? receipt.createdAtIso ?? undefined;
+  const whenIso = receipt.occurredAt ?? receipt.createdAt ?? undefined;
 
   return (
     <>
@@ -166,13 +155,13 @@ export async function ReceiptPage({ params }: { params: ReceiptParams }) {
                 <Funding size={13} aria-hidden />
                 {receipt.type ?? "Funding receipt"}
               </span>
-              {receipt.date && (
+              {receipt.dateLabel && (
                 <time
                   dateTime={whenIso}
-                  title={receipt.stampFull ?? undefined}
+                  title={receipt.dateTimeLabel ?? undefined}
                   className="receipt-date"
                 >
-                  {receipt.date}
+                  {receipt.dateLabel}
                 </time>
               )}
             </div>

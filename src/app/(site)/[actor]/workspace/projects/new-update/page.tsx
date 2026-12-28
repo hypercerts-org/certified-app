@@ -14,7 +14,7 @@ import { getActivityRecord, getProjectRecord } from "@/server/hypercerts/queries
 
 export const metadata: Metadata = { title: "Post an update", robots: { index: false } };
 
-async function resolveSubjectTitle(subjectUri: string): Promise<string | null> {
+async function getSubjectTitle(subjectUri: string): Promise<string | null> {
   const [, , , collection] = subjectUri.split("/");
   if (collection === "org.hypercerts.collection") {
     return (await getProjectRecord(subjectUri))?.title ?? null;
@@ -37,7 +37,7 @@ async function NewUpdate({
   const rawSubject = (await searchParams).subject;
   const subjectUri = typeof rawSubject === "string" ? rawSubject : "";
   if (!isAtUri(subjectUri)) notFound();
-  const title = await resolveSubjectTitle(subjectUri);
+  const title = await getSubjectTitle(subjectUri);
   const cancelHref = subjectHref(subjectUri) ?? `${workspaceHref(did)}/projects`;
 
   return (

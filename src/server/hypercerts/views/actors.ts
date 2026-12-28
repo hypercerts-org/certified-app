@@ -4,16 +4,7 @@ import "server-only";
 
 import type { app, org } from "@hypercerts-org/api";
 import { safeUrl } from "@/lib/safe-url";
-import {
-  asRecord,
-  asString,
-  avatarUrl,
-  formatDate,
-  formatMonth,
-  imageUrl,
-  isoDate,
-  plainText,
-} from "./fields";
+import { avatarUrl, formatDate, formatMonth, imageUrl, isoDate, plainText } from "./fields";
 
 /** A follow record: what unfollowing deletes. */
 export type FollowRef = { uri: string; cid: string };
@@ -34,8 +25,8 @@ export function toProfileVersion(view: ProfileView): ProfileVersion {
   return {
     uri: view.uri,
     cid: view.cid,
-    displayName: asString(view.record.displayName) ?? "",
-    description: asString(view.record.description) ?? "",
+    displayName: view.record.displayName ?? "",
+    description: view.record.description ?? "",
   };
 }
 
@@ -62,9 +53,9 @@ export interface ActorDetail extends ActorCard {
   /** The profile's website, if it has one: http(s) only (safeUrl). */
   website: string | null;
   longDescription: string | null;
+  foundedLabel: string | null;
+  /** When it was founded, as an ISO date, for structured data (JSON-LD). */
   foundedDate: string | null;
-  /** Raw ISO 8601 founding date for structured data (JSON-LD). */
-  foundedDateIso: string | null;
   /** Whether the actor's indexed view carries a primary location record. */
   hasLocation: boolean;
   /** Whether the account has a Certified profile record. */
@@ -76,7 +67,7 @@ export interface ActorDetail extends ActorCard {
   bannerUrl: string | null;
   pronouns: string | null;
   /** When the profile was created, as "Jun 2026". */
-  joined: string | null;
+  joinedLabel: string | null;
 }
 
 /** An account in a list of people: who follows, who endorsed, and when. */
@@ -85,7 +76,7 @@ export type PersonRow = {
   uri: string;
   actor: ActorCard;
   note: string | null;
-  date: string | null;
+  dateLabel: string | null;
   /** For an endorsement: its badge's title, what kind it is ("Trusted Evaluator"). */
   badge?: string | null;
   /** A received endorsement its subject hid from its profile (a "rejected" response). */
@@ -116,14 +107,12 @@ export function toActorCard(
 ): ActorCard {
   const profile = actor.profile?.record;
   const organization = "organization" in actor ? actor.organization?.record : undefined;
-  const rawHandle = "handle" in actor ? asString(actor.handle) : null;
+  const rawHandle = "handle" in actor ? actor.handle : null;
   return {
     did: actor.did,
     handle: rawHandle && rawHandle !== "handle.invalid" ? rawHandle : null,
-    displayName:
-      asString(profile?.displayName) || asString(organization?.legalName)?.trim() || actor.did,
-    description:
-      asString(profile?.description)?.trim() || plainText(organization?.longDescription) || null,
+    displayName: profile?.displayName || organization?.legalName?.trim() || actor.did,
+    description: profile?.description?.trim() || plainText(organization?.longDescription) || null,
     avatarUrl: avatarUrl(actor.did, profile?.avatar),
     isOrganization: Boolean(organization),
   };
@@ -135,27 +124,25 @@ export function toActorDetail(actor: AnyActorView): ActorDetail {
   return {
     ...toActorCard(actor),
     profile: {
-      displayName: asString(profile?.displayName) ?? "",
-      description: asString(profile?.description) ?? "",
+      displayName: profile?.displayName ?? "",
+      description: profile?.description ?? "",
     },
-    organizationTypes: Array.isArray(organization?.organizationType)
-      ? organization.organizationType.filter((t): t is string => typeof t === "string")
-      : [],
-    urls: (Array.isArray(organization?.urls) ? organization.urls : []).flatMap((entry) => {
-      const url = safeUrl(asRecord(entry)?.url);
-      return url ? [{ url, label: asString(asRecord(entry)?.label)?.trim() || null }] : [];
+    organizationTypes: organization?.organizationType ?? [],
+    urls: (organization?.urls ?? []).flatMap((link) => {
+      const url = safeUrl(link.url);
+      return url ? [{ url, label: link.label?.trim() || null }] : [];
     }),
-    legalName: asString(organization?.legalName)?.trim() || null,
+    legalName: organization?.legalName?.trim() || null,
     publicEmail: emailAddress(organization?.publicEmail),
     website: safeUrl(profile?.website),
     avatarFullUrl: imageUrl(actor.did, profile?.avatar, "avatar"),
     bannerUrl: imageUrl(actor.did, profile?.banner, "banner"),
-    pronouns: asString(profile?.pronouns),
-    joined: formatMonth(profile?.createdAt),
+    pronouns: profile?.pronouns || null,
+    joinedLabel: formatMonth(profile?.createdAt),
     longDescription: plainText(organization?.longDescription),
     // "Feb 2023", as the staging redesign shows it.
-    foundedDate: formatMonth(organization?.foundedDate),
-    foundedDateIso: isoDate(organization?.foundedDate),
+    foundedLabel: formatMonth(organization?.foundedDate),
+    foundedDate: isoDate(organization?.foundedDate),
     hasLocation: "location" in actor && Boolean(actor.location?.record),
     hasProfile: Boolean(profile),
     unlisted: organization?.visibility === "unlisted",
@@ -167,8 +154,8 @@ export function toActorDetail(actor: AnyActorView): ActorDetail {
  * plain address. Records are written by anyone; this keeps the link from
  * carrying anything else.
  */
-export function emailAddress(value: unknown): string | null {
-  const text = asString(value)?.trim();
+export function emailAddress(value: string | undefined): string | null {
+  const text = value?.trim();
   if (!text || text.length > 254) return null;
   // The part before @ without spaces, separators or a query; the domain
   // letters, digits, hyphens and dots, so the link can't carry a subject or body.
@@ -181,6 +168,6 @@ export function toFollowRow(view: FollowView): PersonRow {
     uri: view.follow.uri,
     actor: toActorCard(view),
     note: null,
-    date: formatDate(view.follow.record.createdAt),
+    dateLabel: formatDate(view.follow.record.createdAt),
   };
 }

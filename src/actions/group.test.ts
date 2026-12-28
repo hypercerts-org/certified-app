@@ -13,7 +13,7 @@ const mocks = {
   registerGroup: vi.fn(),
   forgetMemberships: vi.fn(),
   forgetGroupMembers: vi.fn(),
-  listGroupMembers: vi.fn(),
+  getGroupMembersFresh: vi.fn(),
   sdkContext: vi.fn(),
   addGroupMember: vi.fn(),
   removeGroupMember: vi.fn(),
@@ -41,7 +41,7 @@ vi.mock("@/server/groups/cgs", async (importOriginal) => {
 vi.mock("@/server/groups/cgs-members", () => ({
   forgetMemberships: (...args: unknown[]) => mocks.forgetMemberships(...args),
   forgetGroupMembers: (...args: unknown[]) => mocks.forgetGroupMembers(...args),
-  listGroupMembers: (...args: unknown[]) => mocks.listGroupMembers(...args),
+  getGroupMembersFresh: (...args: unknown[]) => mocks.getGroupMembersFresh(...args),
 }));
 vi.mock("@hypercerts-org/sdk/group", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@hypercerts-org/sdk/group")>();
@@ -122,7 +122,7 @@ beforeEach(() => {
     cid: "bafyfollow",
   });
   mocks.resolveAccountDid.mockResolvedValue(MEMBER);
-  mocks.listGroupMembers.mockResolvedValue([]);
+  mocks.getGroupMembersFresh.mockResolvedValue([]);
   mocks.sdkContext.mockResolvedValue(SDK_CONTEXT);
   mocks.addGroupMember.mockResolvedValue({ memberDid: MEMBER, role: "admin" });
   mocks.removeGroupMember.mockResolvedValue(undefined);
