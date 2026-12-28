@@ -14,6 +14,7 @@ import {
   didOf,
   type ExploreAccount,
   type ExploreProject,
+  isUnlisted,
   type Page,
   toActorCard,
   toAge,
@@ -119,8 +120,7 @@ export async function exploreProjects(options: ExploreOptions): Promise<Page<Exp
       return { rows: page.collections, cursor: page.cursor ?? null };
     },
     (collection) =>
-      isTestAccount(collection.did) ||
-      collection.author.organization?.record.visibility === "unlisted"
+      isTestAccount(collection.did) || isUnlisted(collection.author)
         ? null
         : toExploreProject(collection, now),
   );
@@ -256,7 +256,8 @@ const byCreated = <T extends { uri: string; createdAt?: string }>(views: T[]) =>
 
 /**
  * Cached featured project collections, mapped to plain JSON inside `"use cache"`
- * so no raw `@atproto/lex` CID class instances cross the cache boundary.
+ * so no raw `@atproto/lex` CID class instances cross the cache boundary. An
+ * unlisted organization's are left out, within the hour of its choosing so.
  */
 async function featuredProjects(): Promise<
   { uri: string; createdAt: string; activityUris: string[] }[]
@@ -266,7 +267,8 @@ async function featuredProjects(): Promise<
   cacheTag(tags.badge(FEATURED_BADGE));
   const projectUris = await featuredProjectUris();
   const collections = await fetchCollectionsByUris(projectUris);
-  return collections.map((project) => ({
+  const listed = collections.filter((project) => !isUnlisted(project.author));
+  return listed.map((project) => ({
     uri: project.uri,
     createdAt: typeof project.record.createdAt === "string" ? project.record.createdAt : "",
     activityUris: itemUrisOf(project.record).filter(

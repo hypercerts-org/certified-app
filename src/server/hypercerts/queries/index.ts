@@ -31,6 +31,7 @@ export {
   getActorPlace,
   getIndexedOrganizationCid,
   getIndexedProfile,
+  getUnlisted,
   hasPublishedRecords,
 } from "./actors";
 export {

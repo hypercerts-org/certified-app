@@ -26,6 +26,7 @@ export {
   type ActorDetail,
   emailAddress,
   type FollowRef,
+  isUnlisted,
   type PersonRow,
   type ProfileVersion,
   toActorCard,

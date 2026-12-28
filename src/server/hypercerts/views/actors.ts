@@ -118,6 +118,11 @@ export function toActorCard(
   };
 }
 
+/** An organization that asked not to be listed: lists and search leave it out. */
+export function isUnlisted(actor: AnyActorView): boolean {
+  return actor.organization?.record.visibility === "unlisted";
+}
+
 export function toActorDetail(actor: AnyActorView): ActorDetail {
   const organization = actor.organization?.record;
   const profile = actor.profile?.record;
@@ -145,7 +150,7 @@ export function toActorDetail(actor: AnyActorView): ActorDetail {
     foundedDate: isoDate(organization?.foundedDate),
     hasLocation: "location" in actor && Boolean(actor.location?.record),
     hasProfile: Boolean(profile),
-    unlisted: organization?.visibility === "unlisted",
+    unlisted: isUnlisted(actor),
   };
 }
 
