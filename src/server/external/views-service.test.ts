@@ -1180,7 +1180,7 @@ describe("getTrustedEvaluators", () => {
     });
 
     const dids = await getTrustedEvaluatorDids();
-    expect(mocks.readPublicRecord).toHaveBeenCalledWith(TRUSTED_EVALUATORS_URI);
+    expect(mocks.readPublicRecord).toHaveBeenCalledWith(TRUSTED_EVALUATORS_URI, { strict: true });
     expect(dids).toEqual([EVALUATOR, AUTHOR]);
     expect(cacheTag).toHaveBeenCalledWith(tags.list(TRUSTED_EVALUATORS_URI));
     expect(cacheLife).toHaveBeenCalledExactlyOnceWith("public");

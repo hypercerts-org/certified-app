@@ -6,7 +6,6 @@ import "server-only";
 import { l } from "@atproto/lex";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
-import { unstable_rethrow } from "next/navigation";
 import type {
   GraphBadgeKind,
   GraphEdge,
@@ -283,15 +282,13 @@ async function assembleKinds(
     }
   }
 
-  // Names and avatars in batches via `getActors` (100 DIDs per call).
+  // Names and avatars in batches via `getActors` (100 DIDs per call). Let
+  // batch failures throw out of `"use cache: remote"` so degraded names or
+  // missing unlisted-visibility flags are never cached for hours.
   const nodeByDid = new Map<string, GraphNode>();
   const actorPages = await Promise.all(
     chunks([...allDids], 100).map((batch) =>
-      api.call(app.certified.actor.getActors, { actors: batch }, requestOptions()).catch((err) => {
-        unstable_rethrow(err);
-        logError("[network-graph] getActors batch failed", err, { batchSize: batch.length });
-        return { actors: [] };
-      }),
+      api.call(app.certified.actor.getActors, { actors: batch }, requestOptions()),
     ),
   );
   const unlistedDids = new Set<string>();

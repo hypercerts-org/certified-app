@@ -85,7 +85,7 @@ async function fetchSenderConfirmations(
   filter: { to: string } | { for: string },
   recipientDid: string,
   recipientReceipts: readonly Receipt[],
-): Promise<{ receipts: Receipt[]; capped: boolean }> {
+): Promise<{ receipts: Receipt[]; capped: boolean; unavailable: boolean }> {
   const allSenderDids = [
     ...new Set(
       recipientReceipts.flatMap((receipt) =>
@@ -99,7 +99,7 @@ async function fetchSenderConfirmations(
       ),
     ),
   ];
-  if (allSenderDids.length === 0) return { receipts: [], capped: false };
+  if (allSenderDids.length === 0) return { receipts: [], capped: false, unavailable: false };
 
   const sendersCapped = allSenderDids.length > MAX_CONFIRMATION_SENDERS;
   const senderDids = allSenderDids.slice(0, MAX_CONFIRMATION_SENDERS);
@@ -113,7 +113,11 @@ async function fetchSenderConfirmations(
       !isTrustedFundingPlatform(receipt.recorderDid) &&
       receipt.recorderDid !== recipientDid,
   );
-  return { receipts: result.receipts, capped: sendersCapped || result.capped };
+  return {
+    receipts: result.receipts,
+    capped: sendersCapped || result.capped,
+    unavailable: result.unavailable,
+  };
 }
 
 /**
@@ -141,7 +145,6 @@ export async function getReceipts(
   cursor?: string,
 ): Promise<Page<ReceiptRow>> {
   "use cache";
-  cacheLife("public");
   cacheTag(tags.funding(Object.values(filter)[0]));
 
   const page = await api.call(
@@ -164,7 +167,9 @@ export async function getReceipts(
           recipientDid,
           receipts.map((entry) => entry.receipt),
         )
-      : { receipts: [], capped: false };
+      : { receipts: [], capped: false, unavailable: false };
+  // Never cache a degraded confirmation lookup for the full public window.
+  cacheLife(confirmationResult.unavailable ? "brief" : "public");
   const senderConfirmations = confirmationResult.receipts;
   const provenanceByUri = new Map<string, FundingProvenance>();
   if (recipientDid) {
@@ -245,7 +250,6 @@ export type FundingSummary = {
  */
 export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingSummary> {
   "use cache";
-  cacheLife("hours");
   cacheTag(tags.funding(Object.values(filter)[0]));
 
   const { items: rawReceipts, more: capped } = await readPages(
@@ -267,10 +271,12 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
   let recipientOnly: Receipt[] = [];
   let senderRecorded: Receipt[] = [];
   let confirmationCapped = false;
+  let confirmationUnavailable = false;
   if ("to" in filter || "for" in filter) {
     const recipientDid = "to" in filter ? filter.to : didOf(filter.for);
     const confirmation = await fetchSenderConfirmations(filter, recipientDid, countable);
     confirmationCapped = confirmation.capped;
+    confirmationUnavailable = confirmation.unavailable;
     const senderConfirmations = confirmation.receipts.filter((receipt) =>
       isCountableFundingReceipt(receipt),
     );
@@ -292,6 +298,9 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
   } else {
     verified = countable;
   }
+
+  // Never cache a summary with a failed sender-confirmation lookup for hours.
+  cacheLife(confirmationUnavailable ? "brief" : "hours");
 
   const donors = new Set(
     verified.flatMap((r) =>

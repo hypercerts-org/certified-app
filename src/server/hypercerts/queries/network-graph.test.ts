@@ -144,4 +144,19 @@ describe("getNetworkGraphData award flooding resistance (F32 / #342)", () => {
       `at://${TRUSTED}/app.certified.badge.award/e-public`,
     ]);
   });
+
+  it("throws when getActors fails so degraded names and unlisted visibility are never cached for hours", async () => {
+    mocks.apiCall.mockImplementation(async (_method: unknown, params: Record<string, unknown>) => {
+      if (Array.isArray(params.actors)) throw new Error("API 503");
+      const kinds = (params.badgeTypes as string[] | undefined) ?? [];
+      if (kinds[0] !== "endorsement") return { badgeAwards: [], cursor: undefined };
+      if (Array.isArray(params.authors)) return { badgeAwards: [], cursor: undefined };
+      return {
+        badgeAwards: [awardView(TRUSTED, "e-1", TARGET)],
+        cursor: undefined,
+      };
+    });
+
+    await expect(getNetworkGraphData()).rejects.toThrow("API 503");
+  });
 });

@@ -3,13 +3,14 @@ import { BIOME_TRUST_DID, GAINFOREST_DID, MAEARTH_DID } from "../views";
 
 const mocks = vi.hoisted(() => ({
   apiCall: vi.fn(),
+  cacheLife: vi.fn(),
   actorCards: vi.fn(async () => new Map()),
   withHandles: vi.fn(async <T>(cards: T[]) => cards),
   getRecordTitles: vi.fn(async () => new Map()),
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
+vi.mock("next/cache", () => ({ cacheLife: mocks.cacheLife, cacheTag: vi.fn() }));
 vi.mock("./actors", () => ({ actorCards: mocks.actorCards }));
 vi.mock("./record-titles", () => ({ getRecordTitles: mocks.getRecordTitles }));
 vi.mock("./client", () => ({
@@ -421,13 +422,15 @@ describe("funding queries provenance and count filtering (F3, F16, #329)", () =>
       cursor: undefined,
     };
 
-    // Case 1: confirmation lookup rejects -> capped: true, platform & recipient totals preserved.
+    // Case 1: confirmation lookup rejects -> capped: true, platform & recipient totals preserved,
+    // and cached only briefly (never for hours).
     mocks.apiCall.mockResolvedValueOnce(primary).mockRejectedValueOnce(new Error("upstream 503"));
     const failedSummary = await getFundingSummary({ to: RECIPIENT });
     expect(failedSummary.capped).toBe(true);
     expect(failedSummary.gifts).toBe(1);
     expect(failedSummary.totals).toEqual([{ currency: "USD", amount: "$50.00" }]);
     expect(failedSummary.recipientOnlyGifts).toBe(1);
+    expect(mocks.cacheLife).toHaveBeenLastCalledWith("brief");
 
     // Case 2: confirmation lookup hits MAX_CONFIRMATION_PAGES (20) with cursor still set -> capped: true.
     vi.clearAllMocks();
@@ -444,5 +447,6 @@ describe("funding queries provenance and count filtering (F3, F16, #329)", () =>
     expect(pagedSummary.capped).toBe(true);
     expect(pagedSummary.gifts).toBe(1);
     expect(pagedSummary.recipientOnlyGifts).toBe(1);
+    expect(mocks.cacheLife).toHaveBeenLastCalledWith("hours");
   });
 });

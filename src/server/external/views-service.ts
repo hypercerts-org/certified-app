@@ -432,7 +432,7 @@ function itemUrisToDids(itemUris: readonly string[]): string[] {
  * Hypercerts indexer doesn't have the collection indexed.
  */
 export async function readTrustedEvaluatorDidsFromPds(): Promise<string[]> {
-  const stored = await readPublicRecord(TRUSTED_EVALUATORS_URI);
+  const stored = await readPublicRecord(TRUSTED_EVALUATORS_URI, { strict: true });
   const record = asRecord(stored?.value);
   return record?.type === "list:accounts" ? itemUrisToDids(itemUrisOf(record)) : [];
 }

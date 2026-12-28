@@ -380,6 +380,7 @@ export async function findEndorsementDefinition(repo: ReadRepository): Promise<s
 /** The public record at `at://<did>/<collection>/<rkey>`, with its value, from its PDS (SSRF-safe). */
 export async function readPublicRecord(
   uri: string,
+  options?: { strict?: boolean },
 ): Promise<(StoredRecordRef & { value: unknown }) | null> {
   const parts = uri.slice("at://".length).split("/");
   if (parts.length !== 3) return null;
@@ -395,6 +396,7 @@ export async function readPublicRecord(
     );
     return record ? { uri, cid: record.cid, value: record.value } : null;
   } catch (err) {
+    if (options?.strict) throw err;
     logError("[repo-reads] public record lookup failed", err, { uri });
     return null;
   }
