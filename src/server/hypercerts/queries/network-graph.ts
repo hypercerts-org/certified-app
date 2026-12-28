@@ -25,7 +25,7 @@ import { readPages } from "@/server/hypercerts/read-pages";
 import { logError } from "@/server/telemetry/log";
 import { tags } from "../cache";
 import { awardSubject, didOf, formatDate, isAllowedBadgeIssuer, toActorCard } from "../views";
-import { type AtUri, api, chunks, type Did, read, readOrNull } from "./client";
+import { type AtUri, api, chunks, type Did, fetchOrNull, read } from "./client";
 
 /** Loaded on initial /graph visit: all endorsements, awards, and recognitions. */
 const INITIAL_GRAPH_KINDS: readonly GraphBadgeKind[] = ["endorsement", "award", "recognition"];
@@ -381,11 +381,11 @@ export async function getNetworkGraphData(): Promise<NetworkGraphData> {
   cacheLife("hours");
   cacheTag(tags.networkGraph(), tags.list(TRUSTED_EVALUATORS_URI));
 
-  // Read the trusted-evaluators list via `readOrNull` (not `"use cache"` helpers
+  // Read the trusted-evaluators list via `fetchOrNull` (not `"use cache"` helpers
   // so we never nest 60s `public` cache inside `"use cache: remote"`, and not
   // `getIndexedList` so an API outage throws instead of caching `trustedDids: []`).
   // Fall back to the owner's PDS when the indexer doesn't have it indexed.
-  const body = await readOrNull(org.hypercerts.collection.getCollection, {
+  const body = await fetchOrNull(org.hypercerts.collection.getCollection, {
     params: { uri: TRUSTED_EVALUATORS_URI as AtUri },
   });
   const rawDids = body

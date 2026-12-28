@@ -25,7 +25,7 @@ import {
 } from "../views";
 import { actorCards } from "./actors";
 import { type AtUri, api, type Did, read, withHandles } from "./client";
-import { resolveRecordTitles } from "./record-titles";
+import { getRecordTitles } from "./record-titles";
 
 // with its accounts (sender, recipient, platform, recorder) and what it is
 // for resolved. Summaries page through the receipts (the API gives no
@@ -56,7 +56,7 @@ const MAX_CONFIRMATION_SENDERS = 50;
 const MAX_CONFIRMATION_PAGES = 20;
 
 /** Pages through counterparty confirmation receipts matching `params`. */
-export async function readCounterpartyConfirmations(
+export async function fetchCounterpartyConfirmations(
   params: { to?: string[]; forUris?: AtUri[]; from?: string[]; authors: Did[] },
   filter: (receipt: Receipt) => boolean,
 ): Promise<{ receipts: Receipt[]; capped: boolean; unavailable: boolean }> {
@@ -106,7 +106,7 @@ async function fetchSenderConfirmations(
   const senderDidSet = new Set<string>(senderDids);
   const target = "to" in filter ? { to: [filter.to] } : { forUris: [filter.for as AtUri] };
 
-  const result = await readCounterpartyConfirmations(
+  const result = await fetchCounterpartyConfirmations(
     { ...target, authors: senderDids },
     (receipt) =>
       senderDidSet.has(receipt.recorderDid) &&
@@ -136,7 +136,7 @@ function isTrustedForFilter(receipt: Receipt, filter: ReceiptFilter): boolean {
 }
 
 /** A page of receipts, newest first, with their accounts and subjects. */
-export async function listReceiptsPage(
+export async function getReceipts(
   filter: ReceiptFilter,
   cursor?: string,
 ): Promise<Page<ReceiptRow>> {
@@ -184,7 +184,7 @@ export async function listReceiptsPage(
     if (receipt.forUri) forUris.push(receipt.forUri);
   }
   const [subjects, actors, recorders] = await Promise.all([
-    resolveRecordTitles(forUris),
+    getRecordTitles(forUris),
     actorCards([...dids]),
     withHandles(receipts.map((r) => r.recorder)),
   ]);

@@ -41,7 +41,7 @@ import {
   type MergedFeedState,
   timeOf,
 } from "./merged-feed";
-import { resolveRecordTitles } from "./record-titles";
+import { getRecordTitles } from "./record-titles";
 
 // Profile feed
 //
@@ -312,10 +312,10 @@ export async function getProfileFeed(did: string, cursor?: string): Promise<Page
   // arbitrary base64url strings cannot create unbounded distinct cache entries.
   const decoded = decodeMergedCursor(cursor, FEED_SOURCES);
   const canonicalCursor = decoded ? encodeMergedCursor(decoded) : undefined;
-  return cachedProfileFeed(did, canonicalCursor);
+  return fetchProfileFeed(did, canonicalCursor);
 }
 
-async function cachedProfileFeed(did: string, canonicalCursor?: string): Promise<Page<FeedRow>> {
+async function fetchProfileFeed(did: string, canonicalCursor?: string): Promise<Page<FeedRow>> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.feed(did));
@@ -395,7 +395,7 @@ async function cachedProfileFeed(did: string, canonicalCursor?: string): Promise
   }
   const [cards, resolvedRecords] = await Promise.all([
     actorCards([...dids], false),
-    resolveRecordTitles([...recordUris]),
+    getRecordTitles([...recordUris]),
   ]);
   const records = new Map<string, FeedTarget>(
     [...resolvedRecords.entries()].map(([uri, item]) => [uri, { kind: "record", uri, ...item }]),

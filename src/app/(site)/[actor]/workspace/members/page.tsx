@@ -19,7 +19,7 @@ import { nameOf } from "@/lib/format";
 import { actorHref, workspaceHref } from "@/lib/navigation/routes";
 import { SessionUnavailableError } from "@/server/auth/dal";
 import { getGroupMembers } from "@/server/groups/memberships";
-import { hydrateGroupMembers } from "@/server/groups/organizations";
+import { withActorCards } from "@/server/groups/organizations";
 import { logError } from "@/server/telemetry/log";
 
 export const metadata: Metadata = { title: "Members", robots: { index: false } };
@@ -32,7 +32,7 @@ const loadMembersState = cache(async (did: string) => {
     if (raw === null) return { status: "not-a-group" as const };
     if (raw === "expired") return { status: "expired" as const };
     const viewerRole = raw.find((member) => member.did === gate.callerDid)?.role ?? null;
-    const members = await hydrateGroupMembers(raw);
+    const members = await withActorCards(raw);
     return {
       status: "ok" as const,
       callerDid: gate.callerDid,

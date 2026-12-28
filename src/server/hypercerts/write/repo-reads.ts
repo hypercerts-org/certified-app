@@ -72,7 +72,7 @@ export async function awardedBadgeUri(repo: ReadRepository, rkey: string): Promi
   }
 }
 
-async function listRecordsFrom(
+async function getRecordsFrom(
   client: Client,
   repo: l.DidString,
   collection: l.NsidString,
@@ -96,7 +96,7 @@ export async function readRepositoryFor(
   return {
     did,
     getRecord: (collection, rkey) => getRecordFrom(client, did, collection, rkey),
-    listRecords: (collection, options) => listRecordsFrom(client, did, collection, options),
+    listRecords: (collection, options) => getRecordsFrom(client, did, collection, options),
   };
 }
 
@@ -148,12 +148,12 @@ export type OrganizationDetails = {
   langs: string[];
 };
 
-function readStrings(value: unknown): string[] {
+function toStrings(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((item): item is string => typeof item === "string" && item.trim().length > 0);
 }
 
-function readOrganizationUrls(value: unknown): OrganizationUrlItem[] {
+function toOrganizationUrls(value: unknown): OrganizationUrlItem[] {
   if (!Array.isArray(value)) return [];
   const out: OrganizationUrlItem[] = [];
   for (const item of value) {
@@ -167,7 +167,7 @@ function readOrganizationUrls(value: unknown): OrganizationUrlItem[] {
   return out;
 }
 
-function readLongDescription(value: unknown): { text: string; readOnly: boolean } {
+function toLongDescription(value: unknown): { text: string; readOnly: boolean } {
   if (!value) return { text: "", readOnly: false };
   if (typeof value === "string") return { text: value, readOnly: false };
   if (typeof value === "object") {
@@ -190,7 +190,7 @@ export async function getProfileDetails(repo: ReadRepository): Promise<ProfileDe
     description: typeof record?.description === "string" ? record.description : "",
     pronouns: typeof record?.pronouns === "string" ? record.pronouns : "",
     website: typeof record?.website === "string" ? record.website : "",
-    langs: readStrings(record?.langs),
+    langs: toStrings(record?.langs),
     avatarUrl: record?.avatar ? avatarUrl(repo.did, record.avatar) : null,
     bannerUrl: record?.banner ? imageUrl(repo.did, record.banner, "banner") : null,
   };
@@ -200,7 +200,7 @@ export async function getProfileDetails(repo: ReadRepository): Promise<ProfileDe
 export async function getOrganizationDetails(repo: ReadRepository): Promise<OrganizationDetails> {
   const current = await repo.getRecord(organization.$type, "self");
   const record = current?.value;
-  const longDesc = readLongDescription(record?.longDescription);
+  const longDesc = toLongDescription(record?.longDescription);
   const rawFounded = typeof record?.foundedDate === "string" ? record.foundedDate : "";
   const foundedDate = /^\d{4}-\d{2}-\d{2}/.test(rawFounded) ? rawFounded.slice(0, 10) : "";
   const loc = record?.location as { uri?: unknown } | undefined;
@@ -215,15 +215,15 @@ export async function getOrganizationDetails(repo: ReadRepository): Promise<Orga
     legalName: typeof record?.legalName === "string" ? record.legalName : "",
     logoUrl: record?.logo ? imageUrl(repo.did, record.logo, "card") : null,
     publicEmail: typeof record?.publicEmail === "string" ? record.publicEmail : "",
-    organizationType: readStrings(record?.organizationType),
+    organizationType: toStrings(record?.organizationType),
     foundedDate,
-    urls: readOrganizationUrls(record?.urls),
+    urls: toOrganizationUrls(record?.urls),
     locationUri: typeof loc?.uri === "string" ? loc.uri : null,
     additionalLocationUris,
     longDescription: longDesc.text,
     longDescriptionReadOnly: longDesc.readOnly,
     visibility: record?.visibility === "unlisted" ? "unlisted" : "public",
-    langs: readStrings(record?.langs),
+    langs: toStrings(record?.langs),
   };
 }
 
@@ -282,7 +282,7 @@ export async function getAttachmentForEditing(
   const current = await repo.getRecord(attachment.$type, rkey);
   if (!current) return null;
   const val = current.value;
-  const plainDesc = readLongDescription(val.description);
+  const plainDesc = toLongDescription(val.description);
   const leafletDoc =
     plainDesc.readOnly && val.description && typeof val.description === "object"
       ? asLinearDocument(lexToJson(val.description))
@@ -357,8 +357,8 @@ export async function findEndorsementDefinition(repo: ReadRepository): Promise<s
   return matches[0].uri;
 }
 
-/** Resolves a public record at `at://<did>/<collection>/<rkey>` with its value via SSRF-safe PDS read. */
-export async function resolvePublicRecord(
+/** The public record at `at://<did>/<collection>/<rkey>`, with its value, from its PDS (SSRF-safe). */
+export async function readPublicRecord(
   uri: string,
 ): Promise<(StoredRecordRef & { value: unknown }) | null> {
   const parts = uri.slice("at://".length).split("/");

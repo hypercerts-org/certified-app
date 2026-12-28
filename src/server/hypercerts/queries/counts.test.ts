@@ -9,7 +9,7 @@ import {
 } from "./badges";
 import { getNetworkCounts, getProjectCount } from "./counts";
 import {
-  getEndorsements,
+  getEndorsementSummary,
   getFollowCounts,
   getFollowerCount,
   getReceivedEndorsementCount,
@@ -172,7 +172,7 @@ it("counts every endorsement given, as the Endorsements tab and the profile rail
     const given = url.searchParams.has("authors");
     return Response.json({ badgeAwards: [], totalCount: given ? 250 : 0 });
   });
-  expect((await getEndorsements(did)).given).toBe(250);
+  expect((await getEndorsementSummary(did)).given).toBe(250);
 });
 
 it("counts several accounts' projects, endorsements and followers in one call each", async () => {

@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   actorCards: vi.fn(),
   getActorCards: vi.fn(),
   withHandles: vi.fn(),
-  resolveRecordTitles: vi.fn(),
+  getRecordTitles: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -15,7 +15,7 @@ vi.mock("./actors", () => ({
   actorCards: mocks.actorCards,
   getActorCards: mocks.getActorCards,
 }));
-vi.mock("./record-titles", () => ({ resolveRecordTitles: mocks.resolveRecordTitles }));
+vi.mock("./record-titles", () => ({ getRecordTitles: mocks.getRecordTitles }));
 vi.mock("./client", () => ({
   api: { call: mocks.apiCall },
   chunks: <T>(items: T[], size: number) => {
@@ -46,7 +46,7 @@ beforeEach(() => {
   mocks.actorCards.mockResolvedValue(new Map());
   mocks.getActorCards.mockResolvedValue([]);
   mocks.withHandles.mockImplementation(async (actors: unknown[]) => actors);
-  mocks.resolveRecordTitles.mockResolvedValue(new Map());
+  mocks.getRecordTitles.mockResolvedValue(new Map());
 });
 
 describe("workspace history cursor encoding", () => {
@@ -214,7 +214,7 @@ describe("getWorkspaceHistory", () => {
     mocks.withHandles.mockResolvedValueOnce([
       { did: peerDid, handle: "peer.org", displayName: "Peer Org", avatarUrl: null },
     ]);
-    mocks.resolveRecordTitles.mockResolvedValueOnce(
+    mocks.getRecordTitles.mockResolvedValueOnce(
       new Map([[projectUri, { title: "Coral Restoration", href: `/${peerDid}/project/proj1` }]]),
     );
 
@@ -454,7 +454,7 @@ describe("getWorkspaceHistory", () => {
     const peer = { did: peerDid, handle: "peer.org", displayName: "Peer Org", avatarUrl: null };
     mocks.actorCards.mockResolvedValueOnce(new Map([[peerDid, peer]]));
     mocks.withHandles.mockResolvedValueOnce([peer]);
-    mocks.resolveRecordTitles.mockResolvedValueOnce(
+    mocks.getRecordTitles.mockResolvedValueOnce(
       new Map([
         [
           projectUri,
@@ -768,7 +768,7 @@ describe("getCombinedWorkspaceHistory", () => {
   });
 
   it("populates imageUrl from published projects and referenced records", async () => {
-    mocks.resolveRecordTitles.mockResolvedValueOnce(
+    mocks.getRecordTitles.mockResolvedValueOnce(
       new Map([
         [
           `at://${peerDid}/org.hypercerts.collection/proj1`,

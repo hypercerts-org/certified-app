@@ -28,7 +28,7 @@ const BUILTIN_FUNDING_PLATFORM_NAMES = new Map<l.DidString, string>([
 
 const MAX_TRUSTED_FUNDING_PLATFORMS = 50;
 
-function loadTrustedFundingPlatforms(): readonly l.DidString[] {
+function readTrustedFundingPlatforms(): readonly l.DidString[] {
   const validExtra: l.DidString[] = [];
   const invalid: string[] = [];
   const raw = process.env.TRUSTED_FUNDING_RECORDERS ?? "";
@@ -49,7 +49,7 @@ function loadTrustedFundingPlatforms(): readonly l.DidString[] {
   );
 }
 
-const TRUSTED_FUNDING_PLATFORMS = loadTrustedFundingPlatforms();
+const TRUSTED_FUNDING_PLATFORMS = readTrustedFundingPlatforms();
 
 const TRUSTED_FUNDING_PLATFORM_SET = new Set<string>(TRUSTED_FUNDING_PLATFORMS);
 

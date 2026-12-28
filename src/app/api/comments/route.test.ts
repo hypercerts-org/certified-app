@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   connection: vi.fn(async () => {}),
   getActingAs: vi.fn(),
   getCommentCounts: vi.fn(),
-  listComments: vi.fn(),
+  getComments: vi.fn(),
   logError: vi.fn(),
 }));
 
@@ -19,7 +19,7 @@ vi.mock("@/server/auth/dal", () => ({
 }));
 vi.mock("@/server/hypercerts/queries", () => ({
   getCommentCounts: mocks.getCommentCounts,
-  listComments: mocks.listComments,
+  getComments: mocks.getComments,
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
@@ -33,7 +33,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.getActingAs.mockResolvedValue(actorDid);
   mocks.getCommentCounts.mockResolvedValue({});
-  mocks.listComments.mockResolvedValue({ items: [], cursor: null });
+  mocks.getComments.mockResolvedValue({ items: [], cursor: null });
 });
 
 describe("GET /api/comments", () => {
@@ -69,11 +69,11 @@ describe("GET /api/comments", () => {
   it("rejects invalid subject AT-URIs when listing comments", async () => {
     const res = await GET(new NextRequest("http://localhost:3000/api/comments?subject=bad"));
     expect(res.status).toBe(400);
-    expect(mocks.listComments).not.toHaveBeenCalled();
+    expect(mocks.getComments).not.toHaveBeenCalled();
   });
 
   it("returns paginated comments for a valid subject", async () => {
-    mocks.listComments.mockResolvedValueOnce({
+    mocks.getComments.mockResolvedValueOnce({
       items: [
         {
           uri: `at://${actorDid}/org.hypercerts.context.attachment/c1`,
@@ -101,7 +101,7 @@ describe("GET /api/comments", () => {
       ),
     );
     expect(res.status).toBe(200);
-    expect(mocks.listComments).toHaveBeenCalledWith(uriA, "c0");
+    expect(mocks.getComments).toHaveBeenCalledWith(uriA, "c0");
     const body = (await res.json()) as { items: unknown[]; cursor: string | null };
     expect(body.items).toHaveLength(1);
     expect(body.cursor).toBe("next-1");

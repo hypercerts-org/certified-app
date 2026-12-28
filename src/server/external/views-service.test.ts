@@ -7,8 +7,8 @@ const mocks = {
   getHandle: vi.fn<(did: string) => Promise<string | null>>(),
   getList: vi.fn(),
   getActorCards: vi.fn(),
-  resolveRecordTitles: vi.fn(),
-  resolvePublicRecord: vi.fn(),
+  getRecordTitles: vi.fn(),
+  readPublicRecord: vi.fn(),
   logError: vi.fn(),
 };
 
@@ -17,10 +17,10 @@ vi.mock("@/server/external/identity", () => ({ getHandle: (did: string) => mocks
 vi.mock("@/server/hypercerts/queries", () => ({
   getList: (...args: unknown[]) => mocks.getList(...args),
   getActorCards: (...args: unknown[]) => mocks.getActorCards(...args),
-  resolveRecordTitles: (...args: unknown[]) => mocks.resolveRecordTitles(...args),
+  getRecordTitles: (...args: unknown[]) => mocks.getRecordTitles(...args),
 }));
 vi.mock("@/server/hypercerts/write/repo-reads", () => ({
-  resolvePublicRecord: (...args: unknown[]) => mocks.resolvePublicRecord(...args),
+  readPublicRecord: (...args: unknown[]) => mocks.readPublicRecord(...args),
 }));
 vi.mock("@/server/telemetry/log", () => ({
   logError: (...args: unknown[]) => mocks.logError(...args),
@@ -83,7 +83,7 @@ beforeEach(() => {
   mocks.getHandle.mockImplementation(async (did) =>
     did === AUTHOR ? "author.certified.one" : null,
   );
-  mocks.resolveRecordTitles.mockResolvedValue(new Map());
+  mocks.getRecordTitles.mockResolvedValue(new Map());
 });
 
 afterEach(() => {
@@ -92,7 +92,7 @@ afterEach(() => {
 
 describe("getNetworkFeed", () => {
   it("posts the certified-network request, maps every supported view kind, hydrates actors, and resolves targets", async () => {
-    mocks.resolveRecordTitles.mockResolvedValueOnce(
+    mocks.getRecordTitles.mockResolvedValueOnce(
       new Map([[CERT_URI, { title: "Tree Planting", href: `/${AUTHOR}/activity/act1` }]]),
     );
 
@@ -284,7 +284,7 @@ describe("getNetworkFeed", () => {
       },
       limit: 20,
     });
-    expect(mocks.resolveRecordTitles).toHaveBeenCalledWith([CERT_URI, PROJECT_URI]);
+    expect(mocks.getRecordTitles).toHaveBeenCalledWith([CERT_URI, PROJECT_URI]);
     expect(mocks.getHandle).not.toHaveBeenCalled();
 
     expect(page.cursor).toBe("next-cursor-token");
@@ -601,7 +601,7 @@ describe("getNetworkFeed", () => {
     );
 
     const page = await getNetworkFeed({ viewerDid: VIEWER });
-    expect(mocks.resolveRecordTitles).toHaveBeenCalledWith([CERT_URI]);
+    expect(mocks.getRecordTitles).toHaveBeenCalledWith([CERT_URI]);
     expect(page.items).toHaveLength(3);
     expect(page.items[0]).toMatchObject({
       kind: "cert",
@@ -1040,13 +1040,13 @@ describe("getTrustedEvaluators", () => {
 
     const evaluators = await getTrustedEvaluators();
     expect(mocks.getActorCards).toHaveBeenCalledWith([EVALUATOR, AUTHOR]);
-    expect(mocks.resolvePublicRecord).not.toHaveBeenCalled();
+    expect(mocks.readPublicRecord).not.toHaveBeenCalled();
     expect(evaluators).toHaveLength(2);
   });
 
   it("falls back to the owner's PDS when the curated list is missing from the indexer", async () => {
     mocks.getList.mockResolvedValueOnce(null);
-    mocks.resolvePublicRecord.mockResolvedValueOnce({
+    mocks.readPublicRecord.mockResolvedValueOnce({
       uri: TRUSTED_EVALUATORS_URI,
       cid: "bafypds",
       value: {
@@ -1063,13 +1063,13 @@ describe("getTrustedEvaluators", () => {
     });
 
     const dids = await getTrustedEvaluatorDids();
-    expect(mocks.resolvePublicRecord).toHaveBeenCalledWith(TRUSTED_EVALUATORS_URI);
+    expect(mocks.readPublicRecord).toHaveBeenCalledWith(TRUSTED_EVALUATORS_URI);
     expect(dids).toEqual([EVALUATOR, AUTHOR]);
   });
 
   it("ignores non-account-list records on PDS fallback", async () => {
     mocks.getList.mockResolvedValueOnce(null);
-    mocks.resolvePublicRecord.mockResolvedValueOnce({
+    mocks.readPublicRecord.mockResolvedValueOnce({
       uri: TRUSTED_EVALUATORS_URI,
       cid: "bafyother",
       value: {

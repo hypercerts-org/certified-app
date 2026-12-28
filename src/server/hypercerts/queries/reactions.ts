@@ -11,8 +11,8 @@ import {
   api,
   chunks,
   type Did,
+  fetchOrNull,
   read,
-  readOrNull,
   uniqueSubjects,
   withHandles,
 } from "./client";
@@ -22,7 +22,7 @@ const REACTORS_PAGE = 30;
 type ReactionCounts = Record<ReactionKind, number>;
 type ActorReactions = Record<ReactionKind, string | null>;
 
-async function cachedReactionCounts(unique: string[]): Promise<Record<string, ReactionCounts>> {
+async function fetchReactionCounts(unique: string[]): Promise<Record<string, ReactionCounts>> {
   "use cache";
   cacheLife("public");
   for (const uri of unique) {
@@ -46,7 +46,7 @@ async function cachedReactionCounts(unique: string[]): Promise<Record<string, Re
   return counts;
 }
 
-async function cachedActorReactions(
+async function fetchActorReactions(
   actor: string,
   unique: string[],
 ): Promise<Record<string, ActorReactions>> {
@@ -85,8 +85,8 @@ export async function getReactions(
   const unique = uniqueSubjects(subjects);
   if (unique.length === 0) return {};
   const [counts, own] = await Promise.all([
-    cachedReactionCounts(unique),
-    actor.then((did) => (did ? cachedActorReactions(did, unique) : null)),
+    fetchReactionCounts(unique),
+    actor.then((did) => (did ? fetchActorReactions(did, unique) : null)),
   ]);
   const out: Record<string, Reactions> = {};
   for (const subject of unique) {
@@ -105,7 +105,7 @@ export async function getIndexedActorReaction(
   subject: string,
   kind: ReactionKind,
 ): Promise<{ uri: string; cid: string } | null> {
-  const body = await readOrNull(app.certified.feed.getActorReactions, {
+  const body = await fetchOrNull(app.certified.feed.getActorReactions, {
     params: { actor: actor as Did, subjects: [subject as AtUri] },
   });
   const hit = body?.results[0]?.[kind];
@@ -113,7 +113,7 @@ export async function getIndexedActorReaction(
 }
 
 /** One page of distinct accounts that liked or reposted `subject`, newest first. */
-export async function listReactors(
+export async function getReactors(
   subject: string,
   kind: ReactionKind,
   cursor?: string,

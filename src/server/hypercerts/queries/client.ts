@@ -77,11 +77,11 @@ function notFound(failure: { error: string; message: string }): boolean {
 }
 
 /**
- * One record read by `method` (`options` gives its params), or null when it
+ * One record fetched by `method` (`options` gives its params), or null when it
  * doesn't exist (`notFound`). Any other failure is thrown, so an outage is
  * never cached as absent.
  */
-export async function readOrNull<const M extends Query>(
+export async function fetchOrNull<const M extends Query>(
   method: Main<M>,
   options: XrpcOptions<M>,
 ): Promise<XrpcResponseBody<M> | null> {

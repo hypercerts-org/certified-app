@@ -8,11 +8,7 @@ import { skeletonSlots } from "@/components/records/cards";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/ui/route-tabs";
 import { StatRow } from "@/components/ui/stat-row";
 import { formatCount } from "@/lib/format";
-import {
-  getFundingSummary,
-  listReceiptsPage,
-  type ReceiptFilter,
-} from "@/server/hypercerts/queries";
+import { getFundingSummary, getReceipts, type ReceiptFilter } from "@/server/hypercerts/queries";
 import type { Profile } from "@/server/routing/profile-route";
 
 function Stat({ value, label }: { value: string; label: string }) {
@@ -140,7 +136,7 @@ async function Funding({
   // don't wait on a sequential round trip; slow ones still stream via Suspense.
   const summary = getFundingSummary(filter);
   summary.catch(() => {});
-  const first = await listReceiptsPage(filter);
+  const first = await getReceipts(filter);
   return (
     <div className="funding">
       {first.items.length > 0 && (

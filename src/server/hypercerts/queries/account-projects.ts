@@ -89,7 +89,7 @@ async function getWork(did: string): Promise<Work> {
           { authors: [did as Did], types: ["project"], limit: 100, cursor },
           read(),
         );
-        const items = await hydrateProjectCards(page.collections);
+        const items = await withPlaces(page.collections);
         return { items, cursor: page.cursor };
       },
       { items: MAX_WORK },
@@ -143,8 +143,8 @@ export type AccountProject = {
   involvement: Record<ProjectRole, { personal: boolean; group: boolean }>;
 };
 
-/** Only blob-backed coordinates still require another read. */
-async function hydrateProjectCards(
+/** Project cards with their places. Only coordinates stored as a blob take another read. */
+async function withPlaces(
   collections: Parameters<typeof toProjectCard>[0][],
 ): Promise<ProjectCard[]> {
   return Promise.all(
@@ -170,7 +170,7 @@ async function inlinePlace(collection: Parameters<typeof toProjectCard>[0]): Pro
   }
 }
 
-async function cachedActivitiesByUris(sortedUris: string[]): Promise<ActivityCard[]> {
+async function fetchActivityCards(sortedUris: string[]): Promise<ActivityCard[]> {
   "use cache";
   cacheLife("public");
   for (const did of new Set(sortedUris.map(didOf).filter((d): d is string => Boolean(d)))) {
@@ -197,7 +197,7 @@ async function fetchProjectsForItemUris(uris: string[]): Promise<ProjectCard[]> 
   for (const page of pages) {
     for (const collection of page.collections) byUri.set(collection.uri, collection);
   }
-  return hydrateProjectCards([...byUri.values()]);
+  return withPlaces([...byUri.values()]);
 }
 
 async function getFundedProjects(
@@ -242,7 +242,7 @@ async function getFundedProjects(
     fetchProjectsForItemUris(fundedActivityUris),
   ]);
 
-  const fundedDirect = await hydrateProjectCards(
+  const fundedDirect = await withPlaces(
     fundedDirectViews.filter((view) => view.record.type === "project"),
   );
   const fundedMap = new Map<string, ProjectCard>();
@@ -328,7 +328,7 @@ export async function getAccountProjects(
   ];
   const [extraActivities, actors] = await Promise.all([
     missingActivityUris.length > 0
-      ? cachedActivitiesByUris(missingActivityUris).catch((err) => {
+      ? fetchActivityCards(missingActivityUris).catch((err) => {
           unstable_rethrow(err);
           logError("[account projects] extra project activities lookup failed", err, {
             did,

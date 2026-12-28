@@ -35,7 +35,7 @@ import {
 } from "../views";
 import { actorCards, getActorCards } from "./actors";
 import { type AtUri, api, chunks, type Did, LIST_TYPES, read, withHandles } from "./client";
-import { resolveRecordTitles } from "./record-titles";
+import { getRecordTitles } from "./record-titles";
 
 export type WorkspaceHistoryKind =
   | "activity"
@@ -515,7 +515,7 @@ async function takeNewest<S extends string, T extends { time: number }>(
 }
 
 /** Fetches referenced attachment/update titles and their parent subject URIs in batches. */
-async function resolveAttachments(
+async function getAttachmentTitles(
   uris: string[],
 ): Promise<Map<string, { title: string; kind: string; parentUri: string | null }>> {
   const out = new Map<string, { title: string; kind: string; parentUri: string | null }>();
@@ -564,10 +564,10 @@ export async function getWorkspaceHistory(
 ): Promise<Page<WorkspaceHistoryItem>> {
   const decoded = decodeHistoryCursor(cursor);
   const canonicalCursor = decoded ? encodeHistoryCursor(decoded) : undefined;
-  return getWorkspaceHistoryCached(did, canonicalCursor);
+  return fetchWorkspaceHistory(did, canonicalCursor);
 }
 
-async function getWorkspaceHistoryCached(
+async function fetchWorkspaceHistory(
   did: string,
   cursor?: string,
 ): Promise<Page<WorkspaceHistoryItem>> {
@@ -630,14 +630,14 @@ async function getWorkspaceHistoryCached(
 
   // Resolve attachments first so their parent activity/project URIs join the main batch.
   const [attachments, cardsMap, inlineWithHandles] = await Promise.all([
-    resolveAttachments([...recordUris]),
+    getAttachmentTitles([...recordUris]),
     actorCards([...actorDids]),
     withHandles(inlineActors),
   ]);
   for (const att of attachments.values()) {
     if (att.parentUri?.startsWith("at://")) recordUris.add(att.parentUri);
   }
-  const records = await resolveRecordTitles([...recordUris]);
+  const records = await getRecordTitles([...recordUris]);
   const inlineByDid = new Map(inlineWithHandles.map((actor) => [actor.did, actor]));
 
   const linkForSubject = (

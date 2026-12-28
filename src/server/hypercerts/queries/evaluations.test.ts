@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { evaluationIndexed, getEvaluationCount, listActorEvaluations } from "./evaluations";
+import { evaluationIndexed, getActorEvaluations, getEvaluationCount } from "./evaluations";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("@/server/external/identity", () => ({
@@ -139,7 +139,7 @@ describe("evaluation queries", () => {
       throw new Error(`Unexpected request: ${url.pathname}`);
     });
 
-    const page = await listActorEvaluations(AUTHOR_DID, "page-1");
+    const page = await getActorEvaluations(AUTHOR_DID, "page-1");
     expect(page.cursor).toBe("page-2");
     expect(page.items).toHaveLength(4);
     expect(page.items[0]).toMatchObject({

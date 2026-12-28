@@ -16,7 +16,7 @@ import { formatCount, nameOf, plural } from "@/lib/format";
 import {
   getActorPlace,
   getBadgeCount,
-  getEndorsements,
+  getEndorsementSummary,
   getEvaluationCount,
   getIssuedBadgeCount,
   getListCount,
@@ -32,7 +32,7 @@ import type { ActorDetail } from "@/server/hypercerts/views";
 async function Figures({ did, base }: { did: string; base: string }) {
   await connection(); // per visit: not in the cached page (profile layout)
   const [endorsements, badges, issued, lists, evaluations, received] = await Promise.all([
-    getEndorsements(did),
+    getEndorsementSummary(did),
     getBadgeCount(did, ["accepted", "unanswered"]),
     getIssuedBadgeCount(did),
     getListCount(did),

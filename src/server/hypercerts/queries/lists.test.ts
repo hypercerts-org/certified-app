@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { getIndexedEndorsementsOf, resolveListItems } from "./lists";
+import { getIndexedEndorsementsOf, getItemsByUris } from "./lists";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 afterEach(() => vi.unstubAllGlobals());
@@ -27,7 +27,7 @@ it("batches award URIs and preserves list order, duplicates and gaps despite API
       })),
     });
   });
-  const items = await resolveListItems([a, gone, b, a]);
+  const items = await getItemsByUris([a, gone, b, a]);
   expect(batches).toEqual([[a, gone, b]]);
   expect(items.map(({ uri, kind }) => [uri, kind])).toEqual([
     [a, "badge"],
@@ -69,7 +69,7 @@ it("treats unauthorized badge awards as missing rather than misclassifying them 
       ],
     });
   });
-  const items = await resolveListItems([forged, closed]);
+  const items = await getItemsByUris([forged, closed]);
   expect(items.map(({ uri, kind }) => [uri, kind])).toEqual([
     [forged, "missing"],
     [closed, "missing"],

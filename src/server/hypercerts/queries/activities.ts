@@ -19,13 +19,13 @@ import {
   type ActivityView,
   type AtUri,
   api,
+  fetchOrNull,
   read,
-  readOrNull,
   withHandles,
   withHandlesIn,
 } from "./client";
 
-export async function listProjectActivitiesPage(options: {
+export async function getProjectActivities(options: {
   project: string;
   cursor?: string;
 }): Promise<Page<ActivityCard>> {
@@ -63,7 +63,7 @@ export async function activityIndexed(uri: string): Promise<boolean> {
 
 /** Uncached: the indexed CID of activity `uri`, or null when absent. */
 export async function getIndexedActivityCid(uri: string): Promise<string | null> {
-  const body = await readOrNull(org.hypercerts.claim.getActivity, {
+  const body = await fetchOrNull(org.hypercerts.claim.getActivity, {
     params: { uri: uri as AtUri },
   });
   return body?.activity.cid ?? null;
@@ -86,7 +86,7 @@ export async function getActivityRecord(uri: string): Promise<ActivityDetail | n
   "use cache";
   cacheTag(tags.activities(didOf(uri)));
 
-  const body = await readOrNull(org.hypercerts.claim.getActivity, {
+  const body = await fetchOrNull(org.hypercerts.claim.getActivity, {
     params: { uri: uri as AtUri },
   });
   if (!body) {

@@ -22,7 +22,7 @@ import { workspaceHref } from "@/lib/navigation/routes";
 import { SessionUnavailableError } from "@/server/auth/dal";
 // upstream: cgs-groups-with-members
 import { getGroupMembers, getMemberships } from "@/server/groups/memberships";
-import { hydrateGroupMembers, ROLE_ORDER, toOrganizations } from "@/server/groups/organizations";
+import { getOrganizations, ROLE_ORDER, withActorCards } from "@/server/groups/organizations";
 import { getActorCards } from "@/server/hypercerts/queries";
 import { logError } from "@/server/telemetry/log";
 
@@ -89,7 +89,7 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
   }
 
   const [organizations, rawMembersList] = await Promise.all([
-    toOrganizations(memberships),
+    getOrganizations(memberships),
     Promise.all(
       memberships.map(async (m) => {
         const raw = await getGroupMembers(m.groupDid as l.DidString).catch((err) => {
@@ -115,7 +115,7 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
           (
             await getActorCards(allMemberDids).catch((err) => {
               unstable_rethrow(err);
-              logError("[workspace/groups] group members hydration failed", err, {
+              logError("[workspace/groups] group member cards failed", err, {
                 count: allMemberDids.length,
               });
               return [];
@@ -135,7 +135,7 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
   const entries: WorkspaceGroupEntry[] = await Promise.all(
     sorted.map(async (group) => {
       const rawMembers = rawMembersByGroup.get(group.did) ?? null;
-      const members = rawMembers ? await hydrateGroupMembers(rawMembers, memberCards) : null;
+      const members = rawMembers ? await withActorCards(rawMembers, memberCards) : null;
       return { group, members };
     }),
   );

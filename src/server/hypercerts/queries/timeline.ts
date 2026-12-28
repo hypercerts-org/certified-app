@@ -30,12 +30,12 @@ import {
   api,
   blobBases,
   fetchActivitiesByUris,
+  fetchOrNull,
   needsBlobBase,
   read,
-  readOrNull,
   withHandlesIn,
 } from "./client";
-import { hydrateEvaluations } from "./evaluations";
+import { withFilesAndHandles } from "./evaluations";
 import { giftEvent, groupFeed } from "./profile-feed";
 import { getProjectRecord } from "./projects";
 
@@ -64,7 +64,7 @@ async function getEvaluations(uri: string | string[]): Promise<Evaluation[]> {
     { subjects: subjectsFor(uri), sortDirection: "desc", limit: 50 },
     read(),
   );
-  return hydrateEvaluations(evaluations);
+  return withFilesAndHandles(evaluations);
 }
 
 /** The measurements of record `uri` (or of several records), newest first. */
@@ -297,7 +297,7 @@ export async function getTimeline(uri: string): Promise<TimelineItem[]> {
 
 /** Uncached: whether attachment `uri` is indexed by the Hypercerts API. */
 export async function attachmentIndexed(uri: string): Promise<boolean> {
-  const body = await readOrNull(org.hypercerts.context.getAttachment, {
+  const body = await fetchOrNull(org.hypercerts.context.getAttachment, {
     params: { uri: uri as AtUri },
   });
   return body !== null;
@@ -305,7 +305,7 @@ export async function attachmentIndexed(uri: string): Promise<boolean> {
 
 /** Uncached: the indexed CID of attachment `uri`, or null when not yet indexed. */
 export async function getIndexedAttachmentCid(uri: string): Promise<string | null> {
-  const body = await readOrNull(org.hypercerts.context.getAttachment, {
+  const body = await fetchOrNull(org.hypercerts.context.getAttachment, {
     params: { uri: uri as AtUri },
   });
   return body?.attachment.cid ?? null;

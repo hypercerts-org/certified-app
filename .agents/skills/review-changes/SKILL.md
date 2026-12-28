@@ -165,7 +165,7 @@ cite file and line for each finding.
   100-row page to answer yes or no.
 - A3b. Reuse an answer the page already asked for: a cached function called
   with the same arguments shares one cache entry, different arguments don't.
-  Prefer the existing call (`getRecordCounts`, `getEndorsements`) over a
+  Prefer the existing call (`getRecordCounts`, `getEndorsementSummary`) over a
   near-copy.
 - A4. A count shown to users comes from the API's total, not from
   `rows.length` of a capped page.

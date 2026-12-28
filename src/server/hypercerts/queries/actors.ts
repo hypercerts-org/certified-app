@@ -17,7 +17,7 @@ import {
   toActorDetail,
   toProfileVersion,
 } from "../views";
-import { api, chunks, type Did, placeOf, read, readOrNull, withHandles } from "./client";
+import { api, chunks, type Did, fetchOrNull, placeOf, read, withHandles } from "./client";
 
 /** Share one verified projection across profile, location and exact search reads. */
 export async function fetchActor(identifier: string) {
@@ -30,7 +30,7 @@ export async function fetchActor(identifier: string) {
   const id = isDid ? identifier : identifier.toLowerCase();
   if (!isDid) cacheTag(tags.handle(id));
   // DID reads still return an empty projection for accounts outside the index.
-  const body = await readOrNull(app.certified.actor.getActor, {
+  const body = await fetchOrNull(app.certified.actor.getActor, {
     params: { actor: id as l.AtIdentifierString },
   });
   if (!body) {
@@ -131,7 +131,7 @@ export async function getActorPlace(identifier: string): Promise<Place | null> {
  * before expiring tags; a cached answer could confirm nothing.
  */
 export async function getIndexedProfile(did: string): Promise<ProfileVersion | null> {
-  const body = await readOrNull(app.certified.actor.getProfile, {
+  const body = await fetchOrNull(app.certified.actor.getProfile, {
     params: { actor: did as Did },
   });
   return body ? toProfileVersion(body.profile) : null;
@@ -143,7 +143,7 @@ export async function getIndexedProfile(did: string): Promise<ProfileVersion | n
  * `waitForIndex`, as profile saves poll `getIndexedProfile`.
  */
 export async function getIndexedOrganizationCid(did: string): Promise<string | null> {
-  const body = await readOrNull(app.certified.actor.getOrganization, {
+  const body = await fetchOrNull(app.certified.actor.getOrganization, {
     params: { actor: did as Did },
   });
   return body?.actor.organization?.cid ?? null;

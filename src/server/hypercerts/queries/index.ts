@@ -22,7 +22,7 @@ export {
   getActivityContributors,
   getActivityRecord,
   getIndexedActivityCid,
-  listProjectActivitiesPage,
+  getProjectActivities,
 } from "./activities";
 export {
   didOfSegment,
@@ -42,6 +42,7 @@ export {
   getAwardedBadges,
   getBadge,
   getBadgeCount,
+  getBadgeHolders,
   getBadges,
   getIndexedBadgeAwardResponse,
   getIssuedBadgeCount,
@@ -56,10 +57,9 @@ export {
   getYourBadgeCount,
   getYourBadges,
   hasAwardsTo,
-  listBadgeHolders,
 } from "./badges";
 export { chunks } from "./client";
-export { getCommentCounts, listComments } from "./comments";
+export { getCommentCounts, getComments } from "./comments";
 export {
   type Count,
   getListCount,
@@ -69,8 +69,8 @@ export {
 } from "./counts";
 export {
   evaluationIndexed,
+  getActorEvaluations,
   getEvaluationCount,
-  listActorEvaluations,
   type ProfileEvaluation,
 } from "./evaluations";
 export {
@@ -84,22 +84,22 @@ export {
 } from "./explore";
 export {
   getFundingSummary,
+  getReceipts,
   hasFunding,
   hasRecordFunding,
-  listReceiptsPage,
   type ReceiptFilter,
   type ReceiptRow,
 } from "./funding";
 export {
+  getEndorsementLists,
   getIndexedEndorsementsOf,
   getIndexedList,
   getIndexedListsByType,
   getList,
   getListItems,
-  listEndorsementListsWithItems,
-  listLists,
+  getLists,
 } from "./lists";
-export { getPlace, listSavedPlaces, type SavedPlace } from "./locations";
+export { getPlace, getSavedPlaces, type SavedPlace } from "./locations";
 export {
   getNetworkGraphData,
   getNetworkGraphKindData,
@@ -113,18 +113,21 @@ export {
   getProjectsWith,
   projectIndexed,
 } from "./projects";
-export { getIndexedActorReaction, getReactions, listReactors } from "./reactions";
+export { getIndexedActorReaction, getReactions, getReactors } from "./reactions";
 export { getReceipt, type ReceiptDetail } from "./receipt";
-export { resolveRecordTitles } from "./record-titles";
+export { getRecordTitles } from "./record-titles";
 export {
   getEndorsement,
+  getEndorsementSummary,
   getEndorsements,
   getEndorsers,
   getEntityFollow,
   getFollow,
   getFollowCounts,
+  getFollowedProjects,
   getFollowerCount,
   getFollowingCounts,
+  getFollows,
   getIndexedEndorsement,
   getIndexedEndorsements,
   getIndexedEntityFollow,
@@ -132,9 +135,6 @@ export {
   getProjectFollowerCount,
   getProjectFollowers,
   getReceivedEndorsementCount,
-  listEndorsements,
-  listFollows,
-  listProjectsFollowed,
   type PeoplePage,
   type ProjectFollowRow,
 } from "./social";

@@ -21,7 +21,7 @@ import { itemUrisOf } from "@/lib/records/lists";
 import { isAtUri, isDid } from "@/lib/records/validate";
 import { safeUrl } from "@/lib/safe-url";
 import { tags } from "@/server/hypercerts/cache";
-import { getActorCards, getList, resolveRecordTitles } from "@/server/hypercerts/queries";
+import { getActorCards, getList, getRecordTitles } from "@/server/hypercerts/queries";
 import {
   type ActorCard,
   asRecord,
@@ -31,7 +31,7 @@ import {
   formatPeriod,
   type Page,
 } from "@/server/hypercerts/views";
-import { resolvePublicRecord } from "@/server/hypercerts/write/repo-reads";
+import { readPublicRecord } from "@/server/hypercerts/write/repo-reads";
 import { logError } from "@/server/telemetry/log";
 
 const FEED_SERVICE_URL = new URL(process.env.HYPERCERTS_FEED_URL || "https://views.hypercerts.dev");
@@ -139,7 +139,7 @@ function recordRefUri(ref: unknown): string | null {
 function asNumber(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
-function toHydratedActor(raw: Record<string, unknown>): ActorCard | null {
+function toFeedActor(raw: Record<string, unknown>): ActorCard | null {
   const did = trimmed(raw.did);
   if (!did || !isDid(did)) return null;
   const rawHandle = trimmed(raw.handle);
@@ -151,15 +151,15 @@ function toHydratedActor(raw: Record<string, unknown>): ActorCard | null {
   const org = raw.isOrganization === true;
   return { did, handle, displayName, description: null, avatarUrl, isOrganization: org };
 }
-function readActorViews(rawActors: unknown[]): Map<string, ActorCard> {
+function toActorsByDid(rawActors: unknown[]): Map<string, ActorCard> {
   const actors = new Map<string, ActorCard>();
   for (const raw of rawActors) {
-    const actor = toHydratedActor(asRecord(raw) ?? {});
+    const actor = toFeedActor(asRecord(raw) ?? {});
     if (actor && !actors.has(actor.did)) actors.set(actor.did, actor);
   }
   return actors;
 }
-function readRecordViews(rawRecords: unknown[]): Map<string, Record<string, unknown>> {
+function toRecordsByUri(rawRecords: unknown[]): Map<string, Record<string, unknown>> {
   const records = new Map<string, Record<string, unknown>>();
   for (const raw of rawRecords) {
     const rec = asRecord(raw);
@@ -217,11 +217,11 @@ function fallbackTitleForAtUri(uri: string): string {
   if (collection === "org.hypercerts.collection") return "a project";
   return "a record";
 }
-async function resolveTargetLinks(uris: string[]): Promise<Map<string, FeedLink>> {
+async function getTargetLinks(uris: string[]): Promise<Map<string, FeedLink>> {
   const links = new Map<string, FeedLink>();
   if (uris.length === 0) return links;
   try {
-    for (const [uri, entry] of await resolveRecordTitles(uris)) links.set(uri, entry);
+    for (const [uri, entry] of await getRecordTitles(uris)) links.set(uri, entry);
   } catch (err) {
     logError("[feed] target link resolution failed", err);
   }
@@ -372,9 +372,9 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
     limit: query.limit ?? DEFAULT_FEED_LIMIT,
     cursor: query.cursor,
   });
-  const records = readRecordViews(rawRecords);
-  const actors = readActorViews(rawActors);
-  const targetLinks = await resolveTargetLinks(collectTargetUris(feed, records));
+  const records = toRecordsByUri(rawRecords);
+  const actors = toActorsByDid(rawActors);
+  const targetLinks = await getTargetLinks(collectTargetUris(feed, records));
   const missingActorDids = new Set<string>();
   const skippedGroups = { emptySubjects: 0 };
   const items: NetworkFeedEntry[] = [];
@@ -415,12 +415,12 @@ function itemUrisToDids(itemUris: readonly string[]): string[] {
  * Hypercerts indexer doesn't have the collection indexed.
  */
 export async function readTrustedEvaluatorDidsFromPds(): Promise<string[]> {
-  const stored = await resolvePublicRecord(TRUSTED_EVALUATORS_URI);
+  const stored = await readPublicRecord(TRUSTED_EVALUATORS_URI);
   const record = asRecord(stored?.value);
   return record?.type === "list:accounts" ? itemUrisToDids(itemUrisOf(record)) : [];
 }
 
-async function cachedTrustedEvaluatorDids(): Promise<string[]> {
+async function fetchTrustedEvaluatorDids(): Promise<string[]> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.list(TRUSTED_EVALUATORS_URI));
@@ -430,11 +430,11 @@ async function cachedTrustedEvaluatorDids(): Promise<string[]> {
   return list ? itemUrisToDids(list.itemUris) : await readTrustedEvaluatorDidsFromPds();
 }
 
-async function cachedTrustedEvaluators(): Promise<ActorCard[]> {
+async function fetchTrustedEvaluators(): Promise<ActorCard[]> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.list(TRUSTED_EVALUATORS_URI));
-  const dids = await cachedTrustedEvaluatorDids();
+  const dids = await fetchTrustedEvaluatorDids();
   if (dids.length === 0) return [];
   for (const did of dids) cacheTag(tags.actor(did));
   return await getActorCards(dids);
@@ -446,7 +446,7 @@ async function cachedTrustedEvaluators(): Promise<ActorCard[]> {
  */
 export async function getTrustedEvaluatorDids(): Promise<string[]> {
   try {
-    return await cachedTrustedEvaluatorDids();
+    return await fetchTrustedEvaluatorDids();
   } catch (err) {
     logError("[feed] trusted evaluator DIDs load failed", err);
     return [];
@@ -460,7 +460,7 @@ export async function getTrustedEvaluatorDids(): Promise<string[]> {
  */
 export async function getTrustedEvaluators(): Promise<ActorCard[]> {
   try {
-    return await cachedTrustedEvaluators();
+    return await fetchTrustedEvaluators();
   } catch (err) {
     logError("[feed] trusted evaluators load failed", err);
     return [];

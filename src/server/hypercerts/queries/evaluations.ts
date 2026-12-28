@@ -21,13 +21,13 @@ import {
   api,
   blobBases,
   type Did,
+  fetchOrNull,
   needsBlobBase,
   read,
-  readOrNull,
   withHandlesIn,
 } from "./client";
 import type { Count } from "./counts";
-import { resolveRecordTitles } from "./record-titles";
+import { getRecordTitles } from "./record-titles";
 
 /** An evaluation authored by an account, with its primary subject resolved to a link when known. */
 export type ProfileEvaluation = Evaluation & {
@@ -66,8 +66,8 @@ export async function getEvaluationCount(did: string): Promise<Count> {
   return { value: page.totalCount ?? page.evaluations.length, capped: false };
 }
 
-/** Hydrates API evaluation views with PDS blob bases (when needed) and verified author handles. */
-export async function hydrateEvaluations(
+/** Evaluations with links to their files and their authors' verified handles. */
+export async function withFilesAndHandles(
   views: org.hypercerts.context.getEvaluation.EvaluationView[],
 ): Promise<Evaluation[]> {
   const blobDids = views
@@ -95,7 +95,7 @@ export async function hydrateEvaluations(
  * file links, and subject titles/links resolved (projects, activities, profiles,
  * and organizations).
  */
-export async function listActorEvaluations(
+export async function getActorEvaluations(
   did: string,
   cursor?: string,
 ): Promise<Page<ProfileEvaluation>> {
@@ -114,7 +114,7 @@ export async function listActorEvaluations(
     read(),
   );
 
-  const evaluations = await hydrateEvaluations(out.evaluations);
+  const evaluations = await withFilesAndHandles(out.evaluations);
 
   const recordUris = new Set<string>();
   const actorDids = new Set<string>();
@@ -133,7 +133,7 @@ export async function listActorEvaluations(
   }
 
   const [records, actors] = await Promise.all([
-    resolveRecordTitles([...recordUris]),
+    getRecordTitles([...recordUris]),
     actorCards([...actorDids]),
   ]);
 
@@ -160,7 +160,7 @@ export async function listActorEvaluations(
 
 /** Uncached: whether evaluation `uri` is indexed by the Hypercerts API. */
 export async function evaluationIndexed(uri: string): Promise<boolean> {
-  const body = await readOrNull(org.hypercerts.context.getEvaluation, {
+  const body = await fetchOrNull(org.hypercerts.context.getEvaluation, {
     params: { uri: uri as AtUri },
   });
   return body !== null;

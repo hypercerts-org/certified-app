@@ -21,7 +21,7 @@ import { workspaceHref } from "@/lib/navigation/routes";
 import { readOAuthSession, SessionUnavailableError } from "@/server/auth/dal";
 import { queryGroupAuditLog } from "@/server/groups/cgs";
 import { getGroupMembers } from "@/server/groups/memberships";
-import { type AuditEntryView, hydrateAuditEntries } from "@/server/groups/organizations";
+import { type AuditEntryView, withActorNames } from "@/server/groups/organizations";
 import { logError } from "@/server/telemetry/log";
 
 export const metadata: Metadata = { title: "Activity log", robots: { index: false } };
@@ -139,7 +139,7 @@ async function ActivityLogContent({ params }: { params: Promise<{ actor: string 
   try {
     const result = await queryGroupAuditLog(session, did as l.DidString, { limit: 50 });
     cursor = result.cursor;
-    entries = await hydrateAuditEntries(result.entries);
+    entries = await withActorNames(result.entries);
   } catch (err) {
     unstable_rethrow(err);
     logError("[workspace/members/activity] audit log failed", err, { did });

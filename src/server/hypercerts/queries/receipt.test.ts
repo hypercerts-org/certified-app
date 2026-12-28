@@ -3,21 +3,21 @@ import { MAEARTH_DID } from "../views";
 
 const mocks = vi.hoisted(() => ({
   apiCall: vi.fn(),
-  readOrNull: vi.fn(),
+  fetchOrNull: vi.fn(),
   cacheLife: vi.fn(),
   actorCards: vi.fn(async () => new Map()),
   withHandles: vi.fn(async <T>(cards: T[]) => cards),
-  resolveRecordTitles: vi.fn(async () => new Map()),
+  getRecordTitles: vi.fn(async () => new Map()),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ cacheLife: mocks.cacheLife, cacheTag: vi.fn() }));
 vi.mock("./actors", () => ({ actorCards: mocks.actorCards }));
-vi.mock("./record-titles", () => ({ resolveRecordTitles: mocks.resolveRecordTitles }));
+vi.mock("./record-titles", () => ({ getRecordTitles: mocks.getRecordTitles }));
 vi.mock("./client", () => ({
   api: { call: mocks.apiCall },
   read: () => ({}),
-  readOrNull: mocks.readOrNull,
+  fetchOrNull: mocks.fetchOrNull,
   withHandles: mocks.withHandles,
 }));
 
@@ -33,7 +33,7 @@ beforeEach(() => {
 
 describe("getReceipt", () => {
   it("returns null, cached briefly, when the receipt is not found", async () => {
-    mocks.readOrNull.mockResolvedValueOnce(null);
+    mocks.fetchOrNull.mockResolvedValueOnce(null);
     const receipt = await getReceipt(`at://${MAEARTH_DID}/org.hypercerts.funding.receipt/missing`);
     expect(receipt).toBeNull();
     expect(mocks.cacheLife).toHaveBeenCalledWith("brief");
@@ -59,7 +59,7 @@ describe("getReceipt", () => {
       isOrganization: true,
     };
 
-    mocks.readOrNull.mockResolvedValueOnce({
+    mocks.fetchOrNull.mockResolvedValueOnce({
       receipt: {
         uri: `at://${MAEARTH_DID}/org.hypercerts.funding.receipt/3rec1`,
         cid: "bafyreicid1",
@@ -90,7 +90,7 @@ describe("getReceipt", () => {
         [RECIPIENT, recipientCard],
       ]),
     );
-    mocks.resolveRecordTitles.mockResolvedValueOnce(
+    mocks.getRecordTitles.mockResolvedValueOnce(
       new Map([[projectUri, { title: "Watershed Project", href: `/${RECIPIENT}/project/p1` }]]),
     );
 
@@ -124,7 +124,7 @@ describe("getReceipt", () => {
     const recipientUri = `at://${RECIPIENT}/org.hypercerts.funding.receipt/rec-both`;
     const senderUri = `at://${DONOR}/org.hypercerts.funding.receipt/don-both`;
 
-    mocks.readOrNull.mockResolvedValueOnce({
+    mocks.fetchOrNull.mockResolvedValueOnce({
       receipt: {
         uri: recipientUri,
         cid: "bafyrec",
@@ -165,7 +165,7 @@ describe("getReceipt", () => {
     expect(recDetail?.paymentRail).toBe("Custom rail");
 
     vi.clearAllMocks();
-    mocks.readOrNull.mockResolvedValueOnce({
+    mocks.fetchOrNull.mockResolvedValueOnce({
       receipt: {
         uri: senderUri,
         cid: "bafydon",
@@ -211,7 +211,7 @@ describe("getReceipt", () => {
 
   it("classifies third-party receipts as other and falls back gracefully if counterparty lookup fails", async () => {
     const otherUri = `at://${ATTACKER}/org.hypercerts.funding.receipt/other-1`;
-    mocks.readOrNull.mockResolvedValueOnce({
+    mocks.fetchOrNull.mockResolvedValueOnce({
       receipt: {
         uri: otherUri,
         cid: "bafyother",
@@ -232,7 +232,7 @@ describe("getReceipt", () => {
 
     vi.clearAllMocks();
     const recOnlyUri = `at://${RECIPIENT}/org.hypercerts.funding.receipt/rec-only`;
-    mocks.readOrNull.mockResolvedValueOnce({
+    mocks.fetchOrNull.mockResolvedValueOnce({
       receipt: {
         uri: recOnlyUri,
         cid: "bafyreconly",
@@ -257,7 +257,7 @@ describe("getReceipt", () => {
 
     // Counterparty confirmation query hits pagination cap -> propagates confirmationStatus: "capped" and caches normally.
     vi.clearAllMocks();
-    mocks.readOrNull.mockResolvedValueOnce({
+    mocks.fetchOrNull.mockResolvedValueOnce({
       receipt: {
         uri: recOnlyUri,
         cid: "bafyreconly",
@@ -287,7 +287,7 @@ describe("getReceipt", () => {
 
   it("treats blank netAmount strings as absent instead of formatting $0.00", async () => {
     const uri = `at://${MAEARTH_DID}/org.hypercerts.funding.receipt/blank-net`;
-    mocks.readOrNull.mockResolvedValueOnce({
+    mocks.fetchOrNull.mockResolvedValueOnce({
       receipt: {
         uri,
         cid: "bafyblanknet",

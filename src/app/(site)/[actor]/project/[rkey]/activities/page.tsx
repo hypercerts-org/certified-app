@@ -6,7 +6,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { ActivityList } from "@/components/records/activity-list";
 import { ActivityPostsSkeleton } from "@/components/records/cards";
-import { listProjectActivitiesPage } from "@/server/hypercerts/queries";
+import { getProjectActivities } from "@/server/hypercerts/queries";
 import { getProjectByRoute } from "@/server/routing/record-params";
 
 async function Activities({
@@ -16,7 +16,7 @@ async function Activities({
   const found = await getProjectByRoute(await params);
   if (!found) notFound();
   const { project, uri } = found;
-  const page = await listProjectActivitiesPage({ project: uri });
+  const page = await getProjectActivities({ project: uri });
   return <ActivityList initial={page} projectUri={uri} ownerDid={project.authorDid} />;
 }
 

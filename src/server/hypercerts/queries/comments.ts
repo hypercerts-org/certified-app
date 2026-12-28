@@ -11,7 +11,7 @@ import { type AtUri, api, chunks, read, uniqueSubjects, withHandlesIn } from "./
 
 const COMMENTS_PAGE_SIZE = 20;
 
-async function cachedCommentCounts(unique: string[]): Promise<Record<string, number>> {
+async function fetchCommentCounts(unique: string[]): Promise<Record<string, number>> {
   "use cache";
   cacheLife("public");
   for (const uri of unique) cacheTag(tags.context(uri));
@@ -41,7 +41,7 @@ export async function getCommentCounts(subjects: string[]): Promise<Record<strin
   const unique = uniqueSubjects(subjects);
   if (unique.length === 0) return {};
   try {
-    return await cachedCommentCounts(unique);
+    return await fetchCommentCounts(unique);
   } catch (err) {
     logError("[comments] getCommentCounts failed", err, { count: unique.length });
     return {};
@@ -49,10 +49,10 @@ export async function getCommentCounts(subjects: string[]): Promise<Record<strin
 }
 
 /**
- * Lists comments (`org.hypercerts.context.attachment` with `contentType: "comment"`)
+ * Comments (`org.hypercerts.context.attachment` with `contentType: "comment"`)
  * for `subject`, newest first.
  */
-export async function listComments(
+export async function getComments(
   subject: string,
   cursor?: string,
   limit = COMMENTS_PAGE_SIZE,

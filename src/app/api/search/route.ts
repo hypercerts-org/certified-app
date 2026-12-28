@@ -61,8 +61,8 @@ function blueskyHit({ did, handle, displayName, avatarUrl }: BlueskyProfile): Se
   };
 }
 
-/** Resolves a pasted DID (or handle) to a rich Certified or Bluesky account hit. */
-async function lookupDirectAccount(identifier: string): Promise<SearchActorHit | null> {
+/** The Certified or Bluesky account a pasted DID (or handle) names, as a search hit. */
+async function getDirectAccount(identifier: string): Promise<SearchActorHit | null> {
   const actor = await getActor(identifier).catch((err) => {
     logError("[search] direct actor lookup failed", err);
     return null;
@@ -96,7 +96,7 @@ async function searchActors(q: string, limit: number): Promise<SearchActorHit[]>
   const cleaned = q.replace(/^@/, "").trim();
   const isIdentifier = isDid(cleaned) || isHandle(cleaned);
   const [direct, certifiedPage, bsky] = await Promise.all([
-    isIdentifier ? lookupDirectAccount(cleaned) : Promise.resolve(null),
+    isIdentifier ? getDirectAccount(cleaned) : Promise.resolve(null),
     isIdentifier
       ? Promise.resolve({ items: [], cursor: null })
       : exploreAccounts({

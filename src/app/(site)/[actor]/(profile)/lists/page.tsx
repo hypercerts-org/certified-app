@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { ListChecks } from "@/components/icons";
 import { ListGroups, ListGroupsSkeleton } from "@/components/profile/profile-lists";
 import { Empty } from "@/components/ui/empty";
-import { getListCount, listLists } from "@/server/hypercerts/queries";
+import { getListCount, getLists } from "@/server/hypercerts/queries";
 import { loadProfileTab, profileTabMetadata } from "@/server/routing/profile-route";
 
 export function generateMetadata(
@@ -24,7 +24,7 @@ export function generateMetadata(
 
 async function Content({ params }: Pick<PageProps<"/[actor]/lists">, "params">) {
   const { actor, base } = await loadProfileTab(params);
-  const { lists, more } = await listLists(actor.did);
+  const { lists, more } = await getLists(actor.did);
   if (lists.length === 0) return <Empty icon={ListChecks} title="No lists yet" />;
   return (
     <div className="profile-list-page">

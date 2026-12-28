@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   apiCall: vi.fn(),
-  readOrNull: vi.fn(),
+  fetchOrNull: vi.fn(),
   getBlueskyProfiles: vi.fn(async () => []),
   resolveHandleFresh: vi.fn(async () => null),
   readTrustedEvaluatorDidsFromPds: vi.fn(async () => []),
@@ -22,7 +22,7 @@ vi.mock("./client", async (importOriginal) => {
     ...actual,
     api: { call: mocks.apiCall },
     read: () => ({}),
-    readOrNull: mocks.readOrNull,
+    fetchOrNull: mocks.fetchOrNull,
   };
 });
 
@@ -52,7 +52,7 @@ function awardView(issuer: string, id: string, subjectDid: string) {
 describe("getNetworkGraphData award flooding resistance (F32 / #342)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.readOrNull.mockResolvedValue({
+    mocks.fetchOrNull.mockResolvedValue({
       collection: {
         record: {
           items: [{ itemIdentifier: { uri: `at://${TRUSTED}/app.certified.actor.profile/self` } }],

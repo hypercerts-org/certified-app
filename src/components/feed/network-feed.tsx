@@ -67,7 +67,7 @@ function toggleInSet<T>(prev: ReadonlySet<T>, value: T): Set<T> {
   return next;
 }
 
-function resolveKinds(selectedGroups: ReadonlySet<FeedKindGroupId>): FeedEventKind[] {
+function toEventKinds(selectedGroups: ReadonlySet<FeedKindGroupId>): FeedEventKind[] {
   if (selectedGroups.size === 0) return [];
   const kinds = new Set<FeedEventKind>();
   for (const group of FEED_KIND_GROUPS) {
@@ -656,7 +656,7 @@ export function NetworkFeed({
 
   const filters: FeedFilters = {
     excludedParam: [...excluded].sort().join(","),
-    kindsParam: resolveKinds(kindGroups).sort().join(","),
+    kindsParam: toEventKinds(kindGroups).sort().join(","),
     isDefault: isDefaultFilters,
     onReset: resetFilters,
   };

@@ -24,7 +24,7 @@ vi.mock("@/server/auth/dal", () => ({
 vi.mock("@/server/groups/cgs-members", () => ({
   forgetMemberships: (...args: unknown[]) => mocks.forgetMemberships(...args),
   forgetGroupMembers: (...args: unknown[]) => mocks.forgetGroupMembers(...args),
-  listGroupMembers: vi.fn(async () => []),
+  getGroupMembersFresh: vi.fn(async () => []),
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/hypercerts/write/sdk")>();

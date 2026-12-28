@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({ withHandles: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("./actors", () => ({ actorCards: vi.fn() }));
-vi.mock("./record-titles", () => ({ resolveRecordTitles: vi.fn() }));
+vi.mock("./record-titles", () => ({ getRecordTitles: vi.fn() }));
 vi.mock("./client", () => ({
   api: { call: vi.fn() },
   isCollectionView: vi.fn(),

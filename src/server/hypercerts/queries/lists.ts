@@ -38,12 +38,12 @@ import {
   type Did,
   fetchActivitiesByUris,
   fetchCollectionsByUris,
+  fetchOrNull,
   LIST_TYPES,
   PEOPLE_PAGE,
   read,
-  readOrNull,
 } from "./client";
-import { resolveRecordTitles } from "./record-titles";
+import { getRecordTitles } from "./record-titles";
 import { getIndexedEndorsement } from "./social";
 
 const LIST_PAGE = 100;
@@ -59,7 +59,7 @@ const LIST_KIND = new Map<string, string>([
 const asListTitle = (value: unknown) =>
   typeof value === "string" && value ? value : "Untitled list";
 
-export async function listLists(did: string): Promise<{ lists: ListCard[]; more: boolean }> {
+export async function getLists(did: string): Promise<{ lists: ListCard[]; more: boolean }> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.projects(did));
@@ -101,9 +101,7 @@ type EndorsementListMembership = {
  * URIs, so Workspace → Endorsements → Given can show which lists include each
  * endorsement.
  */
-export async function listEndorsementListsWithItems(
-  did: string,
-): Promise<EndorsementListMembership[]> {
+export async function getEndorsementLists(did: string): Promise<EndorsementListMembership[]> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.projects(did));
@@ -138,7 +136,7 @@ export async function getList(did: string, rkey: string): Promise<ListDetail | n
   const uri = `at://${did}/org.hypercerts.collection/${rkey}`;
   cacheTag(tags.list(uri));
 
-  const body = await readOrNull(org.hypercerts.collection.getCollection, {
+  const body = await fetchOrNull(org.hypercerts.collection.getCollection, {
     params: { uri: uri as AtUri },
   });
   if (!body) {
@@ -242,9 +240,9 @@ export async function getIndexedEndorsementsOf(
 
 // upstream: api-collection-item-kinds
 /**
- * Resolve up to a hundred records per call, then restore the list's order.
+ * The list items `uris` name, in their order: up to a hundred records per call.
  */
-export async function resolveListItems(uris: string[], listUri?: string): Promise<ListItem[]> {
+export async function getItemsByUris(uris: string[], listUri?: string): Promise<ListItem[]> {
   "use cache";
   cacheLife("public");
   if (listUri) cacheTag(tags.list(listUri));
@@ -300,7 +298,7 @@ export async function resolveListItems(uris: string[], listUri?: string): Promis
   const [actors, subjectRecords] = await Promise.all([
     actorCards([...dids]),
     awardRecordSubjects.length > 0
-      ? resolveRecordTitles(awardRecordSubjects)
+      ? getRecordTitles(awardRecordSubjects)
       : Promise.resolve(new Map<string, { title: string; href: string }>()),
   ]);
   const now = Date.now();
@@ -363,7 +361,7 @@ export async function getListItems(list: ListDetail, offset = 0): Promise<Page<L
   const uris = list.itemUris.slice(offset, offset + LIST_ITEMS_PAGE);
   const next = offset + LIST_ITEMS_PAGE;
   return {
-    items: await resolveListItems(uris, list.uri),
+    items: await getItemsByUris(uris, list.uri),
     cursor: next < list.itemUris.length ? String(next) : null,
   };
 }

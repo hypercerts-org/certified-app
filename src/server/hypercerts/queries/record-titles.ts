@@ -6,10 +6,10 @@ import { collectionOf, didOf, rkeyOf, toActivityCard, toProjectCard } from "../v
 import { fetchActivitiesByUris, fetchCollectionsByUris } from "./client";
 
 /**
- * Lightweight title + href + image resolution for project and activity URIs
- * without hydrating author cards or handles (used by feeds and badge lists).
+ * The title, link and image of each project and activity in `uris`, without
+ * their authors (used by feeds and badge lists).
  */
-export async function resolveRecordTitles(
+export async function getRecordTitles(
   uris: string[],
 ): Promise<Map<string, { title: string; href: string; imageUrl: string | null }>> {
   const out = new Map<string, { title: string; href: string; imageUrl: string | null }>();

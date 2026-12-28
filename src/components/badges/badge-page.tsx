@@ -16,7 +16,7 @@ import { PageTitle } from "@/components/ui/page-title";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/ui/route-tabs";
 import { formatCount } from "@/lib/format";
 import { actorHref } from "@/lib/navigation/routes";
-import { listBadgeHolders } from "@/server/hypercerts/queries";
+import { getBadgeHolders } from "@/server/hypercerts/queries";
 import type { BadgeDetail } from "@/server/hypercerts/views";
 import { withAuthorHandle } from "@/server/routing/record-params";
 
@@ -72,7 +72,7 @@ export async function BadgePage({
 async function Holders({ badge, base, which }: { badge: BadgeDetail; base: string; which: Which }) {
   await connection(); // per visit: not in the cached page
   const activeResponse = which === "accepted" ? "accepted" : "unanswered";
-  const shown = await listBadgeHolders(
+  const shown = await getBadgeHolders(
     badge.uri,
     activeResponse,
     badge.allowedIssuers,

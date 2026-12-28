@@ -33,7 +33,7 @@ import {
   withHandlesIn,
 } from "./client";
 
-type Endorsements = {
+type EndorsementSummary = {
   /** Received, leaving out those the account rejected. */
   receivedCount: number;
   /** Received and hidden by the account (rejected). */
@@ -52,7 +52,7 @@ const LATEST_ENDORSEMENTS = 3;
  * Badge awards whose definition has badgeType "endorsement": counted as award
  * records (two awards to one account count as two).
  */
-export async function getEndorsements(did: string): Promise<Endorsements> {
+export async function getEndorsementSummary(did: string): Promise<EndorsementSummary> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.endorsements(did));
@@ -293,7 +293,7 @@ function toProjectFollowRow(
  * One page of the projects `did` follows (entity follows of org.hypercerts.collection),
  * newest first, with handles resolved for its authors.
  */
-export async function listProjectsFollowed(
+export async function getFollowedProjects(
   did: string,
   cursor?: string,
 ): Promise<Page<ProjectFollowRow>> {
@@ -366,7 +366,7 @@ export type PeoplePage = { rows: PersonRow[]; more: boolean };
  * subject hid from its profile are left out, unless `withHidden` (the
  * workspace, where they can be shown again), which marks them `hidden`.
  */
-export async function listEndorsements(
+export async function getEndorsements(
   did: string,
   direction: "received" | "given",
   withHidden = false,
@@ -453,7 +453,7 @@ export async function getEndorsers(
 }
 
 /** Who follows `did` ("followers") or whom it follows ("following"), newest first, one page of FOLLOWS_PAGE. */
-export async function listFollows(
+export async function getFollows(
   did: string,
   direction: "followers" | "following",
   cursor?: string,

@@ -66,10 +66,10 @@ export function toPlace(record: LocationRecord, blobText: string | null = null):
     .slice(-2)
     .join(", ");
   const value = asString(asRecord(record.location)?.string) ?? blobText?.trim() ?? null;
-  return { name, short, point: value ? readPoint(record.locationType, value) : null };
+  return { name, short, point: value ? parsePoint(record.locationType, value) : null };
 }
 
-function readPoint(type: unknown, value: string): Place["point"] {
+function parsePoint(type: unknown, value: string): Place["point"] {
   let lat: number;
   let lng: number;
   if (type === "coordinate-decimal") {

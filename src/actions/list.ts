@@ -45,9 +45,9 @@ import {
   awardedBadgeUri,
   findEndorsementDefinition,
   type ReadRepository,
+  readPublicRecord,
   readRepositoryFor,
   resolveAccountProfileRef,
-  resolvePublicRecord,
 } from "@/server/hypercerts/write/repo-reads";
 import { parseTarget } from "@/server/hypercerts/write/resolve-target";
 import { editFailureReason, sdkContext, writeTo } from "@/server/hypercerts/write/sdk";
@@ -192,7 +192,7 @@ async function resolveTargetForList(
   const resolved =
     kind === "Accounts"
       ? await resolveAccountProfileRef(target as l.DidString)
-      : await resolvePublicRecord(target);
+      : await readPublicRecord(target);
   if (!resolved) {
     return invalidInput("This item couldn't be resolved.");
   }
@@ -281,11 +281,11 @@ export async function editList(
 async function resolveLine(line: string) {
   const parsed = parseTarget(line);
   if (!parsed) return null;
-  if (parsed.kind === "uri") return resolvePublicRecord(parsed.uri);
+  if (parsed.kind === "uri") return readPublicRecord(parsed.uri);
   if (parsed.kind === "record-path") {
     const did = isDid(parsed.actor) ? parsed.actor : await getDid(parsed.actor);
     if (!did) return null;
-    return resolvePublicRecord(`at://${did}/${parsed.collection}/${parsed.rkey}`);
+    return readPublicRecord(`at://${did}/${parsed.collection}/${parsed.rkey}`);
   }
   const did = parsed.kind === "did" ? parsed.did : await getDid(parsed.handle);
   if (!did) return null;

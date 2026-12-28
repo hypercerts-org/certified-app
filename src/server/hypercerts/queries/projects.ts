@@ -14,14 +14,14 @@ import {
   toProjectCard,
   toProjectDetail,
 } from "../views";
-import { type AtUri, api, placeOf, read, readOrNull } from "./client";
+import { type AtUri, api, fetchOrNull, placeOf, read } from "./client";
 
 /** Project `uri` from the API, where a project is one type of collection. */
 async function fetchProject(uri: string) {
   "use cache";
   cacheTag(tags.project(uri));
 
-  const body = await readOrNull(org.hypercerts.collection.getCollection, {
+  const body = await fetchOrNull(org.hypercerts.collection.getCollection, {
     params: { uri: uri as AtUri },
   });
   if (!body) {
@@ -69,7 +69,7 @@ export async function projectIndexed(uri: string): Promise<boolean> {
 
 /** Uncached: the indexed CID of project `uri`, or null when absent. */
 export async function getIndexedProjectCid(uri: string): Promise<string | null> {
-  const body = await readOrNull(org.hypercerts.collection.getCollection, {
+  const body = await fetchOrNull(org.hypercerts.collection.getCollection, {
     params: { uri: uri as AtUri },
   });
   return body?.collection.cid ?? null;
