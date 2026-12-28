@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/ui/page-title";
 import { workspaceDid } from "@/components/workspace/workspace-access";
 import { editUpdateHref, subjectHref, workspaceHref } from "@/lib/navigation/routes";
 import { isAtUri, isRkey } from "@/lib/records/validate";
-import { getAttachmentForEditing } from "@/server/hypercerts/write/repo-reads";
+import { readUpdateDraft } from "@/server/hypercerts/write/repo-reads";
 
 export const metadata: Metadata = { title: "Edit update", robots: { index: false } };
 
@@ -40,7 +40,7 @@ async function EditUpdate({
       what="update"
     >
       {async (repository) => {
-        const update = await getAttachmentForEditing(repository, rkey);
+        const update = await readUpdateDraft(repository, rkey);
         if (!update) notFound();
         const subjectUri = querySubject ?? update.subjectUri;
         if (!subjectUri || !isAtUri(subjectUri)) notFound();

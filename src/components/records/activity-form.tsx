@@ -31,7 +31,7 @@ import type { Kept } from "@/server/hypercerts/write/record-drafts";
 const summaryLimit = activityFieldLimits.shortDescription.maxGraphemes;
 
 /** An existing activity to edit: its record, the version read, and its values. */
-export type ActivityEditing = {
+export type StoredActivity = {
   uri: string;
   cid: string;
   initial: ActivityDraft;
@@ -65,7 +65,7 @@ export function ActivityForm({
   selfName,
   places,
   cancelHref,
-  editing,
+  activity,
 }: {
   repo: string;
   self: string;
@@ -73,14 +73,14 @@ export function ActivityForm({
   /** The account's published places, to pick again. */
   places: SavedPlace[];
   cancelHref: string;
-  editing: ActivityEditing;
+  activity: StoredActivity;
 }) {
-  const { kept } = editing;
-  const rkey = editing.uri.split("/")[4] ?? "";
+  const { kept } = activity;
+  const rkey = activity.uri.split("/")[4] ?? "";
   const { form, formProps, failure } = useRecordForm({
-    defaultValues: editing.initial,
+    defaultValues: activity.initial,
     publish: (values) =>
-      updateActivity(repo, rkey, editing.cid, values, {
+      updateActivity(repo, rkey, activity.cid, values, {
         description: kept.description,
         workScope: kept.workScope,
       }),

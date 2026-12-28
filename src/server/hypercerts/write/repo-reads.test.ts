@@ -3,10 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import {
   awardedBadgeUri,
   findEndorsementDefinition,
-  getAttachmentForEditing,
   getOrganizationDetails,
   getProfileDetails,
   type ReadRepository,
+  readUpdateDraft,
 } from "./repo-reads";
 
 vi.mock("server-only", () => ({}));
@@ -196,7 +196,7 @@ describe("profile, organization, and attachment edit readers", () => {
       },
     });
 
-    const editable = await getAttachmentForEditing(repo, "upd1");
+    const editable = await readUpdateDraft(repo, "upd1");
     expect(editable).toMatchObject({
       cid: "bafyupd",
       title: "Field report",
@@ -209,7 +209,7 @@ describe("profile, organization, and attachment edit readers", () => {
     expect(editable?.images).toHaveLength(1);
     expect(editable?.images[0]?.cid).toBe(cid);
 
-    const external = await getAttachmentForEditing(repo, "upd2");
+    const external = await readUpdateDraft(repo, "upd2");
     expect(external).toMatchObject({
       cid: "bafyupd2",
       description: "",

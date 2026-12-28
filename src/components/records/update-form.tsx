@@ -33,7 +33,7 @@ import {
 import { IMAGE_CROP_PRESETS, MAX_RAW_CROP_BYTES } from "@/lib/images/image-crop";
 import type { LeafletBlobRef, LinearDocument } from "@/lib/leaflet/types";
 import { normalizeUrl } from "@/lib/safe-url";
-import type { EditableUpdate, EditableUpdateImage } from "@/server/hypercerts/write/repo-reads";
+import type { StoredUpdate, StoredUpdateImage } from "@/server/hypercerts/write/repo-reads";
 
 const ACCEPTED_IMAGES = "image/jpeg,image/png,image/webp";
 
@@ -49,7 +49,7 @@ type UpdateDraft = {
   description: DescriptionDraft;
   links: string[];
   /** Photos already on the update (editing) that stay. */
-  keptImages: EditableUpdateImage[];
+  keptImages: StoredUpdateImage[];
   /** Photos added here. */
   newPhotos: File[];
 };
@@ -68,7 +68,7 @@ type UpdateFormProps =
       repo: string;
       rkey: string;
       subjectUri: string;
-      initial: EditableUpdate;
+      initial: StoredUpdate;
       cancelHref: string;
     };
 
@@ -321,9 +321,9 @@ function Photos({
   onKeptChange,
   onAddedChange,
 }: {
-  kept: EditableUpdateImage[];
+  kept: StoredUpdateImage[];
   added: File[];
-  onKeptChange: (next: EditableUpdateImage[]) => void;
+  onKeptChange: (next: StoredUpdateImage[]) => void;
   onAddedChange: (next: File[]) => void;
 }) {
   const [problem, setProblem] = useState<string | null>(null);

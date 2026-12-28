@@ -251,20 +251,20 @@ export async function getOrganizationDetails(repo: ReadRepository): Promise<Orga
 // Attachment (update) editor reader
 // ---------------------------------------------------------------------------
 
-export type EditableUpdateImage = {
+export type StoredUpdateImage = {
   /** Blob CID identifying this existing image when saving edits. */
   cid: string;
   thumbnailUrl: string;
 };
 
-export type EditableUpdate = {
+export type StoredUpdate = {
   cid: string;
   title: string;
   shortDescription: string;
   description: string | LinearDocument;
   /** True when the record stores an external ref or unsupported rich format rather than inline text/Leaflet doc. */
   descriptionReadOnly: boolean;
-  images: EditableUpdateImage[];
+  images: StoredUpdateImage[];
   links: string[];
   subjectUri?: string;
 };
@@ -295,10 +295,10 @@ export function classifyAttachmentContentEntry(
 }
 
 /** Reads an `org.hypercerts.context.attachment` record from `repo`'s PDS for editing. */
-export async function getAttachmentForEditing(
+export async function readUpdateDraft(
   repo: ReadRepository,
   rkey: string,
-): Promise<EditableUpdate | null> {
+): Promise<StoredUpdate | null> {
   const current = await repo.getRecord(attachment.$type, rkey);
   if (!current) return null;
   const val = current.value;
@@ -309,7 +309,7 @@ export async function getAttachmentForEditing(
       : null;
   const description: string | LinearDocument = leafletDoc ?? plainDesc.text;
   const descriptionReadOnly = leafletDoc ? false : plainDesc.readOnly;
-  const images: EditableUpdateImage[] = [];
+  const images: StoredUpdateImage[] = [];
   const links: string[] = [];
   if (Array.isArray(val.content)) {
     for (const entry of val.content) {

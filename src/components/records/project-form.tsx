@@ -1,6 +1,6 @@
 "use client";
 
-// The project form, for a new project or (`editing`) an existing one. A
+// The project form, for a new project or (`project`) an existing one. A
 // project is an org.hypercerts.collection of type "project". Its fields are
 // validated with their schemas from the lexicon and the rules shared with the
 // server (lib/forms/project-rules, lib/forms/form-rules), on the fields and publish flow
@@ -53,7 +53,7 @@ const LABELS: Record<string, string> = {
 };
 
 /** An existing project to edit: its record, the version read, and its values. */
-export type ProjectEditing = {
+export type StoredProject = {
   uri: string;
   cid: string;
   initial: ProjectDraft;
@@ -65,24 +65,24 @@ export type ProjectEditing = {
 
 /**
  * A new project for account `repo` (the workspace's): the user's own, or an
- * organization's; or, with `editing`, one of its projects. `cancelHref` is
+ * organization's; or, with `project`, one of its projects. `cancelHref` is
  * where Cancel leads.
  */
 export function ProjectForm({
   repo,
   places,
   cancelHref,
-  editing,
+  project,
 }: {
   repo: string;
   /** The account's published places, to pick again. */
   places: SavedPlace[];
   cancelHref: string;
-  editing?: ProjectEditing;
+  project?: StoredProject;
 }) {
-  const rkey = editing?.uri.split("/")[4] ?? "";
+  const rkey = project?.uri.split("/")[4] ?? "";
   const [convertingDescription, setConvertingDescription] = useState(false);
-  const keptDescription = Boolean(editing?.keptDescription) && !convertingDescription;
+  const keptDescription = Boolean(project?.keptDescription) && !convertingDescription;
   const handleDocumentImageUpload = useCallback(
     async (file: File): Promise<LeafletBlobRef> => {
       const result = await uploadProjectDocumentImage(repo, file);
@@ -92,18 +92,18 @@ export function ProjectForm({
     [repo],
   );
   const { form, formProps, failure } = useRecordForm({
-    defaultValues: editing ? editing.initial : EMPTY,
+    defaultValues: project ? project.initial : EMPTY,
     publish: (values) =>
-      editing
-        ? updateProject(repo, rkey, editing.cid, values, keptDescription)
+      project
+        ? updateProject(repo, rkey, project.cid, values, keptDescription)
         : publishProject(repo, values),
     labelOf: fieldLabels(LABELS),
-    lost: editing
+    lost: project
       ? "We couldn't confirm whether your changes were saved. Reload the project before trying again."
       : "We couldn't confirm whether the project was published. Check your workspace before trying again.",
   });
   // A new project starts with an activity made from it, which needs a short description.
-  const summaryRequired = !editing;
+  const summaryRequired = !project;
 
   return (
     <form {...formProps} className="record-form">
@@ -159,8 +159,8 @@ export function ProjectForm({
 
             {keptDescription ? (
               <KeptField label="Description">
-                {editing?.keptDescriptionPreview && (
-                  <div className="record-form-kept-preview">{editing.keptDescriptionPreview}</div>
+                {project?.keptDescriptionPreview && (
+                  <div className="record-form-kept-preview">{project.keptDescriptionPreview}</div>
                 )}
                 <span>
                   Saved in rich-text format from another editor. It stays as it is unless you
@@ -172,7 +172,7 @@ export function ProjectForm({
                     variant="secondary"
                     size="sm"
                     onClick={() => {
-                      form.setFieldValue("description", editing?.keptDescriptionPreview ?? "");
+                      form.setFieldValue("description", project?.keptDescriptionPreview ?? "");
                       setConvertingDescription(true);
                     }}
                   >
@@ -246,10 +246,10 @@ export function ProjectForm({
         </div>
 
         <form.PublishBar
-          label={editing ? "Save changes" : "Publish project"}
+          label={project ? "Save changes" : "Publish project"}
           cancelHref={cancelHref}
           failure={failure}
-          editing={Boolean(editing)}
+          editing={Boolean(project)}
         />
       </form.AppForm>
     </form>

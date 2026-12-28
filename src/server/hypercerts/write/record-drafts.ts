@@ -298,7 +298,7 @@ async function resolveContributorHandles(dids: string[]): Promise<Map<string, st
  * its values (contributors' DIDs shown as handles where they have one), and
  * what the form keeps as stored. Null when there is no such activity.
  */
-export async function activityForEditing(repo: ReadRepository, rkey: string) {
+export async function readActivityDraft(repo: ReadRepository, rkey: string) {
   const stored = await readActivity(repo, rkey);
   if (!stored) return null;
   const { fields, location, kept } = activityFields(stored.value);
@@ -324,7 +324,7 @@ export async function activityForEditing(repo: ReadRepository, rkey: string) {
  * Project `rkey` of `repo` as the project form edits it; null when there is
  * no such project.
  */
-export async function projectForEditing(repo: ReadRepository, rkey: string) {
+export async function readProjectDraft(repo: ReadRepository, rkey: string) {
   const stored = await readProject(repo, rkey);
   if (!stored) return null;
   const { fields, location, keptDescription, keptDescriptionPreview } = projectFields(stored.value);
