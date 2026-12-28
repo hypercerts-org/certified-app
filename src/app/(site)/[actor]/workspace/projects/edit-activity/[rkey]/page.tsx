@@ -12,7 +12,7 @@ import { workspaceDid } from "@/components/workspace/workspace-access";
 import { nameOf } from "@/lib/format";
 import { activityHref, workspaceHref } from "@/lib/navigation/routes";
 import { isRkey } from "@/lib/records/validate";
-import { getActor, listSavedPlaces } from "@/server/hypercerts/queries";
+import { getActor, getSavedPlaces } from "@/server/hypercerts/queries";
 import { activityForEditing } from "@/server/hypercerts/write/record-drafts";
 
 export const metadata: Metadata = { title: "Edit activity", robots: { index: false } };
@@ -36,7 +36,7 @@ async function EditActivity({ params }: { params: Promise<{ actor: string; rkey:
         const [editing, actor, places] = await Promise.all([
           activityForEditing(repository, rkey),
           getActor(did),
-          listSavedPlaces(did),
+          getSavedPlaces(did),
         ]);
         if (!editing) notFound();
         return (

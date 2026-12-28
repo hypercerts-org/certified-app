@@ -25,8 +25,7 @@ import {
   api,
   type Did,
   fetchCollectionsByUris,
-  publicData,
-  read,
+  requestOptions,
   withHandles,
   withHandlesIn,
 } from "./client";
@@ -97,7 +96,8 @@ async function fillPage<T, R>(
 
 export async function exploreProjects(options: ExploreOptions): Promise<Page<ExploreProject>> {
   "use cache";
-  publicData(tags.explore());
+  cacheLife("public");
+  cacheTag(tags.explore());
 
   const now = Date.now();
   const { items, cursor } = await fillPage(
@@ -113,9 +113,9 @@ export async function exploreProjects(options: ExploreOptions): Promise<Page<Exp
               search: options.query,
               sortBy: options.sort === "oldest" ? "createdAt" : "relevance",
             },
-            read(),
+            requestOptions(),
           )
-        : await api.call(org.hypercerts.collection.listCollections, params, read());
+        : await api.call(org.hypercerts.collection.listCollections, params, requestOptions());
       return { rows: page.collections, cursor: page.cursor ?? null };
     },
     (collection) => (isTestAccount(collection.did) ? null : toExploreProject(collection, now)),
@@ -135,7 +135,8 @@ export async function exploreAccounts(
   options: ExploreOptions & { type: AccountType },
 ): Promise<Page<ExploreAccount>> {
   "use cache";
-  publicData(tags.explore());
+  cacheLife("public");
+  cacheTag(tags.explore());
   const now = Date.now();
 
   const cleanedQuery = options.query?.trim().replace(/^@/, "");
@@ -195,7 +196,7 @@ export async function exploreAccounts(
           excludeUnlisted: true,
           hasOrganizationRecord,
         },
-        read(),
+        requestOptions(),
       );
       return { rows: page.actors, cursor: page.cursor ?? null };
     },
@@ -221,7 +222,7 @@ const FEATURED_PAGES = 5;
 async function featuredProjectUris(): Promise<string[]> {
   const { items: awards } = await readPages(
     async (cursor) => {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.badge.listBadgeAwards,
         {
           badgeUris: [FEATURED_BADGE as AtUri],
@@ -230,9 +231,9 @@ async function featuredProjectUris(): Promise<string[]> {
           limit: 100,
           cursor,
         },
-        read(),
+        requestOptions(),
       );
-      return { items: out.badgeAwards, cursor: out.cursor };
+      return { items: page.badgeAwards, cursor: page.cursor };
     },
     { pages: FEATURED_PAGES },
   );
@@ -292,7 +293,8 @@ export async function exploreFeatured<K extends FeaturedKind>(
   sort: ExploreSort = "newest",
 ): Promise<Page<ExploreItem<K>>> {
   "use cache";
-  publicData(tags.explore());
+  cacheLife("public");
+  cacheTag(tags.explore());
   const listed = await featuredUris(kind);
   const all = sort === "oldest" ? [...listed].reverse() : listed;
   const uris = all.slice(offset, offset + limit);

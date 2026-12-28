@@ -10,7 +10,7 @@ import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 // Share images are cached as PNG bytes, not drawn per request: a `use cache`
 // function can hold bytes but not a Response. Each image route caches its
 // card for as long as the data it shows ("public"), and a record the index
-// doesn't have yet for seconds (missingData).
+// doesn't have yet for seconds ("brief").
 
 const OG_RATE_LIMIT = 60;
 const OG_RATE_WINDOW_SECONDS = 60;

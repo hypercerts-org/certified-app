@@ -9,7 +9,7 @@ import {
   PRIVATE_NO_STORE_HEADERS,
   PUBLIC_CACHE_HEADERS,
 } from "@/server/http/api-response";
-import { getCommentCounts, listComments } from "@/server/hypercerts/queries";
+import { getCommentCounts, getComments } from "@/server/hypercerts/queries";
 
 /**
  * GET /api/comments?counts=1&subjects=at://...
@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
   const cursor = cursorParam(searchParams.get("cursor"));
 
   try {
-    const page = await listComments(subject, cursor);
+    const page = await getComments(subject, cursor);
     return Response.json(page, { headers: PUBLIC_CACHE_HEADERS });
   } catch (err) {
     return apiUnavailable("[comments] GET /api/comments failed", err, {

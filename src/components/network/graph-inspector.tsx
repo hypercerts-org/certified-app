@@ -65,8 +65,8 @@ function NeighborListGroup({
               ? mutualDids.has(peer.did)
                 ? " · Mutual"
                 : ""
-              : edge.date
-                ? ` · ${edge.date}`
+              : edge.dateLabel
+                ? ` · ${edge.dateLabel}`
                 : "";
           return (
             <li key={edge.uri}>
@@ -321,9 +321,9 @@ export function GraphSelectionInspector({
           &ldquo;{activeEdge.note}&rdquo;
         </Text>
       )}
-      {activeEdge.date && (
+      {activeEdge.dateLabel && (
         <Text size="body-sm" tone="muted">
-          Issued {activeEdge.date}
+          Issued {activeEdge.dateLabel}
         </Text>
       )}
       {href && (

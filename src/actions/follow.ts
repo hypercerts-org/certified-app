@@ -105,7 +105,7 @@ function messages(kind: Kind): Record<Action, Record<ActionFailure, string>> {
 }
 
 /** Who follows what, and what to say when it goes wrong; or why it can't be followed. */
-function readRequest(input: unknown, action: Action) {
+function parseRequest(input: unknown, action: Action) {
   const checked = parseInput(WRITER_INPUT, input);
   const kind = checked && kindOf(checked.subject);
   if (!checked || !kind) return failed("invalid", messages("account")[action]);
@@ -122,7 +122,7 @@ function readRequest(input: unknown, action: Action) {
  * rather than writing a duplicate.
  */
 export async function follow(input: { repo: string; subject: string }): Promise<FollowResult> {
-  const request = readRequest(input, "follow");
+  const request = parseRequest(input, "follow");
   if (!request.ok) return request;
   const { actor, target, kind, problems } = request;
   const how = KINDS[kind];
@@ -162,7 +162,7 @@ export async function unfollow(input: {
   subject: string;
   uris: string[];
 }): Promise<UnfollowResult> {
-  const request = readRequest(input, "unfollow");
+  const request = parseRequest(input, "unfollow");
   if (!request.ok) return request;
   const { actor, target, kind, problems } = request;
   const how = KINDS[kind];

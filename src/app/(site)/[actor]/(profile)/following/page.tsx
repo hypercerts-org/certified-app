@@ -2,7 +2,7 @@
 
 import type { Metadata, ResolvingMetadata } from "next";
 import { ProfileFollowsView } from "@/components/profile/profile-list-tabs";
-import { profileTabMetadata } from "@/server/routing/profile-route";
+import { loadProfileTab, profileTabMetadata } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/following">,
@@ -13,5 +13,5 @@ export function generateMetadata(
 }
 
 export default function FollowingPage(props: PageProps<"/[actor]/following">) {
-  return <ProfileFollowsView params={props.params} tab="following" />;
+  return <ProfileFollowsView loading={loadProfileTab(props.params)} tab="following" />;
 }

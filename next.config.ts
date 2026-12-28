@@ -34,7 +34,7 @@ const nextConfig: NextConfig = {
     HTML_LIMITED_BOT_UA_RE.flags,
   ),
   partialPrefetching: true,
-  // Public, indexed data (src/server/hypercerts/queries.ts): revalidated on the
+  // Public, indexed data (src/server/hypercerts/queries/): revalidated on the
   // server every minute, dropped after an hour. The browser reuses it for five
   // minutes (stale): five minutes or more puts it in the shell every link
   // prefetches, so pages open complete. Your own saves clear the browser's
@@ -42,6 +42,9 @@ const nextConfig: NextConfig = {
   // in-app navigation, at once on a reload.
   cacheLife: {
     public: { stale: 300, revalidate: 60, expire: 3600 },
+    // An answer that may change any moment, such as a record the index doesn't
+    // have yet: kept seconds, so one just published shows as soon as it's there.
+    brief: { stale: 0, revalidate: 2, expire: 5 },
   },
   // Images are sent to the Server Actions that publish them: an activity's
   // up to 5 MB, a project's banner up to 10 MB (the lexicon's limits). The

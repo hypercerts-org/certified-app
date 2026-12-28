@@ -145,7 +145,7 @@ function listItemsFromContent(
   depth: number,
 ): LeafletListItem[] {
   if (depth >= MAX_LIST_DEPTH) return [];
-  const out: LeafletListItem[] = [];
+  const listItems: LeafletListItem[] = [];
   for (const node of content) {
     if (node.type !== "listItem") continue;
     let contentValue: LeafletListItem["content"] | undefined;
@@ -183,9 +183,9 @@ function listItemsFromContent(
         item.unorderedListChildren = { $type: BLOCK_UL, children: nestedBullet };
       }
     }
-    out.push(item);
+    listItems.push(item);
   }
-  return out;
+  return listItems;
 }
 
 function flattenInline(nodes: TipTapNode[]): { text: string; facets: Facet[] } {
@@ -233,17 +233,17 @@ function marksToFeatures(marks: TipTapMark[]): FacetFeature[] {
 
 function mergeAdjacentFacets(facets: Facet[]): Facet[] {
   if (facets.length < 2) return facets;
-  const out: Facet[] = [facets[0]];
+  const merged: Facet[] = [facets[0]];
   for (let i = 1; i < facets.length; i++) {
-    const prev = out[out.length - 1];
+    const prev = merged[merged.length - 1];
     const cur = facets[i];
     if (prev.index.byteEnd === cur.index.byteStart && featuresEqual(prev.features, cur.features)) {
       prev.index.byteEnd = cur.index.byteEnd;
     } else {
-      out.push(cur);
+      merged.push(cur);
     }
   }
-  return out;
+  return merged;
 }
 
 function featuresEqual(a: FacetFeature[], b: FacetFeature[]): boolean {

@@ -5,7 +5,6 @@ import { nameOf } from "@/lib/format";
 import { resizedImageUrl } from "@/lib/images/blob-image";
 import { safeDecode } from "@/lib/records/validate";
 import { getActor } from "@/server/hypercerts/queries";
-import { missingData } from "@/server/hypercerts/queries/client";
 import { fetchOgImageDataUrl } from "@/server/seo/og/assets";
 import { renderEntityCard } from "@/server/seo/og/card";
 import { noCardResponse, ogRateLimitedResponse, pngBytes, pngResponse } from "@/server/seo/og/png";
@@ -20,7 +19,7 @@ async function cardPng(segment: string): Promise<Uint8Array | null> {
   const id = safeDecode(segment);
   const actor = id ? await getActor(id) : null;
   if (!actor) {
-    missingData();
+    cacheLife("brief");
     return null;
   }
 

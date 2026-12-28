@@ -1,4 +1,5 @@
 // Author-scoped evaluation read queries for a profile's Evaluations tab and rail.
+import { cacheLife, cacheTag } from "next/cache";
 import "server-only";
 
 import { org } from "@hypercerts-org/api";
@@ -20,13 +21,13 @@ import {
   api,
   blobBases,
   type Did,
+  fetchOrNull,
   needsBlobBase,
-  publicData,
-  read,
-  readOrNull,
+  requestOptions,
   withHandlesIn,
 } from "./client";
-import { type Count, resolveRecordTitles } from "./work";
+import type { Count } from "./counts";
+import { getRecordTitles } from "./record-titles";
 
 /** An evaluation authored by an account, with its primary subject resolved to a link when known. */
 export type ProfileEvaluation = Evaluation & {
@@ -54,18 +55,19 @@ function actorDidOfSubject(uri: string): string | null {
 /** Count of evaluations published by `did` (1 call, for the profile tab and rail). */
 export async function getEvaluationCount(did: string): Promise<Count> {
   "use cache";
-  publicData(tags.evaluations(did));
+  cacheLife("public");
+  cacheTag(tags.evaluations(did));
 
   const page = await api.call(
     org.hypercerts.context.listEvaluations,
     { authors: [did as Did], includeTotal: true, limit: 1 },
-    read(),
+    requestOptions(),
   );
   return { value: page.totalCount ?? page.evaluations.length, capped: false };
 }
 
-/** Hydrates API evaluation views with PDS blob bases (when needed) and verified author handles. */
-export async function hydrateEvaluations(
+/** Evaluations with links to their files and their authors' verified handles. */
+export async function withFilesAndHandles(
   views: org.hypercerts.context.getEvaluation.EvaluationView[],
 ): Promise<Evaluation[]> {
   const blobDids = views
@@ -93,14 +95,15 @@ export async function hydrateEvaluations(
  * file links, and subject titles/links resolved (projects, activities, profiles,
  * and organizations).
  */
-export async function listActorEvaluations(
+export async function getActorEvaluations(
   did: string,
   cursor?: string,
 ): Promise<Page<ProfileEvaluation>> {
   "use cache";
-  publicData(tags.evaluations(did));
+  cacheLife("public");
+  cacheTag(tags.evaluations(did));
 
-  const out = await api.call(
+  const page = await api.call(
     org.hypercerts.context.listEvaluations,
     {
       authors: [did as Did],
@@ -108,10 +111,10 @@ export async function listActorEvaluations(
       limit: EVALUATIONS_PAGE,
       cursor,
     },
-    read(),
+    requestOptions(),
   );
 
-  const evaluations = await hydrateEvaluations(out.evaluations);
+  const evaluations = await withFilesAndHandles(page.evaluations);
 
   const recordUris = new Set<string>();
   const actorDids = new Set<string>();
@@ -130,7 +133,7 @@ export async function listActorEvaluations(
   }
 
   const [records, actors] = await Promise.all([
-    resolveRecordTitles([...recordUris]),
+    getRecordTitles([...recordUris]),
     actorCards([...actorDids]),
   ]);
 
@@ -152,12 +155,12 @@ export async function listActorEvaluations(
     return { ...evaluation, subject };
   });
 
-  return { items, cursor: out.cursor ?? null };
+  return { items, cursor: page.cursor ?? null };
 }
 
 /** Uncached: whether evaluation `uri` is indexed by the Hypercerts API. */
 export async function evaluationIndexed(uri: string): Promise<boolean> {
-  const body = await readOrNull(org.hypercerts.context.getEvaluation, {
+  const body = await fetchOrNull(org.hypercerts.context.getEvaluation, {
     params: { uri: uri as AtUri },
   });
   return body !== null;

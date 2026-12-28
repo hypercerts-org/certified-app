@@ -8,13 +8,13 @@ import type { ActionFailure, AppPasswordInfo, CreatedAppPassword, SimpleResult }
 
 const MAX_APP_PW_NAME = 100;
 
-/** Lists existing ATProto app passwords via the caller's elevated session. */
-export async function listPersonalAppPasswords(): Promise<
+/** The existing ATProto app passwords, via the caller's elevated session. */
+export async function getPersonalAppPasswords(): Promise<
   { ok: true; passwords: AppPasswordInfo[] } | ActionFailure
 > {
   return runWithScope(
     { kind: "personal" },
-    "listPersonalAppPasswords",
+    "getPersonalAppPasswords",
     "Couldn't load your app passwords right now.",
     async (scope) => {
       const r = await callElevated(

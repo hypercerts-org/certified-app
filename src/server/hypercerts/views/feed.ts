@@ -6,9 +6,10 @@
 
 import "server-only";
 
+import type { ActivityCard } from "./activities";
 import type { ActorCard } from "./actors";
 import type { BadgeCard } from "./badges";
-import type { ActivityCard, ProjectCard } from "./work";
+import type { ProjectCard } from "./projects";
 
 /** A badge or project as a feed row names it: its title and its page. */
 export type FeedLink = { title: string; href: string };
@@ -49,7 +50,7 @@ export type FeedTarget =
   | { kind: "wallet"; address: string; label: string; href: string | null };
 
 /** A row of the feed: one event, or a day's events of one kind together. */
-export type FeedRow = { key: string; date: string | null } & (
+export type FeedRow = { key: string; dateLabel: string | null } & (
   | { kind: "activity"; activity: ActivityCard }
   | { kind: "project"; project: ProjectCard }
   | {

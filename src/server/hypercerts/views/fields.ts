@@ -1,8 +1,9 @@
-// Reads single fields of a record (text, dates, numbers, pictures), whatever
-// shape they arrive in. The other view modules build on these.
+// Reads single fields of a record: dates, numbers, long texts and pictures.
+// The other view modules build on these.
 
 import "server-only";
 
+import { app, com, org, pub } from "@hypercerts-org/api";
 import { blobCid, blobImageUrl, type ImageSize } from "@/lib/images/blob-image";
 import { safeUrl } from "@/lib/safe-url";
 
@@ -11,17 +12,14 @@ export type Page<T> = {
   cursor: string | null;
 };
 
-type UnknownRecord = Record<string, unknown>;
+/** A date as a record holds it: ISO 8601, or absent. */
+type DateText = string | null | undefined;
 
-export function asRecord(value: unknown): UnknownRecord | null {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as UnknownRecord)
-    : null;
-}
+/** A record's long text: plain, a Leaflet document, or a reference to another record. */
+type Description = org.hypercerts.collection.Main["description"];
 
-export function asString(value: unknown): string | null {
-  return typeof value === "string" && value.length > 0 ? value : null;
-}
+/** A record's picture: a web address, or a file in the account's repository. */
+type RecordImage = org.hypercerts.collection.Main["avatar" | "banner"];
 
 // Dates are formatted once, on the server, with a fixed locale and time zone,
 // so server-rendered HTML and client hydration always agree.
@@ -37,57 +35,56 @@ const monthFormat = new Intl.DateTimeFormat("en-GB", {
 });
 
 /** "Jun 2026". */
-export function isoDate(value: unknown): string | null {
-  const raw = asString(value)?.trim();
+export function isoDate(value: DateText): string | null {
+  const raw = value?.trim();
   if (!raw) return null;
   if (/^\d{4}(-\d{2}(-\d{2})?)?$/.test(raw)) return raw;
   const date = new Date(raw);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-export function formatMonth(value: unknown): string | null {
-  const text = asString(value);
-  if (!text) return null;
-  const date = new Date(text);
+export function formatMonth(value: DateText): string | null {
+  if (!value) return null;
+  const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : monthFormat.format(date);
 }
 
-export function formatDate(value: unknown): string | null {
-  const text = asString(value);
-  if (!text) return null;
-  const date = new Date(text);
+export function formatDate(value: DateText): string | null {
+  if (!value) return null;
+  const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : dateFormat.format(date);
 }
 
-// Descriptions arrive as a plain string, an org.hypercerts.defs#descriptionString,
-// or a pub.leaflet.pages.linearDocument. The spike renders plain text only.
-export function plainText(value: unknown): string | null {
-  const direct = asString(value);
-  if (direct) return direct;
-  const record = asRecord(value);
-  if (!record) return null;
-  if (record.$type === "org.hypercerts.defs#descriptionString") return asString(record.value);
-  if (Array.isArray(record.blocks)) {
-    const paragraphs = record.blocks
-      .map((entry) => asString(asRecord(asRecord(entry)?.block)?.plaintext))
-      .filter((text): text is string => text !== null);
-    return paragraphs.length > 0 ? paragraphs.join("\n\n") : null;
+/** A description's text without its formatting; null when it has none of its own. */
+export function plainText(description: Description): string | null {
+  if (!description) return null;
+  if (org.hypercerts.defs.descriptionString.$isTypeOf(description)) {
+    return description.value || null;
   }
-  return null;
+  if (!pub.leaflet.pages.linearDocument.$isTypeOf(description)) return null;
+  const paragraphs = description.blocks.flatMap(({ block }) =>
+    "plaintext" in block && block.plaintext ? [block.plaintext] : [],
+  );
+  return paragraphs.join("\n\n") || null;
 }
 
-export function imageUrl(did: string, image: unknown, size: ImageSize): string | null {
-  const record = asRecord(image);
-  if (!record) return null;
+export function imageUrl(did: string, image: RecordImage, size: ImageSize): string | null {
+  if (!image) return null;
   // An image given as a URL loads from wherever the author says, so only
   // over https. (Blobs go through the CDN below.)
-  if (record.$type === "org.hypercerts.defs#uri") return safeUrl(record.uri, true);
-  const cid = blobCid(record.image);
+  if (org.hypercerts.defs.uri.$isTypeOf(image)) return safeUrl(image.uri, true);
+  if (
+    !org.hypercerts.defs.smallImage.$isTypeOf(image) &&
+    !org.hypercerts.defs.largeImage.$isTypeOf(image)
+  ) {
+    return null;
+  }
+  const cid = blobCid(image.image);
   return cid ? blobImageUrl(did, cid, size) : null;
 }
 
 /** An avatar or row thumbnail: the 128px square. */
-export function avatarUrl(did: string, avatar: unknown): string | null {
+export function avatarUrl(did: string, avatar: RecordImage): string | null {
   return imageUrl(did, avatar, "thumbnail");
 }
 
@@ -95,9 +92,9 @@ export function avatarUrl(did: string, avatar: unknown): string | null {
  * A badge award's subject is an account (`{ did }`) or a record
  * (`{ uri, cid }`). Returns the DID or AT-URI, or null for anything else.
  */
-export function awardSubject(subject: unknown): string | null {
-  const record = asRecord(subject);
-  return asString(record?.did) ?? asString(record?.uri);
+export function awardSubject(subject: app.certified.badge.award.Main["subject"]): string | null {
+  if (app.certified.defs.did.$isTypeOf(subject)) return subject.did;
+  return com.atproto.repo.strongRef.$isTypeOf(subject) ? subject.uri : null;
 }
 
 export const numberFormat = new Intl.NumberFormat("en", { maximumFractionDigits: 6 });
