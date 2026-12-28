@@ -32,6 +32,8 @@ vi.mock("@/server/hypercerts/write/sdk", () => ({
 }));
 vi.mock("@/server/hypercerts/write/write-access", () => ({
   authorizeWrite: mocks.authorizeWrite,
+  isPreviewLiveWriteBlocked: () => false,
+  PREVIEW_WRITE_BLOCKED: "Writes are disabled in preview deployments.",
 }));
 
 import { compareSocialGraph } from "./bluesky-sync";

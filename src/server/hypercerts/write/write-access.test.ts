@@ -13,7 +13,7 @@ vi.mock("@/server/groups/cgs-members", () => ({
   canEdit: mocks.canEdit,
 }));
 
-import { authorizeWrite } from "./write-access";
+import { authorizeWrite, isPreviewLiveWriteBlocked } from "./write-access";
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org222222222222222222222";
@@ -94,12 +94,42 @@ describe("authorizeWrite", () => {
     expect(mocks.isMember).toHaveBeenCalledWith(SESSION, ORG);
   });
 
-  it("allows preview writes when CERTIFIED_PDS_URL points at a non-production PDS", async () => {
+  it("blocks preview writes when CGS_URL points at groups.certified.app even with a staging PDS", async () => {
     vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv("CERTIFIED_PDS_URL", "https://pds.staging.certified.one");
+    vi.stubEnv("CGS_URL", "");
+    vi.stubEnv("ALLOW_PREVIEW_LIVE_WRITES", "");
+
+    expect(isPreviewLiveWriteBlocked()).toBe(true);
+    expect(await authorizeWrite(USER, "editor")).toEqual({
+      ok: false,
+      reason: "forbidden",
+      asOrg: false,
+    });
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+  });
+
+  it("fails closed on unparseable CERTIFIED_PDS_URL or CGS_URL in preview", () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("ALLOW_PREVIEW_LIVE_WRITES", "");
+
+    vi.stubEnv("CERTIFIED_PDS_URL", "not-a-url");
+    vi.stubEnv("CGS_URL", "https://groups.staging.certified.app");
+    expect(isPreviewLiveWriteBlocked()).toBe(true);
+
+    vi.stubEnv("CERTIFIED_PDS_URL", "https://pds.staging.certified.one");
+    vi.stubEnv("CGS_URL", "not-a-url");
+    expect(isPreviewLiveWriteBlocked()).toBe(true);
+  });
+
+  it("allows preview writes when both CERTIFIED_PDS_URL and CGS_URL point at non-production hosts", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("CERTIFIED_PDS_URL", "https://pds.staging.certified.one");
+    vi.stubEnv("CGS_URL", "https://groups.staging.certified.app");
     vi.stubEnv("ALLOW_PREVIEW_LIVE_WRITES", "");
     mocks.canEdit.mockResolvedValue(true);
 
+    expect(isPreviewLiveWriteBlocked()).toBe(false);
     expect(await authorizeWrite(USER, "editor")).toEqual({
       ok: true,
       session: SESSION,

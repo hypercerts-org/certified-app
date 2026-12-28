@@ -5,7 +5,7 @@ import {
   WriteOutcomeUnknownError,
   WriteRejectedError,
 } from "@hypercerts-org/sdk";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CgsAuthError } from "@/server/groups/cgs";
 
 vi.mock("server-only", () => ({}));
@@ -158,6 +158,10 @@ beforeEach(() => {
   mocks.addGroupMember.mockResolvedValue({ memberDid: MEMBER, role: "admin" });
   mocks.removeGroupMember.mockResolvedValue(undefined);
   mocks.setGroupMemberRole.mockResolvedValue({ memberDid: MEMBER, role: "member" });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("createGroup", () => {
@@ -365,6 +369,20 @@ describe("createGroup", () => {
       message: "Couldn't create the organization right now. Please try again.",
     });
     expect(mocks.countInWindow).toHaveBeenCalledWith(`write:group-create:${USER}`, 3600);
+    expect(mocks.registerGroup).not.toHaveBeenCalled();
+  });
+
+  it("blocks createGroup on preview deployments pointed at production PDS/CGS without calling CGS", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("ALLOW_PREVIEW_LIVE_WRITES", "");
+
+    const res = await createGroup({ handle: "forest-co", email: "team@forest.example" });
+
+    expect(res).toEqual({
+      ok: false,
+      message: "Writes are disabled in preview deployments.",
+    });
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
     expect(mocks.registerGroup).not.toHaveBeenCalled();
   });
 });
@@ -606,5 +624,19 @@ describe("group member management", () => {
     expect(mocks.updateTag).toHaveBeenCalledWith(`group-members:${ORG}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${USER}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${MEMBER}`);
+  });
+
+  it("blocks addMember on preview deployments pointed at production PDS/CGS without calling CGS", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("ALLOW_PREVIEW_LIVE_WRITES", "");
+
+    const res = await addMember(ORG, { target: "@alice.bsky.social", role: "member" });
+
+    expect(res).toEqual({
+      ok: false,
+      message: "Writes are disabled in preview deployments.",
+    });
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+    expect(mocks.addGroupMember).not.toHaveBeenCalled();
   });
 });

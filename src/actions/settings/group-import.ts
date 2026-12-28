@@ -21,6 +21,10 @@ import { cgsErrorMessage } from "@/server/groups/cgs-messages";
 import { tags } from "@/server/hypercerts/cache";
 import { parseInput, text } from "@/server/hypercerts/write/action-input";
 import { sdkContext } from "@/server/hypercerts/write/sdk";
+import {
+  isPreviewLiveWriteBlocked,
+  PREVIEW_WRITE_BLOCKED,
+} from "@/server/hypercerts/write/write-access";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 import type { CreatedAppPassword, PromoteToGroupResult } from "./types";
@@ -40,6 +44,7 @@ export async function promotePersonalAccountToGroup(input: {
   password: string;
   authFactorToken?: string;
 }): Promise<PromoteToGroupResult> {
+  if (isPreviewLiveWriteBlocked()) return { ok: false, message: PREVIEW_WRITE_BLOCKED };
   const password = parseInput(text, input?.password) ?? "";
   const authFactorToken = parseInput(text, input?.authFactorToken)?.trim();
   if (!password) return { ok: false, message: "Enter your account password." };

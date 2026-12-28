@@ -1,6 +1,6 @@
 import { XrpcResponseError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   confirmAccountEmail,
   confirmPasswordReset,
@@ -125,6 +125,10 @@ beforeEach(() => {
   });
   mocks.readPdsError.mockResolvedValue("PDS error");
   mocks.countInWindow.mockResolvedValue(1);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("account actions (personal)", () => {
@@ -605,5 +609,22 @@ describe("bluesky sync actions", () => {
         },
       ],
     });
+  });
+
+  it("blocks settings mutations on preview deployments pointed at production PDS/CGS", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview");
+    vi.stubEnv("ALLOW_PREVIEW_LIVE_WRITES", "");
+
+    const expected = { ok: false, message: "Writes are disabled in preview deployments." };
+    expect(await updateOwnHandle("alice.certified.one")).toEqual(expected);
+    expect(await updateAccountEmail({ email: "new@example.org" })).toEqual(expected);
+    expect(await promotePersonalAccountToGroup({ password: "secret" })).toEqual(expected);
+    expect(await exportCertifiedFollowsToBluesky([bob])).toEqual(expected);
+
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+    expect(mocks.getOAuthSessionWithId).not.toHaveBeenCalled();
+    expect(mocks.callOAuthPds).not.toHaveBeenCalled();
+    expect(mocks.callElevatedPds).not.toHaveBeenCalled();
+    expect(mocks.importGroup).not.toHaveBeenCalled();
   });
 });
