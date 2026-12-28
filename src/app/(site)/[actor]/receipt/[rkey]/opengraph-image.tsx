@@ -15,12 +15,12 @@ export const contentType = OG_CONTENT_TYPE;
 
 async function receiptCardPng(actor: string, rkey: string): Promise<Uint8Array | null> {
   "use cache";
-  const found = await getReceiptByRoute({ actor, rkey });
-  if (!found) {
+  const receiptRoute = await getReceiptByRoute({ actor, rkey });
+  if (!receiptRoute) {
     cacheLife("brief");
     return null;
   }
-  const { receipt } = found;
+  const { receipt } = receiptRoute;
   const recorderAvatarDataUrl = await fetchOgImageDataUrl(receipt.recorder.avatarUrl);
   const recipient = receipt.toActor
     ? nameOf(receipt.toActor)

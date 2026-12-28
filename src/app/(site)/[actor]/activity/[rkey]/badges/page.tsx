@@ -10,9 +10,9 @@ async function ActivityBadges({
   params,
 }: Pick<PageProps<"/[actor]/activity/[rkey]/badges">, "params">) {
   await connection(); // per visit: not in the cached page
-  const found = await getActivityByRoute(await params);
-  if (!found) notFound();
-  const { uri } = found;
+  const activityRoute = await getActivityByRoute(await params);
+  if (!activityRoute) notFound();
+  const { uri } = activityRoute;
   return <RecordBadgeList uri={uri} />;
 }
 

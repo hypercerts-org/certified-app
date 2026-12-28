@@ -90,7 +90,7 @@ export async function hasPublishedRecords(did: string): Promise<boolean> {
     cacheTag(tag(did));
   }
   const one = { authors: [did as Did], limit: 1 };
-  const found = await Promise.all([
+  const hasRecords = await Promise.all([
     api
       .call(org.hypercerts.collection.listCollections, one, read())
       .then((page) => page.collections.length > 0),
@@ -110,7 +110,7 @@ export async function hasPublishedRecords(did: string): Promise<boolean> {
       .call(org.hypercerts.context.listEvaluations, one, read())
       .then((page) => page.evaluations.length > 0),
   ]);
-  return found.includes(true);
+  return hasRecords.includes(true);
 }
 
 /**

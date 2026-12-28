@@ -28,9 +28,9 @@ export async function generateStaticParams() {
 export async function generateMetadata({
   params,
 }: PageProps<"/[actor]/receipt/[rkey]">): Promise<Metadata> {
-  const found = await getReceiptByRoute(await params);
-  if (!found) notFound();
-  const { receipt } = found;
+  const receiptRoute = await getReceiptByRoute(await params);
+  if (!receiptRoute) notFound();
+  const { receipt } = receiptRoute;
   return pageMetadata({
     title: receiptPageTitle(receipt),
     description: receiptPageDescription(receipt),
@@ -59,9 +59,9 @@ function ReceiptStructuredData({ receipt }: { receipt: ReceiptDetail }) {
 }
 
 async function Content({ params }: Pick<PageProps<"/[actor]/receipt/[rkey]">, "params">) {
-  const found = await getReceiptByRoute(await params);
-  if (!found) notFound();
-  const { receipt } = found;
+  const receiptRoute = await getReceiptByRoute(await params);
+  if (!receiptRoute) notFound();
+  const { receipt } = receiptRoute;
   return (
     <>
       <ReceiptStructuredData receipt={receipt} />

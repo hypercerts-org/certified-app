@@ -68,8 +68,8 @@ async function readRecord(
   collectionNsid: l.NsidString,
   rkey: string,
 ): Promise<Stored | null> {
-  const found = await repo.getRecord(collectionNsid, rkey);
-  return found ? { uri: uriOf(repo.did, collectionNsid, rkey), ...found } : null;
+  const record = await repo.getRecord(collectionNsid, rkey);
+  return record ? { uri: uriOf(repo.did, collectionNsid, rkey), ...record } : null;
 }
 
 const readActivity = (repo: ReadRepository, rkey: string) => readRecord(repo, ACTIVITY, rkey);

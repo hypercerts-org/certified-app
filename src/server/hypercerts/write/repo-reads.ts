@@ -367,13 +367,13 @@ export async function readPublicRecord(
   if (!did || !collectionNsid || !rkey) return null;
   try {
     const pds = await pdsClientFor(did);
-    const found = await getRecordFrom(
+    const record = await getRecordFrom(
       pds,
       did as l.DidString,
       collectionNsid as l.NsidString,
       rkey,
     );
-    return found ? { uri, cid: found.cid, value: found.value } : null;
+    return record ? { uri, cid: record.cid, value: record.value } : null;
   } catch (err) {
     logError("[repo-reads] public record lookup failed", err, { uri });
     return null;
@@ -389,8 +389,8 @@ export async function resolveAccountProfileRef(did: l.DidString): Promise<Stored
   try {
     const pds = await pdsClientFor(did);
     for (const nsid of ["app.certified.actor.profile", "app.bsky.actor.profile"] as const) {
-      const found = await getRecordFrom(pds, did, nsid as l.NsidString, "self");
-      if (found) return { uri: `at://${did}/${nsid}/self`, cid: found.cid };
+      const profile = await getRecordFrom(pds, did, nsid as l.NsidString, "self");
+      if (profile) return { uri: `at://${did}/${nsid}/self`, cid: profile.cid };
     }
     return null;
   } catch (err) {

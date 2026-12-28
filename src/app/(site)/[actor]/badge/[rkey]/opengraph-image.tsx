@@ -16,12 +16,12 @@ export const contentType = OG_CONTENT_TYPE;
 
 async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> {
   "use cache";
-  const found = await getBadgeByRoute({ actor, rkey });
-  if (!found) {
+  const badgeRoute = await getBadgeByRoute({ actor, rkey });
+  if (!badgeRoute) {
     cacheLife("brief");
     return null;
   }
-  const { badge } = found;
+  const { badge } = badgeRoute;
 
   const [issuer, iconDataUrl, issuerAvatarDataUrl] = await Promise.all([
     // The record comes without its issuer's handle, which names an issuer who has no name.

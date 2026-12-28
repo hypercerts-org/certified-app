@@ -26,9 +26,9 @@ export async function generateStaticParams() {
 export async function generateMetadata({
   params,
 }: PageProps<"/[actor]/badge/[rkey]">): Promise<Metadata> {
-  const found = await getBadgeByRoute(await params);
-  if (!found) notFound();
-  const { badge } = found;
+  const badgeRoute = await getBadgeByRoute(await params);
+  if (!badgeRoute) notFound();
+  const { badge } = badgeRoute;
   const by = await withAuthorHandle(badge.issuer);
   const issuer = nameOf(by);
   const slug = by.handle ?? by.did;
@@ -48,9 +48,9 @@ async function BadgeStructuredData({ badge }: { badge: BadgeDetail }) {
 }
 
 async function Content({ params }: Pick<PageProps<"/[actor]/badge/[rkey]">, "params">) {
-  const found = await getBadgeByRoute(await params);
-  if (!found) notFound();
-  const { badge, base } = found;
+  const badgeRoute = await getBadgeByRoute(await params);
+  if (!badgeRoute) notFound();
+  const { badge, base } = badgeRoute;
   return (
     <>
       <BadgeStructuredData badge={badge} />

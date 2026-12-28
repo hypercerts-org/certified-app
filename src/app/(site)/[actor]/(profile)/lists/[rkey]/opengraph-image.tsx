@@ -15,12 +15,12 @@ export const contentType = OG_CONTENT_TYPE;
 
 async function cardPng(segment: string, rkey: string): Promise<Uint8Array | null> {
   "use cache";
-  const found = await getListByRoute({ actor: segment, rkey });
-  if (!found) {
+  const listRoute = await getListByRoute({ actor: segment, rkey });
+  if (!listRoute) {
     cacheLife("brief");
     return null;
   }
-  const { owner: actor, list } = found;
+  const { owner: actor, list } = listRoute;
 
   const curatorAvatarDataUrl = await fetchOgImageDataUrl(actor.avatarUrl);
 

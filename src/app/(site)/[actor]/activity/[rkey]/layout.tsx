@@ -41,9 +41,9 @@ export async function generateStaticParams() {
 
 /** The activity in the address, or the 404 page when there is none. */
 async function loadActivity(params: LayoutProps<"/[actor]/activity/[rkey]">["params"]) {
-  const found = await getActivityByRoute(await params);
-  if (!found) notFound();
-  return found;
+  const activityRoute = await getActivityByRoute(await params);
+  if (!activityRoute) notFound();
+  return activityRoute;
 }
 
 export async function generateMetadata({

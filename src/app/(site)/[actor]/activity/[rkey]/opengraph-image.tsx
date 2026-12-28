@@ -15,12 +15,12 @@ export const contentType = OG_CONTENT_TYPE;
 
 async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> {
   "use cache";
-  const found = await getActivityByRoute({ actor, rkey });
-  if (!found) {
+  const activityRoute = await getActivityByRoute({ actor, rkey });
+  if (!activityRoute) {
     cacheLife("brief");
     return null;
   }
-  const { activity } = found;
+  const { activity } = activityRoute;
 
   const [author, imageDataUrl, authorAvatarDataUrl] = await Promise.all([
     // The record comes without its author's handle, which names an author who has no name.

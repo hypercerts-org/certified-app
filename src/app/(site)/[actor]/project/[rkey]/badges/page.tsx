@@ -11,9 +11,9 @@ async function ProjectBadges({
   params,
 }: Pick<PageProps<"/[actor]/project/[rkey]/badges">, "params">) {
   await connection(); // per visit: not in the cached page
-  const found = await getProjectByRoute(await params);
-  if (!found) notFound();
-  const { uri } = found;
+  const projectRoute = await getProjectByRoute(await params);
+  if (!projectRoute) notFound();
+  const { uri } = projectRoute;
   return <RecordBadgeList uri={uri} />;
 }
 

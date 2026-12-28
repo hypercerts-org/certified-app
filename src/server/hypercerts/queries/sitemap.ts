@@ -249,16 +249,16 @@ async function unlistedOrganizations(): Promise<Set<string>> {
 async function groupHandles(dids: string[]): Promise<[string, string | null][]> {
   "use cache: remote";
   const handles = new Map<string, string | null>();
-  for (const found of await Promise.all(chunks(dids, 25).map(getBlueskyHandles))) {
-    for (const [did, handle] of found) handles.set(did, handle);
+  for (const batch of await Promise.all(chunks(dids, 25).map(getBlueskyHandles))) {
+    for (const [did, handle] of batch) handles.set(did, handle);
   }
-  const looked = await Promise.all(
+  const remaining = await Promise.all(
     dids
       .filter((did) => !handles.has(did))
       .map(async (did) => [did, await getSitemapHandle(did)] as const),
   );
-  for (const [did, handle] of looked) if (handle !== undefined) handles.set(did, handle);
-  if (looked.some(([, handle]) => handle === undefined)) cacheLife("minutes");
+  for (const [did, handle] of remaining) if (handle !== undefined) handles.set(did, handle);
+  if (remaining.some(([, handle]) => handle === undefined)) cacheLife("minutes");
   else cacheLife(spread(dids.join(" "), DAY_SECONDS));
   return [...handles];
 }

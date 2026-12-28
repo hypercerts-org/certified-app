@@ -210,8 +210,8 @@ export async function getIndexedEndorsementsOf(
   actor: string,
   subjects: string[],
 ): Promise<Map<string, EndorsementRef>> {
-  const found = new Map<string, EndorsementRef>();
-  if (subjects.length === 0) return found;
+  const endorsements = new Map<string, EndorsementRef>();
+  if (subjects.length === 0) return endorsements;
   const out = await api.call(
     app.certified.badge.listBadgeAwards,
     { authors: [actor as Did], subjects, badgeTypes: [ENDORSEMENT_BADGE_TYPE], limit: 100 },
@@ -221,21 +221,25 @@ export async function getIndexedEndorsementsOf(
     // The subjects filter also matches legacy awards whose subject is a bare DID.
     const raw: unknown = award.record.subject;
     const subject = typeof raw === "string" ? raw : awardSubject(raw);
-    if (subject && !found.has(subject) && toEndorsementCard(award).badge === PLAIN_ENDORSEMENT) {
-      found.set(subject, { uri: award.uri, cid: award.cid });
+    if (
+      subject &&
+      !endorsements.has(subject) &&
+      toEndorsementCard(award).badge === PLAIN_ENDORSEMENT
+    ) {
+      endorsements.set(subject, { uri: award.uri, cid: award.cid });
     }
   }
   if (out.cursor) {
     await Promise.all(
       subjects
-        .filter((subject) => !found.has(subject))
+        .filter((subject) => !endorsements.has(subject))
         .map(async (subject) => {
           const endorsement = await getIndexedEndorsement(actor, subject);
-          if (endorsement) found.set(subject, endorsement);
+          if (endorsement) endorsements.set(subject, endorsement);
         }),
     );
   }
-  return found;
+  return endorsements;
 }
 
 // upstream: api-collection-item-kinds

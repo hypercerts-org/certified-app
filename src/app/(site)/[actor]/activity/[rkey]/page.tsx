@@ -16,9 +16,9 @@ import { getActivityByRoute, withAuthorHandle } from "@/server/routing/record-pa
 import { activityJsonLd } from "@/server/seo/metadata";
 
 async function Overview({ params }: Pick<PageProps<"/[actor]/activity/[rkey]">, "params">) {
-  const found = await getActivityByRoute(await params);
-  if (!found) notFound();
-  const { activity, uri, base } = found;
+  const activityRoute = await getActivityByRoute(await params);
+  if (!activityRoute) notFound();
+  const { activity, uri, base } = activityRoute;
   const author = await withAuthorHandle(activity.author);
   const canonicalPath = `/${actorSegment(author.handle ?? author.did)}/activity/${rkeyOf(activity.uri)}`;
   const lead = leadOf(activity.shortDescription, activity.description);

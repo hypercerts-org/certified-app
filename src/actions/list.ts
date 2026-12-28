@@ -251,9 +251,9 @@ export async function editList(
 
   return withListAccess(repo, "update the list", "edit list", async (session, repoDid) => {
     const repository = await readRepositoryFor(session, repoDid);
-    const found = await listToEdit(repository, rkey);
-    if (!found.ok) return found;
-    const { list: current } = found;
+    const editable = await listToEdit(repository, rkey);
+    if (!editable.ok) return editable;
+    const { list: current } = editable;
 
     const uri = listUri(repoDid, rkey);
     const saved = await updateCollection(
@@ -432,9 +432,9 @@ export async function addListItems(
     if (cleaned.length === 0) return invalidInput("Paste at least one item.");
 
     const repository = await readRepositoryFor(session, repoDid);
-    const found = await listToEdit(repository, rkey);
-    if (!found.ok) return found;
-    const { list } = found;
+    const editable = await listToEdit(repository, rkey);
+    if (!editable.ok) return editable;
+    const { list } = editable;
 
     const isEndorsementList = list.value.type === "list:endorsements";
     const accountEntries: {
@@ -546,9 +546,9 @@ export async function removeListItems(
 
   return withListAccess(repo, "remove items", "remove list items", async (session, repoDid) => {
     const repository = await readRepositoryFor(session, repoDid);
-    const found = await listToEdit(repository, rkey);
-    if (!found.ok) return found;
-    const { list: current } = found;
+    const editable = await listToEdit(repository, rkey);
+    if (!editable.ok) return editable;
+    const { list: current } = editable;
 
     const uri = listUri(repoDid, rkey);
     const result = await removeCollectionItems(

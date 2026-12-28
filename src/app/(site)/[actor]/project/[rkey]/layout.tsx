@@ -43,9 +43,9 @@ export async function generateStaticParams() {
 
 /** The project in the address, or the 404 page when there is none. */
 async function loadProject(params: LayoutProps<"/[actor]/project/[rkey]">["params"]) {
-  const found = await getProjectByRoute(await params);
-  if (!found) notFound();
-  return found;
+  const projectRoute = await getProjectByRoute(await params);
+  if (!projectRoute) notFound();
+  return projectRoute;
 }
 
 export async function generateMetadata({

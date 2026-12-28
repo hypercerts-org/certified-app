@@ -21,9 +21,9 @@ export async function generateMetadata(
   { params }: PageProps<"/[actor]/badge/[rkey]/awaiting">,
   parent: ResolvingMetadata,
 ): Promise<Metadata> {
-  const found = await getBadgeByRoute(await params);
-  if (!found) notFound();
-  const { badge } = found;
+  const badgeRoute = await getBadgeByRoute(await params);
+  if (!badgeRoute) notFound();
+  const { badge } = badgeRoute;
   const by = await withAuthorHandle(badge.issuer);
   const issuer = nameOf(by);
   const slug = by.handle ?? by.did;
@@ -40,9 +40,9 @@ export async function generateMetadata(
 }
 
 async function Content({ params }: Pick<PageProps<"/[actor]/badge/[rkey]/awaiting">, "params">) {
-  const found = await getBadgeByRoute(await params);
-  if (!found) notFound();
-  const { badge, base } = found;
+  const badgeRoute = await getBadgeByRoute(await params);
+  if (!badgeRoute) notFound();
+  const { badge, base } = badgeRoute;
   return <BadgePage badge={badge} base={base} which="awaiting" />;
 }
 

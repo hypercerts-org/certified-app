@@ -28,9 +28,9 @@ function AboutCard({ description }: { description: RichTextValue | null }) {
 }
 
 async function Overview({ params }: Pick<PageProps<"/[actor]/project/[rkey]">, "params">) {
-  const found = await getProjectByRoute(await params);
-  if (!found) notFound();
-  const { project, uri, base } = found;
+  const projectRoute = await getProjectByRoute(await params);
+  if (!projectRoute) notFound();
+  const { project, uri, base } = projectRoute;
   const author = await withAuthorHandle(project.author);
   const canonicalPath = `/${actorSegment(author.handle ?? author.did)}/project/${project.rkey}`;
   return (

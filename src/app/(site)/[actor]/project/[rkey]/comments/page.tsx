@@ -9,9 +9,9 @@ import { getProjectByRoute } from "@/server/routing/record-params";
 
 async function Comments({ params }: Pick<PageProps<"/[actor]/project/[rkey]/comments">, "params">) {
   await connection(); // per visit: not in the cached page
-  const found = await getProjectByRoute(await params);
-  if (!found) notFound();
-  const { uri } = found;
+  const projectRoute = await getProjectByRoute(await params);
+  if (!projectRoute) notFound();
+  const { uri } = projectRoute;
   return <RecordComments subject={uri} />;
 }
 

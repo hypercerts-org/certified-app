@@ -36,9 +36,9 @@ export async function generateStaticParams() {
 
 /** The account in the address, or the 404 page when there is none. */
 async function loadProfile(params: LayoutProps<"/[actor]">["params"]) {
-  const found = await getProfileByRoute(await params);
-  if (!found) notFound();
-  return found;
+  const profile = await getProfileByRoute(await params);
+  if (!profile) notFound();
+  return profile;
 }
 
 async function Header({ loading }: { loading: Promise<Profile> }) {

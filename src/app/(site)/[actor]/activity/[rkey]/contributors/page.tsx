@@ -16,9 +16,9 @@ async function ActivityContributors({
 }: Pick<PageProps<"/[actor]/activity/[rkey]/contributors">, "params">) {
   // With their verified handles, for the links to them.
   await connection(); // per visit: not in the cached page
-  const found = await getActivityByRoute(await params);
-  if (!found) notFound();
-  const { uri } = found;
+  const activityRoute = await getActivityByRoute(await params);
+  if (!activityRoute) notFound();
+  const { uri } = activityRoute;
   const contributors = await getActivityContributors(uri);
   if (!contributors) return null;
   // The tab shows only with contributors; an old link can still land here.

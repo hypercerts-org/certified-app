@@ -13,9 +13,9 @@ async function Activities({
   params,
 }: Pick<PageProps<"/[actor]/project/[rkey]/activities">, "params">) {
   await connection(); // per visit: not in the cached page
-  const found = await getProjectByRoute(await params);
-  if (!found) notFound();
-  const { project, uri } = found;
+  const projectRoute = await getProjectByRoute(await params);
+  if (!projectRoute) notFound();
+  const { project, uri } = projectRoute;
   const page = await getProjectActivities({ project: uri });
   return <ActivityList initial={page} projectUri={uri} ownerDid={project.authorDid} />;
 }

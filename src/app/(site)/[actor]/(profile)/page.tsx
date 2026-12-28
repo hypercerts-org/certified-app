@@ -21,9 +21,9 @@ import { pageMetadata, profileJsonLd, trimMetaDescription } from "@/server/seo/m
 // header, so nothing here repeats them.
 
 export async function generateMetadata({ params }: PageProps<"/[actor]">): Promise<Metadata> {
-  const found = await getProfileByRoute(await params);
-  if (!found) notFound();
-  const { actor } = found;
+  const profile = await getProfileByRoute(await params);
+  if (!profile) notFound();
+  const { actor } = profile;
   const name = nameOf(actor);
   const slug = actor.handle ?? actor.did;
   const bio = actor.profile.description || actor.longDescription;
@@ -48,9 +48,9 @@ async function Feed({ owner }: { owner: ActorCard }) {
 }
 
 async function Overview({ params }: Pick<PageProps<"/[actor]">, "params">) {
-  const found = await getProfileByRoute(await params);
-  if (!found) notFound();
-  const { actor } = found;
+  const profile = await getProfileByRoute(await params);
+  if (!profile) notFound();
+  const { actor } = profile;
   // An organization's longer description always lives in its own About card.
   const about = actor.longDescription;
   const owner: ActorCard = {

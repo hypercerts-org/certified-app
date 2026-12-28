@@ -33,9 +33,9 @@ export async function getProfileByRoute(segments: { actor: string }): Promise<Pr
  */
 export async function loadProfileTab(params: Promise<{ actor: string }>): Promise<Profile> {
   await connection();
-  const found = await getProfileByRoute(await params);
-  if (!found) notFound();
-  return found;
+  const profile = await getProfileByRoute(await params);
+  if (!profile) notFound();
+  return profile;
 }
 
 /**
@@ -82,9 +82,9 @@ export async function profileTabMetadata(
   subpath: string,
   isEmpty: ((did: string) => Promise<boolean>) | "never-index",
 ): Promise<Metadata> {
-  const found = await getProfileByRoute(await params);
-  if (!found) notFound();
-  const { actor } = found;
+  const profile = await getProfileByRoute(await params);
+  if (!profile) notFound();
+  const { actor } = profile;
   const name = nameOf(actor);
   const slug = actor.handle ?? actor.did;
   const [indexable, empty] =
