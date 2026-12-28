@@ -18,6 +18,7 @@ import {
   isCountableFundingReceipt,
   isTrustedFundingPlatform,
   isValidCurrencyCode,
+  TRUSTED_FUNDING_PLATFORMS,
   toActivityCard,
   toAttachment,
   toBadgeCard,
@@ -25,7 +26,6 @@ import {
   toMeasurement,
   toProjectCard,
   toWalletTarget,
-  trustedFundingAuthors,
 } from "../views";
 import { type EventRecord, eventLink, toEventRecord } from "../views/events";
 import { blobBases, needsBlobBase } from "./client";
@@ -49,7 +49,7 @@ async function events(
       ...(profile
         ? { $type: "org.hypercerts.view.certifiedProfile#profileParams", actorDid: target }
         : { $type: "org.hypercerts.view.certifiedTimeline#timelineParams", subject: target }),
-      trustedRecorders: trustedFundingAuthors(owner).filter(isTrustedFundingPlatform),
+      trustedRecorders: TRUSTED_FUNDING_PLATFORMS,
       ...(viewer && { includeEngagement: true }),
     },
     { limit: profile ? 40 : 10, cursor: cursor?.slice(prefix.length) },

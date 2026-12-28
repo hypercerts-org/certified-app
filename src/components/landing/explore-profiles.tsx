@@ -7,7 +7,7 @@ import LpArrow from "@/components/landing/lp-arrow";
 import { IntentLink } from "@/components/ui/intent-link";
 import { formatCount } from "@/lib/format";
 import { actorHref } from "@/lib/navigation/routes";
-import { getAcceptedBadgeCount, getActor, getRecordCounts } from "@/server/hypercerts/queries";
+import { getAccountStats, getActor } from "@/server/hypercerts/queries";
 import { logError } from "@/server/telemetry/log";
 
 /** Three organizations from the founding community, as on staging. */
@@ -46,28 +46,23 @@ export function ExploreProfilesSkeleton() {
  * live project, activity, and badge counts.
  */
 export default async function ExploreProfiles() {
-  const profiles = await Promise.all(
-    FEATURED.map(async (featured) => {
-      const [actor, counts, badges] = await Promise.all([
-        getActor(featured.did).catch((err) => {
+  const [accounts, profiles] = await Promise.all([
+    getAccountStats(...FEATURED.map(({ did }) => did)).catch((err) => {
+      unstable_rethrow(err);
+      logError("[landing] featured counts lookup failed", err);
+      return [];
+    }),
+    Promise.all(
+      FEATURED.map(async (featured) => {
+        const actor = await getActor(featured.did).catch((err) => {
           unstable_rethrow(err);
           logError("[landing] featured profile lookup failed", err, { did: featured.did });
           return null;
-        }),
-        getRecordCounts(featured.did).catch((err) => {
-          unstable_rethrow(err);
-          logError("[landing] featured record counts lookup failed", err, { did: featured.did });
-          return null;
-        }),
-        getAcceptedBadgeCount(featured.did).catch((err) => {
-          unstable_rethrow(err);
-          logError("[landing] featured badge count lookup failed", err, { did: featured.did });
-          return null;
-        }),
-      ]);
-      return { featured, actor, counts, badges };
-    }),
-  );
+        });
+        return { featured, actor };
+      }),
+    ),
+  ]);
 
   return (
     <section className="lp-frame lp-block" aria-labelledby="lp-explore-title">
@@ -92,7 +87,9 @@ export default async function ExploreProfiles() {
           </header>
 
           <div className="lp-explore__list">
-            {profiles.map(({ featured, actor, counts, badges }) => {
+            {profiles.map(({ featured, actor }, i) => {
+              const counts = accounts[i];
+              const badges = counts?.badgesAccepted;
               const account = {
                 did: featured.did,
                 handle: actor?.handle ?? null,
@@ -103,16 +100,16 @@ export default async function ExploreProfiles() {
               const liveBio = actor?.description?.trim() ?? "";
               const bio = liveBio.length >= 32 ? liveBio : featured.tagline;
               const metaItems = [
-                counts && counts.projects.value > 0
+                counts && counts.projects > 0
                   ? {
                       accent: "pine" as const,
-                      text: formatCount(counts.projects.value, "project", "projects"),
+                      text: formatCount(counts.projects, "project", "projects"),
                     }
                   : null,
-                counts && counts.activities.value > 0
+                counts && counts.activities > 0
                   ? {
                       accent: "ochre" as const,
-                      text: formatCount(counts.activities.value, "activity", "activities"),
+                      text: formatCount(counts.activities, "activity", "activities"),
                     }
                   : null,
                 badges && badges > 0

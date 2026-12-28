@@ -160,11 +160,12 @@ export function isCountableFundingReceipt(receipt: Pick<Receipt, "value" | "curr
  * anything else (a token) as a number and its ticker ("1 USDC", "0.05 USDC").
  */
 export function formatMoney(amount: string, currency: string | null): string {
-  const value = Number(amount);
   const normalizedCurrency = currency?.trim() || null;
-  if (!Number.isFinite(value)) {
+  if (!Number.isFinite(Number(amount))) {
     return normalizedCurrency ? `${amount} ${normalizedCurrency}` : amount;
   }
+  // Intl accepts decimal strings directly, preserving cents above Number.MAX_SAFE_INTEGER.
+  const value = amount as Intl.StringNumericLiteral;
   const isoCandidate = normalizedCurrency?.toUpperCase();
   if (isoCandidate && KNOWN_ISO_CURRENCIES.has(isoCandidate)) {
     try {

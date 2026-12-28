@@ -23,12 +23,12 @@ import {
 import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 import { formatCount } from "@/lib/format";
 import { workspaceHistoryQuery } from "@/lib/query-keys";
-import type { Count, WorkspaceHistoryItem, WorkspaceScope } from "@/server/hypercerts/queries";
+import type { WorkspaceHistoryItem, WorkspaceScope } from "@/server/hypercerts/queries";
 import type { Page } from "@/server/hypercerts/views";
 
 export type OverviewFigure = {
   label: string;
-  value: Count | number;
+  value: number;
   href: string;
 };
 
@@ -49,11 +49,6 @@ const HISTORY_DESCRIPTIONS: Record<WorkspaceScope, string> = {
   groups: "Actions by your organizations across the network.",
   personal: "Actions by you across the network.",
 };
-
-const formatFigureValue = (value: Count | number) =>
-  typeof value === "number"
-    ? formatCount(value)
-    : `${formatCount(value.value)}${value.capped ? "+" : ""}`;
 
 /** The figures' labels, in order: what the skeleton shows before the counts. */
 const FIGURE_LABELS = ["Projects", "Endorsements", "Badges", "Followers", "Following"];
@@ -83,21 +78,18 @@ export function OverviewDossier({ stamp, children }: { stamp?: string; children:
 export function DossierFigures({ figures }: { figures: readonly OverviewFigure[] }) {
   return (
     <ul className="overview-dossier-figures" aria-label="Account summary">
-      {figures.map((figure) => {
-        const numeric = typeof figure.value === "number" ? figure.value : figure.value.value;
-        return (
-          <li
-            key={figure.label}
-            className="overview-dossier-item"
-            data-zero={numeric === 0 || undefined}
-          >
-            <IntentLink href={figure.href} className="overview-dossier-link">
-              <span className="overview-dossier-value">{formatFigureValue(figure.value)}</span>
-              <span className="overview-dossier-label">{figure.label}</span>
-            </IntentLink>
-          </li>
-        );
-      })}
+      {figures.map((figure) => (
+        <li
+          key={figure.label}
+          className="overview-dossier-item"
+          data-zero={figure.value === 0 || undefined}
+        >
+          <IntentLink href={figure.href} className="overview-dossier-link">
+            <span className="overview-dossier-value">{formatCount(figure.value)}</span>
+            <span className="overview-dossier-label">{figure.label}</span>
+          </IntentLink>
+        </li>
+      ))}
     </ul>
   );
 }

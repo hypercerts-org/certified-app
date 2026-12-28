@@ -1,6 +1,7 @@
 // One ordered page of actions for the workspace's current authorized accounts.
 import "server-only";
 import { createHash } from "node:crypto";
+import { cacheLife, cacheTag } from "next/cache";
 import { humanize, nameOf } from "@/lib/format";
 import { blobImageUrl } from "@/lib/images/blob-image";
 import { actorHref, workspaceHref } from "@/lib/navigation/routes";
@@ -8,6 +9,7 @@ import { isListType } from "@/lib/records/lists";
 import { safeUrl } from "@/lib/safe-url";
 import { projection, readAction } from "@/server/external/views-response";
 import { callFeed, FeedServiceError, toActorsByDid } from "@/server/external/views-service";
+import { tags } from "../cache";
 import { didOf, formatDate, formatValue, type Page, rkeyOf } from "../views";
 import { eventLink } from "../views/events";
 
@@ -140,8 +142,33 @@ async function history(
   return { items, cursor: page.cursor ? prefix + page.cursor : null, scopeKey };
 }
 
+const historyTags = [
+  tags.feed,
+  tags.actorLikes,
+  tags.actorReposts,
+  tags.actor,
+  tags.projects,
+  tags.activities,
+];
+
+// Only public actions are shared. Access and memberships are resolved before
+// this call on every visit; the complete sorted scope and link mode key it.
+async function firstPage(actors: string[], combined: boolean) {
+  "use cache";
+  cacheLife({ stale: 0, revalidate: 15, expire: 60 });
+  for (const actor of actors) cacheTag(...historyTags.map((tag) => tag(actor)));
+  return history(actors, undefined, combined);
+}
+
+function workspacePage(actors: string[], cursor: string | undefined, combined: boolean) {
+  // Keep pagination live and never drop invalidation tags for a large workspace.
+  return cursor || actors.length * historyTags.length > 128
+    ? history(actors, cursor, combined)
+    : firstPage(actors, combined);
+}
+
 export function getWorkspaceHistory(did: string, cursor?: string) {
-  return history([did], cursor);
+  return workspacePage([did], cursor, false);
 }
 
 export function getCombinedWorkspaceHistory(
@@ -152,5 +179,5 @@ export function getCombinedWorkspaceHistory(
 ) {
   if (scope === "personal") return getWorkspaceHistory(did, cursor);
   const groups = [...new Set(groupDids.filter((group) => group && group !== did))].sort();
-  return history(scope === "groups" ? groups : [did, ...groups], cursor, true);
+  return workspacePage(scope === "groups" ? groups : [did, ...groups], cursor, true);
 }

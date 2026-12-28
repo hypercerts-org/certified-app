@@ -4,7 +4,7 @@
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { ProfileBadges, ProfileBadgesSkeleton } from "@/components/badges/badges";
-import { getIssuedBadgeCount } from "@/server/hypercerts/queries";
+import { getAccountStats } from "@/server/hypercerts/queries";
 import { loadProfileTab, profileTabMetadata } from "@/server/routing/profile-route";
 
 export function generateMetadata(
@@ -16,7 +16,7 @@ export function generateMetadata(
     parent,
     "Badges issued",
     "/badges/issued",
-    async (did) => (await getIssuedBadgeCount(did)) === 0,
+    async (did) => (await getAccountStats(did))[0].badgesIssued === 0,
   );
 }
 
