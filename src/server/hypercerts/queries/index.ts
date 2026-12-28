@@ -113,6 +113,7 @@ export {
   getProjectsWith,
   projectIndexed,
 } from "./projects";
+export { getIndexedActorReaction, getReactions, listReactors } from "./reactions";
 export { getReceipt, type ReceiptDetail } from "./receipt";
 export { resolveRecordTitles } from "./record-titles";
 export {
@@ -124,19 +125,16 @@ export {
   getFollowCounts,
   getFollowerCount,
   getFollowingCounts,
-  getIndexedActorReaction,
   getIndexedEndorsement,
   getIndexedEndorsements,
   getIndexedEntityFollow,
   getIndexedFollow,
   getProjectFollowerCount,
   getProjectFollowers,
-  getReactions,
   getReceivedEndorsementCount,
   listEndorsements,
   listFollows,
   listProjectsFollowed,
-  listReactors,
   type PeoplePage,
   type ProjectFollowRow,
 } from "./social";

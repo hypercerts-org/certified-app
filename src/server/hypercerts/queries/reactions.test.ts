@@ -12,7 +12,7 @@ vi.mock("./client", async (importOriginal) => ({
   read: () => ({}),
 }));
 
-const { getReactions } = await import("./social");
+const { getReactions } = await import("./reactions");
 
 const ACTOR = "did:plc:user11111111111111111111";
 const A = "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/org.hypercerts.claim.activity/a1";

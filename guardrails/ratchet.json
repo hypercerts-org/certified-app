@@ -63,7 +63,7 @@
     "src/server/hypercerts/queries/network-graph.ts": 450,
     "src/server/hypercerts/queries/profile-feed.ts": 650,
     "src/server/hypercerts/queries/sitemap.ts": 450,
-    "src/server/hypercerts/queries/social.ts": 600,
+    "src/server/hypercerts/queries/social.ts": 500,
     "src/server/hypercerts/queries/workspace-history.ts": 1000,
     "src/server/hypercerts/test-accounts/index.ts": 500,
     "src/server/hypercerts/write/repo-reads.ts": 450,
