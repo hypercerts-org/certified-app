@@ -172,8 +172,8 @@ export async function unendorse(input: {
     if (!access.ok) return failed(access.reason, MESSAGES.unendorse, asOrg);
     if (actor === target) return failed("invalid", MESSAGES.unendorse);
     const { session } = access;
-    const known = Array.isArray(input.uris) ? input.uris : [];
-    if (!parseInput(knownUris, known) || known.some((uri) => !awardRkey(uri, actor))) {
+    const known = parseInput(knownUris, input.uris);
+    if (!known || known.some((uri) => !awardRkey(uri, actor))) {
       return failed("invalid", MESSAGES.unendorse);
     }
     const shown = await getIndexedEndorsements(actor, target).catch((err) => {
@@ -214,7 +214,7 @@ export async function unendorse(input: {
 
 /**
  * Endorses an account (by handle, DID, or Certified profile URL) from a
- * workspace, with an optional note (up to 500 characters). Reuses or creates
+ * workspace, with an optional note. Reuses or creates
  * `repo`'s canonical "Endorsement" definition.
  */
 export async function endorseFromWorkspace(
@@ -223,10 +223,7 @@ export async function endorseFromWorkspace(
 ): Promise<EndorseResult> {
   const checked = parseInput(WORKSPACE_ENDORSE_INPUT, { repo, input });
   if (!checked) return failed("invalid", MESSAGES.endorse);
-  const note = (input.note ?? "").trim();
-  if (note.length > 500) {
-    return invalidInput("Note must be 500 characters or fewer.");
-  }
+  const note = input.note?.trim();
   let asOrg = false;
   try {
     const access = await authorizeWrite(repo, "member");

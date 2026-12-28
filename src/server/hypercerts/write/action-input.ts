@@ -67,7 +67,7 @@ export const location = l.nullable(
   ]),
 );
 /** The records an undo deletes as well as the indexed one: those the browser knows of, up to five. */
-export const knownUris = l.array(text, { maxLength: 5 });
+export const knownUris = l.array(atUri, { maxLength: 5 });
 
 /** `input` as `schema` describes it, or null when it doesn't fit. */
 export function parseInput<T>(schema: l.Schema<T>, input: unknown): T | null {

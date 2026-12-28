@@ -173,10 +173,8 @@ export async function unfollow(input: {
     if (!access.ok) return failed(access.reason, problems, asOrg);
     const { session } = access;
     const repo = writeTo(session, actor);
-    const known = Array.isArray(input.uris) ? input.uris : [];
-    if (!parseInput(knownUris, known)) {
-      return failed("invalid", problems);
-    }
+    const known = parseInput(knownUris, input.uris);
+    if (!known) return failed("invalid", problems);
     const shown = await how.indexed(actor, target).catch((err) => {
       logError("[unfollow] index check failed", err, { actor, target });
       return null;

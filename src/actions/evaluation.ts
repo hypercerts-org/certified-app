@@ -6,11 +6,10 @@
 import { l } from "@atproto/lex";
 import { org } from "@hypercerts-org/lexicon";
 import { deleteEvaluation as sdkDeleteEvaluation } from "@hypercerts-org/sdk/context";
-import { isDid, isRkey } from "@/lib/records/validate";
 import { tags } from "@/server/hypercerts/cache";
 import { evaluationIndexed } from "@/server/hypercerts/queries";
-import { collectionOf, didOf, rkeyOf } from "@/server/hypercerts/views";
-import { atUri, parseInput } from "@/server/hypercerts/write/action-input";
+import { didOf } from "@/server/hypercerts/views";
+import { atUri, parseInput, recordUri } from "@/server/hypercerts/write/action-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import { sdkContext, writeFailure, writeTo } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
@@ -21,11 +20,10 @@ import {
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 
-const EVALUATION_COLLECTION = org.hypercerts.context.evaluation.$type;
 const MAX_EVALUATION_SUBJECTS = 20;
 const DELETE_MESSAGES = recordMessages("evaluation").delete;
 const DELETE_INPUT = l.object({
-  uri: atUri,
+  uri: recordUri(org.hypercerts.context.evaluation.$type),
   subjectUris: l.optional(l.array(atUri, { maxLength: MAX_EVALUATION_SUBJECTS })),
 });
 
@@ -41,16 +39,9 @@ export async function deleteEvaluation(input: {
   subjectUris?: string[];
 }): Promise<DeleteEvaluationResult> {
   const checked = parseInput(DELETE_INPUT, input);
-  if (!checked || collectionOf(checked.uri) !== EVALUATION_COLLECTION) {
-    return failed("invalid", DELETE_MESSAGES);
-  }
+  if (!checked) return failed("invalid", DELETE_MESSAGES);
   const { uri, subjectUris } = checked;
-
   const repo = didOf(uri);
-  const rkey = rkeyOf(uri);
-  if (!isDid(repo) || !isRkey(rkey)) {
-    return failed("invalid", DELETE_MESSAGES);
-  }
 
   let asOrg = false;
   try {

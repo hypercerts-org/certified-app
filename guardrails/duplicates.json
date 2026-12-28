@@ -1,6 +1,6 @@
 {
   "src/actions/activity.ts ⇄ src/actions/project.ts": 2,
-  "src/actions/comment.ts ⇄ src/actions/endorsement.ts": 1,
+  "src/actions/comment.ts ⇄ src/actions/follow.ts": 1,
   "src/actions/endorsement.ts": 1,
   "src/actions/follow.ts": 1,
   "src/actions/follow.ts ⇄ src/actions/reaction.ts": 1,
