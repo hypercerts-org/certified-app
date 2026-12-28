@@ -629,7 +629,7 @@ async function getWorkspaceHistoryCached(
   }
 
   // Resolve attachments first so their parent activity/project URIs join the main batch.
-  const [attachments, cardsMap, hydratedInline] = await Promise.all([
+  const [attachments, cardsMap, inlineWithHandles] = await Promise.all([
     resolveAttachments([...recordUris]),
     actorCards([...actorDids]),
     withHandles(inlineActors),
@@ -638,7 +638,7 @@ async function getWorkspaceHistoryCached(
     if (att.parentUri?.startsWith("at://")) recordUris.add(att.parentUri);
   }
   const records = await resolveRecordTitles([...recordUris]);
-  const inlineByDid = new Map(hydratedInline.map((actor) => [actor.did, actor]));
+  const inlineByDid = new Map(inlineWithHandles.map((actor) => [actor.did, actor]));
 
   const linkForSubject = (
     uri: string | null | undefined,
@@ -820,13 +820,13 @@ async function getWorkspaceHistoryCached(
       }
       case "follow": {
         if (event.actor) {
-          const hydrated = inlineByDid.get(event.actor.did) ?? event.actor;
+          const followed = inlineByDid.get(event.actor.did) ?? event.actor;
           return {
             key: event.key,
             kind: "follow",
-            imageUrl: hydrated.avatarUrl,
+            imageUrl: followed.avatarUrl,
             action: "Followed",
-            target: { label: nameOf(hydrated), href: actorHref(hydrated) },
+            target: { label: nameOf(followed), href: actorHref(followed) },
             context: null,
             snippet: null,
             date,

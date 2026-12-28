@@ -102,7 +102,9 @@ Before writing a helper, use the one that exists. Most problems in `docs/ecosyst
 | Accept a URL from a record; fetch an outside URL    | `safeUrl` (`src/lib/safe-url.ts`); `safeFetch` (`src/server/external/safe-fetch.ts`)                                                                                                                                                           |
 | Build UI                                            | `@hypercerts-org/ui-react` first; a gap goes in `docs/toolkit-gaps.md`                                                                                                                                                                         |
 
-Name a lookup `get…` when the caller says exactly which item it wants, `find…` only when it looks through several for a match, and `resolve…` when it turns a name or address into the ID it stands for (a handle into a DID). A `get…` returns `null` when the item doesn't exist. The route's layout or page decides what that means, usually `notFound()`, and gives its components the item, not the `params`.
+Name a lookup `get…` when the caller says exactly which item it wants, `find…` only when it looks through several for a match, and `resolve…` when it turns a name or address into the ID it stands for (a handle into a DID). A `get…` returns `null` when the item doesn't exist. The route's layout or page decides what that means, usually `notFound()`, and gives its components the item, not the `params`. Name the call to the API itself `fetch…` and keep it inside its folder; the rest of the app uses the `get…` built on it.
+
+Use our word for a thing in our code, and the API's only in the call: a "project", though the API calls it a collection.
 
 ## Guardrails
 

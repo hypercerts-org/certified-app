@@ -159,13 +159,13 @@ async function hydrateProjectCards(
 
 /** The place of a location the API returned in full (stored as a blob, it is read). */
 async function inlinePlace(collection: Parameters<typeof toProjectCard>[0]): Promise<Place | null> {
-  const hydrated = collection.location?.record;
-  if (!hydrated) return null;
+  const location = collection.location?.record;
+  if (!location) return null;
   try {
-    return await placeOf(plainLocation(hydrated.record), hydrated.did, { reverseGeocode: false });
+    return await placeOf(plainLocation(location.record), location.did, { reverseGeocode: false });
   } catch (err) {
     unstable_rethrow(err);
-    logError("[account projects] project location hydration failed", err, { uri: collection.uri });
+    logError("[account projects] project location lookup failed", err, { uri: collection.uri });
     return null;
   }
 }
