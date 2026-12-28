@@ -252,6 +252,57 @@ describe("funding queries provenance and count filtering (F3, F16, #329)", () =>
     expect(summary.recipientOnlyTotals).toEqual([{ currency: "USD", amount: "$50,000.00" }]);
   });
 
+  it("keeps sender-recorded receipts out of headline given totals, so a platform's name never labels a self-reported sum", async () => {
+    // A partner platform recorded one small gift from the donor.
+    const platformGift = {
+      uri: `at://${MAEARTH_DID}/org.hypercerts.funding.receipt/g-1`,
+      did: MAEARTH_DID,
+      author: { did: MAEARTH_DID },
+      record: {
+        from: { did: DONOR },
+        to: { did: RECIPIENT },
+        amount: "1",
+        currency: "USD",
+        createdAt: "2026-11-11T00:00:00Z",
+      },
+    };
+    // The donor recorded a large gift itself: nobody else attests it.
+    const selfRecordedGift = {
+      uri: `at://${DONOR}/org.hypercerts.funding.receipt/g-self`,
+      did: DONOR,
+      author: { did: DONOR },
+      record: {
+        from: { did: DONOR },
+        to: { did: RECIPIENT },
+        amount: "10000000",
+        currency: "USD",
+        createdAt: "2026-11-12T00:00:00Z",
+      },
+    };
+
+    mocks.apiCall.mockResolvedValueOnce({
+      receipts: [platformGift, selfRecordedGift],
+      cursor: undefined,
+    });
+    const summary = await getFundingSummary({ from: DONOR });
+    // The headline the platform's name is put on sums only what the platform recorded.
+    expect(summary.gifts).toBe(1);
+    expect(summary.totals).toEqual([{ currency: "USD", amount: "$1.00" }]);
+    expect(summary.recordedBy).toEqual(["Ma Earth"]);
+    // The self-reported $10,000,000 is still shown, apart from the headline.
+    expect(summary.senderRecordedGifts).toBe(1);
+    expect(summary.senderRecordedTotals).toEqual([{ currency: "USD", amount: "$10,000,000.00" }]);
+    expect(summary.recipientOnlyGifts).toBe(0);
+
+    // Without any platform receipt there is no headline given total at all.
+    mocks.apiCall.mockResolvedValueOnce({ receipts: [selfRecordedGift], cursor: undefined });
+    const selfOnly = await getFundingSummary({ from: DONOR });
+    expect(selfOnly.gifts).toBe(0);
+    expect(selfOnly.totals).toEqual([]);
+    expect(selfOnly.recordedBy).toEqual([]);
+    expect(selfOnly.senderRecordedTotals).toEqual([{ currency: "USD", amount: "$10,000,000.00" }]);
+  });
+
   it("scopes listReceiptsPage by trusted authors and annotates provenance on each row", async () => {
     const projectUri = `at://${RECIPIENT}/org.hypercerts.collection/p1`;
     mocks.apiCall.mockResolvedValueOnce({

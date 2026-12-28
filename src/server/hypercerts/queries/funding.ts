@@ -214,7 +214,10 @@ export async function listReceiptsPage(
 }
 
 export type FundingSummary = {
-  /** Verified headline totals by currency, largest first (platform + both-sides on received views). */
+  /**
+   * Verified headline totals by currency, largest first (platform + both-sides
+   * on received views; platform only on given views).
+   */
   totals: { currency: string; amount: string }[];
   gifts: number;
   /** Verified gifts denominated in clean token tickers outside the known ISO/token list. */
@@ -225,6 +228,9 @@ export type FundingSummary = {
   /** Recipient-only (self-reported) totals, kept separate from headline received totals. */
   recipientOnlyTotals: { currency: string; amount: string }[];
   recipientOnlyGifts: number;
+  /** Sender-recorded (self-reported) totals, kept separate from headline given totals. */
+  senderRecordedTotals: { currency: string; amount: string }[];
+  senderRecordedGifts: number;
   /** Known partner platform names represented in verified totals (e.g. ["Ma Earth", "GainForest"]). */
   recordedBy: string[];
   /** Whether receipt or sender-confirmation reads hit a page/sender ceiling or failed partially. */
@@ -258,6 +264,7 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
 
   let verified: Receipt[];
   let recipientOnly: Receipt[] = [];
+  let senderRecorded: Receipt[] = [];
   let confirmationCapped = false;
   if ("to" in filter || "for" in filter) {
     const recipientDid = "to" in filter ? filter.to : didOf(filter.for);
@@ -276,6 +283,11 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
     recipientOnly = classified
       .filter((entry) => entry.provenance === "recipient")
       .map((entry) => entry.receipt);
+  } else if ("from" in filter) {
+    // What the sender recorded itself is self-reported: only receipts a
+    // partner platform recorded count in the headline given total.
+    verified = countable.filter((receipt) => isTrustedFundingPlatform(receipt.recorderDid));
+    senderRecorded = countable.filter((receipt) => !isTrustedFundingPlatform(receipt.recorderDid));
   } else {
     verified = countable;
   }
@@ -305,6 +317,8 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
     anonymousGifts: verified.filter((r) => r.from.kind === "anonymous").length,
     recipientOnlyTotals: totalsByCurrency(recipientOnly),
     recipientOnlyGifts: recipientOnly.length,
+    senderRecordedTotals: totalsByCurrency(senderRecorded),
+    senderRecordedGifts: senderRecorded.length,
     recordedBy,
     capped: capped || confirmationCapped,
   };
