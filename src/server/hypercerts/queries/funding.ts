@@ -169,7 +169,8 @@ export async function getReceipts(
         )
       : { receipts: [], capped: false, unavailable: false };
   // Never cache a degraded confirmation lookup for the full public window.
-  cacheLife(confirmationResult.unavailable ? "brief" : "public");
+  if (confirmationResult.unavailable) cacheLife("brief");
+  else cacheLife("public");
   const senderConfirmations = confirmationResult.receipts;
   const provenanceByUri = new Map<string, FundingProvenance>();
   if (recipientDid) {
@@ -300,7 +301,8 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
   }
 
   // Never cache a summary with a failed sender-confirmation lookup for hours.
-  cacheLife(confirmationUnavailable ? "brief" : "hours");
+  if (confirmationUnavailable) cacheLife("brief");
+  else cacheLife("hours");
 
   const donors = new Set(
     verified.flatMap((r) =>
