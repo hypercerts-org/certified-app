@@ -55,6 +55,12 @@ export async function getMembershipsFresh(session: OAuthSession): Promise<Member
 // change made elsewhere shows within five minutes; signing out clears it.
 const membershipCache = jsonStore<Membership[]>("cgs:memberships:", 5 * 60);
 const groupMembersCache = jsonStore<GroupMember[]>("cgs:group-members:", 5 * 60);
+// Short-lived revocation stamps (longer than any CGS read) so an in-flight
+// display read started before a removal/demotion never writes stale roles back.
+const membershipStamp = jsonStore<string>("cgs:memberships-stamp:", 60);
+const groupMembersStamp = jsonStore<string>("cgs:group-members-stamp:", 60);
+let stampCounter = 0;
+const nextStamp = () => `${Date.now()}:${++stampCounter}`;
 
 /**
  * The memberships cached for `did`, without asking CGS (no OAuth session
@@ -73,16 +79,20 @@ export async function getMembershipsForDisplay(session: OAuthSession): Promise<M
     return undefined;
   });
   if (cached) return cached;
+  const stampBefore = await membershipStamp.get(session.did).catch(() => undefined);
   const memberships = await getMembershipsFresh(session);
-  await membershipCache
-    .set(session.did, memberships)
-    .catch((err) => logError("[cgs] membership cache write failed", err));
+  const stampAfter = await membershipStamp.get(session.did).catch(() => undefined);
+  if (stampBefore === stampAfter) {
+    await membershipCache
+      .set(session.did, memberships)
+      .catch((err) => logError("[cgs] membership cache write failed", err));
+  }
   return memberships;
 }
 
-/** Drops the user's cached memberships (on sign-out). */
+/** Drops the user's cached memberships (on sign-out or membership change). */
 export async function forgetMemberships(did: string): Promise<void> {
-  await membershipCache.del(did);
+  await Promise.all([membershipCache.del(did), membershipStamp.set(did, nextStamp())]);
 }
 
 /**
@@ -154,14 +164,21 @@ export async function getGroupMembersForDisplay(
   // Only serve the shared cache when the caller is actually in that cached
   // roster; non-members (or newly added members) fall through to live CGS.
   if (cached?.some((m) => m.did === session.did)) return cached;
+  const stampBefore = await groupMembersStamp.get(groupDid).catch(() => undefined);
   const members = await getGroupMembersFresh(session, groupDid);
-  await groupMembersCache
-    .set(groupDid, members)
-    .catch((err) => logError("[cgs] group members cache write failed", err, { groupDid }));
+  const stampAfter = await groupMembersStamp.get(groupDid).catch(() => undefined);
+  if (stampBefore === stampAfter) {
+    await groupMembersCache
+      .set(groupDid, members)
+      .catch((err) => logError("[cgs] group members cache write failed", err, { groupDid }));
+  }
   return members;
 }
 
 /** Drops the cached member list for `groupDid` after a membership change. */
 export async function forgetGroupMembers(groupDid: string): Promise<void> {
-  await groupMembersCache.del(groupDid);
+  await Promise.all([
+    groupMembersCache.del(groupDid),
+    groupMembersStamp.set(groupDid, nextStamp()),
+  ]);
 }

@@ -393,9 +393,12 @@ describe("group member management", () => {
       message: "We couldn't confirm whether the change succeeded. Reload to check.",
     });
     expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
+    expect(mocks.forgetMemberships).toHaveBeenCalledWith(MEMBER);
     expect(mocks.updateTag).toHaveBeenCalledWith(`group-members:${ORG}`);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${MEMBER}`);
 
     mocks.forgetGroupMembers.mockClear();
+    mocks.forgetMemberships.mockClear();
     mocks.updateTag.mockClear();
     mocks.setGroupMemberRole.mockRejectedValueOnce(
       new WriteRejectedError("CGS unavailable", [], { status: 503, code: "Unavailable" }),
@@ -405,7 +408,9 @@ describe("group member management", () => {
       message: "We couldn't confirm whether the change succeeded. Reload to check.",
     });
     expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
+    expect(mocks.forgetMemberships).toHaveBeenCalledWith(MEMBER);
     expect(mocks.updateTag).toHaveBeenCalledWith(`group-members:${ORG}`);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${MEMBER}`);
   });
 
   it("falls back without clearing caches on ServiceAuthError for remove and role change", async () => {

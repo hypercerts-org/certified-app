@@ -174,6 +174,30 @@ describe("SDK-backed memberships", () => {
       }
       expect(await canEdit(SESSION, memberOf)).toBe(false);
     });
+
+    it("does not write back stale memberships if forgetMemberships runs while the CGS read is in flight", async () => {
+      let releaseRead!: () => void;
+      let markStarted!: () => void;
+      const started = new Promise<void>((resolve) => {
+        markStarted = resolve;
+      });
+      const pending = new Promise<void>((resolve) => {
+        releaseRead = resolve;
+      });
+      sdk.listGroupMemberships.mockImplementationOnce(async () => {
+        markStarted();
+        await pending;
+        return { items: [{ groupDid: org, role: "admin", joinedAt }] };
+      });
+
+      const inFlight = getMembershipsForDisplay(SESSION);
+      await started;
+      await forgetMemberships(user);
+      releaseRead();
+      await inFlight;
+
+      expect(await readCachedMemberships(user)).toBeUndefined();
+    });
   });
 });
 

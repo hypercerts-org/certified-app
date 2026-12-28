@@ -135,6 +135,7 @@ async function runGroupAction<T>(
   fallbackError: string,
   knownErrors: Record<string, string>,
   work: (session: OAuthSession, group: l.DidString) => Promise<T | GroupActionFailure>,
+  affectedMembers?: () => string[],
 ): Promise<T | GroupActionFailure> {
   const group = parseInput(did, groupDid);
   if (!group) return { ok: false, message: invalidMessage };
@@ -143,13 +144,11 @@ async function runGroupAction<T>(
     if (!session) return { ok: false, message: "Your session has ended. Sign in again." };
     return await work(session, group);
   } catch (err) {
-    // On an unknown outcome (5xx / transport error), drop the cached member
-    // list so "Reload to check" actually reads live state from CGS.
+    // On an unknown outcome (5xx / transport error), drop both the group's
+    // member list and any affected member's membership cache so a removed or
+    // demoted user does not keep stale display/workspace access.
     if (isUnknownCgsOutcome(err)) {
-      await forgetGroupMembers(groupDid).catch((cacheErr) =>
-        logError("[groups] failed to clear member cache", cacheErr, { groupDid }),
-      );
-      updateTag(tags.groupMembers(groupDid));
+      await invalidateGroupCaches(group, affectedMembers?.() ?? []);
     }
     return { ok: false, message: cgsErrorMessage(err, fallbackError, knownErrors) };
   }
@@ -360,6 +359,7 @@ export async function addMember(
   if (!parseInput(l.object({ target: text, role: ROLE }), input)) {
     return { ok: false, message: "Check the member username and role." };
   }
+  let resolvedMember: string | null = null;
   return runGroupAction(
     groupDid,
     "Check the member username and role.",
@@ -379,11 +379,13 @@ export async function addMember(
       if (memberDid === group) {
         return { ok: false, message: "An organization can't be added as its own member." };
       }
+      resolvedMember = memberDid;
       await addGroupMember(await sdkContext(session), { repo: group, memberDid, role: input.role });
       await invalidateGroupCaches(group, [memberDid]);
       await trackServerEvent("Add member", { props: { role: input.role } });
       return { ok: true };
     },
+    () => (resolvedMember ? [resolvedMember] : []),
   );
 }
 
@@ -409,6 +411,7 @@ export async function removeMember(
       await trackServerEvent("Remove member");
       return { ok: true };
     },
+    () => [member],
   );
 }
 
@@ -434,6 +437,7 @@ export async function changeMemberRole(
       await trackServerEvent("Change member role", { props: { role: checked.role } });
       return { ok: true };
     },
+    () => [checked.memberDid],
   );
 }
 
