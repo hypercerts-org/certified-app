@@ -1758,6 +1758,14 @@ describe("getTrustedEvaluators", () => {
     expect(vi.mocked(cacheLife).mock.calls).toEqual([["seconds"], ["seconds"]]);
   });
 
+  it("keeps a failed PDS read only seconds, so each feed load doesn't wait for a PDS that is down", async () => {
+    mocks.getList.mockResolvedValueOnce(null);
+    mocks.readPublicRecord.mockRejectedValueOnce(new Error("PDS down"));
+
+    expect(await getTrustedEvaluatorDids()).toEqual([]);
+    expect(cacheLife).toHaveBeenCalledExactlyOnceWith("seconds");
+  });
+
   it("ignores non-account-list records on PDS fallback", async () => {
     mocks.getList.mockResolvedValueOnce(null);
     mocks.readPublicRecord.mockResolvedValueOnce({

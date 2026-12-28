@@ -22,6 +22,7 @@ import {
 } from "@/server/external/views-service";
 import { readPages } from "@/server/hypercerts/read-pages";
 import { logError } from "@/server/telemetry/log";
+import { softFail } from "@/server/telemetry/soft-fail";
 import { tags } from "../cache";
 import { awardSubject, didOf, formatDate, isAllowedBadgeIssuer, toActorCard } from "../views";
 import { type AtUri, api, chunks, type Did, fetchOrNull, requestOptions } from "./client";
@@ -387,7 +388,6 @@ async function assembleKinds(
 /** Initial /graph snapshot: all endorsements, awards, and recognitions + trusted evaluators. */
 export async function getNetworkGraphData(): Promise<NetworkGraphData> {
   "use cache: remote";
-  cacheLife("hours");
   cacheTag(tags.networkGraph(), tags.list(TRUSTED_EVALUATORS_URI));
 
   // Read the trusted-evaluators list via `fetchOrNull` (not `"use cache"` helpers
@@ -399,8 +399,13 @@ export async function getNetworkGraphData(): Promise<NetworkGraphData> {
   });
   const rawDids = body
     ? [...new Set(itemUrisOf(body.collection.record).map((uri) => uri.split("/")[2]))]
-    : await readTrustedEvaluatorDidsFromPds();
-  const trustedDids = rawDids.filter(
+    : await readTrustedEvaluatorDidsFromPds().catch(
+        softFail(null, "[network-graph] trusted evaluators' PDS read failed"),
+      );
+  // A PDS that is down mustn't take the graph with it: keep it briefly, without the list.
+  if (rawDids) cacheLife("hours");
+  else cacheLife("minutes");
+  const trustedDids = (rawDids ?? []).filter(
     (did): did is Did => Boolean(did) && isDid(did) && l.isDidString(did),
   );
 

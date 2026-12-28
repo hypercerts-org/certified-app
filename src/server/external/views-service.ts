@@ -31,6 +31,7 @@ import {
 } from "@/server/hypercerts/views";
 import { readPublicRecord } from "@/server/hypercerts/write/repo-reads";
 import { logError } from "@/server/telemetry/log";
+import { softFail } from "@/server/telemetry/soft-fail";
 
 const FEED_SERVICE_URL = new URL(process.env.HYPERCERTS_FEED_URL || "https://views.hypercerts.dev");
 if (
@@ -430,7 +431,8 @@ function itemUrisToDids(itemUris: readonly string[]): string[] {
 
 /**
  * Direct PDS fallback for the curated trusted-evaluators list when the
- * Hypercerts indexer doesn't have the collection indexed.
+ * Hypercerts indexer doesn't have the collection indexed. Throws when the PDS
+ * fails, so callers keep what they show without the list only briefly.
  */
 export async function readTrustedEvaluatorDidsFromPds(): Promise<string[]> {
   const stored = await readPublicRecord(TRUSTED_EVALUATORS_URI, { strict: true });
@@ -444,7 +446,11 @@ async function fetchTrustedEvaluatorDids(): Promise<string[]> {
   "use cache: remote";
   cacheTag(tags.list(TRUSTED_EVALUATORS_URI));
   const list = await getList(TRUSTED_EVALUATORS_DID, TRUSTED_EVALUATORS_RKEY);
-  const dids = list ? itemUrisToDids(list.itemUris) : await readTrustedEvaluatorDidsFromPds();
+  const dids = list
+    ? itemUrisToDids(list.itemUris)
+    : await readTrustedEvaluatorDidsFromPds().catch(
+        softFail([], "[feed] trusted evaluators' PDS read failed"),
+      );
   // An empty list can mean the owner's PDS was down for a moment: ask again soon.
   if (dids.length === 0) cacheLife("seconds");
   else cacheLife("public");
