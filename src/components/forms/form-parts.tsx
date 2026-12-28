@@ -1,0 +1,220 @@
+"use client";
+
+// The parts around a form's fields, on TanStack Form's form context: the
+// `<form>` itself, what went wrong, and the buttons. A form on a page ends in a
+// PublishBar, one inside a settings row in SaveActions, and one in a dialog is a
+// FormDialog. Submit is never disabled: with problems left, it names them and
+// moves to the first.
+
+import { Banner, Button, ConfirmDialog, ResponsiveDialog } from "@hypercerts-org/ui-react";
+import { useSelector } from "@tanstack/react-form";
+import { useRouter } from "next/navigation";
+import { type ComponentProps, type ReactNode, useEffect, useId, useState } from "react";
+import { useFormContext } from "@/components/forms/form-context";
+
+/** Forgets the server's last answer, on the form and its fields. */
+const NO_ERRORS = { onSubmit: { form: undefined, fields: {} } };
+
+/** The `<form>`: submitting validates, sends, and moves to the first field at fault. */
+export function Form({
+  children,
+  ...props
+}: Pick<ComponentProps<"form">, "id" | "className" | "children">) {
+  const form = useFormContext();
+  return (
+    <form
+      {...props}
+      // Before the page is interactive, a GET would put the fields in the address.
+      method="post"
+      noValidate
+      onSubmit={async (event) => {
+        // A dialog's own form (such as the location picker's) bubbles up to this one.
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        if (form.state.isSubmitting) return;
+        const element = event.currentTarget;
+        form.setErrorMap(NO_ERRORS);
+        await form.handleSubmit();
+        // Once the errors are on the page.
+        requestAnimationFrame(() =>
+          element.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
+        );
+      }}
+    >
+      {children}
+    </form>
+  );
+}
+
+/** What the server said was wrong, until something changes. */
+export function FormError() {
+  const form = useFormContext();
+  const error = useSelector(form.store, (state) => state.errorMap.onSubmit as string | undefined);
+  return error ? (
+    <Banner tone="danger" role="alert">
+      {error}
+    </Banner>
+  ) : null;
+}
+
+/** A form in a dialog, which stays open while it is sent. */
+export function FormDialog({
+  open,
+  onClose,
+  title,
+  description,
+  size,
+  submitLabel,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  description?: string;
+  size?: ComponentProps<typeof ResponsiveDialog>["size"];
+  submitLabel: string;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const form = useFormContext();
+  const submitting = useSelector(form.store, (state) => state.isSubmitting);
+  const close = () => {
+    if (submitting) return;
+    form.setErrorMap(NO_ERRORS);
+    onClose();
+  };
+  return (
+    <ResponsiveDialog
+      open={open}
+      onClose={close}
+      title={title}
+      description={description}
+      size={size}
+      footer={
+        <>
+          <Button variant="secondary" disabled={submitting} onClick={close}>
+            Cancel
+          </Button>
+          <Button type="submit" form={id} variant="primary" loading={submitting}>
+            {submitLabel}
+          </Button>
+        </>
+      }
+    >
+      <Form id={id} className="stack">
+        <FormError />
+        {children}
+      </Form>
+    </ResponsiveDialog>
+  );
+}
+
+/** The foot of a form inside a settings row: what went wrong, then Save and Cancel. */
+export function SaveActions({
+  label = "Save",
+  onCancel,
+  children,
+}: {
+  label?: string;
+  onCancel: () => void;
+  /** A further button, between the two. */
+  children?: ReactNode;
+}) {
+  const form = useFormContext();
+  const submitting = useSelector(form.store, (state) => state.isSubmitting);
+  return (
+    <>
+      <FormError />
+      <div className="settings-form-actions">
+        <Button type="submit" variant="primary" size="sm" loading={submitting}>
+          {label}
+        </Button>
+        {children}
+        <Button variant="ghost" size="sm" disabled={submitting} onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </>
+  );
+}
+
+/**
+ * The foot of a form that is a page: what went wrong, or which fields to fix
+ * (named by `labels`; a list's rows, such as `links[0]`, by the list's), then
+ * Cancel and Publish. Leaving asks before changes are discarded.
+ */
+export function PublishBar({
+  label,
+  labels,
+  cancelHref,
+  editing = false,
+}: {
+  label: string;
+  labels: Record<string, string>;
+  cancelHref: string;
+  editing?: boolean;
+}) {
+  const form = useFormContext();
+  const router = useRouter();
+  const dirty = useSelector(form.store, (state) => state.isDirty);
+  const submitting = useSelector(form.store, (state) => state.isSubmitting);
+  const problems = useSelector(form.store, (state) =>
+    state.submissionAttempts === 0 || state.errorMap.onSubmit
+      ? ""
+      : [
+          ...new Set(
+            Object.entries(state.fieldMeta as Record<string, { errors: unknown[] }>)
+              .filter(([, meta]) => meta.errors.length > 0)
+              .map(([name]) => labels[name.replace(/\[.*/, "")] ?? name),
+          ),
+        ].join(", "),
+  );
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  return (
+    <>
+      <FormError />
+      {problems && (
+        <Banner tone="danger" role="alert">
+          Check these first: {problems}.
+        </Banner>
+      )}
+      <div className="form-action-bar">
+        <Button
+          variant="ghost"
+          disabled={submitting}
+          onClick={() => (dirty ? setConfirmLeave(true) : router.push(cancelHref))}
+        >
+          Cancel
+        </Button>
+        <Button type="submit" variant="primary" loading={submitting}>
+          {label}
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={confirmLeave}
+        title={editing ? "Discard your changes?" : "Discard this draft?"}
+        description={
+          editing
+            ? "The published version stays as it is."
+            : "It hasn't been published. What you entered will be lost."
+        }
+        confirmLabel="Discard"
+        cancelLabel="Keep editing"
+        destructive
+        onCancel={() => setConfirmLeave(false)}
+        onConfirm={() => {
+          setConfirmLeave(false);
+          form.reset();
+          router.push(cancelHref);
+        }}
+      />
+    </>
+  );
+}

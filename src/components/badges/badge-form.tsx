@@ -132,7 +132,7 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
   const typed = useRef("");
   typed.current = issuerInput.trim();
 
-  const { form, formProps } = useRecordForm({
+  const form = useRecordForm({
     defaultValues: EMPTY,
     publish: async (draft) => {
       const data = new FormData();
@@ -158,13 +158,12 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
         indexed: result.indexed,
       };
     },
-    labelOf: (name) => LABELS[name] ?? name,
     lost: "We couldn't confirm whether the badge was created. Reload to check.",
   });
 
   return (
-    <form {...formProps} className="record-form">
-      <form.AppForm>
+    <form.AppForm>
+      <form.Form className="record-form">
         <div className="record-form-columns">
           <div className="record-form-main">
             <div className="badge-form-row">
@@ -409,9 +408,9 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
           </aside>
         </div>
 
-        <form.PublishBar label="Create badge" cancelHref={cancelHref} />
-      </form.AppForm>
-    </form>
+        <form.PublishBar labels={LABELS} label="Create badge" cancelHref={cancelHref} />
+      </form.Form>
+    </form.AppForm>
   );
 }
 

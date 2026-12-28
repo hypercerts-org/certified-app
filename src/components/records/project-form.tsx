@@ -18,7 +18,7 @@ import {
 import LeafletEditor from "@/components/leaflet/leaflet-editor-dynamic";
 import { LocationField } from "@/components/maps/location-picker";
 import { KeptField, useRecordForm } from "@/components/records/record-form";
-import { fieldLabels, TITLE_MIN, titleProblem } from "@/lib/forms/form-rules";
+import { TITLE_MIN, titleProblem } from "@/lib/forms/form-rules";
 import { imageProblem } from "@/lib/forms/image-choice";
 import { locationProblem } from "@/lib/forms/location-choice";
 import {
@@ -90,13 +90,12 @@ export function ProjectForm({
     },
     [repo],
   );
-  const { form, formProps } = useRecordForm({
+  const form = useRecordForm({
     defaultValues: project ? project.initial : EMPTY,
     publish: (values) =>
       project
         ? updateProject(project.uri, project.cid, values, keptDescription)
         : publishProject(repo, values),
-    labelOf: fieldLabels(LABELS),
     lost: project
       ? "We couldn't confirm whether your changes were saved. Reload the project before trying again."
       : "We couldn't confirm whether the project was published. Check your workspace before trying again.",
@@ -105,9 +104,8 @@ export function ProjectForm({
   const summaryRequired = !project;
 
   return (
-    <form {...formProps} className="record-form">
-      {/* The fields read the form's state (was Publish pressed?) from here. */}
-      <form.AppForm>
+    <form.AppForm>
+      <form.Form className="record-form">
         <form.AppField
           name="banner"
           validators={{ onDynamic: ({ value }) => imageProblem(value, bannerLimits) }}
@@ -245,11 +243,12 @@ export function ProjectForm({
         </div>
 
         <form.PublishBar
+          labels={LABELS}
           label={project ? "Save changes" : "Publish project"}
           cancelHref={cancelHref}
           editing={Boolean(project)}
         />
-      </form.AppForm>
-    </form>
+      </form.Form>
+    </form.AppForm>
   );
 }

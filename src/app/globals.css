@@ -8209,7 +8209,7 @@ html[data-hc-look] .avatar-tint-4 {
   --avatar-tint-fg: var(--hc-text-ink);
 }
 
-/* The activity and project forms (src/components/records/record-form.tsx and the
+/* The activity and project forms (src/components/forms/ and the
    forms on it). Laid out like the record's page: the text on the left, the
    image and details on the right (from 52rem of workspace), one column below
    that, the details after the text. Then the action bar. */
@@ -9973,8 +9973,13 @@ html[data-hc-look] .avatar-tint-4 {
 
 .update-link-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
+}
+
+.update-link-row > :first-child {
+  flex: 1;
+  min-inline-size: 0;
 }
 
 /* Inline post comments drawer & standalone record comments card (comments.tsx). */

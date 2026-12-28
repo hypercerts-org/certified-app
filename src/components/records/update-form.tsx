@@ -12,7 +12,6 @@ import {
   Field,
   FileDropzone,
   formatFileSize,
-  Input,
 } from "@hypercerts-org/ui-react";
 import { useCallback, useState } from "react";
 import { uploadProjectDocumentImage } from "@/actions/project";
@@ -22,7 +21,6 @@ import LeafletEditor from "@/components/leaflet/leaflet-editor-dynamic";
 import { KeptField, useRecordForm } from "@/components/records/record-form";
 import { ImageCropDialog } from "@/components/ui/image-crop-dialog";
 import { useObjectUrl } from "@/hooks/use-object-url";
-import { fieldLabels } from "@/lib/forms/form-rules";
 import {
   checkUpdateField,
   MAX_UPDATE_IMAGE_BYTES,
@@ -58,6 +56,7 @@ const LABELS: Record<string, string> = {
   title: "Title",
   shortDescription: "Summary",
   description: "Description",
+  links: "Links",
   newPhotos: "Photos",
 };
 
@@ -85,7 +84,7 @@ export function UpdateForm(props: UpdateFormProps) {
     [repo],
   );
 
-  const { form, formProps } = useRecordForm<UpdateDraft>({
+  const form = useRecordForm<UpdateDraft>({
     defaultValues: {
       title: initial?.title ?? "",
       shortDescription: initial?.shortDescription ?? "",
@@ -126,7 +125,6 @@ export function UpdateForm(props: UpdateFormProps) {
         indexed: result.indexed,
       };
     },
-    labelOf: fieldLabels(LABELS, { prefix: "links", label: "Links" }),
     lost:
       mode === "edit"
         ? "We couldn't confirm whether the update was saved. Reload to check."
@@ -134,8 +132,8 @@ export function UpdateForm(props: UpdateFormProps) {
   });
 
   return (
-    <form {...formProps} className="record-form">
-      <form.AppForm>
+    <form.AppForm>
+      <form.Form className="record-form">
         <div className="record-form-columns">
           <div className="record-form-main">
             <form.AppField
@@ -234,19 +232,10 @@ export function UpdateForm(props: UpdateFormProps) {
                     >
                       {(field) => (
                         <div className="update-link-row">
-                          <Input
+                          <field.TextField
                             type="url"
-                            name={field.name}
-                            value={field.state.value}
                             aria-label={`Link ${index + 1}`}
-                            aria-invalid={field.state.meta.errors.length > 0 || undefined}
                             placeholder="https://example.org/report"
-                            onChange={(event) => field.handleChange(event.currentTarget.value)}
-                            onBlur={() => {
-                              const normalized = normalizeUrl(field.state.value.trim());
-                              if (normalized) field.handleChange(normalized);
-                              field.handleBlur();
-                            }}
                           />
                           <Button
                             type="button"
@@ -261,20 +250,6 @@ export function UpdateForm(props: UpdateFormProps) {
                       )}
                     </form.AppField>
                   ))}
-                  <form.Subscribe
-                    selector={(state) =>
-                      Object.entries(state.fieldMeta).some(
-                        ([name, meta]) =>
-                          name.startsWith("links[") && (meta?.errors.length ?? 0) > 0,
-                      )
-                    }
-                  >
-                    {(invalid) =>
-                      invalid && (
-                        <ErrorMessage live>Check the links: each needs a valid URL.</ErrorMessage>
-                      )
-                    }
-                  </form.Subscribe>
                 </div>
               )}
             </form.AppField>
@@ -299,12 +274,13 @@ export function UpdateForm(props: UpdateFormProps) {
         </div>
 
         <form.PublishBar
+          labels={LABELS}
           label={mode === "create" ? "Post update" : "Save changes"}
           cancelHref={cancelHref}
           editing={mode === "edit"}
         />
-      </form.AppForm>
-    </form>
+      </form.Form>
+    </form.AppForm>
   );
 }
 

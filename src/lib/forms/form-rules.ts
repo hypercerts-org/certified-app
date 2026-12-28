@@ -98,16 +98,3 @@ export function fieldProblems() {
   };
   return { fields, add };
 }
-
-/**
- * Names a field for a form's summary of problems: by `labels`, else a row of a
- * list (`links[0].url`) by `list.label` when its name starts with `list.prefix`,
- * else as it is named.
- */
-export function fieldLabels(
-  labels: Record<string, string>,
-  list?: { prefix: string; label: string },
-) {
-  return (name: string) =>
-    labels[name] ?? (list && name.startsWith(list.prefix) ? list.label : name);
-}

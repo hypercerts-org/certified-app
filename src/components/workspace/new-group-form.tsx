@@ -10,9 +10,7 @@ import {
   Card,
   Checkbox,
   CopyableId,
-  ErrorMessage,
   Heading,
-  Input,
   Text,
 } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -20,10 +18,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { type CreateGroupResult, createGroup } from "@/actions/group";
+import { useActionForm } from "@/components/forms/use-action-form";
 import { Plus, Trash } from "@/components/icons";
-import { useRecordForm } from "@/components/records/record-form";
 import { useActAs } from "@/hooks/use-act-as";
-import { characters, fieldLabels } from "@/lib/forms/form-rules";
+import { characters } from "@/lib/forms/form-rules";
 import { type ImageChoice, imageProblem } from "@/lib/forms/image-choice";
 import { avatarLimits, bannerLimits } from "@/lib/forms/project-rules";
 import { queryKeys } from "@/lib/query-keys";
@@ -92,19 +90,11 @@ const LABELS: Record<string, string> = {
   banner: "Banner image",
   avatar: "Profile icon",
   website: "Website",
+  links: "Additional links",
 };
-
-/** The handle as it will be registered: no @, lower case. */
 
 const tooLong = (text: string, max: number, what: string) =>
   characters(text.trim()) > max ? `${what} can be at most ${max} characters.` : undefined;
-
-/** What is wrong with an additional link row, if anything (an empty row is skipped). */
-function linkProblem({ label, url }: ExtraLink): string | undefined {
-  if (!url.trim() && !label.trim()) return undefined;
-  if (!normalizeUrl(url.trim())) return `Link "${url.trim() || label.trim()}" must be a valid URL.`;
-  return tooLong(label, MAX_LINK_LABEL, "Link labels");
-}
 
 export function NewGroupForm({
   pdsDomain = "certified.one",
@@ -131,9 +121,9 @@ function OrganizationForm({
   onCreated: (created: Created) => void;
 }) {
   const queryClient = useQueryClient();
-  const { form, formProps } = useRecordForm({
+  const form = useActionForm({
     defaultValues: EMPTY,
-    publish: async (draft) => {
+    action: async (draft) => {
       const custom = draft.customTypes
         .split(",")
         .map((item) => item.trim())
@@ -144,7 +134,7 @@ function OrganizationForm({
         if (!href) return [];
         return [label.trim() ? { url: href, label: label.trim() } : { url: href }];
       });
-      const result = await createGroup({
+      return createGroup({
         handle: normalizeHandle(draft.handle),
         displayName: draft.displayName.trim() || undefined,
         description: draft.about.trim() || undefined,
@@ -156,20 +146,19 @@ function OrganizationForm({
         avatar: draft.avatar instanceof Blob ? draft.avatar : null,
         banner: draft.banner instanceof Blob ? draft.banner : null,
       });
-      if (!result.ok) return result;
+    },
+    // The page stays, to show the new account's details.
+    onDone: (result: Created) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
       toast(`Created @${result.handle}`);
       onCreated(result);
-      // No address: the page stays to show the new account's details.
-      return { ok: true };
     },
-    labelOf: fieldLabels(LABELS, { prefix: "links", label: "Additional links" }),
     lost: "We couldn't confirm whether the organization was created. Reload to check.",
   });
 
   return (
-    <form {...formProps} className="record-form">
-      <form.AppForm>
+    <form.AppForm>
+      <form.Form className="record-form">
         <form.AppField
           name="banner"
           validators={{ onDynamic: ({ value }) => imageProblem(value, bannerLimits) }}
@@ -339,106 +328,89 @@ function OrganizationForm({
             </form.AppField>
 
             <form.Field name="links" mode="array">
-              {(list) => {
-                return (
-                  <div className="org-extra-links">
-                    <div className="org-extra-links-head">
-                      <span className="record-form-legend">Additional links</span>
-                      {list.state.value.length < MAX_EXTRA_LINKS && (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => list.pushValue({ label: "", url: "" })}
-                        >
-                          <Plus size={14} aria-hidden />
-                          Add link
-                        </Button>
-                      )}
-                    </div>
-                    {list.state.value.length === 0 ? (
-                      <Text size="body-sm" tone="muted">
-                        Social profiles, donation pages, or other reference links.
-                      </Text>
-                    ) : (
-                      <div className="org-extra-links-list">
-                        {list.state.value.map((_, index) => (
-                          <form.Field
-                            // Rows have no identity of their own until filled in.
-                            // biome-ignore lint/suspicious/noArrayIndexKey: TanStack Form addresses array rows by index
-                            key={index}
-                            name={`links[${index}]`}
-                            validators={{ onDynamic: ({ value }) => linkProblem(value) }}
-                          >
-                            {(row) => (
-                              <div className="org-extra-link-row">
-                                <div className="org-extra-link-inputs">
-                                  <Input
-                                    aria-label={`Additional link ${index + 1} label`}
-                                    value={row.state.value.label}
-                                    maxLength={MAX_LINK_LABEL}
-                                    placeholder="Label (e.g. Donation page)"
-                                    onChange={(event) =>
-                                      row.handleChange({
-                                        ...row.state.value,
-                                        label: event.currentTarget.value,
-                                      })
-                                    }
-                                  />
-                                  <Input
-                                    type="url"
-                                    aria-label={`Additional link ${index + 1} URL`}
-                                    value={row.state.value.url}
-                                    maxLength={2048}
-                                    placeholder="https://example.org"
-                                    aria-invalid={row.state.meta.errors.length > 0 || undefined}
-                                    onChange={(event) =>
-                                      row.handleChange({
-                                        ...row.state.value,
-                                        url: event.currentTarget.value,
-                                      })
-                                    }
-                                    onBlur={() => {
-                                      const url = normalizeUrl(row.state.value.url.trim());
-                                      if (url) row.handleChange({ ...row.state.value, url });
-                                      row.handleBlur();
-                                    }}
-                                  />
-                                </div>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon"
-                                  aria-label={`Remove additional link ${index + 1}`}
-                                  onClick={() => list.removeValue(index)}
-                                >
-                                  <Trash size={15} aria-hidden />
-                                </Button>
-                              </div>
-                            )}
-                          </form.Field>
-                        ))}
-                      </div>
+              {(list) => (
+                <div className="org-extra-links">
+                  <div className="org-extra-links-head">
+                    <span className="record-form-legend">Additional links</span>
+                    {list.state.value.length < MAX_EXTRA_LINKS && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => list.pushValue({ label: "", url: "" })}
+                      >
+                        <Plus size={14} aria-hidden />
+                        Add link
+                      </Button>
                     )}
-                    <form.Subscribe
-                      selector={(state) =>
-                        list.state.value
-                          .map((_, index) => state.fieldMeta[`links[${index}]`]?.errors[0])
-                          .find(Boolean)
-                      }
-                    >
-                      {(problem) => problem && <ErrorMessage live>{problem}</ErrorMessage>}
-                    </form.Subscribe>
                   </div>
-                );
-              }}
+                  {list.state.value.length === 0 ? (
+                    <Text size="body-sm" tone="muted">
+                      Social profiles, donation pages, or other reference links.
+                    </Text>
+                  ) : (
+                    <div className="org-extra-links-list">
+                      {list.state.value.map((_, index) => (
+                        // Rows have no identity of their own until filled in.
+                        // biome-ignore lint/suspicious/noArrayIndexKey: TanStack Form addresses array rows by index
+                        <div key={index} className="org-extra-link-row">
+                          <div className="org-extra-link-inputs">
+                            <form.AppField
+                              name={`links[${index}].label`}
+                              validators={{
+                                onDynamic: ({ value }) =>
+                                  tooLong(value, MAX_LINK_LABEL, "Link labels"),
+                              }}
+                            >
+                              {(field) => (
+                                <field.TextField
+                                  aria-label={`Additional link ${index + 1} label`}
+                                  placeholder="Label (e.g. Donation page)"
+                                  maxLength={MAX_LINK_LABEL}
+                                />
+                              )}
+                            </form.AppField>
+                            <form.AppField
+                              name={`links[${index}].url`}
+                              validators={{
+                                // An empty row is skipped, not wrong.
+                                onDynamic: ({ value, fieldApi }) =>
+                                  normalizeUrl(value.trim()) ||
+                                  !(value + fieldApi.form.state.values.links[index]?.label).trim()
+                                    ? undefined
+                                    : "Enter a valid URL, such as https://example.org.",
+                              }}
+                            >
+                              {(field) => (
+                                <field.TextField
+                                  type="url"
+                                  aria-label={`Additional link ${index + 1} URL`}
+                                  placeholder="https://example.org"
+                                  maxLength={2048}
+                                />
+                              )}
+                            </form.AppField>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Remove additional link ${index + 1}`}
+                            onClick={() => list.removeValue(index)}
+                          >
+                            <Trash size={15} aria-hidden />
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </form.Field>
           </aside>
         </div>
 
-        <form.PublishBar label="Create organization" cancelHref={cancelHref} />
-      </form.AppForm>
-    </form>
+        <form.PublishBar labels={LABELS} label="Create organization" cancelHref={cancelHref} />
+      </form.Form>
+    </form.AppForm>
   );
 }
 

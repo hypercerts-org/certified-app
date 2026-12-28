@@ -8,9 +8,8 @@
 // (lib/forms/activity-rules, lib/forms/form-rules). The fields and the publish flow are
 // the ones the project form uses (record-form).
 
-import { Button, Field, Heading, Text } from "@hypercerts-org/ui-react";
+import { Button, Heading, Text } from "@hypercerts-org/ui-react";
 import { type ActivityDraft, type ContributorDraft, updateActivity } from "@/actions/activity";
-import { ActorPicker } from "@/components/accounts/actor-picker";
 import { Plus, Trash, UserPlus } from "@/components/icons";
 import { LocationField } from "@/components/maps/location-picker";
 import { KeptField, useRecordForm } from "@/components/records/record-form";
@@ -22,7 +21,7 @@ import {
   imageLimits,
   isShare,
 } from "@/lib/forms/activity-rules";
-import { fieldLabels, TITLE_MIN, titleProblem } from "@/lib/forms/form-rules";
+import { TITLE_MIN, titleProblem } from "@/lib/forms/form-rules";
 import { imageProblem } from "@/lib/forms/image-choice";
 import { locationProblem } from "@/lib/forms/location-choice";
 import type { SavedPlace } from "@/server/hypercerts/queries";
@@ -46,6 +45,7 @@ const LABELS: Record<string, string> = {
   title: "Title",
   shortDescription: "Short description",
   description: "Description",
+  contributors: "Contributors",
   image: "Image",
   endDate: "Time period",
   workScope: "Work areas",
@@ -76,21 +76,19 @@ export function ActivityForm({
   activity: StoredActivity;
 }) {
   const { kept } = activity;
-  const { form, formProps } = useRecordForm({
+  const form = useRecordForm({
     defaultValues: activity.initial,
     publish: (values) =>
       updateActivity(activity.uri, activity.cid, values, {
         description: kept.description,
         workScope: kept.workScope,
       }),
-    labelOf: fieldLabels(LABELS, { prefix: "contributors", label: "Contributors" }),
     lost: "We couldn't confirm whether your changes were saved. Reload the activity before trying again.",
   });
 
   return (
-    <form {...formProps} className="record-form">
-      {/* The fields read the form's state (was Publish pressed?) from here. */}
-      <form.AppForm>
+    <form.AppForm>
+      <form.Form className="record-form">
         <div className="record-form-columns">
           <div className="record-form-main">
             <form.AppField
@@ -173,25 +171,12 @@ export function ActivityForm({
                                   : "Name the contributor, or remove the row.",
                             }}
                           >
-                            {(field) => {
-                              const err = field.state.meta.errors.find(Boolean) as
-                                | string
-                                | undefined;
-                              return (
-                                <Field label="Contributor" error={err}>
-                                  {(wiring) => (
-                                    <ActorPicker
-                                      {...wiring}
-                                      label="Contributor"
-                                      value={field.state.value}
-                                      onChange={(next) => field.handleChange(next)}
-                                      onBlur={field.handleBlur}
-                                      placeholder="@username or full name"
-                                    />
-                                  )}
-                                </Field>
-                              );
-                            }}
+                            {(field) => (
+                              <field.ActorField
+                                label="Contributor"
+                                placeholder="@username or full name"
+                              />
+                            )}
                           </form.AppField>
                           <form.AppField
                             name={`contributors[${i}].role`}
@@ -339,8 +324,8 @@ export function ActivityForm({
           </aside>
         </div>
 
-        <form.PublishBar label="Save changes" cancelHref={cancelHref} editing />
-      </form.AppForm>
-    </form>
+        <form.PublishBar labels={LABELS} label="Save changes" cancelHref={cancelHref} editing />
+      </form.Form>
+    </form.AppForm>
   );
 }
