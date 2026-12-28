@@ -20,6 +20,7 @@ import { workspaceHref } from "@/lib/navigation/routes";
 import { fitsList, isListType, itemUrisOf, type ListKind } from "@/lib/records/lists";
 import { isAtUri, isDid, isRkey } from "@/lib/records/validate";
 import { getDid } from "@/server/external/identity";
+import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import {
   badgeAwardIndexed,
@@ -60,7 +61,6 @@ import {
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
-import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 
 const COLLECTION = org.hypercerts.collection.$type;
 const AWARD_COLLECTION = app.certified.badge.award.$type;
@@ -568,18 +568,6 @@ export async function removeListItems(
 const MAX_BULK_DELETE_ENDORSEMENTS = 200;
 const MAX_BULK_DELETE_CALLS_PER_MINUTE = 5;
 
-async function withinBulkDeleteLimit(callerDid: string): Promise<boolean> {
-  try {
-    return (
-      (await countInWindow(`write:list-bulk-delete:${callerDid}`, 60)) <=
-      MAX_BULK_DELETE_CALLS_PER_MINUTE
-    );
-  } catch (err) {
-    if (err instanceof StoreUnavailableError) return true;
-    throw err;
-  }
-}
-
 /**
  * Removes selected URIs from an endorsement list AND permanently deletes any
  * selected `app.certified.badge.award` records owned by `repo`.
@@ -607,7 +595,12 @@ export async function removeAndDeleteEndorsements(
     "remove and delete items",
     "remove and delete endorsements",
     async (session, repoDid) => {
-      if (!(await withinBulkDeleteLimit(session.did))) {
+      if (
+        !(await withinRateLimit(
+          `write:list-bulk-delete:${session.did}`,
+          MAX_BULK_DELETE_CALLS_PER_MINUTE,
+        ))
+      ) {
         return failed("unavailable", messagesFor("remove and delete items"));
       }
 

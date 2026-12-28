@@ -152,9 +152,6 @@ describe("geocode rate limiting and bounded queue", () => {
     const second = searchPlaces("Mombasa");
     await vi.advanceTimersByTimeAsync(1_500);
     expect(await second).toHaveLength(1);
-    expect(mocks.logError).toHaveBeenCalledWith(
-      "[geocode] global rate limit check failed",
-      expect.any(Error),
-    );
+    expect(mocks.logError).toHaveBeenCalledWith("[rate-limit] check failed", expect.any(Error));
   });
 });

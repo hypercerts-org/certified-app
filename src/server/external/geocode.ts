@@ -4,9 +4,8 @@
 import "server-only";
 
 import { cacheLife } from "next/cache";
-import { logError } from "@/server/telemetry/log";
+import { withinRateLimit } from "@/server/http/rate-limit";
 import { softFail } from "@/server/telemetry/soft-fail";
-import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 
 // Places with Nominatim, OpenStreetMap's geocoder (the same data as the map
 // tiles): a point's short name, "Corvallis, United States", for a profile or
@@ -31,8 +30,7 @@ const MAX_PENDING_SLOTS = 5;
 const MAX_SLOT_WAIT_MS = 5_000;
 // Fleet-wide Nominatim budget (50/min total <= 1 req/s), split so anonymous
 // render-triggered lookups cannot starve the signed-in location picker.
-const RENDER_MAX_PER_MINUTE = 30;
-const PICKER_MAX_PER_MINUTE = 20;
+const MAX_PER_MINUTE: Record<GeocodeBucket, number> = { render: 30, picker: 20 };
 
 type GeocodeBucket = "render" | "picker";
 
@@ -134,18 +132,6 @@ function nextSlot(): Promise<void> {
   });
 }
 
-async function allowGlobalGeocode(bucket: GeocodeBucket): Promise<boolean> {
-  const limit = bucket === "picker" ? PICKER_MAX_PER_MINUTE : RENDER_MAX_PER_MINUTE;
-  try {
-    return (await countInWindow(`geocode:${bucket}`, 60)) <= limit;
-  } catch (err) {
-    if (!(err instanceof StoreUnavailableError)) {
-      logError("[geocode] global rate limit check failed", err);
-    }
-    return true;
-  }
-}
-
 /** What is at a point, at Nominatim's `zoom` level: its full name and its address parts. */
 async function reverse(
   lat: number,
@@ -188,7 +174,7 @@ export type PlaceHit = { name: string; lat: number; lng: number };
 /** Nominatim's answer to fetch `url`, as JSON; throws when it can't answer. */
 async function ask<T>(url: URL, bucket: GeocodeBucket): Promise<T> {
   await nextSlot();
-  if (!(await allowGlobalGeocode(bucket))) {
+  if (!(await withinRateLimit(`geocode:${bucket}`, MAX_PER_MINUTE[bucket]))) {
     throw new Error("Nominatim global rate limit exceeded");
   }
   const response = await fetch(url, {

@@ -8,8 +8,9 @@ import { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { updateProfile } from "@hypercerts-org/sdk/actor";
 import { type UpdateOrganizationInput, updateOrganization } from "@hypercerts-org/sdk/organization";
-import { type LocationChoice, locationRef } from "@/lib/forms/location-choice";
+import { locationRef } from "@/lib/forms/location-choice";
 import { normalizeUrl } from "@/lib/safe-url";
+import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedOrganizationCid, getIndexedProfile } from "@/server/hypercerts/queries";
 import {
@@ -47,7 +48,6 @@ import {
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
-import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 
 const MAX_ADDITIONAL_LOCATIONS = 50;
 const MAX_FOREIGN_ADDITIONAL_LOCATIONS = 20;
@@ -90,17 +90,6 @@ type OrganizationSave = l.Infer<typeof ORGANIZATION_SAVE>;
 export type ProfilePatch = ProfileSave["patch"];
 export type OrganizationPatch = OrganizationSave["patch"];
 
-async function allowProfileSave(callerDid: string): Promise<boolean> {
-  try {
-    return (await countInWindow(`write:profile:${callerDid}`, 60)) <= MAX_PROFILE_SAVES_PER_MINUTE;
-  } catch (err) {
-    if (!(err instanceof StoreUnavailableError)) {
-      logError("[profile] write rate limit check failed", err);
-    }
-    return true;
-  }
-}
-
 type ProfileActionReason = ActionFailure | "conflict";
 
 type ProfileActionFailure = ActionFailed<ProfileActionReason>;
@@ -137,7 +126,9 @@ async function requireEditableRepo(
   if (!access.ok) {
     return failed(access.reason, FAILURE_MESSAGES);
   }
-  if (!(await allowProfileSave(access.session.did))) {
+  if (
+    !(await withinRateLimit(`write:profile:${access.session.did}`, MAX_PROFILE_SAVES_PER_MINUTE))
+  ) {
     return {
       ok: false,
       reason: "unavailable",

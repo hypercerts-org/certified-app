@@ -20,7 +20,10 @@ vi.mock("@/server/auth/dal", () => ({
   getUser: mocks.getUser,
   SessionUnavailableError: class SessionUnavailableError extends Error {},
 }));
-vi.mock("@/server/valkey", () => ({ countInWindow: mocks.countInWindow }));
+vi.mock("@/server/valkey", () => ({
+  countInWindow: mocks.countInWindow,
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
+}));
 vi.mock("@/server/groups/memberships", () => ({
   mayPublishForAccount: mocks.mayPublishForAccount,
   getMemberships: mocks.getMemberships,

@@ -19,7 +19,7 @@
     "src/server/hypercerts/write/sdk.ts": 1
   },
   "lines": {
-    "src/actions/activity.ts": 500,
+    "src/actions/activity.ts": 450,
     "src/actions/badge.ts": 450,
     "src/actions/group.ts": 600,
     "src/actions/list.ts": 900,

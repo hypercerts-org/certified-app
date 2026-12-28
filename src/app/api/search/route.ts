@@ -13,6 +13,7 @@ import {
 } from "@/server/external/bluesky";
 import { PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
 import { clientIp } from "@/server/http/client-ip";
+import { withinRateLimit } from "@/server/http/rate-limit";
 import { exploreAccounts, getActor } from "@/server/hypercerts/queries";
 import { explorePreview } from "@/server/hypercerts/queries/explore-page";
 import {
@@ -23,7 +24,6 @@ import {
 } from "@/server/hypercerts/search";
 import { logError } from "@/server/telemetry/log";
 import { softFail } from "@/server/telemetry/soft-fail";
-import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 
 // The sidebar previews Explore, with a shortcut for a pasted identifier or link.
 //
@@ -35,18 +35,6 @@ import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 const MAX_QUERY = 200;
 const DIRECT_LOOKUP_LIMIT_PER_MINUTE = 30;
 const cacheHeaders = PUBLIC_CACHE_HEADERS;
-
-async function allowDirectLookup(request: NextRequest): Promise<boolean> {
-  try {
-    const ip = clientIp(request.headers);
-    return (await countInWindow(`rl:search-direct:${ip}`, 60)) <= DIRECT_LOOKUP_LIMIT_PER_MINUTE;
-  } catch (err) {
-    if (!(err instanceof StoreUnavailableError)) {
-      logError("[search] direct lookup rate limit check failed", err);
-    }
-    return true;
-  }
-}
 
 /** A Bluesky account as a search hit, after the Certified ones. */
 function blueskyHit({ did, handle, displayName, avatarUrl }: BlueskyProfile): SearchActorHit {
@@ -143,7 +131,12 @@ export async function GET(request: NextRequest) {
     const limit = Math.min(Math.max(Number.isFinite(rawLimit) ? rawLimit : 6, 1), 12);
     const cleaned = query.replace(/^@/, "").trim();
     if (query.length >= 2 && (isDid(cleaned) || isHandle(cleaned))) {
-      if (!(await allowDirectLookup(request))) {
+      if (
+        !(await withinRateLimit(
+          `rl:search-direct:${clientIp(request.headers)}`,
+          DIRECT_LOOKUP_LIMIT_PER_MINUTE,
+        ))
+      ) {
         return Response.json(
           { error: "Too many account lookups. Wait a moment and try again." },
           { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } },

@@ -20,6 +20,7 @@ import { lexiconLimits } from "@/lib/generated/lexicon-limits";
 import { asLinearDocument, isEmptyLinearDocument } from "@/lib/leaflet/guards";
 import type { LeafletBlobRef } from "@/lib/leaflet/types";
 import { projectHref, workspaceHref } from "@/lib/navigation/routes";
+import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedProjectCid, projectIndexed } from "@/server/hypercerts/queries";
 import { didOf, rkeyOf } from "@/server/hypercerts/views";
@@ -44,7 +45,6 @@ import {
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import { recordMessages } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
-import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 
 const COLLECTION = org.hypercerts.collection.$type;
 const EMBEDDED_IMAGE = lexiconLimits["pub.leaflet.blocks.image"].image;
@@ -89,15 +89,6 @@ const fail = (reason: keyof typeof MESSAGES) => ({
 });
 
 const MAX_PROJECT_SAVES_PER_MINUTE = 30;
-
-async function withinProjectSaveLimit(callerDid: string): Promise<boolean> {
-  try {
-    return (await countInWindow(`write:project:${callerDid}`, 60)) <= MAX_PROJECT_SAVES_PER_MINUTE;
-  } catch (err) {
-    if (err instanceof StoreUnavailableError) return true;
-    throw err;
-  }
-}
 
 // The form tells people what to fix. This only refuses what the form wouldn't
 // send; the SDK checks the record itself.
@@ -170,7 +161,8 @@ export async function publishProject(
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return fail(access.reason);
     const { session } = access;
-    if (!(await withinProjectSaveLimit(session.did))) return fail("unavailable");
+    if (!(await withinRateLimit(`write:project:${session.did}`, MAX_PROJECT_SAVES_PER_MINUTE)))
+      return fail("unavailable");
 
     const created = await createProject(
       await sdkContext(session),
@@ -222,7 +214,7 @@ export async function updateProject(
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return { ok: false, message: EDIT_MESSAGES[access.reason] };
     const { session } = access;
-    if (!(await withinProjectSaveLimit(session.did))) {
+    if (!(await withinRateLimit(`write:project:${session.did}`, MAX_PROJECT_SAVES_PER_MINUTE))) {
       return { ok: false, message: EDIT_MESSAGES.unavailable };
     }
 

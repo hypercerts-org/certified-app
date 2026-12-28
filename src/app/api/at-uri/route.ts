@@ -6,21 +6,11 @@ import { connection, type NextRequest, NextResponse } from "next/server";
 import { atUriDestination, parseAtUriPath } from "@/lib/records/at-uri-path";
 import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
 import { clientIp } from "@/server/http/client-ip";
+import { withinRateLimit } from "@/server/http/rate-limit";
 import { didOfSegment, getActor, getList } from "@/server/hypercerts/queries";
 import { logError } from "@/server/telemetry/log";
-import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 
 const MAX_AT_URI_LOOKUPS_PER_MINUTE = 60;
-
-async function withinLookupLimit(request: NextRequest): Promise<boolean> {
-  try {
-    const ip = clientIp(request.headers);
-    return (await countInWindow(`rl:at-uri:${ip}`, 60)) <= MAX_AT_URI_LOOKUPS_PER_MINUTE;
-  } catch (err) {
-    if (err instanceof StoreUnavailableError) return true;
-    throw err;
-  }
-}
 
 /**
  * Internal target for `src/proxy.ts` rewrites of `/at://...` (and `/at:/...`)
@@ -42,7 +32,12 @@ export async function GET(request: NextRequest) {
     return new NextResponse("Not found", { status: 404, headers: PRIVATE_NO_STORE_HEADERS });
   }
 
-  if (!(await withinLookupLimit(request))) {
+  if (
+    !(await withinRateLimit(
+      `rl:at-uri:${clientIp(request.headers)}`,
+      MAX_AT_URI_LOOKUPS_PER_MINUTE,
+    ))
+  ) {
     return new NextResponse("Too many requests", {
       status: 429,
       headers: PRIVATE_NO_STORE_HEADERS,
