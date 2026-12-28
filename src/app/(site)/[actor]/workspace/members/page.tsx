@@ -3,21 +3,21 @@ import { Badge, Button, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-r
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { cache, Suspense } from "react";
-import { identityOf } from "@/components/actor";
-import { skeletonSlots } from "@/components/cards";
-import { Empty } from "@/components/empty";
-import { AddMemberDialog, MemberActions } from "@/components/group-dialogs";
+import { identityOf } from "@/components/accounts/actor";
+import { SwitchToOrgAction } from "@/components/accounts/org-workspace-switch";
 import { History, Users } from "@/components/icons";
-import { SwitchToOrgAction } from "@/components/org-workspace-switch";
-import { PhoneHeaderAction } from "@/components/phone-header-action";
-import { requireActingAsOrganization, workspaceDid } from "@/components/workspace-access";
-import { WorkspaceTitle } from "@/components/workspace-nav";
-import { SessionUnavailableError } from "@/lib/auth/dal";
+import { PhoneHeaderAction } from "@/components/layout/phone-header-action";
+import { skeletonSlots } from "@/components/records/cards";
+import { Empty } from "@/components/ui/empty";
+import { AddMemberDialog, MemberActions } from "@/components/workspace/group-dialogs";
+import { requireActingAsOrganization, workspaceDid } from "@/components/workspace/workspace-access";
+import { WorkspaceTitle } from "@/components/workspace/workspace-nav";
 import { nameOf } from "@/lib/format";
-import { logError } from "@/lib/log";
-import { getGroupMembers } from "@/lib/memberships";
-import { hydrateGroupMembers } from "@/lib/organizations";
-import { actorHref, workspaceHref } from "@/lib/routes";
+import { actorHref, workspaceHref } from "@/lib/navigation/routes";
+import { SessionUnavailableError } from "@/server/auth/dal";
+import { getGroupMembers } from "@/server/groups/memberships";
+import { hydrateGroupMembers } from "@/server/groups/organizations";
+import { logError } from "@/server/telemetry/log";
 
 export const metadata: Metadata = { title: "Members", robots: { index: false } };
 

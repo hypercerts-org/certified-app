@@ -2,7 +2,7 @@
 
 import { Avatar, Badge, Banner, Button } from "@hypercerts-org/ui-react";
 import type { ReactNode, RefObject } from "react";
-import { avatarOf } from "@/components/actor";
+import { avatarOf } from "@/components/accounts/actor";
 import { Evaluation, Focus, Loader, Minimize, X } from "@/components/icons";
 import { degreeShortLabel } from "@/components/network/graph-meta";
 import { formatCount } from "@/lib/format";

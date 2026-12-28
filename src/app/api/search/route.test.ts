@@ -9,18 +9,18 @@ const mocks = vi.hoisted(() => ({
   logError: vi.fn(),
 }));
 
-vi.mock("@/lib/auth/valkey", () => ({
+vi.mock("@/server/valkey", () => ({
   countInWindow: mocks.countInWindow,
   StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
 
-vi.mock("@/lib/hypercerts/queries", () => ({
+vi.mock("@/server/hypercerts/queries", () => ({
   exploreAccounts: mocks.exploreAccounts,
   EXPLORE_PAGE: 24,
   exploreProjects: mocks.exploreProjects,
   getActor: mocks.getActor,
 }));
-vi.mock("@/lib/log", () => ({ logError: mocks.logError }));
+vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
 const { GET } = await import("./route");
 

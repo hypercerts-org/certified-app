@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { Funding, FundingSkeleton } from "@/components/funding";
-import { projectFrom } from "@/components/project-page";
+import { Funding, FundingSkeleton } from "@/components/funding/funding";
+import { projectFrom } from "@/components/records/project-page";
 
 async function ProjectFunding({
   params,

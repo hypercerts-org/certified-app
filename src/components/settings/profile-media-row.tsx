@@ -11,9 +11,9 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { type ChangeEvent, type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ImageCropDialog } from "@/components/image-crop-dialog";
-import { saveProfileMedia } from "@/lib/hypercerts/profile-actions";
-import { type ImageCropPresetId, MAX_RAW_CROP_BYTES } from "@/lib/image-crop";
+import { saveProfileMedia } from "@/actions/profile";
+import { ImageCropDialog } from "@/components/ui/image-crop-dialog";
+import { type ImageCropPresetId, MAX_RAW_CROP_BYTES } from "@/lib/images/image-crop";
 import { queryKeys } from "@/lib/query-keys";
 import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
 

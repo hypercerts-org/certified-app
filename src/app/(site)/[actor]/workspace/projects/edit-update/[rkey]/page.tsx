@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { PageHeader } from "@/components/page-title";
-import { RecordEditor } from "@/components/record-editor";
-import { RecordFormSkeleton } from "@/components/record-form";
-import { UpdateForm } from "@/components/update-form";
-import { workspaceDid } from "@/components/workspace-access";
-import { getAttachmentForEditing } from "@/lib/hypercerts/repo-reads";
-import { editUpdateHref, subjectHref, workspaceHref } from "@/lib/routes";
-import { isAtUri, isRkey } from "@/lib/validate";
+import { RecordEditor } from "@/components/records/record-editor";
+import { RecordFormSkeleton } from "@/components/records/record-form";
+import { UpdateForm } from "@/components/records/update-form";
+import { PageHeader } from "@/components/ui/page-title";
+import { workspaceDid } from "@/components/workspace/workspace-access";
+import { editUpdateHref, subjectHref, workspaceHref } from "@/lib/navigation/routes";
+import { isAtUri, isRkey } from "@/lib/records/validate";
+import { getAttachmentForEditing } from "@/server/hypercerts/write/repo-reads";
 
 export const metadata: Metadata = { title: "Edit update", robots: { index: false } };
 

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { getUser } from "@/lib/auth/dal";
+import { getUser } from "@/server/auth/dal";
 
 export const ensureStatic = "shell";
 

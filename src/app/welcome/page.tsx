@@ -1,5 +1,4 @@
 import { Suspense } from "react";
-import { JsonLd } from "@/components/json-ld";
 import ClosingCta from "@/components/landing/closing-cta";
 import ExploreProfiles, { ExploreProfilesSkeleton } from "@/components/landing/explore-profiles";
 import FaqSection, { FAQ_ITEMS } from "@/components/landing/faq-content";
@@ -11,7 +10,8 @@ import NetworkStats, { NetworkStatsSkeleton } from "@/components/landing/network
 import OrganizationsStrip from "@/components/landing/organizations-strip";
 import PartnerApps from "@/components/landing/partner-apps";
 import WhatLivesHere from "@/components/landing/what-lives-here";
-import { pageMetadata, welcomeJsonLd } from "@/lib/seo";
+import { JsonLd } from "@/components/ui/json-ld";
+import { pageMetadata, welcomeJsonLd } from "@/server/seo/metadata";
 import "../landing.css";
 
 const TITLE = "Certified | One account. Your data.";

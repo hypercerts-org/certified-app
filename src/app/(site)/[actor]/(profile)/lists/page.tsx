@@ -1,11 +1,11 @@
 import { Text } from "@hypercerts-org/ui-react";
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
-import { Empty } from "@/components/empty";
 import { ListChecks } from "@/components/icons";
-import { ListGroups, ListGroupsSkeleton } from "@/components/profile-lists";
-import { getListCount, listLists } from "@/lib/hypercerts/queries";
-import { profileActor, profileTabMetadata } from "@/lib/profile-route";
+import { ListGroups, ListGroupsSkeleton } from "@/components/profile/profile-lists";
+import { Empty } from "@/components/ui/empty";
+import { getListCount, listLists } from "@/server/hypercerts/queries";
+import { profileActor, profileTabMetadata } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/lists">,

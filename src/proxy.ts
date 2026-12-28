@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { parseAtUriPath } from "@/lib/at-uri-path";
-import { hasAppSession, sessionCookie } from "@/lib/auth/session";
-import { logError } from "@/lib/log";
+import { parseAtUriPath } from "@/lib/records/at-uri-path";
+import { hasAppSession, sessionCookie } from "@/server/auth/session";
+import { logError } from "@/server/telemetry/log";
 
 // 1. `/` decides before anything renders, so every visitor gets a real 307 and
 //    never sees one page flash before another: signed in, the workspace;

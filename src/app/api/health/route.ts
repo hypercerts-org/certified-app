@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { PRIVATE_NO_STORE_HEADERS } from "@/lib/api-response";
+import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 
 /** Lightweight liveness probe for container hosts (Railway, Docker, etc.). */
 export async function GET() {

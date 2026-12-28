@@ -3,16 +3,16 @@ import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { Plus } from "@/components/icons";
-import { PhoneHeaderAction } from "@/components/phone-header-action";
-import { WorkLanes, WorkLanesSkeleton } from "@/components/work-lists";
-import { isOwnWorkspace, workspaceDid } from "@/components/workspace-access";
-import { WorkspaceTitle } from "@/components/workspace-nav";
-import { SessionUnavailableError } from "@/lib/auth/dal";
-import { SECTION_ACTION } from "@/lib/button-roles";
-import { getWorkspaceProjects } from "@/lib/hypercerts/queries";
-import { logError } from "@/lib/log";
-import { getMemberships } from "@/lib/memberships";
-import { workspaceHref } from "@/lib/routes";
+import { PhoneHeaderAction } from "@/components/layout/phone-header-action";
+import { SECTION_ACTION } from "@/components/ui/button-roles";
+import { WorkLanes, WorkLanesSkeleton } from "@/components/workspace/work-lists";
+import { isOwnWorkspace, workspaceDid } from "@/components/workspace/workspace-access";
+import { WorkspaceTitle } from "@/components/workspace/workspace-nav";
+import { workspaceHref } from "@/lib/navigation/routes";
+import { SessionUnavailableError } from "@/server/auth/dal";
+import { getMemberships } from "@/server/groups/memberships";
+import { getWorkspaceProjects } from "@/server/hypercerts/queries";
+import { logError } from "@/server/telemetry/log";
 
 export const metadata: Metadata = { title: "Projects", robots: { index: false } };
 

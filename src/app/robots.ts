@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { SITE_URL } from "@/lib/seo";
+import { SITE_URL } from "@/server/seo/metadata";
 
 // Public pages (profiles, projects, activities, badges, explore, apps, legal)
 // are open to search engines and AI crawlers. Signed-in and per-viewer routes

@@ -1,12 +1,12 @@
 import { cacheLife } from "next/cache";
 import { Funding } from "@/components/icons";
 import { nameOf } from "@/lib/format";
-import { missingData } from "@/lib/hypercerts/queries/client";
-import { fetchOgImageDataUrl } from "@/lib/og/assets";
-import { renderEntityCard } from "@/lib/og/card";
-import { serveOgCard } from "@/lib/og/png";
-import { OG_CONTENT_TYPE, OG_SIZE } from "@/lib/og/text";
-import { findReceipt } from "@/lib/record-params";
+import { missingData } from "@/server/hypercerts/queries/client";
+import { findReceipt } from "@/server/routing/record-params";
+import { fetchOgImageDataUrl } from "@/server/seo/og/assets";
+import { renderEntityCard } from "@/server/seo/og/card";
+import { serveOgCard } from "@/server/seo/og/png";
+import { OG_CONTENT_TYPE, OG_SIZE } from "@/server/seo/og/text";
 
 export const alt = "Certified funding receipt";
 export const size = OG_SIZE;

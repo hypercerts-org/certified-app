@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ActivityForm } from "@/components/activity-form";
-import { PageHeader } from "@/components/page-title";
-import { RecordEditor } from "@/components/record-editor";
-import { RecordFormSkeleton } from "@/components/record-form";
-import { workspaceDid } from "@/components/workspace-access";
+import { ActivityForm } from "@/components/records/activity-form";
+import { RecordEditor } from "@/components/records/record-editor";
+import { RecordFormSkeleton } from "@/components/records/record-form";
+import { PageHeader } from "@/components/ui/page-title";
+import { workspaceDid } from "@/components/workspace/workspace-access";
 import { nameOf } from "@/lib/format";
-import { getActor, listSavedPlaces } from "@/lib/hypercerts/queries";
-import { activityForEditing } from "@/lib/hypercerts/record-drafts";
-import { activityHref, workspaceHref } from "@/lib/routes";
-import { isRkey } from "@/lib/validate";
+import { activityHref, workspaceHref } from "@/lib/navigation/routes";
+import { isRkey } from "@/lib/records/validate";
+import { getActor, listSavedPlaces } from "@/server/hypercerts/queries";
+import { activityForEditing } from "@/server/hypercerts/write/record-drafts";
 
 export const metadata: Metadata = { title: "Edit activity", robots: { index: false } };
 

@@ -1,13 +1,13 @@
 import { connection, type NextRequest } from "next/server";
-import { getActingAs } from "@/lib/acting-as";
+import { cursorParam, isAtUri, subjectsParam } from "@/lib/records/validate";
+import { getActingAs } from "@/server/auth/acting-as";
 import {
   apiUnavailable,
   jsonError,
   PRIVATE_NO_STORE_HEADERS,
   PUBLIC_CACHE_HEADERS,
-} from "@/lib/api-response";
-import { getCommentCounts, listComments } from "@/lib/hypercerts/queries";
-import { cursorParam, isAtUri, subjectsParam } from "@/lib/validate";
+} from "@/server/http/api-response";
+import { getCommentCounts, listComments } from "@/server/hypercerts/queries";
 
 /**
  * GET /api/comments?counts=1&subjects=at://...

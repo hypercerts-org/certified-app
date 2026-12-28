@@ -1,8 +1,8 @@
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
-import { ProfileBadges, ProfileBadgesSkeleton } from "@/components/badges";
-import { getIssuedBadgeCount } from "@/lib/hypercerts/queries";
-import { profileTabMetadata } from "@/lib/profile-route";
+import { ProfileBadges, ProfileBadgesSkeleton } from "@/components/badges/badges";
+import { getIssuedBadgeCount } from "@/server/hypercerts/queries";
+import { profileTabMetadata } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/badges/issued">,

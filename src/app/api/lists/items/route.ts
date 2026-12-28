@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
-import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/lib/api-response";
-import { getList, getListItems } from "@/lib/hypercerts/queries";
-import { isAtUri } from "@/lib/validate";
+import { isAtUri } from "@/lib/records/validate";
+import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { getList, getListItems } from "@/server/hypercerts/queries";
 
 // Later pages of a list's items, for "Load more". Public data, so the CDN may
 // cache each page briefly.

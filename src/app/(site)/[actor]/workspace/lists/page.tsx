@@ -1,15 +1,18 @@
 import { Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Empty } from "@/components/empty";
 import { ListChecks } from "@/components/icons";
-import { NewListDialog } from "@/components/list-dialogs";
-import { ListGroupsSkeleton } from "@/components/profile-lists";
-import { workspaceDid } from "@/components/workspace-access";
-import { WorkspaceListsTable } from "@/components/workspace-endorsements";
-import { RecognitionTabs, WorkspaceSectionHead } from "@/components/workspace-section-head";
-import { listLists } from "@/lib/hypercerts/queries";
-import { workspaceHref } from "@/lib/routes";
+import { NewListDialog } from "@/components/lists/list-dialogs";
+import { ListGroupsSkeleton } from "@/components/profile/profile-lists";
+import { Empty } from "@/components/ui/empty";
+import { workspaceDid } from "@/components/workspace/workspace-access";
+import { WorkspaceListsTable } from "@/components/workspace/workspace-endorsements";
+import {
+  RecognitionTabs,
+  WorkspaceSectionHead,
+} from "@/components/workspace/workspace-section-head";
+import { workspaceHref } from "@/lib/navigation/routes";
+import { listLists } from "@/server/hypercerts/queries";
 
 // Workspace → Lists: the account's lists as its profile shows them, grouped by
 // what they hold, each leading to the page where it is managed. New list asks

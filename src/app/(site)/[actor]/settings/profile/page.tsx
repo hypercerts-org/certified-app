@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { resolveGroupParam, SettingsRowsSkeleton } from "@/components/settings/settings-access";
-import { workspaceHref } from "@/lib/routes";
+import { workspaceHref } from "@/lib/navigation/routes";
 
 export const metadata: Metadata = { title: "Profile" };
 

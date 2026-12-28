@@ -18,16 +18,19 @@ import {
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { saveOrganizationField } from "@/actions/profile";
 import { ArrowRight, Location, Organization, Plus, Trash, X } from "@/components/icons";
-import { LocationMap } from "@/components/location-map";
-import { LocationField, LocationPicker } from "@/components/location-picker";
-import { saveOrganizationField } from "@/lib/hypercerts/profile-actions";
-import type { SavedPlace } from "@/lib/hypercerts/queries";
-import type { OrganizationDetails, OrganizationUrlItem } from "@/lib/hypercerts/repo-reads";
-import type { LocationChoice, Point } from "@/lib/location-choice";
+import { LocationMap } from "@/components/maps/location-map";
+import { LocationField, LocationPicker } from "@/components/maps/location-picker";
+import type { LocationChoice, Point } from "@/lib/forms/location-choice";
 import { queryKeys } from "@/lib/query-keys";
+import { isEmail } from "@/lib/records/validate";
 import { normalizeUrl, safeUrl } from "@/lib/safe-url";
-import { isEmail } from "@/lib/validate";
+import type { SavedPlace } from "@/server/hypercerts/queries";
+import type {
+  OrganizationDetails,
+  OrganizationUrlItem,
+} from "@/server/hypercerts/write/repo-reads";
 import { EditableSettingsRow, NotSet, ProfileMediaRow, TextSettingsRow } from "./profile-media-row";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 

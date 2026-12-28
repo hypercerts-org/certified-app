@@ -1,9 +1,9 @@
 import { Container } from "@hypercerts-org/ui-react";
 import type { ReactNode } from "react";
-import { AppSidebar } from "@/components/app-sidebar";
-import { SidebarToggleButton } from "@/components/sidebar-toggle";
-import { SiteFooter } from "@/components/site-footer";
-import { SiteHeader } from "@/components/site-header";
+import { AppSidebar } from "@/components/layout/app-sidebar";
+import { SidebarToggleButton } from "@/components/layout/sidebar-toggle";
+import { SiteFooter } from "@/components/layout/site-footer";
+import { SiteHeader } from "@/components/layout/site-header";
 
 // From 64rem the sidebar is the navigation, on the left; narrower, the sticky
 // frosted top bar (and on phones the floating bottom dock). Both render, and

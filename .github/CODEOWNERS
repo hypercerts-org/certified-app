@@ -12,4 +12,4 @@
 /guardrails/ @holkexyz @kristoferlund
 /knip.json @holkexyz @kristoferlund
 /src/app/design-tokens.test.ts @holkexyz @kristoferlund
-/src/lib/activity-rules.test.ts @holkexyz @kristoferlund
+/src/lib/forms/activity-rules.test.ts @holkexyz @kristoferlund

@@ -34,7 +34,7 @@ const nextConfig: NextConfig = {
     HTML_LIMITED_BOT_UA_RE.flags,
   ),
   partialPrefetching: true,
-  // Public, indexed data (src/lib/hypercerts/queries.ts): revalidated on the
+  // Public, indexed data (src/server/hypercerts/queries.ts): revalidated on the
   // server every minute, dropped after an hour. The browser reuses it for five
   // minutes (stale): five minutes or more puts it in the shell every link
   // prefetches, so pages open complete. Your own saves clear the browser's

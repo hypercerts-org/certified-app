@@ -2,18 +2,22 @@ import type { Metadata } from "next";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { type FeedViewer, NetworkFeed } from "@/components/network-feed";
-import { getActingAs } from "@/lib/acting-as";
-import { getUser } from "@/lib/auth/dal";
+import { type FeedViewer, NetworkFeed } from "@/components/feed/network-feed";
 import {
   DEFAULT_FEED_KINDS,
   DEFAULT_ORG_QUALITY,
   type NetworkFeedEntry,
-} from "@/lib/feed-grouping";
-import type { Page } from "@/lib/hypercerts/views";
-import { logError } from "@/lib/log";
-import { signInHref } from "@/lib/validate";
-import { getNetworkFeed, getTrustedEvaluatorDids, getTrustedEvaluators } from "@/lib/views-service";
+} from "@/lib/records/feed-grouping";
+import { signInHref } from "@/lib/records/validate";
+import { getActingAs } from "@/server/auth/acting-as";
+import { getUser } from "@/server/auth/dal";
+import {
+  getNetworkFeed,
+  getTrustedEvaluatorDids,
+  getTrustedEvaluators,
+} from "@/server/external/views-service";
+import type { Page } from "@/server/hypercerts/views";
+import { logError } from "@/server/telemetry/log";
 
 // The network feed. The page renders its frame at once and hands the client
 // three promises it waits on where they are shown: the viewer (the header's

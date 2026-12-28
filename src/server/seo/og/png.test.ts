@@ -1,0 +1,43 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  headers: vi.fn(async () => new Headers({ "x-forwarded-for": "203.0.113.10" })),
+  countInWindow: vi.fn(),
+  logError: vi.fn(),
+}));
+
+class MockStoreUnavailableError extends Error {}
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/headers", () => ({ headers: mocks.headers }));
+vi.mock("@/server/valkey", () => ({
+  countInWindow: mocks.countInWindow,
+  StoreUnavailableError: MockStoreUnavailableError,
+}));
+vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
+
+const { ogRateLimitedResponse } = await import("./png");
+
+describe("ogRateLimitedResponse", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.headers.mockResolvedValue(new Headers({ "x-forwarded-for": "203.0.113.10" }));
+  });
+
+  it("allows traffic within the per-IP window and returns 429 once exceeded", async () => {
+    mocks.countInWindow.mockResolvedValueOnce(60);
+    expect(await ogRateLimitedResponse()).toBeNull();
+    expect(mocks.countInWindow).toHaveBeenCalledWith("og:203.0.113.10", 60);
+
+    mocks.countInWindow.mockResolvedValueOnce(61);
+    const res = await ogRateLimitedResponse();
+    expect(res?.status).toBe(429);
+    expect(res?.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("fails open when Valkey is unavailable", async () => {
+    mocks.countInWindow.mockRejectedValueOnce(new MockStoreUnavailableError("down"));
+    expect(await ogRateLimitedResponse()).toBeNull();
+    expect(mocks.logError).not.toHaveBeenCalled();
+  });
+});

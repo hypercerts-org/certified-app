@@ -1,15 +1,15 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { PageHeader } from "@/components/page-title";
-import { ProjectForm } from "@/components/project-form";
-import { RecordEditor } from "@/components/record-editor";
-import { RecordFormSkeleton } from "@/components/record-form";
-import { workspaceDid } from "@/components/workspace-access";
-import { listSavedPlaces } from "@/lib/hypercerts/queries";
-import { projectForEditing } from "@/lib/hypercerts/record-drafts";
-import { projectHref, workspaceHref } from "@/lib/routes";
-import { isRkey } from "@/lib/validate";
+import { ProjectForm } from "@/components/records/project-form";
+import { RecordEditor } from "@/components/records/record-editor";
+import { RecordFormSkeleton } from "@/components/records/record-form";
+import { PageHeader } from "@/components/ui/page-title";
+import { workspaceDid } from "@/components/workspace/workspace-access";
+import { projectHref, workspaceHref } from "@/lib/navigation/routes";
+import { isRkey } from "@/lib/records/validate";
+import { listSavedPlaces } from "@/server/hypercerts/queries";
+import { projectForEditing } from "@/server/hypercerts/write/record-drafts";
 
 export const metadata: Metadata = { title: "Edit project", robots: { index: false } };
 

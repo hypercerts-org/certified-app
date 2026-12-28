@@ -1,7 +1,7 @@
 import type { Metadata, ResolvingMetadata } from "next";
-import { ProfileEndorsementsView } from "@/components/profile-list-tabs";
-import { hasAwardsTo } from "@/lib/hypercerts/queries";
-import { profileTabMetadata } from "@/lib/profile-route";
+import { ProfileEndorsementsView } from "@/components/profile/profile-list-tabs";
+import { hasAwardsTo } from "@/server/hypercerts/queries";
+import { profileTabMetadata } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/endorsements">,

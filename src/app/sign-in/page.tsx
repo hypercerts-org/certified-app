@@ -2,10 +2,10 @@ import { Skeleton, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
+import { SignInButton } from "@/components/accounts/sign-in-button";
 import { ArrowRight, LogIn } from "@/components/icons";
-import { SignInButton } from "@/components/sign-in-button";
-import { getUser } from "@/lib/auth/dal";
-import { firstParam, returnPath } from "@/lib/validate";
+import { firstParam, returnPath } from "@/lib/records/validate";
+import { getUser } from "@/server/auth/dal";
 import { signInDestination } from "./destination";
 import { SignInCard } from "./sign-in-card";
 

@@ -1,5 +1,6 @@
 import { Skeleton } from "@hypercerts-org/ui-react";
-import { skeletonSlots } from "@/components/cards";
+import { ThemeModeControl } from "@/components/layout/theme-control";
+import { skeletonSlots } from "@/components/records/cards";
 import { LookPicker } from "@/components/settings/look-picker";
 import {
   SettingsGroup,
@@ -7,7 +8,6 @@ import {
   SettingsRowsSkeleton,
   SettingsSection,
 } from "@/components/settings/settings-frame";
-import { ThemeModeControl } from "@/components/theme-control";
 import { LOOKS } from "@/lib/look/look-data";
 
 /**

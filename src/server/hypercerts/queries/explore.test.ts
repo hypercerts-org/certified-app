@@ -1,0 +1,200 @@
+import { NextRequest } from "next/server";
+import { afterEach, expect, it, vi } from "vitest";
+import { GET } from "@/app/api/search/route";
+import { exploreFrom, explorePage, explorePreview } from "@/server/hypercerts/queries/explore-page";
+import { exploreAccounts, exploreProjects } from "./explore";
+
+vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
+vi.mock("@/server/external/identity", () => ({ getHandle: vi.fn() }));
+vi.mock("@/server/hypercerts/queries", () => import("./explore"));
+
+afterEach(() => vi.unstubAllGlobals());
+
+it("shows the same top three in the sidebar, Explore All and each tab, with newest first for ties", async () => {
+  // The API ranks across the whole result set, independent of preview size.
+  const names = ["Solar", "Solar New", "Solar Old", "Community Solar", "Support", "Local"];
+  const limits: number[] = [];
+  const profiles = names.map((displayName, i) => ({
+    did: `did:plc:account${i}`,
+    record: { displayName, description: "Solar", createdAt: `2026-01-0${6 - i}T00:00:00Z` },
+  }));
+  const collections = profiles.map(({ did, record }) => ({
+    did,
+    uri: `at://${did}/org.hypercerts.collection/project`,
+    author: { did },
+    record: { title: record.displayName, shortDescription: "Solar", createdAt: record.createdAt },
+  }));
+  vi.stubGlobal("fetch", async (url: URL) => {
+    const limit = Number(url.searchParams.get("limit"));
+    limits.push(limit);
+    expect(url.searchParams.get("sortBy")).toBe("relevance");
+    if (url.pathname.endsWith(".searchActors"))
+      return Response.json({
+        actors: profiles.slice(0, limit).map((profile) => ({ did: profile.did, profile })),
+      });
+    if (url.pathname.endsWith(".searchCollections"))
+      return Response.json({ collections: collections.slice(0, limit), cursor: "more" });
+    throw new Error(`Unexpected request: ${url}`);
+  });
+
+  const response = await GET(new NextRequest("http://localhost/api/search?q=Solar"));
+  const sidebar = await response.json();
+  const state = exploreFrom({ q: "Solar" });
+  for (const kind of ["projects", "accounts"] as const) {
+    const all = await explorePreview(kind, state.query, 5);
+    const tab = await explorePage(kind, state);
+    const names = tab.items.map((item) => ("title" in item ? item.title : item.displayName));
+    expect(names.slice(0, 3)).toEqual(["Solar", "Solar New", "Solar Old"]);
+    expect(all.items).toEqual(tab.items.slice(0, 5));
+    expect(sidebar[kind].map((row: { title: string }) => row.title)).toEqual(names.slice(0, 3));
+    if (kind === "projects") expect(tab.cursor).toBe("more");
+  }
+  expect(limits).toEqual([3, 3, 5, 24, 5, 24]);
+});
+
+it("includes organizations without profiles in the directory and keeps the API's legal-name ranking", async () => {
+  const org = { did: "did:plc:org", organization: { record: { legalName: "Solar" } } };
+  vi.stubGlobal("fetch", async (url: URL) => {
+    expect(url.pathname).toMatch(/\.searchActors$/);
+    expect(url.searchParams.has("hasOrganizationRecord")).toBe(false);
+    expect(url.searchParams.get("excludeUnlisted")).toBe("true");
+    if (url.searchParams.get("search") === "") return Response.json({ actors: [org] });
+    return Response.json({
+      actors: [
+        { ...org, profile: { record: { displayName: "Community Energy" } } },
+        { did: "did:plc:person", profile: { record: { displayName: "Solar House" } } },
+      ],
+    });
+  });
+  const options = { sort: "newest", type: "all", limit: 6 } as const;
+  expect((await exploreAccounts(options)).items).toMatchObject([
+    { displayName: "Solar", isOrganization: true },
+  ]);
+  const results = await exploreAccounts({ ...options, query: "Solar" });
+  expect(results.items.map((item) => item.displayName)).toEqual([
+    "Community Energy",
+    "Solar House",
+  ]);
+});
+
+it("filters people before paging and honors oldest-first searches", async () => {
+  vi.stubGlobal("fetch", async (url: URL) => {
+    expect(url.searchParams.get("sortBy")).toBe("createdAt");
+    expect(url.searchParams.get("sortDirection")).toBe("asc");
+    if (url.pathname.endsWith(".searchActors")) {
+      expect(url.searchParams.get("hasOrganizationRecord")).toBe("false");
+      expect(url.searchParams.get("excludeUnlisted")).toBe("true");
+    }
+    return Response.json({ actors: [], collections: [] });
+  });
+  const options = { query: "forest", sort: "oldest", limit: 6 } as const;
+  await exploreAccounts({ ...options, type: "people" });
+  await exploreProjects(options);
+});
+
+it("sends one phrase per search and preserves literal plus signs and pagination", async () => {
+  const requests: URL[] = [];
+  vi.stubGlobal("fetch", async (url: URL) => {
+    requests.push(url);
+    return Response.json({ actors: [], cursor: requests.length === 1 ? "next+/=" : undefined });
+  });
+
+  const options = { query: "C++ basics", type: "all", sort: "newest", limit: 6 } as const;
+  const first = await exploreAccounts(options);
+  expect(first.cursor).toBe("next+/=");
+  const second = await exploreAccounts({ ...options, cursor: first.cursor ?? undefined });
+  expect(second.cursor).toBeNull();
+  expect(requests).toHaveLength(2);
+  for (const url of requests) {
+    // HappyView percent-decodes the raw value without translating "+" to a space.
+    expect(url.search).toContain("search=C%2B%2B%20basics");
+    expect(url.searchParams.get("sortBy")).toBe("relevance");
+  }
+  expect(requests[1].searchParams.get("cursor")).toBe("next+/=");
+});
+
+it("does not retry individual words when the phrase has no matches", async () => {
+  const requests: URL[] = [];
+  vi.stubGlobal("fetch", async (url: URL) => {
+    requests.push(url);
+    return Response.json({ collections: [], actors: [] });
+  });
+  const options = { query: "good market", sort: "newest", limit: 6 } as const;
+  await exploreProjects(options);
+  await exploreAccounts({ ...options, type: "organizations" });
+  expect(requests.map((url) => url.pathname)).toEqual([
+    "/xrpc/org.hypercerts.collection.searchCollections",
+    "/xrpc/app.certified.actor.searchActors",
+  ]);
+  expect(requests[1].searchParams.get("hasOrganizationRecord")).toBe("true");
+  expect(requests[1].searchParams.get("excludeUnlisted")).toBe("true");
+  for (const url of requests) expect(url.search).toContain("search=good%20market");
+});
+
+it("leaves test accounts and their projects out", async () => {
+  const tester = "did:plc:mybak52h5b2aobvn6vvgvzep"; // in server/hypercerts/test-accounts
+  const dids = [tester, "did:plc:real"];
+  vi.stubGlobal("fetch", async (url: URL) => {
+    if (url.pathname.endsWith(".listCollections"))
+      return Response.json({
+        collections: dids.map((did) => ({
+          did,
+          uri: `at://${did}/org.hypercerts.collection/project`,
+          author: { did },
+          record: { title: did, createdAt: "2026-12-01T00:00:00Z" },
+        })),
+      });
+    if (url.pathname.endsWith(".searchActors"))
+      return Response.json({
+        actors: dids.map((did) => ({ did, profile: { record: { displayName: did } } })),
+      });
+    if (url.pathname.endsWith(".getActor"))
+      return Response.json({ actor: { did: tester, profile: { record: {} } } });
+    throw new Error(`Unexpected request: ${url}`);
+  });
+
+  const options = { sort: "newest", limit: 6 } as const;
+  const projects = await exploreProjects(options);
+  expect(projects.items.map((item) => item.author.did)).toEqual(["did:plc:real"]);
+  const accounts = await exploreAccounts({ ...options, type: "all" });
+  expect(accounts.items.map((item) => item.did)).toEqual(["did:plc:real"]);
+  const byDid = await exploreAccounts({ ...options, type: "all", query: tester });
+  expect(byDid.items).toEqual([]);
+  // The account pickers aren't a public listing: they still find them.
+  const picker = await exploreAccounts({ ...options, type: "all", withTestAccounts: true });
+  expect(picker.items.map((item) => item.did)).toEqual(dids);
+});
+
+it("reads on when test accounts leave a page short", async () => {
+  const tester = "did:plc:mybak52h5b2aobvn6vvgvzep"; // in server/hypercerts/test-accounts
+  // Each read asks for the rows still missing, from where the last one ended.
+  const pages: Record<string, { dids: string[]; cursor?: string }> = {
+    "3": { dids: [tester, tester, "did:plc:a"], cursor: "a" },
+    "a,2": { dids: ["did:plc:b", tester], cursor: "b" },
+    "b,1": { dids: ["did:plc:c"], cursor: "c" },
+  };
+  vi.stubGlobal("fetch", async (url: URL) => {
+    const key = [url.searchParams.get("cursor"), url.searchParams.get("limit")]
+      .filter(Boolean)
+      .join(",");
+    const page = pages[key];
+    if (!page) throw new Error(`Unexpected read: ${key}`);
+    return Response.json({
+      collections: page.dids.map((did, i) => ({
+        did,
+        uri: `at://${did}/org.hypercerts.collection/${url.searchParams.get("cursor")}${i}`,
+        author: { did },
+        record: { title: did, createdAt: "2026-12-01T00:00:00Z" },
+      })),
+      cursor: page.cursor,
+    });
+  });
+
+  const result = await exploreProjects({ sort: "newest", limit: 3 });
+  expect(result.items.map((item) => item.author.did)).toEqual([
+    "did:plc:a",
+    "did:plc:b",
+    "did:plc:c",
+  ]);
+  expect(result.cursor).toBe("c");
+});
