@@ -5,6 +5,7 @@
 import { CharacterCount } from "@hypercerts-org/ui-react";
 import { postComment } from "@/actions/comment";
 import { useActionForm } from "@/components/forms/use-action-form";
+import { required } from "@/lib/forms/form-rules";
 import { type CommentItem, commentDraftProblem, MAX_COMMENT_LENGTH } from "@/lib/records/comments";
 
 export default function CommentComposer({
@@ -33,7 +34,7 @@ export default function CommentComposer({
                 ? `Comments can be at most ${MAX_COMMENT_LENGTH} characters.`
                 : undefined,
             // Only once sent: it is no mistake to leave the box empty.
-            onSubmit: ({ value }) => (value.trim() ? undefined : "Write a comment first."),
+            onSubmit: required("Write a comment first."),
           }}
         >
           {(field) => (

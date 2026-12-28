@@ -6,6 +6,8 @@
 import { Button, Checkbox, Text } from "@hypercerts-org/ui-react";
 import { withFieldGroup } from "@/components/forms/use-action-form";
 import { Plus, Trash } from "@/components/icons";
+import { textRule } from "@/lib/forms/form-rules";
+import { checkProfileField } from "@/lib/forms/profile-rules";
 import { normalizeUrl } from "@/lib/safe-url";
 import type { OrganizationUrlItem } from "@/server/hypercerts/write/repo-reads";
 
@@ -86,8 +88,6 @@ export const OrganizationTypeFields = withFieldGroup({
   ),
 });
 
-const MAX_LINK_LABEL = 64;
-
 /** The links as stored: complete addresses, without the rows left empty. */
 export const toLinks = (links: OrganizationUrlItem[]) =>
   links.flatMap(({ url, label }) => {
@@ -125,12 +125,14 @@ export const LinkFields = withFieldGroup({
             // biome-ignore lint/suspicious/noArrayIndexKey: TanStack Form addresses array rows by index
             <div key={index} className="org-extra-link-row">
               <div className="org-extra-link-inputs">
-                <group.AppField name={`links[${index}].label`}>
+                <group.AppField
+                  name={`links[${index}].label`}
+                  validators={{ onDynamic: textRule(checkProfileField.linkLabel) }}
+                >
                   {(field) => (
                     <field.TextField
                       aria-label={`Link ${index + 1} label`}
                       placeholder="Label (e.g. Donation page)"
-                      maxLength={MAX_LINK_LABEL}
                     />
                   )}
                 </group.AppField>
@@ -150,7 +152,6 @@ export const LinkFields = withFieldGroup({
                       type="url"
                       aria-label={`Link ${index + 1} URL`}
                       placeholder="https://example.org"
-                      maxLength={2048}
                     />
                   )}
                 </group.AppField>

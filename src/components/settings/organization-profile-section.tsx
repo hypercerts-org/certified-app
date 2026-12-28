@@ -31,6 +31,7 @@ import {
   toTypes,
   typeLabel,
 } from "./organization-fields";
+import { ProfileMediaRow } from "./profile-media-row";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
@@ -227,6 +228,41 @@ export function PrimaryLocationRow({
         </div>
       )}
     </EditableRow>
+  );
+}
+
+/** The wide logo, beside the profile icon every account has. */
+export function LogoRow({
+  repo,
+  org,
+  onChange,
+}: {
+  repo: string;
+  org: OrganizationDetails;
+  onChange: (org: OrganizationDetails) => void;
+}) {
+  return (
+    <ProfileMediaRow
+      repo={repo}
+      slot="logo"
+      expectedCid={org.cid}
+      label="Full logo"
+      description="Optional horizontal logo or wordmark (with your name included), used in partner listings and apps where your logo stands alone. Transparent PNG or WebP, up to 1200 px wide."
+      ariaLabel="Upload full organization logo"
+      hasImage={Boolean(org.logoUrl)}
+      updatedToast="Full logo updated."
+      removedToast="Full logo removed."
+      onChange={({ cid, url }) =>
+        onChange({ ...org, exists: url !== null || org.exists, cid, logoUrl: url })
+      }
+    >
+      {org.logoUrl ? (
+        /* biome-ignore lint/performance/noImgElement: AT Protocol blob CDN image */
+        <img src={org.logoUrl} alt="" className="settings-logo-preview" />
+      ) : (
+        <NotSet />
+      )}
+    </ProfileMediaRow>
   );
 }
 

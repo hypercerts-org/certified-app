@@ -22,6 +22,14 @@ import { useFormContext } from "@/components/forms/form-context";
 /** Forgets the server's last answer, on the form and its fields. */
 const NO_ERRORS = { onSubmit: { form: undefined, fields: {} } };
 
+/** Checks the form and sends it, also when the server has just refused the same values. */
+export async function submitForm(form: ReturnType<typeof useFormContext>) {
+  if (form.state.isSubmitting) return;
+  // Its last answer goes first: a field's error would otherwise stop the form here.
+  form.setErrorMap(NO_ERRORS);
+  await form.handleSubmit();
+}
+
 /** On a Cancel button: pressing it doesn't leave the field, which would check it first. */
 const keepFocus = (event: MouseEvent) => event.preventDefault();
 
@@ -41,10 +49,8 @@ export function Form({
         // A dialog's own form (such as the location picker's) bubbles up to this one.
         if (event.target !== event.currentTarget) return;
         event.preventDefault();
-        if (form.state.isSubmitting) return;
         const element = event.currentTarget;
-        form.setErrorMap(NO_ERRORS);
-        await form.handleSubmit();
+        await submitForm(form);
         // Once the errors are on the page.
         requestAnimationFrame(() =>
           element.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),

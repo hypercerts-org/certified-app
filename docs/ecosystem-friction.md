@@ -39,7 +39,6 @@ These need no upstream change.
 
 **Simplify in the app**
 
-- `settings/organization-profile-section.tsx`: a 230-line edit state machine with twelve `useState`s and a browser-side location cache, instead of the Server Action pattern the other forms use.
 - The force-directed layout in `graph-model.ts` and the canvas in `graph-canvas.tsx` (about 1,500 lines): use a graph library such as `d3-force`.
 - `src/server/seo/og/` re-implements `next/og` (satori, resvg, a font loader with an LRU cache). Check whether `ImageResponse` with self-hosted fonts would do.
 - `graph-explorer.tsx` parses and rebuilds seven URL parameters by hand.
@@ -128,6 +127,7 @@ These need no upstream change.
   - Every Server Action parses its input with `parseInput`.
 - **List name limit and organization edit race** ([#353](https://github.com/hypercerts-org/certified-app/pull/353)). List names allow 80 graphemes, as the Lexicon does; organization edits pass `swapCommit` through `editTo`.
 - **One copy of small helpers** ([#359](https://github.com/hypercerts-org/certified-app/pull/359), [#360](https://github.com/hypercerts-org/certified-app/pull/360)): `under`, `isSameOrigin`, `itemUrisOf` and the form validation helpers.
+- **One form base.** Every form that sends something uses `useActionForm` (`src/components/forms/`), instead of its own state for values, errors and progress. The organization settings lost their edit state machine with it.
 - **Form limits from the Lexicon** ([#355](https://github.com/hypercerts-org/certified-app/pull/355)). The forms take their limits from `src/lib/generated/lexicon-limits.ts`, generated from `@hypercerts-org/lexicon`, instead of copies in `*-rules.ts`. (`@atproto/lex` still doesn't expose typed field constraints, `bluesky-social/atproto#5738`; the generator reads the Lexicon JSON instead.)
 - **SDK on npm, with signing and atomic organization writes** (#335). The vendored tarball, `PartialWriteError` and the deferred signing are gone; records carry `createdVia` signatures.
 - **SDK updates and deletes, any-record collection items and a caller-supplied `fetch`.** `writes.ts` is deleted; every write goes through `sdk.ts`, whose `sdkFetch` routes the configured `CGS_URL.origin` through bounded `cgsFetch` and every other host through SSRF-safe `safeFetch`. `createListWithItem` is one `createCollection`.

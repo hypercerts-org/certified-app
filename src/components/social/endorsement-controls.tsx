@@ -22,6 +22,7 @@ import { ResponsiveSectionAction } from "@/components/layout/phone-header-action
 import { NewListDialog } from "@/components/lists/list-dialogs";
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { ROW_ACTION } from "@/components/ui/button-roles";
+import { required } from "@/lib/forms/form-rules";
 import { workspaceHref } from "@/lib/navigation/routes";
 
 /** Optimistic Hide from profile / Show on profile toggle for a received endorsement. */
@@ -211,8 +212,7 @@ function EndorseSomeoneDialog({ repo }: { repo: string }) {
           <form.AppField
             name="target"
             validators={{
-              onDynamic: ({ value }) =>
-                value.trim() ? undefined : "Enter a username, profile link, or Permanent ID.",
+              onDynamic: required("Enter a username, profile link, or Permanent ID."),
             }}
           >
             {(field) => (

@@ -27,8 +27,9 @@ import {
   toTypes,
 } from "@/components/settings/organization-fields";
 import { useActAs } from "@/hooks/use-act-as";
-import { characters } from "@/lib/forms/form-rules";
+import { optionalUrl, textRule } from "@/lib/forms/form-rules";
 import { type ImageChoice, imageProblem } from "@/lib/forms/image-choice";
+import { checkProfileField, profileLimits } from "@/lib/forms/profile-rules";
 import { avatarLimits, bannerLimits } from "@/lib/forms/project-rules";
 import { queryKeys } from "@/lib/query-keys";
 import {
@@ -40,9 +41,6 @@ import {
 } from "@/lib/records/validate";
 import { normalizeUrl } from "@/lib/safe-url";
 import type { OrganizationUrlItem } from "@/server/hypercerts/write/repo-reads";
-
-const MAX_DISPLAY_NAME = 64;
-const MAX_ABOUT = 256;
 
 type Created = Extract<CreateGroupResult, { ok: true }>;
 
@@ -82,9 +80,6 @@ const LABELS: Record<string, string> = {
   website: "Website",
   links: "Additional links",
 };
-
-const tooLong = (text: string, max: number, what: string) =>
-  characters(text.trim()) > max ? `${what} can be at most ${max} characters.` : undefined;
 
 export function NewGroupForm({
   pdsDomain = "certified.one",
@@ -184,7 +179,7 @@ function OrganizationForm({
             <form.AppField
               name="displayName"
               validators={{
-                onDynamic: ({ value }) => tooLong(value, MAX_DISPLAY_NAME, "Display name"),
+                onDynamic: textRule(checkProfileField.displayName),
               }}
             >
               {(field) => (
@@ -192,21 +187,21 @@ function OrganizationForm({
                   label="Display name"
                   description="Shown on the organization's profile."
                   placeholder="My Organization"
-                  limit={MAX_DISPLAY_NAME}
+                  limit={profileLimits.displayName.maxGraphemes}
                 />
               )}
             </form.AppField>
 
             <form.AppField
               name="about"
-              validators={{ onDynamic: ({ value }) => tooLong(value, MAX_ABOUT, "About") }}
+              validators={{ onDynamic: textRule(checkProfileField.description) }}
             >
               {(field) => (
                 <field.TextField
                   label="About"
                   description="A short overview of your organization's mission and work."
                   rows={4}
-                  limit={MAX_ABOUT}
+                  limit={profileLimits.description.maxGraphemes}
                 />
               )}
             </form.AppField>
@@ -266,10 +261,7 @@ function OrganizationForm({
             <form.AppField
               name="website"
               validators={{
-                onDynamic: ({ value }) =>
-                  !value.trim() || normalizeUrl(value.trim())
-                    ? undefined
-                    : "Enter a valid website URL (for example, example.org).",
+                onDynamic: optionalUrl("Enter a valid website URL (for example, example.org)."),
               }}
             >
               {(field) => (

@@ -13,6 +13,7 @@ import { Badge } from "@/components/icons";
 import { useRecordForm } from "@/components/records/record-form";
 import { useObjectUrl } from "@/hooks/use-object-url";
 import { badgeFieldLimits, checkBadgeField, iconLimits } from "@/lib/forms/badge-rules";
+import { required, textRule } from "@/lib/forms/form-rules";
 import type { ImageChoice } from "@/lib/forms/image-choice";
 import { imageProblem } from "@/lib/forms/image-choice";
 import { workspaceHref } from "@/lib/navigation/routes";
@@ -113,10 +114,7 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
               <form.AppField
                 name="title"
                 validators={{
-                  onDynamic: ({ value }) =>
-                    value.trim()
-                      ? checkBadgeField.title({ value: value.trim() })
-                      : "Add a title for the badge.",
+                  onDynamic: required("Add a title for the badge.", checkBadgeField.title),
                 }}
               >
                 {(field) => (
@@ -150,10 +148,7 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
                   <form.AppField
                     name="customType"
                     validators={{
-                      onDynamic: ({ value }) =>
-                        value.trim()
-                          ? checkBadgeField.badgeType({ value: value.trim() })
-                          : "Enter a badge type.",
+                      onDynamic: required("Enter a badge type.", checkBadgeField.badgeType),
                     }}
                   >
                     {(field) => (
@@ -167,7 +162,7 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
             <form.AppField
               name="description"
               validators={{
-                onDynamic: ({ value }) => checkBadgeField.description({ value: value.trim() }),
+                onDynamic: textRule(checkBadgeField.description),
               }}
             >
               {(field) => (

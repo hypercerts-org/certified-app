@@ -11,6 +11,7 @@ import * as groupActions from "@/actions/group";
 import { useActionForm } from "@/components/forms/use-action-form";
 import { UserPlus } from "@/components/icons";
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
+import { required } from "@/lib/forms/form-rules";
 import { queryKeys } from "@/lib/query-keys";
 
 /** "Add member": invites an account into a group with member or admin role. */
@@ -55,8 +56,7 @@ export function AddMemberDialog({
           <form.AppField
             name="target"
             validators={{
-              onDynamic: ({ value }) =>
-                value.trim() ? undefined : "Enter a username, profile link, or Permanent ID.",
+              onDynamic: required("Enter a username, profile link, or Permanent ID."),
             }}
           >
             {(field) => (

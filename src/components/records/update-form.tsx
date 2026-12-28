@@ -21,6 +21,7 @@ import LeafletEditor from "@/components/leaflet/leaflet-editor-dynamic";
 import { KeptField, useRecordForm } from "@/components/records/record-form";
 import { ImageCropDialog } from "@/components/ui/image-crop-dialog";
 import { useObjectUrl } from "@/hooks/use-object-url";
+import { optionalUrl, required, textRule } from "@/lib/forms/form-rules";
 import {
   checkUpdateField,
   MAX_UPDATE_IMAGE_BYTES,
@@ -139,10 +140,7 @@ export function UpdateForm(props: UpdateFormProps) {
             <form.AppField
               name="title"
               validators={{
-                onDynamic: ({ value }) =>
-                  value.trim()
-                    ? checkUpdateField.title({ value: value.trim() })
-                    : "Add a title for this update.",
+                onDynamic: required("Add a title for this update.", checkUpdateField.title),
               }}
             >
               {(field) => (
@@ -156,8 +154,7 @@ export function UpdateForm(props: UpdateFormProps) {
             <form.AppField
               name="shortDescription"
               validators={{
-                onDynamic: ({ value }) =>
-                  checkUpdateField.shortDescription({ value: value.trim() }),
+                onDynamic: textRule(checkUpdateField.shortDescription),
               }}
             >
               {(field) => (
@@ -224,10 +221,9 @@ export function UpdateForm(props: UpdateFormProps) {
                       key={index}
                       name={`links[${index}]`}
                       validators={{
-                        onDynamic: ({ value }) =>
-                          !value.trim() || normalizeUrl(value.trim())
-                            ? undefined
-                            : "Enter a valid URL, such as https://example.org/report.",
+                        onDynamic: optionalUrl(
+                          "Enter a valid URL, such as https://example.org/report.",
+                        ),
                       }}
                     >
                       {(field) => (

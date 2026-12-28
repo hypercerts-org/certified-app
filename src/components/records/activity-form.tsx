@@ -21,7 +21,7 @@ import {
   imageLimits,
   isShare,
 } from "@/lib/forms/activity-rules";
-import { TITLE_MIN, titleProblem } from "@/lib/forms/form-rules";
+import { required, TITLE_MIN, textRule, titleProblem } from "@/lib/forms/form-rules";
 import { imageProblem } from "@/lib/forms/image-choice";
 import { locationProblem } from "@/lib/forms/location-choice";
 import type { SavedPlace } from "@/server/hypercerts/queries";
@@ -106,10 +106,7 @@ export function ActivityForm({
             <form.AppField
               name="shortDescription"
               validators={{
-                onDynamic: ({ value }) =>
-                  value.trim()
-                    ? checkField.shortDescription({ value: value.trim() })
-                    : "Add a short description.",
+                onDynamic: required("Add a short description.", checkField.shortDescription),
               }}
             >
               {(field) => (
@@ -130,7 +127,7 @@ export function ActivityForm({
               <form.AppField
                 name="description"
                 validators={{
-                  onDynamic: ({ value }) => checkField.description({ value: value.trim() }),
+                  onDynamic: textRule(checkField.description),
                 }}
               >
                 {(field) => (
@@ -165,10 +162,10 @@ export function ActivityForm({
                           <form.AppField
                             name={`contributors[${i}].identity`}
                             validators={{
-                              onDynamic: ({ value }) =>
-                                value.trim()
-                                  ? checkField.identity({ value: value.trim() })
-                                  : "Name the contributor, or remove the row.",
+                              onDynamic: required(
+                                "Name the contributor, or remove the row.",
+                                checkField.identity,
+                              ),
                             }}
                           >
                             {(field) => (
@@ -181,7 +178,7 @@ export function ActivityForm({
                           <form.AppField
                             name={`contributors[${i}].role`}
                             validators={{
-                              onDynamic: ({ value }) => checkField.role({ value: value.trim() }),
+                              onDynamic: textRule(checkField.role),
                             }}
                           >
                             {(field) => <field.TextField label="Role" />}
@@ -310,7 +307,7 @@ export function ActivityForm({
               <form.AppField
                 name="workScope"
                 validators={{
-                  onDynamic: ({ value }) => checkField.workScope({ value: value.trim() }),
+                  onDynamic: textRule(checkField.workScope),
                 }}
               >
                 {(field) => (

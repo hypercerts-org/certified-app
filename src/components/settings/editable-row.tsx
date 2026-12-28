@@ -8,6 +8,7 @@ import { type ComponentProps, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import type { TextField } from "@/components/forms/fields";
 import { useActionForm } from "@/components/forms/use-action-form";
+import { textRule } from "@/lib/forms/form-rules";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 
 export function NotSet({ label = "Not set" }: { label?: string }) {
@@ -96,13 +97,13 @@ function EditForm<Values extends object>({
   );
 }
 
-/** A row with one text: a single line, or several (`rows`). `problem` says what is wrong with it. */
+/** A row with one text: a single line, or several (`rows`). `check` says what is wrong with it. */
 export function TextRow({
   label,
   description,
   value,
   save,
-  problem,
+  check,
   readOnly,
   children,
   fieldLabel = label,
@@ -113,7 +114,7 @@ export function TextRow({
   description: string;
   value: string;
   save: Save<string>;
-  problem?: (value: string) => string | undefined;
+  check?: (input: { value: string }) => string | undefined;
   readOnly?: boolean;
   children?: ReactNode;
   fieldLabel?: string;
@@ -130,10 +131,7 @@ export function TextRow({
       values={{ text: value }}
       save={({ text }) => save(text)}
       fields={(form) => (
-        <form.AppField
-          name="text"
-          validators={{ onDynamic: ({ value }) => problem?.(value.trim()) }}
-        >
+        <form.AppField name="text" validators={{ onDynamic: check && textRule(check) }}>
           {(field) => (
             <field.TextField
               label={fieldLabel}

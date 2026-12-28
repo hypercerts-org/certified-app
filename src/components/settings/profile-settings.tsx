@@ -9,10 +9,12 @@ import { useState } from "react";
 import { saveOrganizationField, saveProfileField } from "@/actions/profile";
 import { avatarOf } from "@/components/accounts/actor";
 import { ArrowRight } from "@/components/icons";
+import { optionalUrl } from "@/lib/forms/form-rules";
 import type { Point } from "@/lib/forms/location-choice";
+import { checkProfileField, profileLimits } from "@/lib/forms/profile-rules";
 import { queryKeys } from "@/lib/query-keys";
 import { isEmail } from "@/lib/records/validate";
-import { normalizeUrl, safeUrl } from "@/lib/safe-url";
+import { safeUrl } from "@/lib/safe-url";
 import type { SavedPlace } from "@/server/hypercerts/queries";
 import type { OrganizationDetails, ProfileDetails } from "@/server/hypercerts/write/repo-reads";
 import { NotSet, TextRow } from "./editable-row";
@@ -20,6 +22,7 @@ import {
   AdditionalLocationsRow,
   FoundedDateRow,
   LinksRow,
+  LogoRow,
   OrganizationCallout,
   OrganizationTypeRow,
   PrimaryLocationRow,
@@ -89,8 +92,8 @@ export function ProfileSettings({
           ? "Public name shown across Certified."
           : "How your name appears across Certified."
       }
-      maxLength={640}
-      limit={64}
+      limit={profileLimits.displayName.maxGraphemes}
+      check={checkProfileField.displayName}
       placeholder={isOrgShape ? "Organization name" : "Your name"}
       value={profile.displayName}
       save={(displayName) => saveProfile({ displayName })}
@@ -103,7 +106,8 @@ export function ProfileSettings({
     <TextRow
       label="Bio"
       description="A short summary shown at the top of your profile."
-      limit={256}
+      limit={profileLimits.description.maxGraphemes}
+      check={checkProfileField.description}
       rows={4}
       placeholder="What you work on…"
       value={profile.description}
@@ -216,11 +220,9 @@ export function ProfileSettings({
       type="url"
       placeholder="https://example.org"
       value={profile.website}
-      problem={(website) =>
-        website && !normalizeUrl(website)
-          ? "Enter a valid website URL (for example, example.org or https://example.org)."
-          : undefined
-      }
+      check={optionalUrl(
+        "Enter a valid website URL (for example, example.org or https://example.org).",
+      )}
       save={(website) => saveProfile({ website })}
     >
       {website ? (
@@ -265,7 +267,8 @@ export function ProfileSettings({
         <TextRow
           label="Legal name"
           description="Registered or formal organization name."
-          limit={256}
+          limit={profileLimits.legalName.maxGraphemes}
+          check={checkProfileField.legalName}
           placeholder="Registered entity name"
           value={org.legalName}
           save={(legalName) => saveOrganization({ legalName })}
@@ -314,27 +317,7 @@ export function ProfileSettings({
 
       <SettingsGroup title="Images">
         {photoRow}
-        <ProfileMediaRow
-          repo={repo}
-          slot="logo"
-          expectedCid={org.cid}
-          label="Full logo"
-          description="Optional horizontal logo or wordmark (with your name included), used in partner listings and apps where your logo stands alone. Transparent PNG or WebP, up to 1200 px wide."
-          ariaLabel="Upload full organization logo"
-          hasImage={Boolean(org.logoUrl)}
-          updatedToast="Full logo updated."
-          removedToast="Full logo removed."
-          onChange={({ cid, url }) => {
-            setOrg({ ...org, exists: url !== null || org.exists, cid, logoUrl: url });
-          }}
-        >
-          {org.logoUrl ? (
-            /* biome-ignore lint/performance/noImgElement: AT Protocol blob CDN image */
-            <img src={org.logoUrl} alt="" className="settings-logo-preview" />
-          ) : (
-            <NotSet />
-          )}
-        </ProfileMediaRow>
+        <LogoRow repo={repo} org={org} onChange={setOrg} />
         {bannerRow}
       </SettingsGroup>
 
@@ -349,8 +332,8 @@ export function ProfileSettings({
           type="email"
           placeholder="hello@example.org"
           value={org.publicEmail}
-          problem={(email) =>
-            email && !isEmail(email) ? "Enter a valid public email address." : undefined
+          check={({ value }) =>
+            value && !isEmail(value) ? "Enter a valid public email address." : undefined
           }
           save={(publicEmail) => saveOrganization({ publicEmail })}
         >

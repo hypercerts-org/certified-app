@@ -1,7 +1,8 @@
-// Rules the activity and project forms share beyond the lexicon's, used by
-// the forms and by the actions that save them.
+// Rules the forms share, beyond each record's own (activity-rules, badge-rules
+// and so on). The ones for text are used by the actions that save them too.
 
 import { plural } from "@/lib/format";
+import { normalizeUrl } from "@/lib/safe-url";
 
 /** A title needs at least this many characters: a product floor, as on staging. */
 export const TITLE_MIN = 5;
@@ -69,6 +70,22 @@ export function stringFieldValidator(limit: StringFieldLimit) {
     return undefined;
   };
 }
+
+type Check = (input: { value: string }) => string | undefined;
+
+/** A form field's rule: `check` on its text without the space around it. */
+export const textRule =
+  (check: Check): Check =>
+  ({ value }) =>
+    check({ value: value.trim() });
+
+/** A form field's rule: `message` when it is left empty, else what `check` says. */
+export const required = (message: string, check?: Check): Check =>
+  textRule(({ value }) => (value ? check?.({ value }) : message));
+
+/** A form field's rule: `message` unless it is a web address, or left empty. */
+export const optionalUrl = (message: string): Check =>
+  textRule(({ value }) => (!value || normalizeUrl(value) ? undefined : message));
 
 /**
  * What is wrong with a title: what its lexicon check (`check`) says, or too

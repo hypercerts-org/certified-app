@@ -17,6 +17,8 @@ import { ResponsiveSectionAction } from "@/components/layout/phone-header-action
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { ROW_ACTION, SECTION_ACTION } from "@/components/ui/button-roles";
 import { plural } from "@/lib/format";
+import { required } from "@/lib/forms/form-rules";
+import { checkProjectField } from "@/lib/forms/project-rules";
 import { LIST_KINDS, type ListKind } from "@/lib/records/lists";
 
 /** A button that opens a dialog. */
@@ -44,15 +46,14 @@ const CREATABLE_KINDS = LIST_KINDS.map((kind) => kind.label).filter(
   (label) => label !== "Activities",
 );
 
-/** A list's name and description, the same in both dialogs. */
+/** A list's name and description, the same in both dialogs. A list is a collection, as a project is. */
 const NAME = {
   name: "title",
   validators: {
-    onDynamic: ({ value }: { value: string }) =>
-      value.trim() ? undefined : "Add a name for the list.",
+    onDynamic: required("Add a name for the list.", checkProjectField.title),
   },
 } as const;
-const NAME_INPUT = { label: "Name", maxLength: 80, required: true };
+const NAME_INPUT = { label: "Name", required: true };
 const DESCRIPTION_INPUT = {
   label: "Description",
   description: "Optional. Shown under the name on the profile.",

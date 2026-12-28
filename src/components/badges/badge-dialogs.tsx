@@ -14,6 +14,7 @@ import { useActionForm } from "@/components/forms/use-action-form";
 import { Badge, Check, X } from "@/components/icons";
 import { ROW_ACTION } from "@/components/ui/button-roles";
 import { plural } from "@/lib/format";
+import { optionalUrl } from "@/lib/forms/form-rules";
 import { normalizeUrl } from "@/lib/safe-url";
 
 /** Accept / Reject buttons and clear state indicator on a received badge row. */
@@ -296,10 +297,7 @@ export function AwardBadgeDialog({
           <form.AppField
             name="url"
             validators={{
-              onDynamic: ({ value }) =>
-                !value.trim() || normalizeUrl(value.trim())
-                  ? undefined
-                  : "Enter a valid URL (for example, example.org).",
+              onDynamic: optionalUrl("Enter a valid URL (for example, example.org)."),
             }}
           >
             {(field) => (

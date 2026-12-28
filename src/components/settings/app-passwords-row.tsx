@@ -21,6 +21,7 @@ import type { AppPasswordInfo, CreatedAppPassword } from "@/actions/settings/typ
 import { useActionForm } from "@/components/forms/use-action-form";
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { plural } from "@/lib/format";
+import { required } from "@/lib/forms/form-rules";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 import { UnlockDialog } from "./unlock-session";
 
@@ -183,7 +184,7 @@ export function AppPasswordsRow() {
                   name="name"
                   validators={{
                     // Only once sent: the row is also opened just to see or revoke passwords.
-                    onSubmit: ({ value }) => (value.trim() ? undefined : "Name the app password."),
+                    onSubmit: required("Name the app password."),
                   }}
                 >
                   {(field) => (

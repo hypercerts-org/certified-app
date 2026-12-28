@@ -13,6 +13,8 @@ import { useActionForm } from "@/components/forms/use-action-form";
 import { Plus, X } from "@/components/icons";
 import { skeletonSlots } from "@/components/records/cards";
 import { plural } from "@/lib/format";
+import { required, textRule } from "@/lib/forms/form-rules";
+import { checkProjectField } from "@/lib/forms/project-rules";
 import { LIST_KINDS, type ListKind } from "@/lib/records/lists";
 
 const nounOf = (kind: ListKind["label"]) =>
@@ -175,15 +177,14 @@ export default function AddToListPanel({
               name="title"
               validators={{
                 // Only once sent: the lists above may be all that is wanted.
-                onSubmit: ({ value }) =>
-                  value.trim() ? undefined : "Add a name for the new list.",
+                onSubmit: required("Add a name for the new list."),
+                onDynamic: textRule(checkProjectField.title),
               }}
             >
               {(field) => (
                 <field.TextField
                   aria-label={`New ${noun} list`}
                   placeholder={`New ${noun} list…`}
-                  maxLength={80}
                 />
               )}
             </form.AppField>
