@@ -9,11 +9,21 @@
 import { Banner, Button, ConfirmDialog, ResponsiveDialog } from "@hypercerts-org/ui-react";
 import { useSelector } from "@tanstack/react-form";
 import { useRouter } from "next/navigation";
-import { type ComponentProps, type ReactNode, useEffect, useId, useState } from "react";
+import {
+  type ComponentProps,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useState,
+} from "react";
 import { useFormContext } from "@/components/forms/form-context";
 
 /** Forgets the server's last answer, on the form and its fields. */
 const NO_ERRORS = { onSubmit: { form: undefined, fields: {} } };
+
+/** On a Cancel button: pressing it doesn't leave the field, which would check it first. */
+const keepFocus = (event: MouseEvent) => event.preventDefault();
 
 /** The `<form>`: submitting validates, sends, and moves to the first field at fault. */
 export function Form({
@@ -80,7 +90,9 @@ export function FormDialog({
   const submitting = useSelector(form.store, (state) => state.isSubmitting);
   const close = () => {
     if (submitting) return;
-    form.setErrorMap(NO_ERRORS);
+    // What was filled in stays, for when the dialog opens again.
+    if (form.state.isDirty) form.setErrorMap(NO_ERRORS);
+    else form.reset();
     onClose();
   };
   return (
@@ -92,7 +104,7 @@ export function FormDialog({
       size={size}
       footer={
         <>
-          <Button variant="secondary" disabled={submitting} onClick={close}>
+          <Button variant="secondary" disabled={submitting} onMouseDown={keepFocus} onClick={close}>
             Cancel
           </Button>
           <Button type="submit" form={id} variant="primary" loading={submitting}>
@@ -130,7 +142,13 @@ export function SaveActions({
           {label}
         </Button>
         {children}
-        <Button variant="ghost" size="sm" disabled={submitting} onClick={onCancel}>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={submitting}
+          onMouseDown={keepFocus}
+          onClick={onCancel}
+        >
           Cancel
         </Button>
       </div>
@@ -189,6 +207,7 @@ export function PublishBar({
         <Button
           variant="ghost"
           disabled={submitting}
+          onMouseDown={keepFocus}
           onClick={() => (dirty ? setConfirmLeave(true) : router.push(cancelHref))}
         >
           Cancel

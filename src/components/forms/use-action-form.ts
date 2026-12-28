@@ -4,7 +4,13 @@
 // with this app's fields and form parts.
 
 import { createFormHook, revalidateLogic } from "@tanstack/react-form";
-import { ActorField, DateField, ImageField, TextField } from "@/components/forms/fields";
+import {
+  ActorField,
+  ChoiceField,
+  DateField,
+  ImageField,
+  TextField,
+} from "@/components/forms/fields";
 import { fieldContext, formContext } from "@/components/forms/form-context";
 import {
   Form,
@@ -17,7 +23,7 @@ import {
 const { useAppForm } = createFormHook({
   fieldContext,
   formContext,
-  fieldComponents: { ActorField, DateField, ImageField, TextField },
+  fieldComponents: { ActorField, ChoiceField, DateField, ImageField, TextField },
   formComponents: { Form, FormDialog, FormError, PublishBar, SaveActions },
 });
 

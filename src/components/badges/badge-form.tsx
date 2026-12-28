@@ -6,26 +6,16 @@
 // checked with the lexicon's limits (lib/forms/badge-rules), the ones the server
 // checks too.
 
-import {
-  Avatar,
-  Button,
-  Checkbox,
-  Field,
-  SegmentedControl,
-  Select,
-} from "@hypercerts-org/ui-react";
-import { useRef, useState } from "react";
+import { Checkbox, Field, SegmentedControl, Select } from "@hypercerts-org/ui-react";
 import { createBadge } from "@/actions/badge";
-import { avatarOf } from "@/components/accounts/actor";
-import { ActorPicker } from "@/components/accounts/actor-picker";
-import { Badge, Plus, X } from "@/components/icons";
+import { AccountsField, entries, type PickedAccount } from "@/components/badges/accounts-field";
+import { Badge } from "@/components/icons";
 import { useRecordForm } from "@/components/records/record-form";
 import { useObjectUrl } from "@/hooks/use-object-url";
 import { badgeFieldLimits, checkBadgeField, iconLimits } from "@/lib/forms/badge-rules";
 import type { ImageChoice } from "@/lib/forms/image-choice";
 import { imageProblem } from "@/lib/forms/image-choice";
 import { workspaceHref } from "@/lib/navigation/routes";
-import type { SearchActorHit } from "@/server/hypercerts/search";
 
 const BADGE_TYPES = [
   { value: "certification", label: "Certification" },
@@ -47,17 +37,6 @@ const POLICY_HINTS: Record<IssuerPolicy, string> = {
   anyone: "Any account on Certified can hand out this badge.",
 };
 
-type AddedIssuer = {
-  /** Deduplication key (DID when picked/pasted as DID, else lowercased input). */
-  key: string;
-  /** Value submitted to the server (DID, handle, or profile URL). */
-  value: string;
-  label: string;
-  handle: string | null;
-  avatarUrl: string | null;
-  isOrganization: boolean;
-};
-
 type BadgeDraft = {
   title: string;
   preset: string;
@@ -65,7 +44,9 @@ type BadgeDraft = {
   description: string;
   issuerPolicy: IssuerPolicy;
   includeSelf: boolean;
-  issuers: AddedIssuer[];
+  issuers: PickedAccount[];
+  /** In the issuer input, not added yet: sent along on Create. */
+  typedIssuer: string;
   icon: ImageChoice;
 };
 
@@ -77,6 +58,7 @@ const EMPTY: BadgeDraft = {
   issuerPolicy: "self",
   includeSelf: true,
   issuers: [],
+  typedIssuer: "",
   icon: null,
 };
 
@@ -92,46 +74,7 @@ const LABELS: Record<string, string> = {
 const badgeTypeOf = (draft: BadgeDraft) =>
   draft.preset === "custom" ? draft.customType.trim() : draft.preset;
 
-/** An account the issuer picker found, as an allowed issuer. */
-function issuerOf(actor: SearchActorHit): AddedIssuer {
-  return {
-    key: actor.did,
-    value: actor.did,
-    label: actor.displayName || (actor.handle ? `@${actor.handle}` : actor.did),
-    handle: actor.handle,
-    avatarUrl: actor.avatarUrl,
-    isOrganization: actor.isOrganization,
-  };
-}
-
-/** What was typed in the issuer picker (a handle, link or DID), as an allowed issuer. */
-function typedIssuer(raw: string): AddedIssuer {
-  return {
-    key: raw.replace(/^@/, "").toLowerCase(),
-    value: raw,
-    label: raw,
-    handle: null,
-    avatarUrl: null,
-    isOrganization: false,
-  };
-}
-
-/** True when `issuer` is already in `list`, by DID, typed text or handle. */
-function listed(list: AddedIssuer[], issuer: AddedIssuer): boolean {
-  return list.some(
-    (item) =>
-      item.key === issuer.key ||
-      item.key === issuer.value ||
-      (item.handle !== null && item.handle.toLowerCase() === issuer.key),
-  );
-}
-
 export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: string }) {
-  // What is typed in the issuer picker but not added yet: sent along on Create.
-  const [issuerInput, setIssuerInput] = useState("");
-  const typed = useRef("");
-  typed.current = issuerInput.trim();
-
   const form = useRecordForm({
     defaultValues: EMPTY,
     publish: async (draft) => {
@@ -144,7 +87,7 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
         const allowed = [
           ...(draft.includeSelf ? [repo] : []),
           ...draft.issuers.map((item) => item.value),
-          ...(typed.current ? [typed.current] : []),
+          ...entries(draft.typedIssuer),
         ];
         data.set("allowedIssuers", JSON.stringify(allowed));
       }
@@ -275,110 +218,40 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
 
                     <form.Field
                       name="issuers"
-                      mode="array"
                       validators={{
-                        onChangeListenTo: ["includeSelf", "issuerPolicy"],
-                        onDynamic: ({ value, fieldApi }) =>
-                          fieldApi.form.getFieldValue("issuerPolicy") === "specific" &&
-                          !fieldApi.form.getFieldValue("includeSelf") &&
-                          value.length === 0 &&
-                          !typed.current
-                            ? "Add at least one account allowed to award this badge."
-                            : undefined,
+                        onChangeListenTo: ["includeSelf", "typedIssuer"],
+                        onDynamic: ({ value, fieldApi }) => {
+                          const { includeSelf, typedIssuer } = fieldApi.form.state.values;
+                          return includeSelf || value.length > 0 || typedIssuer.trim()
+                            ? undefined
+                            : "Add at least one account allowed to award this badge.";
+                        },
                       }}
                     >
-                      {(list) => {
-                        const includeSelf = form.getFieldValue("includeSelf");
-                        const full =
-                          (includeSelf ? 1 : 0) + list.state.value.length >= MAX_ALLOWED_ISSUERS;
-                        const add = (issuer: AddedIssuer) => {
-                          setIssuerInput("");
-                          if (issuer.key === repo || issuer.value === repo) {
-                            form.setFieldValue("includeSelf", true);
-                            return;
-                          }
-                          if (full || listed(list.state.value, issuer)) return;
-                          list.pushValue(issuer);
-                        };
-                        const error = list.state.meta.errors[0];
-                        return (
-                          <>
-                            <Field
+                      {(field) => (
+                        <form.Subscribe selector={(state) => state.values}>
+                          {({ includeSelf, typedIssuer }) => (
+                            <AccountsField
                               label="Add allowed accounts"
                               description="Search by name or @username, or paste a username, profile link, or Permanent ID."
-                              error={error}
-                            >
-                              {(wiring) => (
-                                <div className="badge-issuers-add-row">
-                                  <div className="badge-issuers-picker">
-                                    <ActorPicker
-                                      {...wiring}
-                                      label="Add allowed account"
-                                      placeholder="Search by name, @username, or did:plc:…"
-                                      value={issuerInput}
-                                      onChange={setIssuerInput}
-                                      onSelectActor={(actor) => add(issuerOf(actor))}
-                                      disabled={full}
-                                    />
-                                  </div>
-                                  <Button
-                                    type="button"
-                                    variant="secondary"
-                                    disabled={!issuerInput.trim() || full}
-                                    onClick={() => add(typedIssuer(issuerInput.trim()))}
-                                  >
-                                    <Plus size={15} aria-hidden />
-                                    Add
-                                  </Button>
-                                </div>
-                              )}
-                            </Field>
-
-                            {list.state.value.length > 0 && (
-                              <ul
-                                className="badge-issuers-list divided"
-                                aria-label="Allowed accounts"
-                              >
-                                {list.state.value.map((issuer, index) => (
-                                  <li key={issuer.key} className="badge-issuer-row">
-                                    <div className="badge-issuer-identity">
-                                      <Avatar
-                                        {...avatarOf({
-                                          did: issuer.value,
-                                          displayName: issuer.label,
-                                          handle: issuer.handle,
-                                          avatarUrl: issuer.avatarUrl,
-                                          isOrganization: issuer.isOrganization,
-                                        })}
-                                        size="sm"
-                                      />
-                                      <div className="badge-issuer-text">
-                                        <span className="badge-issuer-name" dir="auto">
-                                          {issuer.label}
-                                        </span>
-                                        {issuer.handle && (
-                                          <span className="badge-issuer-handle">
-                                            @{issuer.handle}
-                                          </span>
-                                        )}
-                                      </div>
-                                    </div>
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="icon"
-                                      aria-label={`Remove ${issuer.label}`}
-                                      onClick={() => list.removeValue(index)}
-                                    >
-                                      <X size={15} aria-hidden />
-                                    </Button>
-                                  </li>
-                                ))}
-                              </ul>
-                            )}
-                          </>
-                        );
-                      }}
+                              placeholder="Search by name, @username, or did:plc:…"
+                              listLabel="Allowed accounts"
+                              error={field.state.meta.errors[0]}
+                              max={MAX_ALLOWED_ISSUERS - (includeSelf ? 1 : 0)}
+                              accounts={field.state.value}
+                              typed={typedIssuer}
+                              onTyped={(next) => form.setFieldValue("typedIssuer", next)}
+                              onChange={(accounts) => {
+                                // The account itself is the checkbox above.
+                                const others = accounts.filter(({ value }) => value !== repo);
+                                if (others.length < accounts.length)
+                                  form.setFieldValue("includeSelf", true);
+                                field.handleChange(others);
+                              }}
+                            />
+                          )}
+                        </form.Subscribe>
+                      )}
                     </form.Field>
                   </div>
                 )

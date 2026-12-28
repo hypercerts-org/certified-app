@@ -4,7 +4,7 @@
 // endorsements on the profile, revoking given endorsements, and endorsing
 // someone by handle, DID, or Certified profile link.
 
-import { Button, Card, CharacterCount, Field, Textarea } from "@hypercerts-org/ui-react";
+import { Button, Card } from "@hypercerts-org/ui-react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
@@ -17,10 +17,10 @@ import {
 import { toast } from "sonner";
 import { respondToBadge } from "@/actions/badge";
 import * as endorsementActions from "@/actions/endorsement";
-import { ActorPicker } from "@/components/accounts/actor-picker";
+import { useActionForm } from "@/components/forms/use-action-form";
 import { ResponsiveSectionAction } from "@/components/layout/phone-header-action";
 import { NewListDialog } from "@/components/lists/list-dialogs";
-import { ConfirmDialog, FormDialog } from "@/components/ui/action-dialogs";
+import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { ROW_ACTION } from "@/components/ui/button-roles";
 import { workspaceHref } from "@/lib/navigation/routes";
 
@@ -178,95 +178,65 @@ export function RevokeEndorsementButton({
 function EndorseSomeoneDialog({ repo }: { repo: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [target, setTarget] = useState("");
-  const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  const reset = () => {
-    setTarget("");
-    setNote("");
-    setError(null);
-  };
-
-  const submit = async () => {
-    if (submitting) return;
-    if (!target.trim()) {
-      setError("Enter a username, profile link, or Permanent ID.");
-      return;
-    }
-    setSubmitting(true);
-    setError(null);
-    try {
-      const result = await endorsementActions
-        .endorseFromWorkspace(repo, {
-          target: target.trim(),
-          note: note.trim() || undefined,
-        })
-        .catch(() => ({
-          ok: false as const,
-          message: "We couldn't confirm the endorsement. Reload to check.",
-        }));
-      if (!result.ok) {
-        setError(result.message);
-        return;
-      }
+  const form = useActionForm({
+    defaultValues: { target: "", note: "" },
+    action: ({ target, note }) =>
+      endorsementActions.endorseFromWorkspace(repo, {
+        target: target.trim(),
+        note: note.trim() || undefined,
+      }),
+    onDone: () => {
       setOpen(false);
-      reset();
       toast("Endorsement sent");
       router.push(`${workspaceHref(repo)}/endorsements/given`);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const openDialog = () => {
-    setError(null);
-    setOpen(true);
-  };
+    },
+    lost: "We couldn't confirm the endorsement. Reload to check.",
+  });
 
   return (
     <>
-      <ResponsiveSectionAction label="Endorse someone" phoneLabel="Endorse" onClick={openDialog} />
-      <FormDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title="Endorse someone"
-        description="Endorse an account you trust. It shows on their profile unless they hide it."
-        submitLabel="Endorse"
-        submitting={submitting}
-        error={error}
-        onSubmit={() => void submit()}
-      >
-        <Field
-          label="Account"
-          description="Search by name or username, or paste a profile link or Permanent ID."
+      <ResponsiveSectionAction
+        label="Endorse someone"
+        phoneLabel="Endorse"
+        onClick={() => setOpen(true)}
+      />
+      <form.AppForm>
+        <form.FormDialog
+          open={open}
+          onClose={() => setOpen(false)}
+          title="Endorse someone"
+          description="Endorse an account you trust. It shows on their profile unless they hide it."
+          submitLabel="Endorse"
         >
-          {(field) => (
-            <ActorPicker
-              {...field}
-              value={target}
-              onChange={setTarget}
-              placeholder="@hypercerts.org or https://certified.app/maearth.com"
-              required
-            />
-          )}
-        </Field>
-        <Field label="Note" description="Optional. Why you endorse this account.">
-          {(field) => (
-            <>
-              <Textarea
-                {...field}
-                value={note}
-                onChange={(e) => setNote(e.currentTarget.value)}
+          <form.AppField
+            name="target"
+            validators={{
+              onDynamic: ({ value }) =>
+                value.trim() ? undefined : "Enter a username, profile link, or Permanent ID.",
+            }}
+          >
+            {(field) => (
+              <field.ActorField
+                label="Account"
+                description="Search by name or username, or paste a profile link or Permanent ID."
+                placeholder="@hypercerts.org or https://certified.app/maearth.com"
+                required
+              />
+            )}
+          </form.AppField>
+          <form.AppField name="note">
+            {(field) => (
+              <field.TextField
+                label="Note"
+                description="Optional. Why you endorse this account."
                 rows={3}
                 maxLength={500}
+                limit={500}
               />
-              <CharacterCount value={note} max={500} />
-            </>
-          )}
-        </Field>
-      </FormDialog>
+            )}
+          </form.AppField>
+        </form.FormDialog>
+      </form.AppForm>
     </>
   );
 }

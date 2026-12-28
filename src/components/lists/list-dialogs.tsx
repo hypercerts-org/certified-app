@@ -5,58 +5,19 @@
 // actions/list.ts (SDK createCollection for new lists; signed writes for
 // updates and deletes).
 
-import { Button, Field, Input, SegmentedControl, Text, Textarea } from "@hypercerts-org/ui-react";
+import { Button, Text } from "@hypercerts-org/ui-react";
+import { useSelector } from "@tanstack/react-form";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import * as listActions from "@/actions/list";
+import { useActionForm } from "@/components/forms/use-action-form";
 import { ListPlus, Pencil, Trash } from "@/components/icons";
 import { ResponsiveSectionAction } from "@/components/layout/phone-header-action";
-import { ConfirmDialog, FormDialog } from "@/components/ui/action-dialogs";
+import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { ROW_ACTION, SECTION_ACTION } from "@/components/ui/button-roles";
 import { plural } from "@/lib/format";
 import { LIST_KINDS, type ListKind } from "@/lib/records/lists";
-
-/** Shared Name + Description fields for NewListDialog and EditListDialog. */
-function ListDetailsFields({
-  title,
-  onTitleChange,
-  description,
-  onDescriptionChange,
-}: {
-  title: string;
-  onTitleChange: (value: string) => void;
-  description: string;
-  onDescriptionChange: (value: string) => void;
-}) {
-  return (
-    <>
-      <Field label="Name">
-        {(field) => (
-          <Input
-            {...field}
-            name="title"
-            value={title}
-            onChange={(e) => onTitleChange(e.currentTarget.value)}
-            maxLength={80}
-            required
-          />
-        )}
-      </Field>
-      <Field label="Description" description="Optional. Shown under the name on the profile.">
-        {(field) => (
-          <Textarea
-            {...field}
-            name="description"
-            value={description}
-            onChange={(e) => onDescriptionChange(e.currentTarget.value)}
-            rows={4}
-          />
-        )}
-      </Field>
-    </>
-  );
-}
 
 /** A button that opens a dialog. */
 function Opener({
@@ -79,7 +40,27 @@ function Opener({
   );
 }
 
-const CREATABLE_LIST_KINDS = LIST_KINDS.filter((k) => k.label !== "Activities");
+const CREATABLE_KINDS = LIST_KINDS.map((kind) => kind.label).filter(
+  (label) => label !== "Activities",
+);
+
+/** A list's name and description, the same in both dialogs. */
+const NAME = {
+  name: "title",
+  validators: {
+    onDynamic: ({ value }: { value: string }) =>
+      value.trim() ? undefined : "Add a name for the list.",
+  },
+} as const;
+const NAME_INPUT = { label: "Name", maxLength: 80, required: true };
+const DESCRIPTION_INPUT = {
+  label: "Description",
+  description: "Optional. Shown under the name on the profile.",
+  rows: 4,
+};
+
+type ListDetails = { kind: ListKind["label"]; title: string; description: string };
+type Created = Extract<Awaited<ReturnType<typeof listActions.createList>>, { ok: true }>;
 
 /** "New list": what it holds, then its name and description. */
 export function NewListDialog({
@@ -92,92 +73,57 @@ export function NewListDialog({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [kind, setKind] = useState<ListKind["label"]>(fixedKind ?? CREATABLE_LIST_KINDS[0].label);
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  const effectiveKind = fixedKind ?? kind;
-  const fullLabel = fixedKind === "Endorsements" ? "Create endorsement list" : "New list";
-  const dialogTitle = fullLabel;
-  const dialogDescription =
-    fixedKind === "Endorsements"
-      ? "An endorsement list gathers endorsements to show together on the profile. Add endorsements once it exists."
-      : "A list gathers items to show together on the profile. Add items once it exists.";
-
-  const reset = () => {
-    setKind(fixedKind ?? CREATABLE_LIST_KINDS[0].label);
-    setTitle("");
-    setDescription("");
-    setError(null);
+  const endorsements = fixedKind === "Endorsements";
+  const label = endorsements ? "Create endorsement list" : "New list";
+  const defaultValues: ListDetails = {
+    kind: fixedKind ?? CREATABLE_KINDS[0],
+    title: "",
+    description: "",
   };
-
-  const submit = async () => {
-    if (submitting) return;
-    if (!title.trim()) {
-      setError("Add a name for the list.");
-      return;
-    }
-    setSubmitting(true);
-    setError(null);
-    try {
-      const result = await listActions
-        .createList(repo, {
-          kind: effectiveKind,
-          title: title.trim(),
-          description: description.trim() || undefined,
-        })
-        .catch(() => ({
-          ok: false as const,
-          message: "We couldn't confirm whether the list was created. Reload to check.",
-        }));
-      if (!result.ok) {
-        setError(result.message);
-        return;
-      }
+  const form = useActionForm({
+    defaultValues,
+    action: ({ kind, title, description }) =>
+      listActions.createList(repo, {
+        kind,
+        title: title.trim(),
+        description: description.trim() || undefined,
+      }),
+    onDone: ({ href }: Created) => {
       setOpen(false);
-      reset();
-      toast(fixedKind === "Endorsements" ? "Endorsement list created" : "List created");
-      router.push(result.href);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const openDialog = () => {
-    setError(null);
-    setOpen(true);
-  };
+      toast(endorsements ? "Endorsement list created" : "List created");
+      router.push(href);
+    },
+    lost: "We couldn't confirm whether the list was created. Reload to check.",
+  });
 
   return (
     <>
-      <ResponsiveSectionAction label={fullLabel} phoneLabel="New" onClick={openDialog} />
-      <FormDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title={dialogTitle}
-        description={dialogDescription}
-        submitLabel={fixedKind === "Endorsements" ? "Create endorsement list" : "Create list"}
-        submitting={submitting}
-        error={error}
-        onSubmit={() => void submit()}
-      >
-        {!fixedKind && (
-          <SegmentedControl
-            label="What the list holds"
-            options={CREATABLE_LIST_KINDS.map((k) => ({ value: k.label, label: k.label }))}
-            value={kind}
-            onChange={(next) => setKind(next as ListKind["label"])}
-          />
-        )}
-        <ListDetailsFields
-          title={title}
-          onTitleChange={setTitle}
-          description={description}
-          onDescriptionChange={setDescription}
-        />
-      </FormDialog>
+      <ResponsiveSectionAction label={label} phoneLabel="New" onClick={() => setOpen(true)} />
+      <form.AppForm>
+        <form.FormDialog
+          open={open}
+          onClose={() => setOpen(false)}
+          title={label}
+          description={
+            endorsements
+              ? "An endorsement list gathers endorsements to show together on the profile. Add endorsements once it exists."
+              : "A list gathers items to show together on the profile. Add items once it exists."
+          }
+          submitLabel={endorsements ? label : "Create list"}
+        >
+          {!fixedKind && (
+            <form.AppField name="kind">
+              {(field) => (
+                <field.ChoiceField label="What the list holds" options={CREATABLE_KINDS} />
+              )}
+            </form.AppField>
+          )}
+          <form.AppField {...NAME}>{(field) => <field.TextField {...NAME_INPUT} />}</form.AppField>
+          <form.AppField name="description">
+            {(field) => <field.TextField {...DESCRIPTION_INPUT} />}
+          </form.AppField>
+        </form.FormDialog>
+      </form.AppForm>
     </>
   );
 }
@@ -186,8 +132,8 @@ export function NewListDialog({
 export function EditListDialog({
   repo,
   rkey,
-  title: initialTitle,
-  description: initialDescription,
+  title,
+  description,
 }: {
   repo: string;
   rkey: string;
@@ -195,63 +141,43 @@ export function EditListDialog({
   description: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [title, setTitle] = useState(initialTitle);
-  const [description, setDescription] = useState(initialDescription);
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  const openDialog = () => {
-    setTitle(initialTitle);
-    setDescription(initialDescription);
-    setError(null);
-    setOpen(true);
-  };
-
-  const submit = async () => {
-    if (submitting) return;
-    if (!title.trim()) {
-      setError("Add a name for the list.");
-      return;
-    }
-    setSubmitting(true);
-    setError(null);
-    try {
-      const result = await listActions
-        .editList(repo, rkey, { title: title.trim(), description: description.trim() })
-        .catch(() => ({
-          ok: false as const,
-          message: "We couldn't confirm whether the changes were saved. Reload to check.",
-        }));
-      if (!result.ok) {
-        setError(result.message);
-        return;
-      }
+  const form = useActionForm({
+    defaultValues: { title, description },
+    action: (details) =>
+      listActions.editList(repo, rkey, {
+        title: details.title.trim(),
+        description: details.description.trim(),
+      }),
+    onDone: () => {
       setOpen(false);
       toast("List updated");
-    } finally {
-      setSubmitting(false);
-    }
-  };
+    },
+    lost: "We couldn't confirm whether the changes were saved. Reload to check.",
+  });
 
   return (
     <>
-      <Opener icon={<Pencil size={16} aria-hidden />} label="Edit details" onOpen={openDialog} />
-      <FormDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title="Edit details"
-        submitLabel="Save"
-        submitting={submitting}
-        error={error}
-        onSubmit={() => void submit()}
-      >
-        <ListDetailsFields
-          title={title}
-          onTitleChange={setTitle}
-          description={description}
-          onDescriptionChange={setDescription}
-        />
-      </FormDialog>
+      <Opener
+        icon={<Pencil size={16} aria-hidden />}
+        label="Edit details"
+        onOpen={() => {
+          form.reset();
+          setOpen(true);
+        }}
+      />
+      <form.AppForm>
+        <form.FormDialog
+          open={open}
+          onClose={() => setOpen(false)}
+          title="Edit details"
+          submitLabel="Save"
+        >
+          <form.AppField {...NAME}>{(field) => <field.TextField {...NAME_INPUT} />}</form.AppField>
+          <form.AppField name="description">
+            {(field) => <field.TextField {...DESCRIPTION_INPUT} />}
+          </form.AppField>
+        </form.FormDialog>
+      </form.AppForm>
     </>
   );
 }
@@ -263,73 +189,46 @@ const lines = (text: string) =>
     .map((line) => line.trim())
     .filter(Boolean);
 
+type Added = Extract<Awaited<ReturnType<typeof listActions.addListItems>>, { ok: true }>;
+
 /** "Add items": one or many, pasted one per line. */
 export function AddItemsDialog({ repo, rkey, noun }: { repo: string; rkey: string; noun: string }) {
   const [open, setOpen] = useState(false);
-  const [text, setText] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  const entries = lines(text);
-  const count = entries.length;
-
-  const submit = async () => {
-    if (submitting) return;
-    if (count === 0) {
-      setError("Paste at least one item to add.");
-      return;
-    }
-    setSubmitting(true);
-    setError(null);
-    try {
-      const result = await listActions.addListItems(repo, rkey, entries).catch(() => ({
-        ok: false as const,
-        message: "We couldn't confirm whether items were added. Reload to check.",
-      }));
-      if (!result.ok) {
-        setError(result.message);
-        return;
-      }
-      const parts: string[] = [];
-      if (result.added > 0) {
-        parts.push(`Added ${result.added} ${plural(result.added, "item", "items")}`);
-      }
-      if (result.skipped > 0) parts.push(`${result.skipped} already in list`);
-      if (result.unresolved.length > 0) parts.push(`${result.unresolved.length} not found`);
-      if (result.wrongKind.length > 0) {
-        parts.push(`${result.wrongKind.length} not ${noun === "activity" ? "an" : "a"} ${noun}`);
-      }
+  const form = useActionForm({
+    defaultValues: { items: "" },
+    action: ({ items }) => listActions.addListItems(repo, rkey, lines(items)),
+    onDone: ({ added, skipped, unresolved, wrongKind, indexed }: Added) => {
+      const parts = [
+        added > 0 && `Added ${added} ${plural(added, "item", "items")}`,
+        skipped > 0 && `${skipped} already in list`,
+        unresolved.length > 0 && `${unresolved.length} not found`,
+        wrongKind.length > 0 &&
+          `${wrongKind.length} not ${noun === "activity" ? "an" : "a"} ${noun}`,
+      ].filter(Boolean);
       toast(
         parts.join(" · ") || "No new items added",
-        result.added > 0 && !result.indexed
+        added > 0 && !indexed
           ? { description: "Syncing with the index in the background." }
           : undefined,
       );
 
-      const kept = [...result.unresolved, ...result.wrongKind];
-      if (kept.length > 0) {
-        // Keep the lines that weren't added, to fix them without pasting again.
-        setText(kept.join("\n"));
-        const problems: string[] = [];
-        if (result.unresolved.length > 0) {
-          problems.push(
-            `${plural(result.unresolved.length, "One entry", `${result.unresolved.length} entries`)} couldn't be found. Check the username or link.`,
-          );
-        }
-        if (result.wrongKind.length > 0) {
-          problems.push(
-            `This list holds only ${noun === "activity" ? "activities" : `${noun}s`}, and ${plural(result.wrongKind.length, "one entry is", `${result.wrongKind.length} entries are`)} something else.`,
-          );
-        }
-        setError(problems.join(" "));
-      } else {
-        setText("");
+      const problems = [
+        unresolved.length > 0 &&
+          `${plural(unresolved.length, "One entry", `${unresolved.length} entries`)} couldn't be found. Check the username or link.`,
+        wrongKind.length > 0 &&
+          `This list holds only ${noun === "activity" ? "activities" : `${noun}s`}, and ${plural(wrongKind.length, "one entry is", `${wrongKind.length} entries are`)} something else.`,
+      ].filter(Boolean);
+      if (problems.length === 0) {
         setOpen(false);
+        return;
       }
-    } finally {
-      setSubmitting(false);
-    }
-  };
+      // Keep the lines that weren't added, to fix them without pasting again.
+      form.setFieldValue("items", [...unresolved, ...wrongKind].join("\n"));
+      form.setErrorMap({ onSubmit: { form: problems.join(" "), fields: {} } });
+    },
+    lost: "We couldn't confirm whether items were added. Reload to check.",
+  });
+  const count = useSelector(form.store, (state) => lines(state.values.items).length);
 
   return (
     <>
@@ -337,54 +236,52 @@ export function AddItemsDialog({ repo, rkey, noun }: { repo: string; rkey: strin
         icon={<ListPlus size={16} aria-hidden />}
         label="Add items"
         main
-        onOpen={() => {
-          setError(null);
-          setOpen(true);
-        }}
+        onOpen={() => setOpen(true)}
       />
-      <FormDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title="Add items"
-        description={
-          noun === "endorsement"
-            ? "Paste one or many, one per line: usernames, profile links, DIDs (we'll endorse them if needed), or endorsement record addresses (at://…)."
-            : noun === "badge"
-              ? "Paste one or many badge award record addresses (at://…/app.certified.badge.award/…), one per line."
-              : `Paste one or many, one per line: links to ${noun === "account" ? "profiles, usernames or DIDs" : `${noun}s on Certified, or their record addresses (at://…)`}.`
-        }
-        submitLabel={count > 1 ? `Add ${count} items` : "Add"}
-        submitting={submitting}
-        submitDisabled={count === 0}
-        error={error}
-        onSubmit={() => void submit()}
-      >
-        <Field label="Items">
-          {(field) => (
-            <Textarea
-              {...field}
-              name="items"
-              rows={8}
-              value={text}
-              onChange={(event) => setText(event.currentTarget.value)}
-              placeholder={
-                noun === "account"
-                  ? "@hypercerts.org\nhttps://certified.app/maearth.com\ndid:plc:…"
-                  : noun === "endorsement"
-                    ? "@hypercerts.org\nhttps://certified.app/maearth.com\nat://did:plc:…/app.certified.badge.award/…"
-                    : noun === "badge"
-                      ? "at://did:plc:…/app.certified.badge.award/…"
-                      : "https://certified.app/…\nat://did:plc:…/…"
-              }
-            />
-          )}
-        </Field>
-        <Text size="body-sm" tone="muted" aria-live="polite">
-          {count === 0
-            ? "Nothing pasted yet."
-            : `${count} ${plural(count, "line", "lines")} to add.`}
-        </Text>
-      </FormDialog>
+      <form.AppForm>
+        <form.FormDialog
+          open={open}
+          onClose={() => setOpen(false)}
+          title="Add items"
+          description={
+            noun === "endorsement"
+              ? "Paste one or many, one per line: usernames, profile links, DIDs (we'll endorse them if needed), or endorsement record addresses (at://…)."
+              : noun === "badge"
+                ? "Paste one or many badge award record addresses (at://…/app.certified.badge.award/…), one per line."
+                : `Paste one or many, one per line: links to ${noun === "account" ? "profiles, usernames or DIDs" : `${noun}s on Certified, or their record addresses (at://…)`}.`
+          }
+          submitLabel={count > 1 ? `Add ${count} items` : "Add"}
+        >
+          <form.AppField
+            name="items"
+            validators={{
+              onDynamic: ({ value }) =>
+                lines(value).length > 0 ? undefined : "Paste at least one item to add.",
+            }}
+          >
+            {(field) => (
+              <field.TextField
+                label="Items"
+                rows={8}
+                placeholder={
+                  noun === "account"
+                    ? "@hypercerts.org\nhttps://certified.app/maearth.com\ndid:plc:…"
+                    : noun === "endorsement"
+                      ? "@hypercerts.org\nhttps://certified.app/maearth.com\nat://did:plc:…/app.certified.badge.award/…"
+                      : noun === "badge"
+                        ? "at://did:plc:…/app.certified.badge.award/…"
+                        : "https://certified.app/…\nat://did:plc:…/…"
+                }
+              />
+            )}
+          </form.AppField>
+          <Text size="body-sm" tone="muted" aria-live="polite">
+            {count === 0
+              ? "Nothing pasted yet."
+              : `${count} ${plural(count, "line", "lines")} to add.`}
+          </Text>
+        </form.FormDialog>
+      </form.AppForm>
     </>
   );
 }

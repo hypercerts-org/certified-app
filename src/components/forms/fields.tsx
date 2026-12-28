@@ -16,12 +16,13 @@ import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
+  SegmentedControl,
   Text,
   Textarea,
   toISODate,
 } from "@hypercerts-org/ui-react";
 import { useSelector } from "@tanstack/react-form";
-import { type ComponentProps, useState } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { ActorPicker } from "@/components/accounts/actor-picker";
 import { useFieldContext } from "@/components/forms/form-context";
 import { Crop, X } from "@/components/icons";
@@ -128,15 +129,41 @@ export function TextField({
   );
 }
 
+/** One of a few choices, side by side: plain words, or values with their labels. */
+export function ChoiceField({
+  label,
+  options,
+  className,
+}: {
+  label: string;
+  options: readonly (string | { value: string; label: ReactNode })[];
+  className?: string;
+}) {
+  const field = useFieldContext<string>();
+  return (
+    <SegmentedControl
+      label={label}
+      className={className}
+      options={options.map((option) =>
+        typeof option === "string" ? { value: option, label: option } : option,
+      )}
+      value={field.state.value}
+      onChange={field.handleChange}
+    />
+  );
+}
+
 /** An account, found by name or username, or typed as a link or DID. */
 export function ActorField({
   label,
   description,
   placeholder,
+  required,
 }: {
   label: string;
   description?: string;
   placeholder?: string;
+  required?: boolean;
 }) {
   const field = useFieldContext<string>();
   return (
@@ -146,6 +173,7 @@ export function ActorField({
           {...wiring}
           label={label}
           placeholder={placeholder}
+          required={required}
           value={field.state.value}
           onChange={(next) => field.handleChange(next)}
           onBlur={field.handleBlur}
