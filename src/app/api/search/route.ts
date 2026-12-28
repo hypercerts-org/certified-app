@@ -68,6 +68,7 @@ async function getDirectAccount(identifier: string): Promise<SearchActorHit | nu
     return null;
   });
   if (actor && (actor.hasProfile || actor.isOrganization)) {
+    if (actor.unlisted) return null;
     return {
       did: actor.did,
       handle: actor.handle,

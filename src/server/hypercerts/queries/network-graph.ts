@@ -294,8 +294,13 @@ async function assembleKinds(
       }),
     ),
   );
+  const unlistedDids = new Set<string>();
   for (const { actors } of actorPages) {
     for (const actor of actors) {
+      if (actor.organization?.record.visibility === "unlisted") {
+        unlistedDids.add(actor.did);
+        continue;
+      }
       const card = toActorCard(actor);
       nodeByDid.set(card.did, {
         did: card.did,
@@ -306,6 +311,13 @@ async function assembleKinds(
       });
     }
   }
+  const visibleEdges =
+    unlistedDids.size === 0
+      ? edges
+      : edges.filter(
+          (edge) => !unlistedDids.has(edge.issuerDid) && !unlistedDids.has(edge.subjectDid),
+        );
+  const visibleDids = [...allDids].filter((did) => !unlistedDids.has(did));
 
   const prioritySet = new Set<Did>(extraDids);
   const sortPriority = (a: Did, b: Did) => {
@@ -317,7 +329,7 @@ async function assembleKinds(
 
   // Enrich accounts without a Certified profile (e.g. Bluesky-native trusted evaluators)
   // via a single fast public Bluesky batch lookup.
-  const bskyCandidates = [...allDids]
+  const bskyCandidates = visibleDids
     .filter((did) => {
       const base = nodeByDid.get(did) ?? issuerSeed.get(did);
       const name = base?.displayName;
@@ -332,7 +344,7 @@ async function assembleKinds(
 
   const handleCandidates =
     resolveHandlesCap > 0
-      ? [...allDids]
+      ? visibleDids
           .filter(
             (did) =>
               !(
@@ -350,7 +362,7 @@ async function assembleKinds(
       ? await resolveHandlesBounded(handleCandidates)
       : new Map<string, string | null>();
 
-  const nodes: GraphNode[] = [...allDids].map((did) => {
+  const nodes: GraphNode[] = visibleDids.map((did) => {
     const base = nodeByDid.get(did) ?? issuerSeed.get(did);
     const bsky = bskyByDid.get(did);
     const handle = handleByDid.get(did) ?? base?.handle ?? bsky?.handle ?? null;
@@ -371,7 +383,7 @@ async function assembleKinds(
     };
   });
 
-  return { nodes, edges, truncatedKinds };
+  return { nodes, edges: visibleEdges, truncatedKinds };
 }
 
 // upstream: api-portfolio-network

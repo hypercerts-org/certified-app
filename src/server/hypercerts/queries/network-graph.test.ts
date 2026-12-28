@@ -105,4 +105,43 @@ describe("getNetworkGraphData award flooding resistance (F32 / #342)", () => {
     expect(trustedEdges).toHaveLength(1);
     expect(data.truncatedKinds).toEqual([]);
   });
+
+  it("excludes unlisted organizations and their edges from the network graph", async () => {
+    const UNLISTED = "did:plc:unlisted1111111111111111";
+    mocks.apiCall.mockImplementation(async (_method: unknown, params: Record<string, unknown>) => {
+      if (Array.isArray(params.actors)) {
+        return {
+          actors: [
+            {
+              did: UNLISTED,
+              profile: { record: { displayName: "Secret Org" } },
+              organization: { record: { visibility: "unlisted" } },
+            },
+            {
+              did: TARGET,
+              profile: { record: { displayName: "Public Org" } },
+              organization: { record: { visibility: "public" } },
+            },
+          ],
+        };
+      }
+      const kinds = (params.badgeTypes as string[] | undefined) ?? [];
+      if (kinds[0] !== "endorsement") return { badgeAwards: [], cursor: undefined };
+      if (Array.isArray(params.authors)) return { badgeAwards: [], cursor: undefined };
+      return {
+        badgeAwards: [
+          awardView(TRUSTED, "e-unlisted", UNLISTED),
+          awardView(UNLISTED, "e-from-unlisted", TARGET),
+          awardView(TRUSTED, "e-public", TARGET),
+        ],
+        cursor: undefined,
+      };
+    });
+
+    const data = await getNetworkGraphData();
+    expect(data.nodes.map((n) => n.did)).not.toContain(UNLISTED);
+    expect(data.edges.map((e) => e.uri)).toEqual([
+      `at://${TRUSTED}/app.certified.badge.award/e-public`,
+    ]);
+  });
 });

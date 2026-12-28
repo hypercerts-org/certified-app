@@ -193,6 +193,26 @@ describe("GET /api/search", () => {
     expect(await res.json()).toMatchObject({ accounts: [], go: { href: `/${did}` } });
   });
 
+  it("omits unlisted organizations from direct actor lookups on /api/search", async () => {
+    const did = "did:plc:unlisted1111111111111111";
+    mocks.getActor.mockResolvedValueOnce({
+      hasProfile: true,
+      did,
+      handle: "private.certified.one",
+      displayName: "Private Org",
+      avatarUrl: null,
+      isOrganization: true,
+      unlisted: true,
+    });
+    globalThis.fetch = vi.fn(async () => Response.json({ actors: [] })) as unknown as typeof fetch;
+
+    const res = await GET(
+      new NextRequest("http://localhost:3000/api/search?scope=actors&q=@private.certified.one"),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ actors: [] });
+  });
+
   it("finds a Certified account directly when given a handle", async () => {
     const did = "did:plc:org222222222222222222222";
     mocks.exploreAccounts.mockResolvedValueOnce({

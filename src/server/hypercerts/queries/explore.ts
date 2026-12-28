@@ -118,7 +118,11 @@ export async function exploreProjects(options: ExploreOptions): Promise<Page<Exp
         : await api.call(org.hypercerts.collection.listCollections, params, requestOptions());
       return { rows: page.collections, cursor: page.cursor ?? null };
     },
-    (collection) => (isTestAccount(collection.did) ? null : toExploreProject(collection, now)),
+    (collection) =>
+      isTestAccount(collection.did) ||
+      collection.author.organization?.record.visibility === "unlisted"
+        ? null
+        : toExploreProject(collection, now),
   );
   return { items: await withHandlesIn(items, "author"), cursor };
 }

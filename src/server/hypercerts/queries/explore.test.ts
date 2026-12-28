@@ -199,3 +199,25 @@ it("reads on when test accounts leave a page short", async () => {
   ]);
   expect(result.cursor).toBe("c");
 });
+
+it("excludes projects authored by unlisted organizations from Explore", async () => {
+  vi.stubGlobal("fetch", async () =>
+    Response.json({
+      collections: [
+        collectionView(
+          "at://did:plc:hiddenorg111111111111111/org.hypercerts.collection/p1",
+          { title: "Hidden Project" },
+          { organization: { visibility: "unlisted" } },
+        ),
+        collectionView(
+          "at://did:plc:publicorg111111111111111/org.hypercerts.collection/p2",
+          { title: "Public Project" },
+          { organization: { visibility: "public" } },
+        ),
+      ],
+    }),
+  );
+
+  const result = await exploreProjects({ sort: "newest", limit: 6 });
+  expect(result.items.map((item) => item.title)).toEqual(["Public Project"]);
+});

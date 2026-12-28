@@ -32,8 +32,11 @@ function authoredView(uri: string, record: Fields, author?: Parameters<typeof ac
   return { ...view, author: actorView(view.did, author) };
 }
 
-export const collectionView = (uri: string, record: Fields = {}) =>
-  authoredView(uri, { title: "Project", ...record });
+export const collectionView = (
+  uri: string,
+  record: Fields = {},
+  author?: Parameters<typeof actorView>[1],
+) => authoredView(uri, { title: "Project", ...record }, author);
 
 export const activityView = (uri: string, record: Fields = {}) =>
   authoredView(uri, { title: "Activity", shortDescription: "Work", ...record });
