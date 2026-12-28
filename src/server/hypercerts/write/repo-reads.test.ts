@@ -12,6 +12,12 @@ import {
 } from "./repo-reads";
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/server/external/identity", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/external/identity")>()),
+  getPdsUrl: async () => {
+    throw new Error("PDS down");
+  },
+}));
 
 const USER = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
 const ORG = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
@@ -173,6 +179,13 @@ describe("findEndorsementDefinition", () => {
     );
     expect(await readPublicRecord("not-an-at-uri")).toBeNull();
     expect(await readPublicRecord(`at://not-a-did/app.certified.actor.profile/self`)).toBeNull();
+  });
+
+  // The graph keeps "no list" for hours, so an outage must not read as one.
+  it("tells a strict caller that the PDS failed, and others that there is no record", async () => {
+    const uri = `at://${ORG}/org.hypercerts.collection/list`;
+    await expect(readPublicRecord(uri, { strict: true })).rejects.toThrow("PDS down");
+    expect(await readPublicRecord(uri)).toBeNull();
   });
 });
 
