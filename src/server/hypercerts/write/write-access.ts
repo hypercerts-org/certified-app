@@ -23,7 +23,25 @@ type WriteAccess =
   | { ok: true; session: OAuthSession; asOrg: boolean }
   | { ok: false; reason: "signed-out" | "forbidden"; asOrg: boolean };
 
+const PRODUCTION_PDS_HOST = "certified.one";
+
+/**
+ * Blocks writes from Vercel preview deployments pointed at the production
+ * Certified PDS unless explicitly opted in via `ALLOW_PREVIEW_LIVE_WRITES=1`.
+ */
+function isPreviewLiveWriteBlocked(): boolean {
+  if (process.env.VERCEL_ENV !== "preview") return false;
+  if (process.env.ALLOW_PREVIEW_LIVE_WRITES === "1") return false;
+  const pdsUrl = process.env.CERTIFIED_PDS_URL?.trim() || "https://certified.one";
+  try {
+    return new URL(pdsUrl).hostname.toLowerCase() === PRODUCTION_PDS_HOST;
+  } catch {
+    return true;
+  }
+}
+
 export async function authorizeWrite(repo: string, gate: WriteGate): Promise<WriteAccess> {
+  if (isPreviewLiveWriteBlocked()) return { ok: false, reason: "forbidden", asOrg: false };
   const session = await getOAuthSession();
   if (!session) return { ok: false, reason: "signed-out", asOrg: false };
   const asOrg = repo !== session.did;
