@@ -1,6 +1,6 @@
 // A refreshed or restored timeline must not reuse later pages with old edit rights.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import type { EffectCallback, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 
@@ -19,7 +19,7 @@ vi.mock("@/server/hypercerts/queries", () => ({
 const cleanups: (() => void)[] = [];
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
-  useLayoutEffect: (setup: () => void | (() => void)) => {
+  useLayoutEffect: (setup: EffectCallback) => {
     const cleanup = setup();
     if (cleanup) cleanups.push(cleanup);
   },
