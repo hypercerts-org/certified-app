@@ -8,6 +8,7 @@ import { isSameOrigin } from "@/server/http/same-origin";
 import {
   ANALYTICS_DOMAIN,
   plausibleConfig,
+  sanitizeAnalyticsReferrer,
   sanitizeAnalyticsUrl,
 } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
@@ -79,13 +80,27 @@ export async function POST(request: NextRequest) {
     if (!sanitizedUrl) {
       return new Response(null, { status: 400, headers: PRIVATE_NO_STORE_HEADERS });
     }
-    // Strip long-form Plausible aliases (`domain`, `name`, `url`) which take
-    // precedence over short keys, pin `d` to this site so callers cannot inject
-    // events into other properties on the same Plausible server, and replace `u`
-    // with the sanitized URL so query params, fragments, and private routes
-    // never leave this origin.
-    const { domain: _domain, name: _name, url: _url, ...rest } = raw;
-    payload = { ...rest, d: ANALYTICS_DOMAIN, u: sanitizedUrl };
+    // Strip long-form Plausible aliases (`domain`, `name`, `url`, `referrer`)
+    // which take precedence over short keys, pin `d` to this site so callers
+    // cannot inject events into other properties on the same Plausible server,
+    // and replace `u` and `r` with sanitized URLs so query params, fragments,
+    // and private routes never leave this origin.
+    const {
+      domain: _domain,
+      name: _name,
+      url: _url,
+      referrer: _referrer,
+      r: rawReferrer,
+      ...rest
+    } = raw;
+    const sanitizedReferrer =
+      typeof rawReferrer === "string" ? sanitizeAnalyticsReferrer(rawReferrer) : null;
+    payload = {
+      ...rest,
+      d: ANALYTICS_DOMAIN,
+      u: sanitizedUrl,
+      ...(sanitizedReferrer ? { r: sanitizedReferrer } : {}),
+    };
   } catch {
     return new Response(null, { status: 400, headers: PRIVATE_NO_STORE_HEADERS });
   }

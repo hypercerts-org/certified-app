@@ -214,4 +214,62 @@ describe("POST /api/m/e", () => {
     }
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("sanitizes same-origin and external r referrers and strips the referrer alias", async () => {
+    const fetchMock = vi.fn(async () => new Response("ok", { status: 202 }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const cases: Array<[Record<string, unknown>, string | undefined]> = [
+      [
+        {
+          n: "pageview",
+          u: "https://certified.app/explore",
+          r: "https://certified.app/did:plc:abc123/workspace/projects?token=secret#frag",
+          referrer: "https://certified.app/did:plc:abc123/settings?leak=1",
+        },
+        "https://certified.app/workspace/projects",
+      ],
+      [
+        {
+          n: "pageview",
+          u: "https://certified.app/explore",
+          r: "https://search.example/results?q=private+query#section",
+        },
+        "https://search.example/results",
+      ],
+      [
+        {
+          n: "pageview",
+          u: "https://certified.app/explore",
+          r: "https://user:pass@search.example/results?q=1",
+        },
+        undefined,
+      ],
+      [
+        {
+          n: "pageview",
+          u: "https://certified.app/explore",
+          r: "javascript:alert(1)",
+        },
+        undefined,
+      ],
+      [
+        {
+          n: "pageview",
+          u: "https://certified.app/explore",
+          r: 123,
+        },
+        undefined,
+      ],
+    ];
+
+    for (const [body, expectedR] of cases) {
+      const res = await POST(makeRequest(JSON.stringify(body)));
+      expect(res.status).toBe(202);
+      const [, init] = fetchMock.mock.calls.at(-1) as unknown as [URL, RequestInit];
+      const sent = JSON.parse(String(init.body)) as Record<string, unknown>;
+      expect(sent.referrer).toBeUndefined();
+      expect(sent.r).toBe(expectedR);
+    }
+  });
 });

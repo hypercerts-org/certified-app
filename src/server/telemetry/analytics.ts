@@ -93,13 +93,7 @@ function sanitizeAnalyticsPath(pathname: string): string {
   return collapsed;
 }
 
-/**
- * Validates and normalizes an analytics page URL for this site: rejects
- * malformed, non-http(s), credentialed, or cross-origin URLs, strips query
- * strings and fragments, and redacts personal DIDs/handles and subpaths from
- * private/authenticated routes so they never reach Plausible.
- */
-export function sanitizeAnalyticsUrl(raw: string): string | null {
+function parseHttpUrl(raw: string): URL | null {
   let parsed: URL;
   try {
     parsed = new URL(raw);
@@ -108,8 +102,34 @@ export function sanitizeAnalyticsUrl(raw: string): string | null {
   }
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
   if (parsed.username || parsed.password) return null;
-  if (parsed.hostname.toLowerCase() !== ANALYTICS_DOMAIN.toLowerCase()) return null;
+  return parsed;
+}
+
+/**
+ * Validates and normalizes an analytics page URL for this site: rejects
+ * malformed, non-http(s), credentialed, or cross-origin URLs, strips query
+ * strings and fragments, and redacts personal DIDs/handles and subpaths from
+ * private/authenticated routes so they never reach Plausible.
+ */
+export function sanitizeAnalyticsUrl(raw: string): string | null {
+  const parsed = parseHttpUrl(raw);
+  if (!parsed || parsed.hostname.toLowerCase() !== ANALYTICS_DOMAIN.toLowerCase()) return null;
   return `${SITE_URL}${sanitizeAnalyticsPath(parsed.pathname)}`;
+}
+
+/**
+ * Sanitizes an analytics referrer URL: same-origin referrers go through
+ * `sanitizeAnalyticsUrl` (redacting private routes and stripping query/hash),
+ * while external http(s) referrers keep only origin + pathname (stripping
+ * query strings, fragments, and credentials).
+ */
+export function sanitizeAnalyticsReferrer(raw: string): string | null {
+  const parsed = parseHttpUrl(raw);
+  if (!parsed) return null;
+  if (parsed.hostname.toLowerCase() === ANALYTICS_DOMAIN.toLowerCase()) {
+    return sanitizeAnalyticsUrl(raw);
+  }
+  return `${parsed.origin}${parsed.pathname}`;
 }
 
 /**
