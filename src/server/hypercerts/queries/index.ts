@@ -58,7 +58,7 @@ export {
   getYourBadges,
   hasAwardsTo,
 } from "./badges";
-export { chunks } from "./client";
+export { chunks, mapBounded } from "./client";
 export { getCommentCounts, getComments } from "./comments";
 export {
   type Count,
