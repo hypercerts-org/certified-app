@@ -276,18 +276,17 @@ function DateField({ label, description }: { label: string; description?: string
 function PublishBar({
   label,
   cancelHref,
-  failure,
   editing = false,
 }: {
   label: string;
   cancelHref: string;
-  failure: string | null;
   editing?: boolean;
 }) {
   const form = useFormContext();
   const router = useRouter();
   const dirty = useSelector(form.store, (state) => state.isDirty);
   const submitting = useSelector(form.store, (state) => state.isSubmitting);
+  const failure = useSelector(form.store, (state) => state.errorMap.onSubmit as string | undefined);
   const [confirmLeave, setConfirmLeave] = useState(false);
   useEffect(() => {
     if (!dirty) return;
@@ -372,7 +371,6 @@ export function useRecordForm<T extends object>({
 }) {
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
-  const [failure, setFailure] = useState<string | null>(null);
   const focusFirstProblem = () =>
     requestAnimationFrame(() =>
       formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(),
@@ -386,7 +384,6 @@ export function useRecordForm<T extends object>({
     // otherwise TanStack stops at the known problem and the summary misses the rest.
     canSubmitWhenInvalid: true,
     onSubmit: async ({ value, formApi }) => {
-      setFailure(null);
       const result = await publish(value).catch(
         (): PublishResult => ({ ok: false, message: lost }),
       );
@@ -402,13 +399,7 @@ export function useRecordForm<T extends object>({
         if (result.href) router.push(result.href);
         return;
       }
-      for (const [name, message] of Object.entries(result.fields ?? {})) {
-        formApi.setFieldMeta(name as never, (meta) => ({
-          ...meta,
-          errorMap: { ...meta.errorMap, onSubmit: message },
-        }));
-      }
-      setFailure(result.message);
+      formApi.setErrorMap({ onSubmit: { form: result.message, fields: result.fields ?? {} } });
       focusFirstProblem();
     },
     onSubmitInvalid: ({ formApi }) => {
@@ -417,7 +408,8 @@ export function useRecordForm<T extends object>({
       const names = Object.entries(meta)
         .filter(([, field]) => field && field.errors.length > 0)
         .map(([name]) => labelOf(name));
-      setFailure(`Check these first: ${[...new Set(names)].join(", ")}.`);
+      const form = `Check these first: ${[...new Set(names)].join(", ")}.`;
+      formApi.setErrorMap({ onSubmit: { form, fields: {} } });
       focusFirstProblem();
     },
   });
@@ -430,10 +422,12 @@ export function useRecordForm<T extends object>({
       // Portal dialogs (e.g. LocationPicker) bubble synthetic submit events up the React tree.
       if (event.target !== event.currentTarget) return;
       event.preventDefault();
+      // The server's last answer is cleared, or its errors would stop another try.
+      form.setErrorMap({ onSubmit: { form: undefined, fields: {} } });
       void form.handleSubmit();
     },
   };
-  return { form, formProps, failure };
+  return { form, formProps };
 }
 
 /**

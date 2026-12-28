@@ -132,7 +132,7 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
   const typed = useRef("");
   typed.current = issuerInput.trim();
 
-  const { form, formProps, failure } = useRecordForm({
+  const { form, formProps } = useRecordForm({
     defaultValues: EMPTY,
     publish: async (draft) => {
       const data = new FormData();
@@ -409,7 +409,7 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
           </aside>
         </div>
 
-        <form.PublishBar label="Create badge" cancelHref={cancelHref} failure={failure} />
+        <form.PublishBar label="Create badge" cancelHref={cancelHref} />
       </form.AppForm>
     </form>
   );

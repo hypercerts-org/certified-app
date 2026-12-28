@@ -85,7 +85,7 @@ export function UpdateForm(props: UpdateFormProps) {
     [repo],
   );
 
-  const { form, formProps, failure } = useRecordForm<UpdateDraft>({
+  const { form, formProps } = useRecordForm<UpdateDraft>({
     defaultValues: {
       title: initial?.title ?? "",
       shortDescription: initial?.shortDescription ?? "",
@@ -301,7 +301,6 @@ export function UpdateForm(props: UpdateFormProps) {
         <form.PublishBar
           label={mode === "create" ? "Post update" : "Save changes"}
           cancelHref={cancelHref}
-          failure={failure}
           editing={mode === "edit"}
         />
       </form.AppForm>

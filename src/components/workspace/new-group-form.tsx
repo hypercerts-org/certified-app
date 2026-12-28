@@ -131,7 +131,7 @@ function OrganizationForm({
   onCreated: (created: Created) => void;
 }) {
   const queryClient = useQueryClient();
-  const { form, formProps, failure } = useRecordForm({
+  const { form, formProps } = useRecordForm({
     defaultValues: EMPTY,
     publish: async (draft) => {
       const custom = draft.customTypes
@@ -436,7 +436,7 @@ function OrganizationForm({
           </aside>
         </div>
 
-        <form.PublishBar label="Create organization" cancelHref={cancelHref} failure={failure} />
+        <form.PublishBar label="Create organization" cancelHref={cancelHref} />
       </form.AppForm>
     </form>
   );

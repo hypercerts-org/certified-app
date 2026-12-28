@@ -90,7 +90,7 @@ export function ProjectForm({
     },
     [repo],
   );
-  const { form, formProps, failure } = useRecordForm({
+  const { form, formProps } = useRecordForm({
     defaultValues: project ? project.initial : EMPTY,
     publish: (values) =>
       project
@@ -247,7 +247,6 @@ export function ProjectForm({
         <form.PublishBar
           label={project ? "Save changes" : "Publish project"}
           cancelHref={cancelHref}
-          failure={failure}
           editing={Boolean(project)}
         />
       </form.AppForm>

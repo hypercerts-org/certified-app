@@ -76,7 +76,7 @@ export function ActivityForm({
   activity: StoredActivity;
 }) {
   const { kept } = activity;
-  const { form, formProps, failure } = useRecordForm({
+  const { form, formProps } = useRecordForm({
     defaultValues: activity.initial,
     publish: (values) =>
       updateActivity(activity.uri, activity.cid, values, {
@@ -339,7 +339,7 @@ export function ActivityForm({
           </aside>
         </div>
 
-        <form.PublishBar label="Save changes" cancelHref={cancelHref} failure={failure} editing />
+        <form.PublishBar label="Save changes" cancelHref={cancelHref} editing />
       </form.AppForm>
     </form>
   );
