@@ -6,12 +6,11 @@ const mocks = vi.hoisted(() => ({ withHandles: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("./actors", () => ({ actorCards: vi.fn() }));
-vi.mock("./work", () => ({ resolveRecordTitles: vi.fn() }));
+vi.mock("./record-titles", () => ({ getRecordTitles: vi.fn() }));
 vi.mock("./client", () => ({
   api: { call: vi.fn() },
   isCollectionView: vi.fn(),
-  publicData: vi.fn(),
-  read: () => ({}),
+  requestOptions: () => ({}),
   withHandles: mocks.withHandles,
 }));
 
@@ -100,16 +99,22 @@ describe("groupFeed", () => {
     expect(groupFeed(events, cards, new Map())).toEqual([
       {
         key: "award1",
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
         kind: "awarded",
         badge,
         count: 4,
         recipients: [actor(1), actor(2), actor(3)],
       },
-      { key: "f1", date: "3 Dec 2026", kind: "followers", count: 2, actors: [actor(5), actor(1)] },
+      {
+        key: "f1",
+        dateLabel: "3 Dec 2026",
+        kind: "followers",
+        count: 2,
+        actors: [actor(5), actor(1)],
+      },
       {
         key: "e1",
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
         kind: "endorsed",
         subjects: [actor(2)],
         count: 2,
@@ -119,7 +124,7 @@ describe("groupFeed", () => {
       },
       {
         key: "e3",
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
         kind: "endorsed",
         subjects: [actor(3)],
         count: 1,
@@ -128,14 +133,14 @@ describe("groupFeed", () => {
       },
       {
         key: "p1",
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
         kind: "projectsFollowed",
         count: 1,
         projects: [badge],
       },
       {
         key: "award-next-day",
-        date: "2 Dec 2026",
+        dateLabel: "2 Dec 2026",
         kind: "awarded",
         badge,
         count: 1,
@@ -183,7 +188,7 @@ describe("groupFeed", () => {
     expect(groupFeed(events, cards, new Map([[record.uri, record]]))).toEqual([
       {
         key: "g1",
-        date: "3 Dec 2026",
+        dateLabel: "3 Dec 2026",
         kind: "gifts",
         direction: "given",
         count: 4,
@@ -209,19 +214,19 @@ describe("withFeedHandles", () => {
     const rows: FeedRow[] = [
       {
         key: "e",
-        date: null,
+        dateLabel: null,
         kind: "endorsed",
         subjects: [actor(1)],
         count: 1,
         badge: null,
         note: null,
       },
-      { key: "b", date: null, kind: "endorsedBy", issuer: actor(2), badge: null, note: null },
-      { key: "a", date: null, kind: "awarded", badge, count: 1, recipients: [actor(3)] },
-      { key: "f", date: null, kind: "following", count: 1, actors: [actor(4)] },
+      { key: "b", dateLabel: null, kind: "endorsedBy", issuer: actor(2), badge: null, note: null },
+      { key: "a", dateLabel: null, kind: "awarded", badge, count: 1, recipients: [actor(3)] },
+      { key: "f", dateLabel: null, kind: "following", count: 1, actors: [actor(4)] },
       {
         key: "g",
-        date: null,
+        dateLabel: null,
         kind: "gifts",
         direction: "received",
         count: 1,
@@ -230,7 +235,7 @@ describe("withFeedHandles", () => {
         targets: [{ kind: "account", actor: actor(5) }],
         targetCount: 1,
       },
-      { key: "p", date: null, kind: "projectsFollowed", count: 1, projects: [badge] },
+      { key: "p", dateLabel: null, kind: "projectsFollowed", count: 1, projects: [badge] },
     ];
 
     const result = await withFeedHandles(rows);

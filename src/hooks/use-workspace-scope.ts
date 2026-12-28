@@ -7,20 +7,17 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback } from "react";
-import type { WorkspaceTrailScope } from "@/server/hypercerts/queries";
+import type { WorkspaceScope } from "@/server/hypercerts/queries";
 
-function scopeFrom(value: string | null): WorkspaceTrailScope {
+function scopeFrom(value: string | null): WorkspaceScope {
   return value === "groups" || value === "personal" ? value : "all";
 }
 
 /** The page's scope, and a setter that changes the address without a reload. */
-export function useWorkspaceScope(): readonly [
-  WorkspaceTrailScope,
-  (next: WorkspaceTrailScope) => void,
-] {
+export function useWorkspaceScope(): readonly [WorkspaceScope, (next: WorkspaceScope) => void] {
   const params = useSearchParams();
   const scope = scopeFrom(params.get("scope"));
-  const setScope = useCallback((next: WorkspaceTrailScope) => {
+  const setScope = useCallback((next: WorkspaceScope) => {
     const url = new URL(window.location.href);
     if (next === "all") url.searchParams.delete("scope");
     else url.searchParams.set("scope", next);

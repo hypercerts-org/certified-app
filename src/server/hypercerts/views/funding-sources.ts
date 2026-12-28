@@ -28,7 +28,7 @@ const BUILTIN_FUNDING_PLATFORM_NAMES = new Map<l.DidString, string>([
 
 const MAX_TRUSTED_FUNDING_PLATFORMS = 50;
 
-function loadTrustedFundingPlatforms(): readonly l.DidString[] {
+function readTrustedFundingPlatforms(): readonly l.DidString[] {
   const validExtra: l.DidString[] = [];
   const invalid: string[] = [];
   const raw = process.env.TRUSTED_FUNDING_RECORDERS ?? "";
@@ -49,7 +49,7 @@ function loadTrustedFundingPlatforms(): readonly l.DidString[] {
   );
 }
 
-const TRUSTED_FUNDING_PLATFORMS = loadTrustedFundingPlatforms();
+const TRUSTED_FUNDING_PLATFORMS = readTrustedFundingPlatforms();
 
 const TRUSTED_FUNDING_PLATFORM_SET = new Set<string>(TRUSTED_FUNDING_PLATFORMS);
 
@@ -155,10 +155,10 @@ export function classifyFundingReceipts(
   const remainingRecipientPairs = new Map(matchedPairs);
   const remainingSenderToSkip = new Map(matchedPairs);
 
-  const out: ClassifiedReceipt[] = [];
+  const classified: ClassifiedReceipt[] = [];
   for (const receipt of unique) {
     if (TRUSTED_FUNDING_PLATFORM_SET.has(receipt.recorderDid)) {
-      out.push({ receipt, provenance: "platform" });
+      classified.push({ receipt, provenance: "platform" });
       continue;
     }
     const key = transferKey(receipt, recipientDid);
@@ -167,9 +167,9 @@ export function classifyFundingReceipts(
       const pairCount = key ? (remainingRecipientPairs.get(key) ?? 0) : 0;
       if (key && pairCount > 0) {
         remainingRecipientPairs.set(key, pairCount - 1);
-        out.push({ receipt, provenance: "both" });
+        classified.push({ receipt, provenance: "both" });
       } else {
-        out.push({ receipt, provenance: "recipient" });
+        classified.push({ receipt, provenance: "recipient" });
       }
       continue;
     }
@@ -179,10 +179,10 @@ export function classifyFundingReceipts(
         remainingSenderToSkip.set(key, skipCount - 1);
         continue;
       }
-      out.push({ receipt, provenance: "sender" });
+      classified.push({ receipt, provenance: "sender" });
       continue;
     }
-    out.push({ receipt, provenance: "other" });
+    classified.push({ receipt, provenance: "other" });
   }
-  return out;
+  return classified;
 }

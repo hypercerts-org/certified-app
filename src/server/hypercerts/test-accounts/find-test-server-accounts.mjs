@@ -74,12 +74,12 @@ async function each(items, job) {
 const listed = await readFile(new URL("./index.ts", import.meta.url), "utf8");
 for (const server of SERVERS) {
   const dids = (await accountsOn(server)).filter((did) => !listed.includes(`"${did}"`));
-  const found = await each(dids, async (did) => {
+  const missing = await each(dids, async (did) => {
     if (!(await inIndex(did))) return null;
     const { handle } = await get(`${server}/xrpc/com.atproto.repo.describeRepo?repo=${did}`);
     return `  "${did}", // ${handle}`;
   });
-  const lines = found
+  const lines = missing
     .filter(Boolean)
     .sort((a, b) => a.split("// ")[1].localeCompare(b.split("// ")[1]));
   console.log(`// ${server}: ${lines.length} new`);

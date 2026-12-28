@@ -17,9 +17,10 @@ describe("blobCid", () => {
     expect(blobCid({ ref: "not-a-cid" })).toBeNull();
   });
 
-  // Records are written by anyone and read as written. A `ref` that can't be
-  // made text (`{ "toString": 1 }` in a record's JSON) is junk like any other:
-  // an error here fails every page that shows the record.
+  // Records are written by anyone, and their Lexicon doesn't check a value of a
+  // `$type` it doesn't name. A `ref` that can't be made text (`{ "toString": 1 }`
+  // in a record's JSON) is junk like any other: an error here fails every page
+  // that shows the record.
   it("refuses a ref that can't be made text, without throwing", () => {
     expect(blobCid({ ref: { toString: 1 } })).toBeNull();
     expect(blobCid({ ref: { toString: 1, valueOf: 1 } })).toBeNull();

@@ -10,16 +10,16 @@ import { BackLink } from "@/components/ui/back-link";
 import { nameOf } from "@/lib/format";
 import { actorSegment } from "@/lib/navigation/routes";
 import { getListItems } from "@/server/hypercerts/queries";
-import { indexableAccount, profileActor } from "@/server/routing/profile-route";
-import { findList } from "@/server/routing/record-params";
+import { indexableAccount, loadProfileTab } from "@/server/routing/profile-route";
+import { getListByRoute } from "@/server/routing/record-params";
 import { pageMetadata, trimMetaDescription } from "@/server/seo/metadata";
 
 export async function generateMetadata({
   params,
 }: PageProps<"/[actor]/lists/[rkey]">): Promise<Metadata> {
-  const found = await findList(await params);
-  if (!found) return { title: "Not found", robots: { index: false } };
-  const { owner: actor, list } = found;
+  const listRoute = await getListByRoute(await params);
+  if (!listRoute) notFound();
+  const { owner: actor, list } = listRoute;
   const owner = nameOf(actor);
   const slug = actor.handle ?? actor.did;
   return pageMetadata({
@@ -35,10 +35,10 @@ export async function generateMetadata({
 }
 
 async function Content({ params }: Pick<PageProps<"/[actor]/lists/[rkey]">, "params">) {
-  const { base } = await profileActor(params);
-  const found = await findList(await params);
-  if (!found) notFound();
-  const { list } = found;
+  const { base } = await loadProfileTab(params);
+  const listRoute = await getListByRoute(await params);
+  if (!listRoute) notFound();
+  const { list } = listRoute;
   const first = await getListItems(list);
   return (
     <div className="profile-list-page">

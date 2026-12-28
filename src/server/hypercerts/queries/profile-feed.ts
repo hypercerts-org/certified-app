@@ -1,4 +1,5 @@
 // Merged chronological profile activity feed across all indexed record types.
+import { cacheLife, cacheTag } from "next/cache";
 import "server-only";
 
 import { l } from "@atproto/lex";
@@ -38,8 +39,7 @@ import {
   type BadgeAwardView,
   type Did,
   isCollectionView,
-  publicData,
-  read,
+  requestOptions,
   withHandles,
 } from "./client";
 import {
@@ -48,7 +48,7 @@ import {
   type MergedFeedState,
   timeOf,
 } from "./merged-feed";
-import { resolveRecordTitles } from "./work";
+import { getRecordTitles } from "./record-titles";
 
 // Profile feed
 //
@@ -95,51 +95,52 @@ async function feedSourcePage(
   cursor: string | undefined,
 ): Promise<{ events: FeedEvent[]; cursor: string | null }> {
   "use cache";
-  publicData(tags.feed(did));
+  cacheLife("public");
+  cacheTag(tags.feed(did));
 
   const limit = FEED_SOURCE_PAGE;
   const author = [did as Did];
   switch (source) {
     case "activities": {
-      const out = await api.call(
+      const page = await api.call(
         org.hypercerts.claim.listActivities,
         { authors: author, limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
-        events: out.activities.map((view) => ({
+        events: page.activities.map((view) => ({
           kind: "activity",
           key: view.uri,
           time: timeOf(view.record.createdAt),
           activity: toActivityCard(view),
         })),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
     case "projects": {
-      const out = await api.call(
+      const page = await api.call(
         org.hypercerts.collection.listCollections,
         { authors: author, types: ["project"], limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
-        events: out.collections.map((view) => ({
+        events: page.collections.map((view) => ({
           kind: "project",
           key: view.uri,
           time: timeOf(view.record.createdAt),
           project: toProjectCard(view),
         })),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
     case "awardsGiven": {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.badge.listBadgeAwards,
         { authors: author, limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
-        events: out.badgeAwards
+        events: page.badgeAwards
           .filter((award) => isAllowedBadgeIssuer(award.badge?.record, award.author.did))
           .map((award): FeedEvent => {
             const base = { key: award.uri, time: timeOf(award.record.createdAt) };
@@ -150,18 +151,18 @@ async function feedSourcePage(
             }
             return { ...base, kind: "awarded", badge: badgeLink(award), recipient: subject };
           }),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
     case "awardsReceived": {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.badge.listBadgeAwards,
         { subjects: [did], responses: ["accepted", "unanswered"], limit, cursor },
-        read(),
+        requestOptions(),
       );
       const now = Date.now();
       return {
-        events: out.badgeAwards.flatMap((award): FeedEvent[] => {
+        events: page.badgeAwards.flatMap((award): FeedEvent[] => {
           if (!isAllowedBadgeIssuer(award.badge?.record, award.author.did)) return [];
           const base = { key: award.uri, time: timeOf(award.record.createdAt) };
           if (isEndorsement(award)) {
@@ -180,38 +181,38 @@ async function feedSourcePage(
           const badge = award.responseStatus === "accepted" ? toBadgeCard(award, now) : null;
           return badge ? [{ ...base, kind: "badge", badge }] : [];
         }),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
     case "followers":
     case "following": {
       const params = { actor: did as Did, limit, cursor };
-      const out =
+      const page =
         source === "followers"
           ? await api
-              .call(app.certified.graph.listActorFollowers, params, read())
-              .then((page) => ({ views: page.followers, cursor: page.cursor }))
+              .call(app.certified.graph.listActorFollowers, params, requestOptions())
+              .then(({ followers, cursor: next }) => ({ views: followers, cursor: next }))
           : await api
-              .call(app.certified.graph.listActorFollowing, params, read())
-              .then((page) => ({ views: page.following, cursor: page.cursor }));
+              .call(app.certified.graph.listActorFollowing, params, requestOptions())
+              .then(({ following, cursor: next }) => ({ views: following, cursor: next }));
       return {
-        events: out.views.map((view) => ({
+        events: page.views.map((view) => ({
           kind: source === "followers" ? "follower" : "followed",
           key: view.follow.uri,
           time: timeOf(view.follow.record.createdAt),
           actor: toActorCard(view),
         })),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
     case "projectsFollowed": {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.graph.listEntityFollowing,
         { actor: did as Did, collectionTypes: ["project"], limit, cursor },
-        read(),
+        requestOptions(),
       );
       return {
-        events: out.entities.flatMap((item): FeedEvent[] => {
+        events: page.entities.flatMap((item): FeedEvent[] => {
           // Null when the followed project is gone (deleted, or not indexed): skip it.
           if (!isCollectionView(item.entity)) return [];
           const project = toProjectCard(item.entity);
@@ -227,7 +228,7 @@ async function feedSourcePage(
             },
           ];
         }),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
     case "giftsReceived":
@@ -240,22 +241,22 @@ async function feedSourcePage(
           : source === "giftsGiven"
             ? { from: [did], authors: trusted }
             : { authors: author };
-      const out = await api.call(
+      const page = await api.call(
         org.hypercerts.funding.listReceipts,
         { ...filter, limit, cursor },
-        read(),
+        requestOptions(),
       );
       const direction =
         source === "giftsReceived" ? "received" : source === "giftsGiven" ? "given" : "recorded";
       const receipts =
         direction === "recorded"
-          ? out.receipts
+          ? page.receipts
           : direction === "received"
-            ? out.receipts.filter((view) => isTrustedFundingPlatform(toReceipt(view).recorderDid))
-            : out.receipts.filter((view) => isTrustedFundingReceipt(toReceipt(view), did));
+            ? page.receipts.filter((view) => isTrustedFundingPlatform(toReceipt(view).recorderDid))
+            : page.receipts.filter((view) => isTrustedFundingReceipt(toReceipt(view), did));
       return {
         events: receipts.map((view) => giftEvent(view, direction)),
-        cursor: out.cursor ?? null,
+        cursor: page.cursor ?? null,
       };
     }
   }
@@ -318,12 +319,13 @@ export async function getProfileFeed(did: string, cursor?: string): Promise<Page
   // arbitrary base64url strings cannot create unbounded distinct cache entries.
   const decoded = decodeMergedCursor(cursor, FEED_SOURCES);
   const canonicalCursor = decoded ? encodeMergedCursor(decoded) : undefined;
-  return cachedProfileFeed(did, canonicalCursor);
+  return fetchProfileFeed(did, canonicalCursor);
 }
 
-async function cachedProfileFeed(did: string, canonicalCursor?: string): Promise<Page<FeedRow>> {
+async function fetchProfileFeed(did: string, canonicalCursor?: string): Promise<Page<FeedRow>> {
   "use cache";
-  publicData(tags.feed(did));
+  cacheLife("public");
+  cacheTag(tags.feed(did));
 
   const state: MergedFeedState<FeedSource> =
     decodeMergedCursor(canonicalCursor, FEED_SOURCES) ??
@@ -400,7 +402,7 @@ async function cachedProfileFeed(did: string, canonicalCursor?: string): Promise
   }
   const [cards, resolvedRecords] = await Promise.all([
     actorCards([...dids], false),
-    resolveRecordTitles([...recordUris]),
+    getRecordTitles([...recordUris]),
   ]);
   const records = new Map<string, FeedTarget>(
     [...resolvedRecords.entries()].map(([uri, item]) => [uri, { kind: "record", uri, ...item }]),
@@ -448,16 +450,16 @@ export function groupFeed(
     return row;
   };
   for (const event of events) {
-    const date = formatDate(new Date(event.time).toISOString());
+    const dateLabel = formatDate(new Date(event.time).toISOString());
     const day = dayOf(event.time);
     switch (event.kind) {
       case "activity":
       case "project":
       case "badge":
-        rows.push({ ...event, date } as FeedRow);
+        rows.push({ ...event, dateLabel } as FeedRow);
         break;
       case "endorsedBy":
-        rows.push({ ...event, date });
+        rows.push({ ...event, dateLabel });
         break;
       case "endorsed": {
         const id = `endorsed:${day}:${event.badge ?? ""}`;
@@ -467,7 +469,7 @@ export function groupFeed(
         } else {
           row = start(id, {
             key: event.key,
-            date,
+            dateLabel,
             kind: "endorsed",
             subjects: [],
             count: 0,
@@ -485,7 +487,7 @@ export function groupFeed(
         if (row?.kind !== "awarded") {
           row = start(id, {
             key: event.key,
-            date,
+            dateLabel,
             kind: "awarded",
             badge: event.badge,
             count: 0,
@@ -502,7 +504,7 @@ export function groupFeed(
         const id = `${kind}:${day}`;
         let row = groups.get(id);
         if (row?.kind !== "followers" && row?.kind !== "following") {
-          row = start(id, { key: event.key, date, kind, count: 0, actors: [] });
+          row = start(id, { key: event.key, dateLabel, kind, count: 0, actors: [] });
         }
         row.count += 1;
         nameIn(row.actors, event.actor);
@@ -514,7 +516,7 @@ export function groupFeed(
         if (row?.kind !== "projectsFollowed") {
           row = start(id, {
             key: event.key,
-            date,
+            dateLabel,
             kind: "projectsFollowed",
             count: 0,
             projects: [],
@@ -531,7 +533,7 @@ export function groupFeed(
         if (row?.kind !== "gifts") {
           row = start(id, {
             key: event.key,
-            date,
+            dateLabel,
             kind: "gifts",
             direction: event.direction,
             count: 0,

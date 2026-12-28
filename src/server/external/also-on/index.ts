@@ -183,5 +183,5 @@ export async function getAlsoOn(subject: string): Promise<AlsoOnLink[]> {
     : subject.includes("/org.hypercerts.collection/")
       ? await forProject(subject)
       : [];
-  return links.filter((found): found is AlsoOnLink => found !== null);
+  return links.filter((link): link is AlsoOnLink => link !== null);
 }

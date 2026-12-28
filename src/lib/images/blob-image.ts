@@ -27,9 +27,9 @@ export function blobCid(blob: unknown): string | null {
   try {
     cid = typeof ref === "string" ? ref : typeof link === "string" ? link : ref ? String(ref) : "";
   } catch {
-    // Junk too: records are read as written, and a `ref` such as
-    // `{ "toString": 1 }` throws when made text. Left to throw, it failed
-    // every page that showed the record.
+    // Junk too: a `ref` such as `{ "toString": 1 }` throws when made text. A
+    // record can hold one where its Lexicon doesn't reach (a value of a `$type`
+    // it doesn't name), and an error here fails every page that shows it.
   }
   return CID.test(cid) ? cid : null;
 }

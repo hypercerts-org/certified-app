@@ -38,9 +38,10 @@ describe("spansOf", () => {
     expect(spansOf("hi", [facet(5, 9, bold)])).toEqual([{ text: "hi" }]);
   });
 
-  // Records are written by anyone and read as written. Where a number
-  // belongs, an object (`{ "toString": 1 }` in a record's JSON) is no number:
-  // an error here fails every page that shows the record.
+  // Records are written by anyone, and their Lexicon doesn't check a text of a
+  // `$type` it doesn't name. Where a number belongs, an object
+  // (`{ "toString": 1 }` in a record's JSON) is no number: an error here fails
+  // every page that shows the record.
   it("ignores a facet whose offsets aren't numbers, without throwing", () => {
     const junk = { toString: 1, valueOf: 1 };
     expect(
