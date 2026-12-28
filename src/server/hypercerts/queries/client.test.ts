@@ -7,10 +7,11 @@ const mocks = vi.hoisted(() => ({
   searchPlaces: vi.fn(),
   getHandle: vi.fn(),
   getPdsUrl: vi.fn(),
+  cacheLife: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
+vi.mock("next/cache", () => ({ cacheLife: mocks.cacheLife, cacheTag: vi.fn() }));
 vi.mock("@/server/external/blobs", () => ({ getBlobText: mocks.getBlobText }));
 vi.mock("@/server/external/geocode", () => ({
   getPlaceLabel: mocks.getPlaceLabel,
@@ -126,6 +127,8 @@ describe("withHandles and fetchActivitiesByUris fan-out bounds (F20, F22)", () =
     expect(result.get(dids[0])).toBe("https://0000.pds.example/xrpc/com.atproto.sync.getBlob");
     expect(result.get(dids[99])).toBe("https://0099.pds.example/xrpc/com.atproto.sync.getBlob");
     expect(result.get(dids[149])).toBeNull();
+    // Trying again finds no more: the page is cached as usual.
+    expect(mocks.cacheLife).not.toHaveBeenCalled();
   });
 
   it("falls back to null in blobBases when a slow PDS exceeds the time budget (#537)", async () => {
@@ -147,6 +150,8 @@ describe("withHandles and fetchActivitiesByUris fan-out bounds (F20, F22)", () =
 
       expect(result.get(fastDid)).toBe("https://fast.pds.example/xrpc/com.atproto.sync.getBlob");
       expect(result.get(slowDid)).toBeNull();
+      // Or the files a slow server holds would be missing for as long as the page is cached.
+      expect(mocks.cacheLife).toHaveBeenCalledWith("brief");
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();

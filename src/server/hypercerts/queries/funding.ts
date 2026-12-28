@@ -60,7 +60,7 @@ export async function fetchCounterpartyConfirmations(
   filter: (receipt: Receipt) => boolean,
 ): Promise<{ receipts: Receipt[]; capped: boolean; unavailable: boolean }> {
   try {
-    const { items, more } = await readPages(
+    const { items, more, outOfTime } = await readPages(
       async (cursor) => {
         const page = await api.call(
           org.hypercerts.funding.listReceipts,
@@ -71,7 +71,7 @@ export async function fetchCounterpartyConfirmations(
       },
       { pages: MAX_CONFIRMATION_PAGES, budgetMs: CONFIRMATION_BUDGET_MS },
     );
-    return { receipts: items.filter(filter), capped: more, unavailable: false };
+    return { receipts: items.filter(filter), capped: more, unavailable: outOfTime };
   } catch (err) {
     return softFail(
       { receipts: [], capped: true, unavailable: true },

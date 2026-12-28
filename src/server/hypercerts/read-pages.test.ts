@@ -20,7 +20,7 @@ describe("readPages", () => {
       { pages: 10 },
     );
     expect(cursors).toEqual([undefined, "p2"]);
-    expect(result).toEqual({ items: ["a", "b", "c"], more: false });
+    expect(result).toEqual({ items: ["a", "b", "c"], more: false, outOfTime: false });
   });
 
   it("stops at the page cap with more: true when a cursor remains", async () => {
@@ -31,7 +31,7 @@ describe("readPages", () => {
 
     const result = await readPages(load, { pages: 3 });
     expect(load).toHaveBeenCalledTimes(3);
-    expect(result).toEqual({ items: [1, 2, 3], more: true });
+    expect(result).toEqual({ items: [1, 2, 3], more: true, outOfTime: false });
   });
 
   it("stops at the item cap with more: true without reading another page", async () => {
@@ -42,7 +42,7 @@ describe("readPages", () => {
 
     const result = await readPages(load, { items: 4 });
     expect(load).toHaveBeenCalledTimes(2);
-    expect(result).toEqual({ items: [10, 11, 20, 21], more: true });
+    expect(result).toEqual({ items: [10, 11, 20, 21], more: true, outOfTime: false });
   });
 
   it("stops with more: false when the upstream repeats the same cursor", async () => {
@@ -53,7 +53,7 @@ describe("readPages", () => {
 
     const result = await readPages(load, { pages: 10 });
     expect(load).toHaveBeenCalledTimes(2);
-    expect(result).toEqual({ items: ["a", "b"], more: false });
+    expect(result).toEqual({ items: ["a", "b"], more: false, outOfTime: false });
   });
 
   it("stops with more: true when budgetMs elapses while a cursor remains (#537)", async () => {
@@ -67,7 +67,7 @@ describe("readPages", () => {
 
     const result = await readPages(load, { pages: 10, budgetMs: 100 });
     expect(load).toHaveBeenCalledTimes(2);
-    expect(result).toEqual({ items: [1, 2], more: true });
+    expect(result).toEqual({ items: [1, 2], more: true, outOfTime: true });
   });
 
   it("returns more: false if the page that crosses budgetMs already had no next cursor", async () => {
@@ -79,6 +79,6 @@ describe("readPages", () => {
 
     const result = await readPages(load, { pages: 10, budgetMs: 100 });
     expect(load).toHaveBeenCalledTimes(1);
-    expect(result).toEqual({ items: ["only"], more: false });
+    expect(result).toEqual({ items: ["only"], more: false, outOfTime: false });
   });
 });

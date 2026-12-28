@@ -11,6 +11,7 @@ import {
   type XrpcResponseBody,
 } from "@atproto/lex";
 import { type app, org } from "@hypercerts-org/api";
+import { cacheLife } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { isAtUri } from "@/lib/records/validate";
 import { getBlobText } from "@/server/external/blobs";
@@ -132,8 +133,8 @@ export async function mapBounded<T, R>(
 
 /**
  * Resolves `keys` via `lookup` with bounded concurrency and an overall
- * wall-clock budget. Any key that cannot finish before the deadline resolves
- * to `null` and leaves no dangling timers.
+ * wall-clock budget. A key that cannot finish before the deadline is left out
+ * of the answer, and leaves no dangling timers.
  */
 async function resolveBounded<T>(
   keys: readonly string[],
@@ -154,11 +155,11 @@ async function resolveBounded<T>(
       try {
         const value = await Promise.race([
           lookup(key),
-          new Promise<null>((resolve) => {
-            timer = setTimeout(() => resolve(null), remaining);
+          new Promise<undefined>((resolve) => {
+            timer = setTimeout(() => resolve(undefined), remaining);
           }),
         ]);
-        results.set(key, value);
+        if (value !== undefined) results.set(key, value);
       } finally {
         clearTimeout(timer);
       }
@@ -300,7 +301,8 @@ export function needsBlobBase(content: unknown): boolean {
 /**
  * Each DID's blob address, looked up once per account. Caps lookups,
  * concurrency, and wall-clock time so slow or numerous PDSes cannot stall a
- * page; unresolved DIDs fall back to null.
+ * page; unresolved DIDs fall back to null. Only in a cached function: when time
+ * ran out it is cached briefly, as files are missing that the next try may find.
  */
 export async function blobBases(dids: string[]): Promise<Map<string, string | null>> {
   const unique = [...new Set(dids)];
@@ -311,5 +313,6 @@ export async function blobBases(dids: string[]): Promise<Map<string, string | nu
     BLOB_BASE_BUDGET_MS,
     blobBase,
   );
+  if (resolved.size < bounded.length) cacheLife("brief");
   return new Map(unique.map((did) => [did, resolved.get(did) ?? null]));
 }

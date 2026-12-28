@@ -179,6 +179,17 @@ describe("funding summaries", () => {
     expect(pagedPage.confirmationCapped).toBe(true);
     expect(pagedPage.items).toHaveLength(1);
     expect(mocks.cacheLife).toHaveBeenLastCalledWith("public");
+
+    // Case 4: the lookup runs out of time -> brief cache: the next try may get further.
+    vi.clearAllMocks();
+    calls = 0;
+    const now = vi.spyOn(Date, "now");
+    const start = Date.now();
+    now.mockImplementation(() => start + calls * 20_000);
+    const slowPage = await getReceipts({ to: owner });
+    now.mockRestore();
+    expect(slowPage.confirmationCapped).toBe(true);
+    expect(mocks.cacheLife).toHaveBeenLastCalledWith("brief");
   });
 });
 
