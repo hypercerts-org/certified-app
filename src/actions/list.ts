@@ -415,6 +415,7 @@ async function createEndorsements(
 }
 
 const MAX_ADD_LIST_ITEMS = 100;
+const MAX_LIST_ENDORSEMENTS_PER_MINUTE = 2 * MAX_ADD_LIST_ITEMS;
 
 /** Adds one or many pasted items (handles, DIDs, Certified URLs, or AT-URIs) to a list. */
 export async function addListItems(
@@ -495,6 +496,16 @@ export async function addListItems(
 
     let createdEndorsements = 0;
     if (toEndorse.length > 0) {
+      const endorsementsKey = `write:list-endorsement:${session.did}`;
+      if (
+        !(await withinRateLimit(
+          endorsementsKey,
+          MAX_LIST_ENDORSEMENTS_PER_MINUTE,
+          toEndorse.length,
+        ))
+      ) {
+        return tooFast();
+      }
       const created = await createEndorsements(session, repoDid, repository, toEndorse);
       // Some endorsements were written, then one failed: reload to see which.
       if (created.partial) return failed("unknown", messagesFor("add items"));

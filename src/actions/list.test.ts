@@ -337,6 +337,20 @@ describe("addListItems & removeListItems", () => {
       );
     });
 
+    // Each pasted account is an endorsement written, which one call must not hide.
+    it("counts each new endorsement against its own limit, before writing any", async () => {
+      FAKE_REPO.getRecord.mockResolvedValueOnce(endorsementsList(0));
+      mocks.withinRateLimit.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      expect(await addListItems(USER, "list1", [OTHER, SECOND])).toEqual(tooFast());
+      expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(
+        `write:list-endorsement:${USER}`,
+        200,
+        2,
+      );
+      expect(mocks.awardBadge).not.toHaveBeenCalled();
+      expect(mocks.addCollectionItems).not.toHaveBeenCalled();
+    });
+
     it("looks up existing endorsements for every account in one call and lists them instead of endorsing again", async () => {
       FAKE_REPO.getRecord.mockResolvedValueOnce(endorsementsList(0));
       const existing = `at://${USER}/app.certified.badge.award/existing`;

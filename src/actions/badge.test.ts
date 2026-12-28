@@ -227,6 +227,18 @@ describe("awardBadgeToSubjects", () => {
     expect(mocks.updateTag.mock.calls.flat()).toContain(`badge:${DEF_URI}`);
   });
 
+  // A batch writes a record per recipient, which one call must not hide.
+  it("counts each recipient against the award limit, before writing any", async () => {
+    const other = "did:plc:other1111111111111111111";
+    mocks.resolveAwardSubject.mockImplementation(async (did: string) => ({ did }));
+    mocks.withinRateLimit.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    expect(
+      await awardBadgeToSubjects(USER, { definitionUri: DEF_URI, subjects: [SUBJECT, other] }),
+    ).toEqual(tooFast());
+    expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:badge-award:${USER}`, 400, 2);
+    expect(mocks.awardBadge).not.toHaveBeenCalled();
+  });
+
   it("writes once per recipient, even when two entries name the same one", async () => {
     const other = "did:plc:other1111111111111111111";
     mocks.resolveAwardSubject.mockImplementation(async (raw: string) =>

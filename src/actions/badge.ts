@@ -259,6 +259,7 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
 }
 
 const MAX_BATCH_AWARDS = 200;
+const MAX_AWARDS_PER_MINUTE = 2 * MAX_BATCH_AWARDS;
 
 /**
  * Awards an existing badge definition to one or many recipients (up to 200) with
@@ -390,6 +391,11 @@ export async function awardBadgeToSubjects(
       if (seenKeys.has(key)) continue;
       seenKeys.add(key);
       targets.push(subject);
+    }
+
+    const awardsKey = `write:badge-award:${session.did}`;
+    if (!(await withinRateLimit(awardsKey, MAX_AWARDS_PER_MINUTE, targets.length))) {
+      return tooFast();
     }
 
     const ctx = await sdkContext(session);

@@ -101,6 +101,7 @@ const fail = (reason: keyof typeof MESSAGES, fields?: Record<string, string>) =>
 
 const MAX_PROJECT_ACTIVITIES = 200;
 const MAX_PROJECT_SAVES_PER_MINUTE = 30;
+const MAX_IMAGE_UPLOADS_PER_MINUTE = 120;
 const underProjectLimit = (callerDid: string) =>
   withinRateLimit(`write:project:${callerDid}`, MAX_PROJECT_SAVES_PER_MINUTE);
 
@@ -381,7 +382,10 @@ export async function uploadProjectDocumentImage(
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return { ok: false, message: MESSAGES[access.reason] };
     const { session } = access;
-    if (!(await underProjectLimit(session.did))) return tooFast();
+    // Apart from saves: a description's images upload first, and mustn't use up its save.
+    if (!(await withinRateLimit(`write:image:${session.did}`, MAX_IMAGE_UPLOADS_PER_MINUTE))) {
+      return tooFast();
+    }
 
     const sniffed = await sniffImage(file);
     if (!sniffed) return { ok: false, message: "Use a JPEG, PNG, or WebP image." };

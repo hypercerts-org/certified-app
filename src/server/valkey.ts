@@ -79,24 +79,24 @@ export function storeKey(key: string): string {
 }
 
 /**
- * Counts one more request against `name` in the current fixed window of
+ * Counts `by` more requests against `name` in the current fixed window of
  * `seconds`, and returns the count so far in that window. Each caller sets
  * its own limit and decides what a Valkey failure means.
  */
-export async function countInWindow(name: string, seconds: number): Promise<number> {
+export async function countInWindow(name: string, seconds: number, by = 1): Promise<number> {
   const key = storeKey(`ratelimit:${name}:${Math.floor(Date.now() / (seconds * 1_000))}`);
-  const [count] = await store((r) => r.multi().incr(key).expire(key, seconds).exec());
+  const [count] = await store((r) => r.multi().incrBy(key, by).expire(key, seconds).exec());
   return Number(count);
 }
 
 /**
- * Checks whether `name` is within `limit` requests in the current `seconds`
- * window. Fails open on `StoreUnavailableError` so a Valkey outage does not
- * block writes; unexpected errors are logged and also fail open.
+ * Counts `count` more writes against `name` and says whether they fit within
+ * `limit` a minute. An action that writes many records counts each. Fails open:
+ * a Valkey outage must not block writes. Unexpected errors are logged.
  */
-export async function withinRateLimit(name: string, limit: number, seconds = 60): Promise<boolean> {
+export async function withinRateLimit(name: string, limit: number, count = 1): Promise<boolean> {
   try {
-    return (await countInWindow(name, seconds)) <= limit;
+    return (await countInWindow(name, 60, count)) <= limit;
   } catch (err) {
     if (!(err instanceof StoreUnavailableError)) {
       logError("[valkey] rate limit check failed", err, { name });

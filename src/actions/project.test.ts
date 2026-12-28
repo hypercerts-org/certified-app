@@ -299,7 +299,7 @@ describe("updateProject & deleteProject", () => {
       },
     );
     expect(await uploadProjectDocumentImage(USER, pngFile)).toEqual(tooFast());
-    expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:project:${USER}`, 30);
+    expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:image:${USER}`, 120);
 
     mocks.withinRateLimit.mockResolvedValueOnce(false);
     expect(await deleteProject(ORG, "proj1")).toEqual(tooFast());
