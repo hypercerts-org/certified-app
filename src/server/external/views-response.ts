@@ -16,6 +16,150 @@ export function asString(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
+const uriField = l.string({ format: "at-uri" });
+const text = l.optional(l.string());
+const structured = l.optional(l.unknown());
+const party = l.optional(l.object({ did: text, uri: text, value: text }));
+export const projection = l.object({
+  uri: uriField,
+  cid: text,
+  title: text,
+  shortDescription: text,
+  createdAt: text,
+  capturedAt: text,
+  contentType: text,
+  collectionType: text,
+  imageUrl: text,
+  iconCid: l.optional(l.string({ format: "cid" })),
+  description: structured,
+  content: l.optional(l.array(l.unknown())),
+  subjects: l.optional(l.array(uriField)),
+  image: structured,
+  banner: structured,
+  avatar: structured,
+  workScope: structured,
+  startDate: text,
+  endDate: text,
+  activityUris: l.optional(l.array(uriField)),
+  summary: text,
+  score: structured,
+  metric: text,
+  value: text,
+  unit: text,
+  methodType: text,
+  comment: text,
+  sourceUrl: text,
+  methodURI: text,
+  evidenceURI: l.optional(l.array(l.string())),
+  badgeType: text,
+  icon: structured,
+  note: text,
+  url: text,
+  validUntil: text,
+  amount: text,
+  currency: text,
+  from: party,
+  to: party,
+  paymentNetwork: text,
+});
+
+const didField = l.string({ format: "did" });
+const actionRow = l.object({
+  $type: l.string(),
+  uri: uriField,
+  kind: l.string(),
+  sortAt: l.string({ format: "datetime" }),
+  actor: l.object({ did: didField }),
+  subject: l.optional(l.object({ uri: l.optional(uriField), did: l.optional(didField) })),
+  context: l.optional(l.object({ uri: uriField })),
+});
+
+export function readAction(raw: unknown) {
+  const row = actionRow.parse(raw);
+  if (
+    row.$type !== "org.hypercerts.view.defs#itemView" ||
+    !row.uri.startsWith(`at://${row.actor.did}/`)
+  )
+    throw new Error("Invalid action in Views response");
+  return row;
+}
+
+const member = l.object({
+  ref: l.object({ did: l.optional(didField), uri: l.optional(uriField) }),
+});
+const daily = l.object({
+  $type: l.string(),
+  kind: l.string(),
+  sortAt: l.string({ format: "datetime" }),
+  count: l.integer({ minimum: 2 }),
+  actors: l.array(member),
+  subjects: l.optional(l.array(member)),
+  summary: l.object({
+    uri: uriField,
+    context: l.optional(l.object({ uri: uriField })),
+    donors: l.optional(l.integer({ minimum: 0 })),
+    targetCount: l.optional(l.integer({ minimum: 0 })),
+    totals: l.optional(l.array(l.object({ amount: l.string(), currency: l.string() }))),
+  }),
+});
+
+function parseEventRow(raw: unknown) {
+  if (
+    typeof raw === "object" &&
+    raw &&
+    "$type" in raw &&
+    raw.$type === "org.hypercerts.view.defs#groupView"
+  ) {
+    const group = daily.parse(raw);
+    const did = group.actors[0]?.ref.did;
+    if (!did || !group.summary.uri.startsWith(`at://${did}/`))
+      throw new Error("Missing group author");
+    return {
+      uri: group.summary.uri,
+      actors: group.actors.map(({ ref }) => ref),
+      subjects: group.subjects?.map(({ ref }) => ref) ?? [],
+      context: group.summary.context,
+      kind: group.kind,
+      sortAt: group.sortAt,
+      count: group.count,
+      summary: group.summary,
+    };
+  }
+  const row = readAction(raw);
+  return {
+    ...row,
+    actors: [row.actor],
+    subjects: row.subject ? [row.subject] : [],
+    count: 1,
+    summary: null,
+  };
+}
+
+const authored = new Set([
+  "project",
+  "activity",
+  "update",
+  "following",
+  "project-follow",
+  "endorsed",
+  "awarded",
+  "gift-recorded",
+]);
+
+/** Inbound follows and awards refer to the profile. Outbound actions speak for it. */
+export function readEventRow(raw: unknown, profile?: string) {
+  const row = parseEventRow(raw);
+  if (profile && authored.has(row.kind) && row.actors.some(({ did }) => did !== profile))
+    throw new Error("Profile action has the wrong author");
+  if (
+    profile &&
+    ["follower", "badge", "endorsed-by"].includes(row.kind) &&
+    (row.subjects.length !== 1 || row.subjects[0].did !== profile)
+  )
+    throw new Error("Profile action has the wrong recipient");
+  return row;
+}
+
 export function toWirePage(data: Record<string, unknown>, viewerDid: string) {
   return {
     feed: Array.isArray(data.feed) ? data.feed : [],

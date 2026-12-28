@@ -45,11 +45,13 @@ const KIND_ICON: Record<WorkspaceHistoryKind, CertifiedIcon> = {
   comment: MessageCircle,
   attachment: Attachment,
   like: Heart,
+  repost: Megaphone,
   endorsement: Recognition,
   badge: Badge,
   evaluation: Evaluation,
   measurement: Measurement,
-  follow: UserPlus,
+  "account-follow": UserPlus,
+  "project-follow": UserPlus,
 };
 
 function HistoryRow({ item }: { item: WorkspaceHistoryItem }) {

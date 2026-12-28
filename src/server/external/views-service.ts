@@ -1,10 +1,9 @@
 // Client for the Hypercerts Views service (`https://views.hypercerts.dev`).
 //
-// Isolated behind one module so the network feed and upcoming account / project /
-// activity timelines change only here.
+// Shared transport for network, workspace, profile and record timeline reads.
 //
 // Wire contract: `POST /xrpc/org.hypercerts.view.getFeed` with
-// `{ feedId, viewerDid, params, limit?, cursor? }`. Anonymous viewer-scoped
+// `{ feedId, viewerDid?, params, limit?, cursor? }`. Anonymous viewer-scoped
 // reads pass `viewerDid` top-level; feed-owned `params` carry their own `$type`.
 import "server-only";
 
@@ -18,7 +17,7 @@ import {
   type OrgQualityTier,
 } from "@/lib/records/feed-grouping";
 import { itemUrisOf } from "@/lib/records/lists";
-import { isAtUri, isDid } from "@/lib/records/validate";
+import { isAtUri, isDid, isHandle } from "@/lib/records/validate";
 import { safeUrl } from "@/lib/safe-url";
 import { asRecord, asString, toWirePage } from "@/server/external/views-response";
 import { tags } from "@/server/hypercerts/cache";
@@ -76,9 +75,9 @@ export class FeedServiceError extends Error {
 }
 
 /** Generic transport for any feed/view algorithm hosted on the Views service. */
-async function callFeed(
+export async function callFeed(
   feedId: string,
-  viewerDid: string,
+  viewerDid: string | undefined,
   params: Record<string, unknown>,
   options: { limit?: number; cursor?: string } = {},
 ): Promise<ReturnType<typeof toWirePage>> {
@@ -110,8 +109,9 @@ async function callFeed(
     if (typeof errBody?.message === "string" && errBody.message.trim()) {
       message = errBody.message.trim();
     }
-    // Older Views deployments reject unknown params. Retry only that specific read.
+    // Older network deployments reject unknown params. New feeds require current Views.
     if (
+      feedId === HYPERCERTS_FEED_ID &&
       res.status === 400 &&
       code === "InvalidRequest" &&
       params.includeEngagement === true &&
@@ -124,7 +124,7 @@ async function callFeed(
   }
 
   const data = (await res.json()) as Record<string, unknown>;
-  return toWirePage(data, viewerDid);
+  return toWirePage(data, viewerDid ?? "");
 }
 
 function trimmed(value: unknown): string | null {
@@ -145,7 +145,8 @@ function toFeedActor(raw: Record<string, unknown>): ActorCard | null {
   const did = trimmed(raw.did);
   if (!did || !isDid(did)) return null;
   const rawHandle = trimmed(raw.handle);
-  const handle = rawHandle && rawHandle !== "handle.invalid" ? rawHandle : null;
+  const handle =
+    rawHandle && rawHandle !== "handle.invalid" && isHandle(rawHandle) ? rawHandle : null;
   // `avatarUrl` is the display URL. A string `avatar` is the older service's
   // shape; the current source-ref object is ignored.
   const avatarUrl = safeUrl(trimmed(raw.avatarUrl), true) ?? safeUrl(trimmed(raw.avatar), true);
@@ -153,7 +154,7 @@ function toFeedActor(raw: Record<string, unknown>): ActorCard | null {
   const org = raw.isOrganization === true;
   return { did, handle, displayName, description: null, avatarUrl, isOrganization: org };
 }
-function toActorsByDid(rawActors: unknown[]): Map<string, ActorCard> {
+export function toActorsByDid(rawActors: unknown[]): Map<string, ActorCard> {
   const actors = new Map<string, ActorCard>();
   for (const raw of rawActors) {
     const actor = toFeedActor(asRecord(raw) ?? {});

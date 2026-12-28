@@ -17,7 +17,7 @@
   "src/app/(site)/[actor]/workspace/projects/edit-activity/[rkey]/page.tsx ⇄ src/app/(site)/[actor]/workspace/projects/edit-project/[rkey]/page.tsx": 1,
   "src/app/(site)/dsa/page.tsx ⇄ src/app/(site)/privacy/page.tsx": 1,
   "src/app/(site)/settings/groups/page.tsx ⇄ src/app/(site)/settings/profile/page.tsx": 1,
-  "src/app/globals.css": 27,
+  "src/app/globals.css": 26,
   "src/app/landing.css": 3,
   "src/app/network.css": 4,
   "src/components/accounts/people-list.tsx ⇄ src/components/lists/list-items.tsx": 1,
@@ -32,7 +32,6 @@
   "src/components/records/project-form.tsx ⇄ src/components/records/update-form.tsx": 2,
   "src/components/records/project-form.tsx ⇄ src/components/workspace/new-group-form.tsx": 1,
   "src/components/records/record-actions.tsx": 1,
-  "src/components/records/record-timeline.tsx": 1,
   "src/components/settings/organization-profile-section.tsx ⇄ src/components/workspace/new-group-form.tsx": 1,
   "src/components/social/endorsement-controls.tsx ⇄ src/components/workspace/group-dialogs.tsx": 1,
   "src/components/social/endorsement-controls.tsx ⇄ src/components/workspace/workspace-endorsements.tsx": 2,
@@ -41,6 +40,5 @@
   "src/lib/network/graph-model.ts": 1,
   "src/server/auth/elevated-session.ts": 1,
   "src/server/hypercerts/queries/lists.ts ⇄ src/server/hypercerts/queries/projects.ts": 1,
-  "src/server/hypercerts/queries/network-graph.ts": 1,
-  "src/server/hypercerts/queries/workspace-history.ts": 1
+  "src/server/hypercerts/queries/network-graph.ts": 1
 }

@@ -1,12 +1,7 @@
 "use client";
 
-// A profile's feed: what the account did, newest first, as posts, after X
-// and Facebook. Each post opens with whoever acted (their avatar, a sentence
-// naming them, the date under it); a record (an activity, a project) follows
-// across the post's full width, its picture edge to edge at the bottom.
-// Events that come in numbers (gifts, follows, badges awarded) are a day's
-// worth in one post. Plain view models: the first page renders on the
-// server, later pages here, for Load more.
+// Public profile posts and the shared post layout. The first page renders
+// on the server. Load more continues from its cursor.
 
 import { Avatar, AvatarStack, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { type ReactNode, useCallback } from "react";
@@ -14,12 +9,12 @@ import { avatarOf, identityOf } from "@/components/accounts/actor";
 import { Activity } from "@/components/icons";
 import { PostShareButton } from "@/components/profile/profile-actions";
 import { skeletonSlots } from "@/components/records/cards";
+import { UpdateBody } from "@/components/records/record-context";
 import { activityMeta, projectMeta } from "@/components/records/records";
-import { CommentScope, PostCommentButton, PostCommentThread } from "@/components/social/comments";
-import { PostReactions, ReactionScope } from "@/components/social/reaction-button";
+import { PostCommentButton, PostCommentThread } from "@/components/social/comments";
+import { PostReactions } from "@/components/social/reaction-button";
 import { Empty } from "@/components/ui/empty";
 import { IntentLink } from "@/components/ui/intent-link";
-import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { useCursorPages } from "@/hooks/use-cursor-pages";
 import { formatCount, plural } from "@/lib/format";
 import {
@@ -29,7 +24,9 @@ import {
   projectHref,
   receiptHref,
 } from "@/lib/navigation/routes";
-import type { ActorCard, FeedLink, FeedRow, FeedTarget, Page } from "@/server/hypercerts/views";
+import type { EventPage } from "@/lib/query-keys";
+import type { ActorCard, FeedLink, FeedRow, FeedTarget } from "@/server/hypercerts/views";
+import { EventList } from "./event-list";
 
 export function Name({ actor }: { actor: ActorCard }) {
   return (
@@ -61,6 +58,7 @@ export function Names({
   others?: string;
 }) {
   const rest = count - items.length;
+  if (items.length === 0) return formatCount(count, others.replace(/s$/, ""), others);
   return (
     <>
       {items.map((item, i) => (
@@ -159,7 +157,7 @@ const targetKey = (target: FeedTarget) =>
       ? target.address
       : target.uri;
 
-/** A gift's account or record, by name, to its page. */
+/** Link an award or gift target by name. */
 function TargetName({ target }: { target: FeedTarget }) {
   if (target.kind === "account") return <Name actor={target.actor} />;
   if (target.kind === "wallet") {
@@ -176,11 +174,11 @@ function TargetName({ target }: { target: FeedTarget }) {
       <span className="post-wallet">{target.label}</span>
     );
   }
-  return (
-    <IntentLink href={target.href} className="post-name" dir="auto">
-      {target.title}
-    </IntentLink>
-  );
+  return <PageLink link={target} />;
+}
+
+function targetNames(targets: FeedTarget[]) {
+  return targets.map((target) => <TargetName key={targetKey(target)} target={target} />);
 }
 
 /**
@@ -230,6 +228,32 @@ export type FeedSubject = { label: string; href: string };
 function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
   const me = subject ? subject.label : <Name actor={owner} />;
   switch (row.kind) {
+    case "update":
+      return {
+        who: owner,
+        line: (
+          <>
+            {me} posted an update
+            {row.on && (
+              <>
+                {" "}
+                on <PageLink link={row.on} />
+              </>
+            )}
+          </>
+        ),
+        body: <UpdateBody update={row.update} />,
+        actions: (
+          <>
+            <PostCommentButton subject={row.update.uri} />
+            <PostReactions subject={row.update.uri} />
+            {row.on && (
+              <PostShareButton path={row.on.href} title={row.update.title} what="Update link" />
+            )}
+          </>
+        ),
+        footer: <PostCommentThread subject={row.update.uri} />,
+      };
     case "activity": {
       const href = activityHref(row.activity.uri);
       return {
@@ -331,19 +355,16 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         line: (
           <>
             {me} awarded <PageLink link={row.badge} /> to{" "}
-            {row.recipients.length > 0 ? (
-              <Names
-                items={row.recipients.map((actor) => <Name key={actor.did} actor={actor} />)}
-                count={row.count}
-              />
-            ) : (
-              formatCount(row.count, "account", "accounts")
-            )}
+            <Names
+              items={targetNames(row.recipients)}
+              count={row.count}
+              others={row.recipients.length ? "others" : "recipients"}
+            />
           </>
         ),
         body:
           row.count > 1 && row.recipients.length > 1 ? (
-            <AvatarStack avatars={row.recipients.map(avatarOf)} total={row.count} ring="panel" />
+            <TargetFaces targets={row.recipients} total={row.count} />
           ) : undefined,
       };
     case "followers":
@@ -372,6 +393,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
             <Names
               items={row.actors.map((actor) => <Name key={actor.did} actor={actor} />)}
               count={row.count}
+              others={row.actors.length ? "others" : "accounts"}
             />
           </>
         ),
@@ -396,9 +418,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
     case "gifts": {
       const [main, ...others] = row.totals;
       const tab = `${subject?.href ?? actorHref(owner)}/funding${FUNDING_TAB[row.direction]}`;
-      const targets = row.targets.map((target) => (
-        <TargetName key={targetKey(target)} target={target} />
-      ));
+      const targets = targetNames(row.targets);
       // Received: from the donors; given and recorded: to what it was for.
       const named =
         targets.length > 0 ? (
@@ -466,6 +486,8 @@ export type PostProvenance = {
 
 function feedTagFor(row: FeedRow): { tone: ProvenanceTone; label: string } | undefined {
   switch (row.kind) {
+    case "update":
+      return { tone: "pine", label: "Update" };
     case "gifts":
       return { tone: "terracotta", label: "Funding" };
     case "project":
@@ -551,6 +573,7 @@ export function FeedPost({
 }
 
 function feedLikeSubject(row: FeedRow): string | null {
+  if (row.kind === "update") return row.update.uri;
   if (row.kind === "activity") return row.activity.uri;
   if (row.kind === "project") return row.project.uri;
   if (row.kind === "gifts" && row.count === 1 && row.key.startsWith("at://")) return row.key;
@@ -558,16 +581,12 @@ function feedLikeSubject(row: FeedRow): string | null {
 }
 
 /** The feed, with Load more. */
-export function ProfileFeed({ owner, initial }: { owner: ActorCard; initial: Page<FeedRow> }) {
+export function ProfileFeed({ owner, initial }: { owner: ActorCard; initial: EventPage<FeedRow> }) {
   const nextPageUrl = useCallback(
     (cursor: string) => `/api/profile-feed?${new URLSearchParams({ did: owner.did, cursor })}`,
     [owner.did],
   );
-  const { items, hasMore, loading, error, loadMore } = useCursorPages(
-    initial,
-    nextPageUrl,
-    (row: FeedRow) => row.key,
-  );
+  const { items, ...pages } = useCursorPages(initial, nextPageUrl, (row: FeedRow) => row.key);
   if (items.length === 0) {
     return (
       <Empty
@@ -582,18 +601,13 @@ export function ProfileFeed({ owner, initial }: { owner: ActorCard; initial: Pag
     return uri ? [uri] : [];
   });
   return (
-    <ReactionScope subjects={likeSubjects}>
-      <CommentScope subjects={likeSubjects}>
-        <div className="stack">
-          <ul className="post-feed">
-            {items.map((row) => (
-              <FeedPost key={row.key} row={row} owner={owner} provenance={feedTagFor(row)} />
-            ))}
-          </ul>
-          <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
-        </div>
-      </CommentScope>
-    </ReactionScope>
+    <EventList likes={likeSubjects} seed={initial.seed} pages={pages}>
+      <ul className="post-feed">
+        {items.map((row) => (
+          <FeedPost key={row.key} row={row} owner={owner} provenance={feedTagFor(row)} />
+        ))}
+      </ul>
+    </EventList>
   );
 }
 

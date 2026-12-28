@@ -83,9 +83,8 @@ These need no upstream change.
 ### Feed/Views service
 
 - **Typed client** (`TECH-880`). `views-service.ts` posts raw `fetch` with hard-coded `$type` strings and casts. Code: `upstream: feed-typed-client`.
-- **Profile feeds and timelines** (`TECH-963`). Three merged feeds are built in the app: the profile feed (10 sources, up to five pages each, `profile-feed.ts`, 624 lines), the workspace history (8 sources, `workspace-history.ts`, 1,031 lines) and the record timeline (6 reads, `timeline.ts`). The timeline silently drops results past 100. Code: `upstream: feed-timelines`.
-- **Grouping and filtering.** Endorsement bursts are grouped twice (`feed-grouping.ts` and `groupFeed` in `profile-feed.ts`), and `network-feed.tsx` filters by kind and loads up to six extra pages to fill eight rows. The curator list's DID and rkey are hard-coded, and its read is duplicated in `network-graph.ts`. Code: `upstream: feed-grouping`.
-- **Counts in views.** The network feed requests `includeEngagement` from Views. Other timelines and incomplete network batches still fetch reactions and comment counts from the client. Code: `upstream: feed-counts`.
+- **Grouping and filtering.** The network feed groups endorsement bursts (`feed-grouping.ts`), and `network-feed.tsx` filters by kind and loads up to six extra pages to fill eight rows. The curator list's DID and rkey are hard-coded, and its read is duplicated in `network-graph.ts`. Code: `upstream: feed-grouping`.
+- **Counts in views.** The network feed and initial signed-in profile and timeline pages request `includeEngagement` from Views. Later pages and incomplete batches still fetch reactions and comment counts from the client. Code: `upstream: feed-counts`.
 
 ### Certified Group Service
 
@@ -115,6 +114,7 @@ These need no upstream change.
 
 ## Resolved
 
+- **Profile feeds and timelines** (`TECH-963`). Views selects, groups and pages profile events, workspace history and record timelines. Certified supplies workspace membership and funding policy, maps the display records and checks update permissions on each visit.
 - **Hydrated views** (`TECH-963`). The Views service now includes an `actors[]` entry for every account a feed page references, so the network feed builds its actor map from the response and no longer looks up missing accounts per DID.
 - **`role.set` response shape** (`TECH-936`). The app no longer works around CGS's missing `updatedAt`: all membership operations use `@hypercerts-org/sdk/group`, whose `setGroupMemberRole` accepts and checks both response shapes itself.
 - **Step 4 of the guardrails plan** (#363 to #368):
@@ -124,7 +124,7 @@ These need no upstream change.
   - `validate.ts` uses `@atproto/lex`. Account DIDs stay limited to `plc` and `web` on purpose; record AT-URIs accept any method. `/api/at-uri` takes the verified handle from `getActor`.
   - CGS enforces the admin rule for profile and organization records, so the README caveat is gone.
   - Counts agree with their tabs and show "+" when they stop early. The workspace overview counts up to 100 accounts per call. Comment counts, reaction counts and history attachments go in batches of 100 (projects by item stay at 50: each batch reads one page).
-  - One copy of the history cursors (`merged-feed.ts`), the count batching, the search shortcut and the top-level navigation.
+  - Shared count batching, search shortcut and top-level navigation. Views now supplies the history cursor.
   - Every Server Action parses its input with `parseInput`.
 - **List name limit and organization edit race** ([#353](https://github.com/hypercerts-org/certified-app/pull/353)). List names allow 80 graphemes, as the Lexicon does; organization edits pass `swapCommit` through `editTo`.
 - **One copy of small helpers** ([#359](https://github.com/hypercerts-org/certified-app/pull/359), [#360](https://github.com/hypercerts-org/certified-app/pull/360)): `under`, `isSameOrigin`, `itemUrisOf` and the form validation helpers.
