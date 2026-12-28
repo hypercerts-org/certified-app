@@ -49,15 +49,10 @@ import {
 
 const { fieldContext, useFieldContext, formContext, useFormContext } = createFormHookContexts();
 
-/** The field's message, once it has been left or Publish was pressed. */
-function useShownError(): string | undefined {
+/** The field's first error, from its own rules or the server's answer. */
+function useFieldError(): string | undefined {
   const field = useFieldContext<unknown>();
-  const form = useFormContext();
-  const attempted = useSelector(form.store, (state) => state.submissionAttempts > 0);
-  const meta = useSelector(field.store, (state) => state.meta);
-  return meta.isBlurred || attempted
-    ? (meta.errors.find(Boolean) as string | undefined)
-    : undefined;
+  return useSelector(field.store, (state) => state.meta.errors[0] as string | undefined);
 }
 
 /**
@@ -88,7 +83,7 @@ function TextField({
   suffix?: string;
 }) {
   const field = useFieldContext<string>();
-  const error = useShownError();
+  const error = useFieldError();
   const common = {
     name: field.name,
     value: field.state.value,
@@ -162,7 +157,7 @@ function ImageField({
   const preview = isKept(value) ? value.kept : local;
   const [rejected, setRejected] = useState<string | null>(null);
   const [cropFile, setCropFile] = useState<File | null>(null);
-  const message = useShownError() ?? rejected ?? undefined;
+  const message = useFieldError() ?? rejected ?? undefined;
   const choose = (next: ImageChoice) => {
     setRejected(null);
     field.handleChange(next);
@@ -239,7 +234,7 @@ function ImageField({
 /** A date (YYYY-MM-DD, or "" for none), with a way to clear it. */
 function DateField({ label, description }: { label: string; description?: string }) {
   const field = useFieldContext<string>();
-  const error = useShownError();
+  const error = useFieldError();
   const set = (value: string) => {
     field.handleChange(value);
     field.handleBlur();
@@ -385,7 +380,8 @@ export function useRecordForm<T extends object>({
 
   const form = useAppForm({
     defaultValues,
-    validationLogic: revalidateLogic({ mode: "change", modeAfterSubmission: "change" }),
+    // A field is checked when it is left; once Publish was pressed, as it changes.
+    validationLogic: revalidateLogic({ mode: "blur" }),
     // Publish checks every field, even when one is already known to be wrong:
     // otherwise TanStack stops at the known problem and the summary misses the rest.
     canSubmitWhenInvalid: true,

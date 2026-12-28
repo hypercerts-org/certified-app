@@ -263,7 +263,6 @@ export function UpdateForm(props: UpdateFormProps) {
                   ))}
                   <form.Subscribe
                     selector={(state) =>
-                      state.submissionAttempts > 0 &&
                       Object.entries(state.fieldMeta).some(
                         ([name, meta]) =>
                           name.startsWith("links[") && (meta?.errors.length ?? 0) > 0,

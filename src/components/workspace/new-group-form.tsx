@@ -15,7 +15,6 @@ import {
   Input,
   Text,
 } from "@hypercerts-org/ui-react";
-import { useSelector } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -167,7 +166,6 @@ function OrganizationForm({
     labelOf: fieldLabels(LABELS, { prefix: "links", label: "Additional links" }),
     lost: "We couldn't confirm whether the organization was created. Reload to check.",
   });
-  const attempted = useSelector(form.store, (state) => state.submissionAttempts > 0);
 
   return (
     <form {...formProps} className="record-form">
@@ -342,9 +340,6 @@ function OrganizationForm({
 
             <form.Field name="links" mode="array">
               {(list) => {
-                const problem = attempted
-                  ? list.state.value.map(linkProblem).find(Boolean)
-                  : undefined;
                 return (
                   <div className="org-extra-links">
                     <div className="org-extra-links-head">
@@ -396,11 +391,7 @@ function OrganizationForm({
                                     value={row.state.value.url}
                                     maxLength={2048}
                                     placeholder="https://example.org"
-                                    aria-invalid={
-                                      attempted && row.state.meta.errors.length > 0
-                                        ? true
-                                        : undefined
-                                    }
+                                    aria-invalid={row.state.meta.errors.length > 0 || undefined}
                                     onChange={(event) =>
                                       row.handleChange({
                                         ...row.state.value,
@@ -429,7 +420,15 @@ function OrganizationForm({
                         ))}
                       </div>
                     )}
-                    {problem && <ErrorMessage live>{problem}</ErrorMessage>}
+                    <form.Subscribe
+                      selector={(state) =>
+                        list.state.value
+                          .map((_, index) => state.fieldMeta[`links[${index}]`]?.errors[0])
+                          .find(Boolean)
+                      }
+                    >
+                      {(problem) => problem && <ErrorMessage live>{problem}</ErrorMessage>}
+                    </form.Subscribe>
                   </div>
                 );
               }}

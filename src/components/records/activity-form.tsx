@@ -305,6 +305,7 @@ export function ActivityForm({
               <form.AppField
                 name="endDate"
                 validators={{
+                  onBlurListenTo: ["startDate"],
                   onChangeListenTo: ["startDate"],
                   onDynamic: ({ value, fieldApi }) =>
                     datesInOrder(fieldApi.form.getFieldValue("startDate"), value)
