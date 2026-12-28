@@ -462,6 +462,16 @@ describe("public events through Views", () => {
     });
     expect(reactionsBatchQuery([UPDATE_URI, CERT_URI], seed).initialData).toBeUndefined();
   });
+  it("scopes fallback batches to the acting viewer when all counts are missing", async () => {
+    const { getProfileFeed } = await import("@/server/hypercerts/queries/event-pages");
+    vi.stubGlobal("fetch", async () => Response.json({ feed: [update], records }));
+    const page = await getProfileFeed(AUTHOR, undefined, VIEWER);
+    const seed = toEventBatchData(page.seed);
+    expect(seed?.actor).toBe(VIEWER);
+    expect(seed?.rows.size).toBe(0);
+    expect(reactionsBatchQuery([UPDATE_URI], seed).initialData).toBeUndefined();
+    expect(commentsBatchQuery([UPDATE_URI], seed).initialData).toBeUndefined();
+  });
   it("uses whole-day counts independent of the display cap, and rejects untrusted funding", async () => {
     const { getProfileFeed } = await import("@/server/hypercerts/queries/event-pages");
     let recorder = "did:plc:7ffezlhobzihdt3nbazysgvr";

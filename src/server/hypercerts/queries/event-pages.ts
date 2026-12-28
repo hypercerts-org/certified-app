@@ -124,9 +124,8 @@ async function events(
   return {
     rows,
     cursor: page.cursor ? prefix + page.cursor : null,
-    ...(viewer && page.engagement.size
-      ? { seed: { viewer, at: Date.now(), rows: [...page.engagement] } }
-      : {}),
+    // Keep fallback reads scoped to this viewer even if Views returned no counts.
+    ...(viewer && { seed: { viewer, at: Date.now(), rows: [...page.engagement] } }),
   };
 }
 type Event = Awaited<ReturnType<typeof events>>["rows"][number];

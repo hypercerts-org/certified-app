@@ -2,7 +2,8 @@
 
 import { type UseQueryOptions, type UseQueryResult, useQueries } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { chunkNewSubjects } from "@/lib/query-keys";
+import { toast } from "sonner";
+import { chunkNewSubjects, HttpError } from "@/lib/query-keys";
 
 // upstream: feed-counts
 /**
@@ -13,7 +14,7 @@ import { chunkNewSubjects } from "@/lib/query-keys";
 export function useSubjectBatches<T, K extends readonly unknown[]>(
   subjects: string[],
   queryFor: (batch: string[]) => UseQueryOptions<T, Error, T, K>,
-): (subject: string) => UseQueryResult<T> | undefined {
+): (subject: string) => Pick<UseQueryResult<T>, "data" | "isError"> | undefined {
   const [batches, setBatches] = useState<string[][]>(() => chunkNewSubjects(subjects, new Set()));
 
   const seen = useMemo(() => new Set(batches.flat()), [batches]);
@@ -31,6 +32,16 @@ export function useSubjectBatches<T, K extends readonly unknown[]>(
   }, [subjects, extra.length]);
 
   const results = useQueries({ queries: activeBatches.map((batch) => queryFor(batch)) });
+  const viewerError = results.find(
+    ({ error }) => error instanceof HttpError && error.status === 409,
+  )?.error;
+  useEffect(() => {
+    if (!viewerError) return;
+    toast.error(viewerError.message, {
+      id: "engagement-viewer-changed",
+      action: { label: "Reload", onClick: () => window.location.reload() },
+    });
+  }, [viewerError]);
 
   const subjectBatch = useMemo(() => {
     const map = new Map<string, number>();
@@ -42,9 +53,11 @@ export function useSubjectBatches<T, K extends readonly unknown[]>(
 
   return useCallback(
     (subject: string) => {
+      // A failed refetch retains old data. Don't offer writes as a stale actor.
+      if (viewerError) return { data: undefined, isError: true };
       const idx = subjectBatch.get(subject);
       return idx === undefined ? undefined : results[idx];
     },
-    [subjectBatch, results],
+    [subjectBatch, results, viewerError],
   );
 }
