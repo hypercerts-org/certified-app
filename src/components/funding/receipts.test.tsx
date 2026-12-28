@@ -43,9 +43,9 @@ function sampleRow(overrides: Partial<ReceiptRow> = {}): ReceiptRow {
     amount: "$250.00",
     value: 250,
     currency: "USD",
-    date: "19 Nov 2026",
-    stamp: "19 Nov",
-    stampFull: "19 Nov 2026, 08:42 UTC",
+    dateLabel: "19 Nov 2026",
+    shortDateLabel: "19 Nov",
+    dateTimeLabel: "19 Nov 2026, 08:42 UTC",
     time: 1795077720000,
     network: "Celo",
     transaction: {
@@ -115,7 +115,7 @@ describe("Ledger receipt links", () => {
     expect(html).toContain(`href="https://celoscan.io/tx/0x${"ab".repeat(32)}"`);
   });
 
-  it("still links to the receipt page when amount and stamp are absent", () => {
+  it("still links to the receipt page when amount and date are absent", () => {
     const html = renderLedger(
       <Ledger
         filter={{ from: DONOR }}
@@ -125,8 +125,8 @@ describe("Ledger receipt links", () => {
               uri: `at://${DONOR}/org.hypercerts.funding.receipt/3inkind`,
               recorderDid: DONOR,
               amount: null,
-              stamp: null,
-              stampFull: null,
+              shortDateLabel: null,
+              dateTimeLabel: null,
             }),
           ],
           cursor: null,

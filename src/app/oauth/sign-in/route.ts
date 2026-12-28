@@ -6,6 +6,7 @@ import { CERTIFIED_PDS_URL } from "@/server/auth/config";
 import { checkSignInRateLimit, signInErrorHref, signInUrl } from "@/server/auth/start-sign-in";
 import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 import { PayloadTooLargeError, readTextBody } from "@/server/http/request-body";
+import { isSameOrigin } from "@/server/http/same-origin";
 
 /** The sign-in form carries only two short fields (`returnTo` and `prompt`). */
 const MAX_SIGN_IN_BODY_BYTES = 4_096;
@@ -30,9 +31,10 @@ async function readSignInFields(
 // flicker. Its page offers an email code, Google, or a handle on any AT
 // Protocol server; a browser already signed in there comes straight back.
 //
-// A POST, so no prefetch can start a sign-in. A forged form from another site
-// can only start a sign-in the visitor would still have to complete, bound to
-// their own browser by the sign-in cookie.
+// A POST, so no prefetch can start a sign-in, and only from the app's own
+// pages: a browser already signed in at Certified completes a sign-in without
+// a click, so a form forged on another site could replace the visitor's
+// session here, break a sign-in in progress and use up their rate limit.
 function refererReturnPath(request: NextRequest): string {
   const referer = request.headers.get("referer");
   if (!referer) return "/";
@@ -47,6 +49,10 @@ function refererReturnPath(request: NextRequest): string {
 
 export async function POST(request: NextRequest) {
   await connection();
+  // Before the rate limit, so a forged request doesn't spend the visitor's budget.
+  if (!isSameOrigin(request)) {
+    return new Response(null, { status: 403, headers: PRIVATE_NO_STORE_HEADERS });
+  }
   const limit = await checkSignInRateLimit();
   if (limit !== "ok") {
     return NextResponse.redirect(

@@ -1,12 +1,12 @@
 // The workspace overview: all of the account's key stats in one section, a
-// chronological trail of everything this account has done (published, updated,
+// history of everything this account has done (published, updated,
 // commented, liked, endorsed, followed), plus its identity/ID and groups (or
 // members on an organization workspace) in the side column.
 //
 //   ≥ 52rem                                  < 52rem (one column)
 //   ┌──────────────────────┐ ┌───────────┐   At a glance (stats)
-//   │ At a glance (stats)  │ │ identity, │   Your activity (trail)
-//   │ Your activity (trail)│ │ ID        │   identity, ID (box)
+//   │ At a glance (stats)  │ │ identity, │   Recent activity
+//   │ Recent activity      │ │ ID        │   identity, ID (box)
 //   │                      │ └───────────┘   Your groups / Members (box)
 //   │                      │ ┌───────────┐
 //   │                      │ │ Your orgs │
@@ -30,16 +30,19 @@ import { skeletonSlots } from "@/components/records/cards";
 import { RecordRowSkeleton } from "@/components/records/records";
 import { IntentLink } from "@/components/ui/intent-link";
 import { OverviewOrganizationsList } from "@/components/workspace/workspace-groups-list";
+import {
+  WorkspaceHistory,
+  WorkspaceHistorySkeleton,
+} from "@/components/workspace/workspace-history";
 import { WorkspaceTitle } from "@/components/workspace/workspace-nav";
 import {
   DossierFigures,
   DossierFiguresSkeleton,
   OverviewDossier,
   type OverviewFigure,
+  WorkspaceOverviewHistory,
   WorkspaceOverviewStats,
-  WorkspaceOverviewTrail,
 } from "@/components/workspace/workspace-overview-main";
-import { WorkspaceTrail, WorkspaceTrailSkeleton } from "@/components/workspace/workspace-trail";
 import { actorHref, withScope, workspaceHref } from "@/lib/navigation/routes";
 import { SessionUnavailableError } from "@/server/auth/dal";
 import { getMemberships } from "@/server/groups/memberships";
@@ -49,14 +52,15 @@ import {
   chunks,
   getActor,
   getBadgeCount,
-  getCombinedWorkspaceTrail,
+  getCombinedWorkspaceHistory,
   getFollowerCount,
   getFollowingCounts,
   getProjectCount,
   getReceivedEndorsementCount,
-  getWorkspaceTrail,
+  getWorkspaceHistory,
   getYourBadgeCount,
-  type WorkspaceTrailScope,
+  mapBounded,
+  type WorkspaceScope,
 } from "@/server/hypercerts/queries";
 import type { ActorDetail } from "@/server/hypercerts/views";
 import { logError } from "@/server/telemetry/log";
@@ -91,11 +95,11 @@ export function WorkspaceOverview({
               <Suspense
                 fallback={
                   <Section title="Recent activity">
-                    <WorkspaceTrailSkeleton />
+                    <WorkspaceHistorySkeleton />
                   </Section>
                 }
               >
-                <PersonalOverviewTrail did={did} />
+                <PersonalOverviewHistory did={did} />
               </Suspense>
             </>
           ) : (
@@ -112,8 +116,8 @@ export function WorkspaceOverview({
                 title="Recent activity"
                 description="Actions by this organization across the network."
               >
-                <Suspense fallback={<WorkspaceTrailSkeleton />}>
-                  <TrailSection did={did} />
+                <Suspense fallback={<WorkspaceHistorySkeleton />}>
+                  <HistorySection did={did} />
                 </Suspense>
               </Section>
             </>
@@ -229,7 +233,7 @@ export function OverviewSkeleton() {
             <StatsGridSkeleton />
           </Section>
           <Section title="Recent activity">
-            <WorkspaceTrailSkeleton />
+            <WorkspaceHistorySkeleton />
           </Section>
         </div>
         <div className="overview-side">
@@ -268,15 +272,6 @@ function addCounts(counts: readonly Count[]): Count {
 }
 
 function sumRawStats(rows: readonly AccountRawStats[]): AccountRawStats {
-  if (rows.length === 0) {
-    return {
-      projects: ZERO_COUNT,
-      badges: ZERO_COUNT,
-      endorsementsReceived: 0,
-      followers: 0,
-      following: 0,
-    };
-  }
   return {
     projects: addCounts(rows.map((r) => r.projects)),
     badges: addCounts(rows.map((r) => r.badges)),
@@ -286,13 +281,16 @@ function sumRawStats(rows: readonly AccountRawStats[]): AccountRawStats {
   };
 }
 
+/** How many accounts' one-at-a-time figures (about five API calls each) are read at once. */
+const ACCOUNTS_AT_ONCE = 5;
+
 /** One account's figures, or up to 100 added up: the counts that take several accounts in one call. */
 async function loadStats(dids: string[]): Promise<AccountRawStats> {
   const [projects, endorsementsReceived, followers, accounts] = await Promise.all([
     getProjectCount(...dids),
     getReceivedEndorsementCount(...dids),
     getFollowerCount(...dids),
-    Promise.all(dids.map(loadAccountStats)),
+    mapBounded(dids, ACCOUNTS_AT_ONCE, loadAccountStats),
   ]);
   return { ...sumRawStats(accounts), projects, endorsementsReceived, followers };
 }
@@ -349,11 +347,11 @@ async function StatsFigures({ did }: { did: string }) {
   return <DossierFigures figures={toOverviewFigures(did, raw)} />;
 }
 
-// Personal Activity Trail ----------------------------------------------------
+// Personal Activity History ----------------------------------------------------
 
-async function TrailSection({ did }: { did: string }) {
-  const initial = await getWorkspaceTrail(did);
-  return <WorkspaceTrail did={did} initial={initial} />;
+async function HistorySection({ did }: { did: string }) {
+  const initial = await getWorkspaceHistory(did);
+  return <WorkspaceHistory did={did} initial={initial} />;
 }
 
 /** Reads the user's organization DIDs via request-cached `getMemberships()`. */
@@ -390,10 +388,11 @@ async function PersonalOverviewStats({ did }: { did: string }) {
 async function loadFiguresByScope(
   did: string,
   groupDids: string[],
-): Promise<Record<WorkspaceTrailScope, OverviewFigure[]>> {
+): Promise<Record<WorkspaceScope, OverviewFigure[]>> {
   const [personalStats, groupStats] = await Promise.all([
     loadStats([did]),
-    Promise.all(chunks(groupDids).map(loadStats)),
+    // A hundred organizations, then the next: ACCOUNTS_AT_ONCE bounds them all together.
+    mapBounded(chunks(groupDids), 1, loadStats),
   ]);
 
   const combinedGroupsStats = sumRawStats(groupStats);
@@ -428,20 +427,20 @@ async function loadFiguresByScope(
   };
 }
 
-async function PersonalOverviewTrail({ did }: { did: string }) {
+async function PersonalOverviewHistory({ did }: { did: string }) {
   const groupDids = await loadOverviewGroupDids(did);
   const initialScope = groupDids.length > 0 ? ("all" as const) : ("personal" as const);
-  const initialTrail =
+  const initialHistory =
     groupDids.length > 0
-      ? await getCombinedWorkspaceTrail(did, groupDids, undefined, "all")
-      : await getWorkspaceTrail(did);
+      ? await getCombinedWorkspaceHistory(did, groupDids, undefined, "all")
+      : await getWorkspaceHistory(did);
 
   return (
-    <WorkspaceOverviewTrail
+    <WorkspaceOverviewHistory
       did={did}
       hasGroups={groupDids.length > 0}
       initialScope={initialScope}
-      initialTrail={initialTrail}
+      initialHistory={initialHistory}
     />
   );
 }

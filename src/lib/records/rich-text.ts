@@ -51,6 +51,9 @@ export type RichText = Block[];
 const asObject = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === "object" ? (value as Record<string, unknown>) : null;
 const asText = (value: unknown): string | null => (typeof value === "string" ? value : null);
+// A record's field as a number. An object is never one: Number() would call
+// its toString/valueOf, and throws when a record holds `{ "toString": 1 }`.
+const numberOf = (value: unknown): number => (asObject(value) ? Number.NaN : Number(value));
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -130,8 +133,8 @@ export function spansOf(
   for (let i = 0; i < facetCount; i++) {
     const facet = asObject(rawFacets[i]);
     const index = asObject(facet?.index);
-    const rawStart = Number(index?.byteStart);
-    const rawEnd = Number(index?.byteEnd);
+    const rawStart = numberOf(index?.byteStart);
+    const rawEnd = numberOf(index?.byteEnd);
     if (
       !Number.isInteger(rawStart) ||
       !Number.isInteger(rawEnd) ||
@@ -244,7 +247,7 @@ function listItems(
   budget: { remaining: number } = { remaining: MAX_LIST_ITEMS },
 ): ListItem[] {
   if (depth >= MAX_LIST_DEPTH || budget.remaining <= 0) return [];
-  const out: ListItem[] = [];
+  const items: ListItem[] = [];
   for (const entry of Array.isArray(children) ? children : []) {
     if (budget.remaining <= 0) break;
     budget.remaining -= 1;
@@ -258,20 +261,20 @@ function listItems(
       ? sameKind
       : listItems(asObject(item?.orderedListChildren)?.children, true, depth + 1, budget);
     if (spans.length > 0 || nestedBullet.length > 0 || nestedOrdered.length > 0) {
-      out.push({
+      items.push({
         spans,
         children: nestedBullet,
         ...(nestedOrdered.length > 0 ? { orderedChildren: nestedOrdered } : {}),
       });
     }
   }
-  return out;
+  return items;
 }
 
 function aspectRatioOf(value: unknown): { width: number; height: number } | undefined {
   const obj = asObject(value);
-  const width = Number(obj?.width);
-  const height = Number(obj?.height);
+  const width = numberOf(obj?.width);
+  const height = numberOf(obj?.height);
   return Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0
     ? { width: Math.floor(width), height: Math.floor(height) }
     : undefined;
@@ -286,7 +289,7 @@ function blockOf(value: unknown, ownerDid?: string): Block | null {
     }
     case "pub.leaflet.blocks.header": {
       const spans = textSpans(block);
-      const level = Number(block?.level);
+      const level = numberOf(block?.level);
       return spans.length > 0
         ? { kind: "heading", level: level === 1 ? 1 : level === 2 ? 2 : 3, spans }
         : null;
@@ -301,7 +304,7 @@ function blockOf(value: unknown, ownerDid?: string): Block | null {
     }
     case "pub.leaflet.blocks.orderedList": {
       const items = listItems(block?.children, true);
-      const start = Number(block?.startIndex);
+      const start = numberOf(block?.startIndex);
       return items.length > 0
         ? {
             kind: "orderedList",

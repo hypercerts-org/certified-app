@@ -20,7 +20,7 @@ const mocks = {
   awardBadge: vi.fn(),
   deleteBadgeAward: vi.fn(),
   readRepositoryFor: vi.fn(),
-  resolvePublicRecord: vi.fn(),
+  readPublicRecord: vi.fn(),
   resolveAccountProfileRef: vi.fn(),
   getDid: vi.fn(),
   waitForIndex: vi.fn(),
@@ -74,7 +74,7 @@ vi.mock("@/server/hypercerts/write/repo-reads", async (importOriginal) => ({
   awardedBadgeUri: (await importOriginal<typeof import("@/server/hypercerts/write/repo-reads")>())
     .awardedBadgeUri,
   readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
-  resolvePublicRecord: (...args: unknown[]) => mocks.resolvePublicRecord(...args),
+  readPublicRecord: (...args: unknown[]) => mocks.readPublicRecord(...args),
   resolveAccountProfileRef: (...args: unknown[]) => mocks.resolveAccountProfileRef(...args),
   findEndorsementDefinition: (...args: unknown[]) => mocks.findEndorsementDefinition(...args),
 }));
@@ -126,7 +126,7 @@ beforeEach(() => {
     uri: `at://${OTHER}/app.certified.actor.profile/self`,
     cid: "bafyprof",
   });
-  mocks.resolvePublicRecord.mockImplementation(async (uri: string) => ({
+  mocks.readPublicRecord.mockImplementation(async (uri: string) => ({
     uri,
     cid: uri.includes("claim.activity") ? "bafyact" : "bafyproj",
     value: uri.includes("claim.activity") ? {} : { type: "project" },

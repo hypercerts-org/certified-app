@@ -29,7 +29,7 @@ function endorsement(
     uri: `at://${who.did}/app.certified.badge.award/${id}`,
     actor: who,
     subject,
-    date,
+    dateLabel: date,
     createdAt: "2026-06-30T12:00:00.000Z",
     ...group,
   };
@@ -45,7 +45,7 @@ function activity(id: string, who = alice): NetworkFeedEntry {
     summary: null,
     meta: null,
     imageUrl: null,
-    date: "Jun 29, 2026",
+    dateLabel: "Jun 29, 2026",
     createdAt: "2026-06-29T12:00:00.000Z",
   };
 }

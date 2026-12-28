@@ -100,6 +100,20 @@ describe("returnPath", () => {
       expect(returnPath(value)).toBe("/");
     }
   });
+
+  it("refuses dot segments that a browser resolves to //host, another origin", () => {
+    for (const value of [
+      "/.//192.0.2.1",
+      "/..//192.0.2.1",
+      "/a/..//192.0.2.1",
+      "/%2e//192.0.2.1",
+      "/sign-in?returnTo=%2F.%2F%2F192.0.2.1",
+    ]) {
+      expect(returnPath(value), value).toBe("/");
+    }
+    // Dot segments that stay on this site are kept as they were sent.
+    expect(returnPath("/a/../explore")).toBe("/a/../explore");
+  });
 });
 
 describe("subjectsParam", () => {

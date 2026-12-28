@@ -1,7 +1,7 @@
 import { Secp256k1Keypair, verifySignature } from "@atproto/crypto";
 import { attestationCid, signRecord } from "@hypercerts-org/sdk/signature";
 import { describe, expect, it, vi } from "vitest";
-import { getCreatedViaDidDocument, loadCreatedViaSigner } from "./created-via";
+import { createSignerFromEnv, getCreatedViaDidDocument } from "./created-via";
 
 vi.mock("server-only", () => ({}));
 
@@ -12,15 +12,15 @@ const BASE_ENV = {
   PUBLIC_URL: "https://certified.app",
 };
 
-describe("loadCreatedViaSigner", () => {
+describe("createSignerFromEnv", () => {
   it("disables signing when any required env var is missing", async () => {
-    expect(await loadCreatedViaSigner({ ...BASE_ENV, CREATED_VIA_SIGNING_KEY: "" })).toMatchObject({
+    expect(await createSignerFromEnv({ ...BASE_ENV, CREATED_VIA_SIGNING_KEY: "" })).toMatchObject({
       status: "disabled",
     });
-    expect(await loadCreatedViaSigner({ ...BASE_ENV, CREATED_VIA_DID: undefined })).toMatchObject({
+    expect(await createSignerFromEnv({ ...BASE_ENV, CREATED_VIA_DID: undefined })).toMatchObject({
       status: "disabled",
     });
-    expect(await loadCreatedViaSigner({ ...BASE_ENV, PUBLIC_URL: "  " })).toMatchObject({
+    expect(await createSignerFromEnv({ ...BASE_ENV, PUBLIC_URL: "  " })).toMatchObject({
       status: "disabled",
     });
   });
@@ -42,16 +42,16 @@ describe("loadCreatedViaSigner", () => {
       },
       { ...BASE_ENV, CREATED_VIA_DID: "did:web:staging.certified.app" },
     ]) {
-      expect(await loadCreatedViaSigner(env)).toMatchObject({ status: "disabled" });
+      expect(await createSignerFromEnv(env)).toMatchObject({ status: "disabled" });
     }
   });
 
   it("returns invalid for malformed hex keys", async () => {
-    expect(await loadCreatedViaSigner({ ...BASE_ENV, CREATED_VIA_SIGNING_KEY: "abcd" })).toEqual({
+    expect(await createSignerFromEnv({ ...BASE_ENV, CREATED_VIA_SIGNING_KEY: "abcd" })).toEqual({
       status: "invalid",
     });
     expect(
-      await loadCreatedViaSigner({
+      await createSignerFromEnv({
         ...BASE_ENV,
         CREATED_VIA_SIGNING_KEY: "z".repeat(64),
       }),
@@ -61,7 +61,7 @@ describe("loadCreatedViaSigner", () => {
   it("builds a #created-via signer whose signatures verify against the published DID document", async () => {
     const keypair = await Secp256k1Keypair.create({ exportable: true });
     const hex = Buffer.from(await keypair.export()).toString("hex");
-    const loaded = await loadCreatedViaSigner({
+    const loaded = await createSignerFromEnv({
       ...BASE_ENV,
       CREATED_VIA_SIGNING_KEY: `0x${hex}`,
     });

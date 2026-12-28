@@ -1,13 +1,15 @@
 // /[actor]/badge/[rkey]: a badge, and the accounts that accepted it.
 
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { BadgePage, BadgePageSkeleton, badgeFrom } from "@/components/badges/badge-page";
+import { BadgePage, BadgePageSkeleton } from "@/components/badges/badge-page";
 import { JsonLd } from "@/components/ui/json-ld";
 import { nameOf } from "@/lib/format";
 import { actorSegment } from "@/lib/navigation/routes";
+import type { BadgeDetail } from "@/server/hypercerts/views";
 import { indexableRecord } from "@/server/routing/profile-route";
-import { withAuthorHandle } from "@/server/routing/record-params";
+import { getBadgeByRoute, withAuthorHandle } from "@/server/routing/record-params";
 import { badgeJsonLd, pageMetadata, trimMetaDescription } from "@/server/seo/metadata";
 
 // Keep App Shell and hover per-link prefetches static (see the profile layout).
@@ -24,7 +26,9 @@ export async function generateStaticParams() {
 export async function generateMetadata({
   params,
 }: PageProps<"/[actor]/badge/[rkey]">): Promise<Metadata> {
-  const { badge } = await badgeFrom(params);
+  const badgeRoute = await getBadgeByRoute(await params);
+  if (!badgeRoute) notFound();
+  const { badge } = badgeRoute;
   const by = await withAuthorHandle(badge.issuer);
   const issuer = nameOf(by);
   const slug = by.handle ?? by.did;
@@ -37,21 +41,29 @@ export async function generateMetadata({
   });
 }
 
-async function BadgeStructuredData({ params }: Pick<PageProps<"/[actor]/badge/[rkey]">, "params">) {
-  const { badge } = await badgeFrom(params);
+async function BadgeStructuredData({ badge }: { badge: BadgeDetail }) {
   const issuer = await withAuthorHandle(badge.issuer);
   const path = `/${actorSegment(issuer.handle ?? issuer.did)}/badge/${badge.rkey}`;
   return <JsonLd data={badgeJsonLd({ ...badge, issuer }, path)} />;
 }
 
+async function Content({ params }: Pick<PageProps<"/[actor]/badge/[rkey]">, "params">) {
+  const badgeRoute = await getBadgeByRoute(await params);
+  if (!badgeRoute) notFound();
+  const { badge, base } = badgeRoute;
+  return (
+    <>
+      <BadgeStructuredData badge={badge} />
+      <BadgePage badge={badge} base={base} which="accepted" />
+    </>
+  );
+}
+
 export default function Page(props: PageProps<"/[actor]/badge/[rkey]">) {
   return (
     <div className="page">
-      <Suspense fallback={null}>
-        <BadgeStructuredData params={props.params} />
-      </Suspense>
       <Suspense fallback={<BadgePageSkeleton which="accepted" />}>
-        <BadgePage params={props.params} which="accepted" />
+        <Content params={props.params} />
       </Suspense>
     </div>
   );

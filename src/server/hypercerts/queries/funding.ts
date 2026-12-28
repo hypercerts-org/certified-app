@@ -24,8 +24,8 @@ import {
   trustedFundingPlatformName,
 } from "../views";
 import { actorCards } from "./actors";
-import { type AtUri, api, type Did, publicData, read, withHandles } from "./client";
-import { resolveRecordTitles } from "./work";
+import { type AtUri, api, type Did, requestOptions, withHandles } from "./client";
+import { getRecordTitles } from "./record-titles";
 
 // with its accounts (sender, recipient, platform, recorder) and what it is
 // for resolved. Summaries page through the receipts (the API gives no
@@ -56,19 +56,19 @@ const MAX_CONFIRMATION_SENDERS = 50;
 const MAX_CONFIRMATION_PAGES = 20;
 
 /** Pages through counterparty confirmation receipts matching `params`. */
-export async function readCounterpartyConfirmations(
+export async function fetchCounterpartyConfirmations(
   params: { to?: string[]; forUris?: AtUri[]; from?: string[]; authors: Did[] },
   filter: (receipt: Receipt) => boolean,
 ): Promise<{ receipts: Receipt[]; capped: boolean; unavailable: boolean }> {
   try {
     const { items, more } = await readPages(
       async (cursor) => {
-        const out = await api.call(
+        const page = await api.call(
           org.hypercerts.funding.listReceipts,
           { ...params, limit: 100, cursor },
-          read(),
+          requestOptions(),
         );
-        return { items: out.receipts.map(toReceipt), cursor: out.cursor };
+        return { items: page.receipts.map(toReceipt), cursor: page.cursor };
       },
       { pages: MAX_CONFIRMATION_PAGES },
     );
@@ -106,7 +106,7 @@ async function fetchSenderConfirmations(
   const senderDidSet = new Set<string>(senderDids);
   const target = "to" in filter ? { to: [filter.to] } : { forUris: [filter.for as AtUri] };
 
-  const result = await readCounterpartyConfirmations(
+  const result = await fetchCounterpartyConfirmations(
     { ...target, authors: senderDids },
     (receipt) =>
       senderDidSet.has(receipt.recorderDid) &&
@@ -136,19 +136,20 @@ function isTrustedForFilter(receipt: Receipt, filter: ReceiptFilter): boolean {
 }
 
 /** A page of receipts, newest first, with their accounts and subjects. */
-export async function listReceiptsPage(
+export async function getReceipts(
   filter: ReceiptFilter,
   cursor?: string,
 ): Promise<Page<ReceiptRow>> {
   "use cache";
-  publicData(tags.funding(Object.values(filter)[0]));
+  cacheLife("public");
+  cacheTag(tags.funding(Object.values(filter)[0]));
 
-  const out = await api.call(
+  const page = await api.call(
     org.hypercerts.funding.listReceipts,
     { ...receiptParams(filter), limit: 50, cursor },
-    read(),
+    requestOptions(),
   );
-  const receipts = out.receipts
+  const receipts = page.receipts
     .map((view) => ({
       receipt: toReceipt(view),
       recorder: toActorCard(view.author),
@@ -183,7 +184,7 @@ export async function listReceiptsPage(
     if (receipt.forUri) forUris.push(receipt.forUri);
   }
   const [subjects, actors, recorders] = await Promise.all([
-    resolveRecordTitles(forUris),
+    getRecordTitles(forUris),
     actorCards([...dids]),
     withHandles(receipts.map((r) => r.recorder)),
   ]);
@@ -209,12 +210,15 @@ export async function listReceiptsPage(
         forHref: subject?.href ?? null,
       };
     }),
-    cursor: out.cursor ?? null,
+    cursor: page.cursor ?? null,
   };
 }
 
 export type FundingSummary = {
-  /** Verified headline totals by currency, largest first (platform + both-sides on received views). */
+  /**
+   * Verified headline totals by currency, largest first (platform + both-sides
+   * on received views; platform only on given views).
+   */
   totals: { currency: string; amount: string }[];
   gifts: number;
   /** Verified gifts denominated in clean token tickers outside the known ISO/token list. */
@@ -225,6 +229,9 @@ export type FundingSummary = {
   /** Recipient-only (self-reported) totals, kept separate from headline received totals. */
   recipientOnlyTotals: { currency: string; amount: string }[];
   recipientOnlyGifts: number;
+  /** Sender-recorded (self-reported) totals, kept separate from headline given totals. */
+  senderRecordedTotals: { currency: string; amount: string }[];
+  senderRecordedGifts: number;
   /** Known partner platform names represented in verified totals (e.g. ["Ma Earth", "GainForest"]). */
   recordedBy: string[];
   /** Whether receipt or sender-confirmation reads hit a page/sender ceiling or failed partially. */
@@ -243,12 +250,12 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
 
   const { items: rawReceipts, more: capped } = await readPages(
     async (cursor) => {
-      const out = await api.call(
+      const page = await api.call(
         org.hypercerts.funding.listReceipts,
         { ...receiptParams(filter), limit: 100, cursor },
-        read(),
+        requestOptions(),
       );
-      return { items: out.receipts.map(toReceipt), cursor: out.cursor };
+      return { items: page.receipts.map(toReceipt), cursor: page.cursor };
     },
     { pages: FUNDING_PAGES },
   );
@@ -258,6 +265,7 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
 
   let verified: Receipt[];
   let recipientOnly: Receipt[] = [];
+  let senderRecorded: Receipt[] = [];
   let confirmationCapped = false;
   if ("to" in filter || "for" in filter) {
     const recipientDid = "to" in filter ? filter.to : didOf(filter.for);
@@ -276,6 +284,11 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
     recipientOnly = classified
       .filter((entry) => entry.provenance === "recipient")
       .map((entry) => entry.receipt);
+  } else if ("from" in filter) {
+    // What the sender recorded itself is self-reported: only receipts a
+    // partner platform recorded count in the headline given total.
+    verified = countable.filter((receipt) => isTrustedFundingPlatform(receipt.recorderDid));
+    senderRecorded = countable.filter((receipt) => !isTrustedFundingPlatform(receipt.recorderDid));
   } else {
     verified = countable;
   }
@@ -305,6 +318,8 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
     anonymousGifts: verified.filter((r) => r.from.kind === "anonymous").length,
     recipientOnlyTotals: totalsByCurrency(recipientOnly),
     recipientOnlyGifts: recipientOnly.length,
+    senderRecordedTotals: totalsByCurrency(senderRecorded),
+    senderRecordedGifts: senderRecorded.length,
     recordedBy,
     capped: capped || confirmationCapped,
   };
@@ -313,12 +328,13 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
 /** Whether record `uri` (a project or an activity) has any funding receipts. */
 export async function hasRecordFunding(uri: string): Promise<boolean> {
   "use cache";
-  publicData(tags.funding(uri));
+  cacheLife("public");
+  cacheTag(tags.funding(uri));
 
   const { receipts } = await api.call(
     org.hypercerts.funding.listReceipts,
     { ...receiptParams({ for: uri }), limit: 1 },
-    read(),
+    requestOptions(),
   );
   return receipts.length > 0;
 }
@@ -329,12 +345,13 @@ export async function hasRecordFunding(uri: string): Promise<boolean> {
  */
 export async function hasFunding(filter: { to: string } | { from: string }): Promise<boolean> {
   "use cache";
-  publicData(tags.funding("to" in filter ? filter.to : filter.from));
+  cacheLife("public");
+  cacheTag(tags.funding("to" in filter ? filter.to : filter.from));
 
   const { receipts } = await api.call(
     org.hypercerts.funding.listReceipts,
     { ...receiptParams(filter), limit: 1 },
-    read(),
+    requestOptions(),
   );
   return receipts.length > 0;
 }

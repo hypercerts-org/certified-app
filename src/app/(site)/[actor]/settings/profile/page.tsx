@@ -15,7 +15,7 @@ async function RedirectToWorkspaceProfile({
   params: Promise<{ actor: string }>;
 }): Promise<never> {
   const { actor } = await params;
-  const did = await resolveGroupParam(actor);
+  const did = await resolveGroupParam(actor, "/profile");
   redirect(`${workspaceHref(did)}/profile`);
 }
 

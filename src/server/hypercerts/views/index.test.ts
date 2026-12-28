@@ -10,10 +10,7 @@ import {
   toActorCard,
   toActorDetail,
   toAttachment,
-  toBadgeCard,
-  toBadgeDetail,
   toEvaluation,
-  toProjectCard,
 } from "./index";
 
 // Records are written by anyone, so a URL in one is untrusted. These guard
@@ -43,15 +40,21 @@ describe("imageUrl", () => {
   const cid = "bafkreie4co62vc6zxwzeiwrlzpupc6f3iaprdvz3q3zcszb6rugrpvgxzu";
 
   it("never loads an image given as a URL over plain http", () => {
-    const image = { $type: "org.hypercerts.defs#uri", uri: "http://tracker.example/x.gif" };
+    const image = {
+      $type: "org.hypercerts.defs#uri" as const,
+      uri: "http://tracker.example/x.gif" as const,
+    };
     expect(imageUrl(did, image, "card")).toBeNull();
   });
 
   it("reads CIDs from $link, DAG-JSON '/', and parsed CID instances", () => {
     const expected = `https://cdn.bsky.app/img/avatar_thumbnail/plain/${did}/${cid}@jpeg`;
-    expect(imageUrl(did, { image: { ref: { $link: cid } } }, "thumbnail")).toBe(expected);
-    expect(imageUrl(did, { image: { ref: { "/": cid } } }, "thumbnail")).toBe(expected);
-    expect(imageUrl(did, { image: { ref: { toString: () => cid } } }, "thumbnail")).toBe(expected);
+    for (const ref of [{ $link: cid }, { "/": cid }, { toString: () => cid }]) {
+      const image = { $type: "org.hypercerts.defs#smallImage", image: { ref } };
+      expect(imageUrl(did, image as unknown as Parameters<typeof imageUrl>[1], "thumbnail")).toBe(
+        expected,
+      );
+    }
   });
 
   it("exposes a full-size avatar URL alongside the 128px thumbnail on ActorDetail", () => {
@@ -93,7 +96,7 @@ describe("plainLocation", () => {
         $type: "org.hypercerts.defs#smallBlob",
         blob: { ref: { toString: () => cid } },
       },
-    };
+    } as unknown as Parameters<typeof plainLocation>[0];
     const roundTripped = JSON.parse(JSON.stringify(plainLocation(raw)));
     expect(locationBlobCid(roundTripped)).toBe(cid);
   });
@@ -113,7 +116,6 @@ describe("emailAddress", () => {
     expect(emailAddress("a?subject=x@b.org")).toBeNull();
     expect(emailAddress("Name <a@b.org>")).toBeNull();
     expect(emailAddress("a b@c.org")).toBeNull();
-    expect(emailAddress(42)).toBeNull();
   });
 });
 
@@ -138,11 +140,11 @@ describe("projectTimeframe", () => {
   it("spans earliest to latest across explicit start/end dates and undated activities' createdAt", () => {
     expect(
       projectTimeframe([
-        { startDateIso: null, endDateIso: null, createdAtIso: "2026-12-02T17:00:00.000Z" },
+        { startDate: null, endDate: null, createdAt: "2026-12-02T17:00:00.000Z" },
         {
-          startDateIso: "2026-12-03T00:00:00.000Z",
-          endDateIso: "2026-12-20T00:00:00.000Z",
-          createdAtIso: "2026-12-02T17:05:00.000Z",
+          startDate: "2026-12-03T00:00:00.000Z",
+          endDate: "2026-12-20T00:00:00.000Z",
+          createdAt: "2026-12-02T17:05:00.000Z",
         },
       ]).label,
     ).toBe("2 Dec 2026 – 20 Dec 2026");
@@ -152,9 +154,9 @@ describe("projectTimeframe", () => {
     expect(
       projectTimeframe([
         {
-          startDateIso: "2026-12-05T09:00:00.000Z",
-          endDateIso: "2026-12-05T18:00:00.000Z",
-          createdAtIso: "2026-12-01T12:00:00.000Z",
+          startDate: "2026-12-05T09:00:00.000Z",
+          endDate: "2026-12-05T18:00:00.000Z",
+          createdAt: "2026-12-01T12:00:00.000Z",
         },
       ]).label,
     ).toBe("5 Dec 2026");
@@ -164,9 +166,9 @@ describe("projectTimeframe", () => {
     expect(
       projectTimeframe([
         {
-          startDateIso: "2026-12-10T00:00:00.000Z",
-          endDateIso: "2026-12-15T00:00:00.000Z",
-          createdAtIso: "2026-12-02T12:00:00.000Z",
+          startDate: "2026-12-10T00:00:00.000Z",
+          endDate: "2026-12-15T00:00:00.000Z",
+          createdAt: "2026-12-02T12:00:00.000Z",
         },
       ]).label,
     ).toBe("10 Dec 2026 – 15 Dec 2026");
@@ -175,12 +177,12 @@ describe("projectTimeframe", () => {
   it("returns null label for an empty or completely undated list", () => {
     expect(projectTimeframe([]).label).toBeNull();
     expect(
-      projectTimeframe([{ startDateIso: null, endDateIso: null, createdAtIso: null }]).label,
+      projectTimeframe([{ startDate: null, endDate: null, createdAt: null }]).label,
     ).toBeNull();
   });
 });
 
-describe("defensive record mapping and ReDoS resistance", () => {
+describe("hostile values in valid records", () => {
   const did = "did:plc:ewvi7nxzyoun6zhxrhs64oiz" as const;
   const author = { did, profile: null, organization: null };
 
@@ -216,58 +218,6 @@ describe("defensive record mapping and ReDoS resistance", () => {
       },
     } as unknown as Parameters<typeof toActivityCard>[0]);
     expect(goodCard.scope).toBe("Forest protection, Coral reef");
-  });
-
-  it("handles non-string fields and malformed arrays without throwing (F6, F10, F11, F14, F15)", () => {
-    const actorCard = toActorCard({
-      did,
-      profile: { record: { displayName: { bad: 1 }, description: 42 } },
-      organization: null,
-    } as unknown as Parameters<typeof toActorCard>[0]);
-    expect(actorCard.displayName).toBe(did);
-    expect(actorCard.description).toBeNull();
-
-    const projectCard = toProjectCard({
-      uri: `at://${did}/org.hypercerts.collection/p1`,
-      did,
-      author,
-      record: { title: 123, shortDescription: { bad: true }, items: [null, {}, "x"] },
-    } as unknown as Parameters<typeof toProjectCard>[0]);
-    expect(projectCard.title).toBe("Untitled project");
-    expect(projectCard.summary).toBeNull();
-    expect(projectCard.activityUris).toEqual([]);
-
-    const activityCard = toActivityCard({
-      uri: `at://${did}/org.hypercerts.claim.activity/a1`,
-      cid: "bafy1",
-      did,
-      indexedAt: null,
-      author,
-      record: { title: { x: 1 }, shortDescription: 99 },
-    } as unknown as Parameters<typeof toActivityCard>[0]);
-    expect(activityCard.title).toBe("Untitled activity");
-    expect(activityCard.summary).toBeNull();
-
-    const badgeAward = toBadgeCard({
-      uri: `at://${did}/app.certified.badge.award/b1`,
-      author,
-      responseStatus: "accepted",
-      record: { createdAt: "2026-06-01T00:00:00Z" },
-      badge: {
-        uri: `at://${did}/app.certified.badge.definition/d1`,
-        did,
-        record: { title: "Partner", badgeType: "recognition", allowedIssuers: "not-an-array" },
-      },
-    } as unknown as Parameters<typeof toBadgeCard>[0]);
-    expect(badgeAward?.title).toBe("Partner");
-
-    const badgeDetail = toBadgeDetail({
-      uri: `at://${did}/app.certified.badge.definition/d1`,
-      did,
-      author,
-      record: { title: "Partner", badgeType: "recognition", allowedIssuers: "not-an-array" },
-    } as unknown as Parameters<typeof toBadgeDetail>[0]);
-    expect(badgeDetail?.allowedIssuers).toEqual([]);
   });
 
   it("attributes evaluations to their actual publishing author, not claimed evaluators (F2)", () => {
@@ -329,5 +279,38 @@ describe("defensive record mapping and ReDoS resistance", () => {
     );
     expect(attachment.kind).toBe("constructor");
     expect(attachment.files.map((f) => f.label)).toEqual(["File", "File"]);
+  });
+
+  // Anyone can publish an attachment about someone else's project or activity.
+  // The API client checks it against its Lexicon, but lets a value whose
+  // `$type` the Lexicon doesn't name through as written. One that holds an
+  // object where a number or text belongs (`{ "toString": 1 }` in its JSON)
+  // shows without that part: an error here fails the page of the record it is
+  // about, for every visitor.
+  it("maps an attachment holding objects for numbers or text in values of an unknown type", () => {
+    const junk = { toString: 1, valueOf: 1 };
+    const facets = [{ index: { byteStart: junk, byteEnd: 1 } }];
+    const attachment = toAttachment(
+      {
+        uri: `at://${did}/org.hypercerts.context.attachment/a1`,
+        did,
+        author,
+        record: {
+          title: "Report",
+          createdAt: "2026-06-01T00:00:00Z",
+          description: {
+            $type: "com.example.document",
+            blocks: [
+              { block: { $type: "pub.leaflet.blocks.text", plaintext: "x", facets } },
+              { block: { $type: "pub.leaflet.blocks.image", image: { ref: junk } } },
+            ],
+          },
+          content: [{ $type: "com.example.file", blob: { ref: junk } }],
+        },
+      } as unknown as Parameters<typeof toAttachment>[0],
+      null,
+    );
+    expect(attachment.body).toEqual([{ kind: "paragraph", spans: [{ text: "x" }] }]);
+    expect(attachment.files).toEqual([]);
   });
 });

@@ -173,8 +173,12 @@ if (!PR_NUMBER) {
   console.log(body);
 } else {
   const comments = await (await github(`/issues/${PR_NUMBER}/comments?per_page=100`)).json();
+  // Only the workflow's own comment: anyone who may comment can post the marker.
   const existing = Array.isArray(comments)
-    ? comments.find((comment) => comment.body?.startsWith(MARKER))
+    ? comments.find(
+        (comment) =>
+          comment.user?.login === "github-actions[bot]" && comment.body?.startsWith(MARKER),
+      )
     : undefined;
   await github(existing ? `/issues/comments/${existing.id}` : `/issues/${PR_NUMBER}/comments`, {
     method: existing ? "PATCH" : "POST",

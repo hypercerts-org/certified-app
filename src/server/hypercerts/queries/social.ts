@@ -1,9 +1,8 @@
-// Endorsements, follows (actor & project), and likes/reactions read queries.
+// Endorsements and follows (of accounts and of projects).
 import "server-only";
 
 import { app } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
-import type { ReactionKind, Reactions } from "@/lib/records/reactions";
 import { readPages } from "@/server/hypercerts/read-pages";
 import { tags } from "../cache";
 import {
@@ -27,19 +26,14 @@ import { actorCards } from "./actors";
 import {
   type AtUri,
   api,
-  chunks,
   type Did,
   isCollectionView,
   PEOPLE_PAGE,
-  publicData,
-  read,
-  readOrNull,
-  uniqueSubjects,
-  withHandles,
+  requestOptions,
   withHandlesIn,
 } from "./client";
 
-type Endorsements = {
+type EndorsementSummary = {
   /** Received, leaving out those the account rejected. */
   receivedCount: number;
   /** Received and hidden by the account (rejected). */
@@ -58,9 +52,10 @@ const LATEST_ENDORSEMENTS = 3;
  * Badge awards whose definition has badgeType "endorsement": counted as award
  * records (two awards to one account count as two).
  */
-export async function getEndorsements(did: string): Promise<Endorsements> {
+export async function getEndorsementSummary(did: string): Promise<EndorsementSummary> {
   "use cache";
-  publicData(tags.endorsements(did));
+  cacheLife("public");
+  cacheTag(tags.endorsements(did));
 
   const badgeTypes = ["endorsement"];
   const [received, hidden, given] = await Promise.all([
@@ -73,17 +68,17 @@ export async function getEndorsements(did: string): Promise<Endorsements> {
         includeTotal: true,
         limit: LATEST_ENDORSEMENTS,
       },
-      read(),
+      requestOptions(),
     ),
     api.call(
       app.certified.badge.listBadgeAwards,
       { subjects: [did], badgeTypes, responses: ["rejected"], includeTotal: true, limit: 1 },
-      read(),
+      requestOptions(),
     ),
     api.call(
       app.certified.badge.listBadgeAwards,
       { authors: [did as Did], badgeTypes, includeTotal: true, limit: 1 },
-      read(),
+      requestOptions(),
     ),
   ]);
   const permitted = received.badgeAwards.filter((award) =>
@@ -100,7 +95,8 @@ export async function getEndorsements(did: string): Promise<Endorsements> {
 /** How many endorsements `dids` received together, up to 100 of them, not counting hidden ones (1 call). */
 export async function getReceivedEndorsementCount(...dids: string[]): Promise<number> {
   "use cache";
-  for (const did of dids) publicData(tags.endorsements(did));
+  cacheLife("public");
+  for (const did of dids) cacheTag(tags.endorsements(did));
 
   const { badgeAwards, totalCount } = await api.call(
     app.certified.badge.listBadgeAwards,
@@ -111,7 +107,7 @@ export async function getReceivedEndorsementCount(...dids: string[]): Promise<nu
       includeTotal: true,
       limit: 1,
     },
-    read(),
+    requestOptions(),
   );
   return totalCount ?? badgeAwards.length;
 }
@@ -128,7 +124,7 @@ export async function getIndexedEndorsements(
 ): Promise<EndorsementRef[]> {
   const { items: refs } = await readPages(
     async (cursor) => {
-      const out = await api.call(
+      const page = await api.call(
         app.certified.badge.listBadgeAwards,
         {
           authors: [actor as Did],
@@ -137,14 +133,14 @@ export async function getIndexedEndorsements(
           limit: 100,
           cursor,
         },
-        read(),
+        requestOptions(),
       );
-      const items = out.badgeAwards.flatMap((award): EndorsementRef[] =>
+      const items = page.badgeAwards.flatMap((award): EndorsementRef[] =>
         toEndorsementCard(award).badge === PLAIN_ENDORSEMENT
           ? [{ uri: award.uri, cid: award.cid }]
           : [],
       );
-      return { items, cursor: out.cursor };
+      return { items, cursor: page.cursor };
     },
     { pages: 5 },
   );
@@ -168,7 +164,8 @@ export async function getEndorsement(
   subject: string,
 ): Promise<EndorsementRef | null> {
   "use cache";
-  publicData(tags.endorsements(actor));
+  cacheLife("public");
+  cacheTag(tags.endorsements(actor));
   return getIndexedEndorsement(actor, subject);
 }
 
@@ -181,7 +178,7 @@ export async function getIndexedFollow(actor: string, subject: string): Promise<
   const { follow } = await api.call(
     app.certified.graph.getFollow,
     { actor: actor as Did, subject: subject as Did },
-    read(),
+    requestOptions(),
   );
   return follow ? { uri: follow.uri, cid: follow.cid } : null;
 }
@@ -189,7 +186,8 @@ export async function getIndexedFollow(actor: string, subject: string): Promise<
 /** {@link getIndexedFollow}, cached with the actor's follows. */
 export async function getFollow(actor: string, subject: string): Promise<FollowRef | null> {
   "use cache";
-  publicData(tags.follows(actor));
+  cacheLife("public");
+  cacheTag(tags.follows(actor));
   return getIndexedFollow(actor, subject);
 }
 
@@ -204,7 +202,7 @@ export async function getIndexedEntityFollow(
   const { follow } = await api.call(
     app.certified.graph.getEntityFollow,
     { actor: actor as Did, entity: entity as AtUri },
-    read(),
+    requestOptions(),
   );
   return follow ? { uri: follow.uri, cid: follow.cid } : null;
 }
@@ -212,7 +210,8 @@ export async function getIndexedEntityFollow(
 /** {@link getIndexedEntityFollow}, cached with the actor's follows. */
 export async function getEntityFollow(actor: string, entity: string): Promise<FollowRef | null> {
   "use cache";
-  publicData(tags.follows(actor));
+  cacheLife("public");
+  cacheTag(tags.follows(actor));
   return getIndexedEntityFollow(actor, entity);
 }
 
@@ -238,14 +237,19 @@ export async function getFollowCounts(did: string): Promise<FollowCounts> {
 /** How many accounts and projects `did` follows (getFollowCounts without its followers). */
 export async function getFollowingCounts(did: string): Promise<Omit<FollowCounts, "followers">> {
   "use cache";
-  publicData(tags.follows(did));
+  cacheLife("public");
+  cacheTag(tags.follows(did));
 
   const [following, projects] = await Promise.all([
-    api.call(app.certified.graph.listActorFollowing, { actor: did as Did, limit: 1 }, read()),
+    api.call(
+      app.certified.graph.listActorFollowing,
+      { actor: did as Did, limit: 1 },
+      requestOptions(),
+    ),
     api.call(
       app.certified.graph.listEntityFollowing,
       { actor: did as Did, collectionTypes: ["project"], includeTotal: true, limit: 1 },
-      read(),
+      requestOptions(),
     ),
   ]);
   const followingProjects = projects.totalCount ?? 0;
@@ -259,12 +263,13 @@ export async function getFollowingCounts(did: string): Promise<Omit<FollowCounts
 /** How many follow `dids` together, up to 100 of them (1 call). */
 export async function getFollowerCount(...dids: string[]): Promise<number> {
   "use cache";
-  for (const did of dids) publicData(tags.follows(did));
+  cacheLife("public");
+  for (const did of dids) cacheTag(tags.follows(did));
 
   const { counts } = await api.call(
     app.certified.graph.getFollowerCounts,
     { subjects: dids as Did[] },
-    read(),
+    requestOptions(),
   );
   return counts.reduce((sum, { followerCount }) => sum + followerCount, 0);
 }
@@ -292,34 +297,36 @@ function toProjectFollowRow(
  * One page of the projects `did` follows (entity follows of org.hypercerts.collection),
  * newest first, with handles resolved for its authors.
  */
-export async function listProjectsFollowed(
+export async function getFollowedProjects(
   did: string,
   cursor?: string,
 ): Promise<Page<ProjectFollowRow>> {
   "use cache";
-  publicData(tags.follows(did));
+  cacheLife("public");
+  cacheTag(tags.follows(did));
 
-  const out = await api.call(
+  const page = await api.call(
     app.certified.graph.listEntityFollowing,
     { actor: did as Did, collectionTypes: ["project"], limit: FOLLOWS_PAGE, cursor },
-    read(),
+    requestOptions(),
   );
-  const rows = out.entities.flatMap((item) => toProjectFollowRow(item) ?? []);
+  const rows = page.entities.flatMap((item) => toProjectFollowRow(item) ?? []);
   return {
     items: await withHandlesIn(rows, "author"),
-    cursor: out.cursor ?? null,
+    cursor: page.cursor ?? null,
   };
 }
 
 /** How many accounts follow a project, without fetching or resolving follower cards. */
 export async function getProjectFollowerCount(uri: string): Promise<number> {
   "use cache";
-  publicData(tags.project(uri));
+  cacheLife("public");
+  cacheTag(tags.project(uri));
 
   const { totalCount } = await api.call(
     app.certified.graph.listEntityFollowers,
     { entity: uri as AtUri, limit: 1 },
-    read(),
+    requestOptions(),
   );
   return totalCount;
 }
@@ -333,7 +340,8 @@ export async function getProjectFollowers(
   cursor?: string,
 ): Promise<Page<PersonRow> & { total: number }> {
   "use cache";
-  publicData(tags.project(uri));
+  cacheLife("public");
+  cacheTag(tags.project(uri));
 
   const {
     followers,
@@ -342,7 +350,7 @@ export async function getProjectFollowers(
   } = await api.call(
     app.certified.graph.listEntityFollowers,
     { entity: uri as AtUri, limit: FOLLOWS_PAGE, cursor },
-    read(),
+    requestOptions(),
   );
   return {
     items: await withHandlesIn(followers.map(toFollowRow), "actor"),
@@ -362,13 +370,14 @@ export type PeoplePage = { rows: PersonRow[]; more: boolean };
  * subject hid from its profile are left out, unless `withHidden` (the
  * workspace, where they can be shown again), which marks them `hidden`.
  */
-export async function listEndorsements(
+export async function getEndorsements(
   did: string,
   direction: "received" | "given",
   withHidden = false,
 ): Promise<PeoplePage> {
   "use cache";
-  publicData(tags.endorsements(did));
+  cacheLife("public");
+  cacheTag(tags.endorsements(did));
   const page = await endorsementPage(did, direction, withHidden);
   return direction === "given" ? page : { ...page, rows: await withHandlesIn(page.rows, "actor") };
 }
@@ -380,7 +389,8 @@ async function endorsementPage(
   withHidden: boolean,
 ): Promise<PeoplePage> {
   "use cache";
-  publicData(tags.endorsements(did));
+  cacheLife("public");
+  cacheTag(tags.endorsements(did));
 
   const { badgeAwards, cursor } = await api.call(
     app.certified.badge.listBadgeAwards,
@@ -394,7 +404,7 @@ async function endorsementPage(
           limit: PEOPLE_PAGE,
         }
       : { authors: [did as Did], badgeTypes: ["endorsement"], limit: PEOPLE_PAGE },
-    read(),
+    requestOptions(),
   );
   const permitted = badgeAwards.filter((award) =>
     isAllowedBadgeIssuer(award.badge?.record, award.author.did),
@@ -420,7 +430,7 @@ async function endorsementPage(
       actor,
       badge: card.badge,
       note: card.note,
-      date: card.createdAt,
+      dateLabel: card.createdLabel,
       hidden: award.responseStatus === "rejected",
     });
   }
@@ -435,7 +445,8 @@ export async function getEndorsers(
   did: string,
 ): Promise<{ endorsers: ActorCard[]; more: boolean }> {
   "use cache";
-  publicData(tags.endorsements(did));
+  cacheLife("public");
+  cacheTag(tags.endorsements(did));
 
   const { rows, more } = await endorsementPage(did, "received", false);
   const seen = new Set<string>();
@@ -446,153 +457,27 @@ export async function getEndorsers(
 }
 
 /** Who follows `did` ("followers") or whom it follows ("following"), newest first, one page of FOLLOWS_PAGE. */
-export async function listFollows(
+export async function getFollows(
   did: string,
   direction: "followers" | "following",
   cursor?: string,
 ): Promise<Page<PersonRow>> {
   "use cache";
-  publicData(tags.follows(did));
+  cacheLife("public");
+  cacheTag(tags.follows(did));
 
   const params = { actor: did as Did, limit: FOLLOWS_PAGE, cursor };
   const { views, nextCursor } =
     direction === "followers"
       ? await api
-          .call(app.certified.graph.listActorFollowers, params, read())
-          .then((out) => ({ views: out.followers, nextCursor: out.cursor }))
+          .call(app.certified.graph.listActorFollowers, params, requestOptions())
+          .then((page) => ({ views: page.followers, nextCursor: page.cursor }))
       : await api
-          .call(app.certified.graph.listActorFollowing, params, read())
-          .then((out) => ({ views: out.following, nextCursor: out.cursor }));
+          .call(app.certified.graph.listActorFollowing, params, requestOptions())
+          .then((page) => ({ views: page.following, nextCursor: page.cursor }));
   const rows = views.map((view) => ({
     ...toFollowRow(view),
     follow: { uri: view.follow.uri, cid: view.follow.cid },
   }));
   return { items: await withHandlesIn(rows, "actor"), cursor: nextCursor ?? null };
-}
-
-const REACTORS_PAGE = 30;
-
-type ReactionCounts = Record<ReactionKind, number>;
-type ActorReactions = Record<ReactionKind, string | null>;
-
-async function cachedReactionCounts(unique: string[]): Promise<Record<string, ReactionCounts>> {
-  "use cache";
-  cacheLife("public");
-  for (const uri of unique) {
-    cacheTag(tags.likes(uri));
-    cacheTag(tags.reposts(uri));
-  }
-
-  const counts: Record<string, ReactionCounts> = {};
-  await Promise.all(
-    chunks(unique).map(async (batch) => {
-      const res = await api.call(
-        app.certified.feed.getReactionCounts,
-        { subjects: batch as AtUri[] },
-        read(),
-      );
-      for (const item of res.counts) {
-        counts[item.subject] = { like: item.likeCount, repost: item.repostCount };
-      }
-    }),
-  );
-  return counts;
-}
-
-async function cachedActorReactions(
-  actor: string,
-  unique: string[],
-): Promise<Record<string, ActorReactions>> {
-  "use cache";
-  cacheLife("public");
-  cacheTag(tags.actorLikes(actor));
-  cacheTag(tags.actorReposts(actor));
-
-  const reactions: Record<string, ActorReactions> = {};
-  await Promise.all(
-    chunks(unique).map(async (batch) => {
-      const res = await api.call(
-        app.certified.feed.getActorReactions,
-        { actor: actor as Did, subjects: batch as AtUri[] },
-        read(),
-      );
-      for (const row of res.results) {
-        reactions[row.subject] = { like: row.like?.uri ?? null, repost: row.repost?.uri ?? null };
-      }
-    }),
-  );
-  return reactions;
-}
-
-/**
- * Likes and reposts on each of `subjects` (record AT-URIs): how many, and the
- * acting account's own (`actor` resolves to null when signed out). `actor` is
- * a promise so the counts load while it is being worked out. Cached per set
- * of subjects and per actor. Throws on upstream failure so callers and API
- * routes can surface 503.
- */
-export async function getReactions(
-  subjects: string[],
-  actor: Promise<string | null>,
-): Promise<Record<string, Reactions>> {
-  const unique = uniqueSubjects(subjects);
-  if (unique.length === 0) return {};
-  const [counts, own] = await Promise.all([
-    cachedReactionCounts(unique),
-    actor.then((did) => (did ? cachedActorReactions(did, unique) : null)),
-  ]);
-  const out: Record<string, Reactions> = {};
-  for (const subject of unique) {
-    const entry = (kind: ReactionKind) => ({
-      count: counts[subject]?.[kind] ?? 0,
-      uri: own?.[subject]?.[kind] ?? null,
-    });
-    out[subject] = { like: entry("like"), repost: entry("repost") };
-  }
-  return out;
-}
-
-/** Uncached: `actor`'s `kind` reaction on `subject` as the index has it now, or null. */
-export async function getIndexedActorReaction(
-  actor: string,
-  subject: string,
-  kind: ReactionKind,
-): Promise<{ uri: string; cid: string } | null> {
-  const body = await readOrNull(app.certified.feed.getActorReactions, {
-    params: { actor: actor as Did, subjects: [subject as AtUri] },
-  });
-  const hit = body?.results[0]?.[kind];
-  return hit ? { uri: hit.uri, cid: hit.cid } : null;
-}
-
-/** One page of distinct accounts that liked or reposted `subject`, newest first. */
-export async function listReactors(
-  subject: string,
-  kind: ReactionKind,
-  cursor?: string,
-): Promise<Page<ActorCard> & { total: number }> {
-  "use cache";
-  publicData(kind === "like" ? tags.likes(subject) : tags.reposts(subject));
-
-  const params = {
-    subject: subject as AtUri,
-    sortDirection: "desc" as const,
-    limit: REACTORS_PAGE,
-    cursor,
-  };
-  const { actors, total, next } =
-    kind === "like"
-      ? await api.call(app.certified.feed.getLikes, params, read()).then((res) => ({
-          actors: res.likes.map(toActorCard),
-          total: res.likeCount,
-          next: res.cursor,
-        }))
-      : await api.call(app.certified.feed.getReposts, params, read()).then((res) => ({
-          actors: res.reposts.map((view) =>
-            toActorCard({ did: view.did, profile: view.profile, organization: view.organization }),
-          ),
-          total: res.repostCount,
-          next: res.cursor,
-        }));
-  return { items: await withHandles(actors), total, cursor: next ?? null };
 }

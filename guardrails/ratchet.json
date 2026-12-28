@@ -1,14 +1,6 @@
 {
   "defensiveParsing": {
-    "src/server/external/views-service.ts": 10,
-    "src/server/hypercerts/views/actors.ts": 14,
-    "src/server/hypercerts/views/badges.ts": 13,
-    "src/server/hypercerts/views/context.ts": 23,
-    "src/server/hypercerts/views/explore.ts": 1,
-    "src/server/hypercerts/views/fields.ts": 13,
-    "src/server/hypercerts/views/places.ts": 8,
-    "src/server/hypercerts/views/receipts.ts": 17,
-    "src/server/hypercerts/views/work.ts": 19
+    "src/server/external/views-service.ts": 10
   },
   "handBuiltWidgets": {
     "src/components/layout/site-search.tsx": 1,
@@ -62,9 +54,8 @@
     "src/server/hypercerts/queries/network-graph.ts": 450,
     "src/server/hypercerts/queries/profile-feed.ts": 650,
     "src/server/hypercerts/queries/sitemap.ts": 450,
-    "src/server/hypercerts/queries/social.ts": 600,
-    "src/server/hypercerts/queries/work.ts": 750,
-    "src/server/hypercerts/queries/workspace-trail.ts": 1000,
+    "src/server/hypercerts/queries/social.ts": 500,
+    "src/server/hypercerts/queries/workspace-history.ts": 1000,
     "src/server/hypercerts/test-accounts/index.ts": 500,
     "src/server/hypercerts/write/repo-reads.ts": 450,
     "src/server/seo/metadata.ts": 450,
@@ -105,7 +96,7 @@
     "src/components/ui/route-tabs.tsx": 1,
     "src/components/workspace/new-group-form.tsx": 1,
     "src/components/workspace/work-projects-view.tsx": 2,
-    "src/components/workspace/workspace-trail.tsx": 1,
+    "src/components/workspace/workspace-history.tsx": 1,
     "src/server/seo/og/card.tsx": 2
   },
   "literalLengths": {
@@ -141,17 +132,17 @@
   "pageReads": {
     "src/actions/settings/bluesky-sync.ts": 1,
     "src/server/groups/cgs-members.ts": 2,
+    "src/server/hypercerts/queries/account-projects.ts": 3,
     "src/server/hypercerts/queries/badges.ts": 2,
     "src/server/hypercerts/queries/explore.ts": 1,
     "src/server/hypercerts/queries/funding.ts": 2,
     "src/server/hypercerts/queries/network-graph.ts": 2,
-    "src/server/hypercerts/queries/social.ts": 1,
-    "src/server/hypercerts/queries/work.ts": 3
+    "src/server/hypercerts/queries/social.ts": 1
   },
   "pagingLoops": {
     "src/server/hypercerts/queries/explore.ts": 1,
     "src/server/hypercerts/queries/sitemap.ts": 3,
-    "src/server/hypercerts/queries/workspace-trail.ts": 1,
+    "src/server/hypercerts/queries/workspace-history.ts": 1,
     "src/server/hypercerts/write/repo-reads.ts": 1
   },
   "rawFetch": {
@@ -160,7 +151,6 @@
     "src/app/api/m/s.js/route.ts": 1,
     "src/components/layout/feedback-dialog.tsx": 1,
     "src/lib/query-keys.ts": 1,
-    "src/server/external/also-on/index.ts": 1,
     "src/server/external/bluesky.ts": 2,
     "src/server/external/geocode.ts": 1,
     "src/server/external/views-service.ts": 1,

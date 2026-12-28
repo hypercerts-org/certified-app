@@ -197,10 +197,10 @@ export async function getGroupAccountStatus(
 }
 
 /** Reads the group account's sign-in email via the unlocked group session. */
-export async function readGroupAccountEmail(groupDid: string): Promise<EmailInfoResult> {
+export async function getGroupAccountEmail(groupDid: string): Promise<EmailInfoResult> {
   return runWithScope(
     { kind: "group", groupDid },
-    "readGroupAccountEmail",
+    "getGroupAccountEmail",
     "Couldn't read the group's email right now.",
     async (scope) => {
       const r = await callElevated(

@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/ui/page-title";
 import { workspaceDid } from "@/components/workspace/workspace-access";
 import { projectHref, workspaceHref } from "@/lib/navigation/routes";
 import { isRkey } from "@/lib/records/validate";
-import { listSavedPlaces } from "@/server/hypercerts/queries";
+import { getSavedPlaces } from "@/server/hypercerts/queries";
 import { projectForEditing } from "@/server/hypercerts/write/record-drafts";
 
 export const metadata: Metadata = { title: "Edit project", robots: { index: false } };
@@ -34,7 +34,7 @@ async function EditProject({ params }: { params: Promise<{ actor: string; rkey: 
       {async (repository) => {
         const [editing, places] = await Promise.all([
           projectForEditing(repository, rkey),
-          listSavedPlaces(did),
+          getSavedPlaces(did),
         ]);
         if (!editing) notFound();
         return (

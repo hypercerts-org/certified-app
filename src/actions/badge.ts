@@ -34,12 +34,10 @@ import {
 import { trackServerEvent } from "@/server/telemetry/analytics";
 
 export type RespondBadgeResult =
-  | { ok: true; response: "accepted" | "rejected"; indexed: boolean }
-  | ActionFailed;
+  { ok: true; response: "accepted" | "rejected"; indexed: boolean } | ActionFailed;
 
 export type CreateBadgeResult =
-  | { ok: true; uri: string; href: string; indexed: boolean }
-  | ActionFailed;
+  { ok: true; uri: string; href: string; indexed: boolean } | ActionFailed;
 
 type BatchAwardBadgeResult =
   | { ok: true; count: number; uris: string[]; indexed: boolean }

@@ -1,4 +1,4 @@
-// Loads the fonts and remote pictures that share images are drawn with.
+// Reads the fonts and remote pictures that share images are drawn with.
 
 import "server-only";
 
@@ -20,8 +20,8 @@ const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/gif"]);
 
 let fontsPromise: Promise<OgFont[]> | null = null;
 
-/** Loads self-hosted Instrument Sans and Geist Mono TTFs once per server process. */
-export function loadOgFonts(): Promise<OgFont[]> {
+/** Reads the self-hosted Instrument Sans and Geist Mono TTFs once per server process. */
+export function readOgFonts(): Promise<OgFont[]> {
   if (!fontsPromise) {
     fontsPromise = Promise.all([
       readFile(join(FONTS_DIR, "InstrumentSans-Regular.ttf")),
@@ -77,13 +77,13 @@ export async function readBoundedBytes(
     reader.releaseLock();
   }
   if (total === 0) return null;
-  const out = new Uint8Array(total);
+  const bytes = new Uint8Array(total);
   let offset = 0;
   for (const chunk of chunks) {
-    out.set(chunk, offset);
+    bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return out.buffer;
+  return bytes.buffer;
 }
 
 /**

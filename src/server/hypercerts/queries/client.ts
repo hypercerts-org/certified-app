@@ -11,7 +11,6 @@ import {
   type XrpcResponseBody,
 } from "@atproto/lex";
 import { type app, org } from "@hypercerts-org/api";
-import { cacheLife, cacheTag } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { isAtUri } from "@/lib/records/validate";
 import { getBlobText } from "@/server/external/blobs";
@@ -19,36 +18,27 @@ import { getPlaceLabel, searchPlaces } from "@/server/external/geocode";
 import { getHandle, getPdsUrl } from "@/server/external/identity";
 import { type ActorCard, locationBlobCid, type Place, toPlace } from "../views";
 
-// Response validation is off for reads. Indexed records come from many authors,
-// and some older ones do not match their lexicon (for example a description
-// missing its $type). With validation on, one such record fails the whole
-// response. Responses are still typed from the lexicons; the view mappers in
-// ../views stay defensive only where the data is known to diverge. Writes
-// should keep strict validation.
 export type BadgeAwardView = app.certified.badge.getBadgeAward.BadgeAwardView;
 export type ActivityView = org.hypercerts.claim.getActivity.ActivityView;
 export type Did = l.DidString;
 export type AtUri = l.AtUriString;
 
 const apiBase = process.env.HYPERCERTS_API_URL ?? "https://api.hypercerts.dev";
-export const api = new Client(
-  (path, init) => {
-    const url = new URL(path, apiBase);
-    // upstream: api-search
-    // HappyView reads form-encoded spaces as literal pluses (TECH-982).
-    // After lex serializes the query, actual plus signs are already %2B.
-    url.search = url.search.replaceAll("+", "%20");
-    return fetch(url, init);
-  },
-  {
-    validateResponse: false,
-    // Nor reject a whole response over one record's malformed blob reference
-    // (a banner whose $link is "[object Object]" failed every page holding it).
-    strictResponseProcessing: false,
-  },
-);
+/**
+ * The Hypercerts API. The client checks every answer against its Lexicon, and
+ * a call whose answer doesn't match fails, so the views can trust the types.
+ */
+export const api = new Client((path, init) => {
+  const url = new URL(path, apiBase);
+  // upstream: api-search
+  // HappyView reads form-encoded spaces as literal pluses (TECH-982).
+  // After lex serializes the query, actual plus signs are already %2B.
+  url.search = url.search.replaceAll("+", "%20");
+  return fetch(url, init);
+});
 
-export const read = () => ({ signal: AbortSignal.timeout(8_000) });
+/** The options every API call gets: it fails after eight seconds. A new timer each time, so call it per request. */
+export const requestOptions = () => ({ signal: AbortSignal.timeout(8_000) });
 
 export const LIST_TYPES = [
   "list:endorsements",
@@ -77,15 +67,15 @@ function notFound(failure: { error: string; message: string }): boolean {
 }
 
 /**
- * One record read by `method` (`options` gives its params), or null when it
+ * One record fetched by `method` (`options` gives its params), or null when it
  * doesn't exist (`notFound`). Any other failure is thrown, so an outage is
  * never cached as absent.
  */
-export async function readOrNull<const M extends Query>(
+export async function fetchOrNull<const M extends Query>(
   method: Main<M>,
   options: XrpcOptions<M>,
 ): Promise<XrpcResponseBody<M> | null> {
-  const result = await api.xrpcSafe(method, { ...options, ...read() });
+  const result = await api.xrpcSafe(method, { ...options, ...requestOptions() });
   if (result.success) return result.body;
   if (notFound(result)) return null;
   throw result;
@@ -94,22 +84,6 @@ export async function readOrNull<const M extends Query>(
 /** Distinct subjects in a stable order, so one set of subjects is one cache entry. */
 export function uniqueSubjects(subjects: string[]): string[] {
   return [...new Set(subjects)].filter(Boolean).sort();
-}
-
-// Public, indexed data: shared by every visitor, refreshed within about a minute.
-// Next.js uses the same profile for the prerendered page and its ISR upgrade.
-export function publicData(tag: string) {
-  cacheLife("public");
-  cacheTag(tag);
-}
-
-/**
- * A record the index doesn't have (yet): kept seconds, not a minute, so one
- * just published or edited shows as soon as the index has it. Call after the
- * read, with the tag already set, instead of `cacheLife("public")`.
- */
-export function missingData() {
-  cacheLife({ stale: 0, revalidate: 2, expire: 5 });
 }
 
 /**
@@ -124,9 +98,9 @@ export function isCollectionView(
 
 /** Splits `items` into slices of at most `size` for batched XRPC calls. */
 export function chunks<T>(items: T[], size = 100): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
-  return out;
+  const batches: T[][] = [];
+  for (let i = 0; i < items.length; i += size) batches.push(items.slice(i, i + size));
+  return batches;
 }
 
 const MAX_WITH_HANDLES = 100;
@@ -136,21 +110,21 @@ export const MAX_BATCH_URIS = 500;
 const BATCH_CONCURRENCY = 5;
 
 /** Runs async `work` over `items` with at most `concurrency` in-flight at once. */
-async function mapBounded<T, R>(
+export async function mapBounded<T, R>(
   items: readonly T[],
   concurrency: number,
   work: (item: T) => Promise<R>,
 ): Promise<R[]> {
-  const out = new Array<R>(items.length);
+  const results = new Array<R>(items.length);
   let next = 0;
   const worker = async () => {
     while (next < items.length) {
       const idx = next++;
-      out[idx] = await work(items[idx]);
+      results[idx] = await work(items[idx]);
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => worker()));
-  return out;
+  return results;
 }
 
 // upstream: api-handles
@@ -201,24 +175,35 @@ function isValidAtUri(uri: string): uri is AtUri {
   return isAtUri(uri) && l.isAtUriString(uri);
 }
 
-/** Fetches up to `MAX_BATCH_URIS` indexed collections by AT-URI in bounded 100-URI chunks. */
-export async function fetchCollectionsByUris(uris: string[]) {
+/** The records `uris` name (each once, `MAX_BATCH_URIS` at most), a hundred per `fetchBatch`. */
+async function fetchByUris<T>(
+  uris: string[],
+  fetchBatch: (batch: AtUri[]) => Promise<T[]>,
+): Promise<T[]> {
   const bounded = [...new Set(uris.filter(isValidAtUri))].slice(0, MAX_BATCH_URIS);
-  if (bounded.length === 0) return [];
-  const pages = await mapBounded(chunks(bounded), BATCH_CONCURRENCY, (batch) =>
-    api.call(org.hypercerts.collection.listCollections, { uris: batch, limit: 100 }, read()),
-  );
-  return pages.flatMap((page) => page.collections);
+  return (await mapBounded(chunks(bounded), BATCH_CONCURRENCY, fetchBatch)).flat();
 }
 
-/** Fetches up to `MAX_BATCH_URIS` indexed activities by AT-URI in bounded 100-URI chunks. */
-export async function fetchActivitiesByUris(uris: string[]) {
-  const bounded = [...new Set(uris.filter(isValidAtUri))].slice(0, MAX_BATCH_URIS);
-  if (bounded.length === 0) return [];
-  const pages = await mapBounded(chunks(bounded), BATCH_CONCURRENCY, (batch) =>
-    api.call(org.hypercerts.claim.listActivities, { uris: batch, limit: 100 }, read()),
-  );
-  return pages.flatMap((page) => page.activities);
+/** The indexed collections among `uris`: projects and lists. */
+export function fetchCollectionsByUris(uris: string[]) {
+  return fetchByUris(uris, async (batch) => {
+    const params = { uris: batch, limit: 100 };
+    const page = await api.call(
+      org.hypercerts.collection.listCollections,
+      params,
+      requestOptions(),
+    );
+    return page.collections;
+  });
+}
+
+/** The indexed activities among `uris`. */
+export function fetchActivitiesByUris(uris: string[]) {
+  return fetchByUris(uris, async (batch) => {
+    const params = { uris: batch, limit: 100 };
+    const page = await api.call(org.hypercerts.claim.listActivities, params, requestOptions());
+    return page.activities;
+  });
 }
 
 /** The same for the cards inside other views (an activity's author, an award's issuer). */

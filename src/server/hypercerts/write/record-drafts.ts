@@ -24,8 +24,7 @@ import { editableTextOf, richTextOf } from "@/lib/records/rich-text";
 import { isDid } from "@/lib/records/validate";
 import { getHandle } from "@/server/external/identity";
 import { getPlace } from "@/server/hypercerts/queries";
-import { imageUrl } from "@/server/hypercerts/views";
-import type { ReadRepository } from "@/server/hypercerts/write/repo-reads";
+import { type ReadRepository, storedImageUrl } from "@/server/hypercerts/write/repo-reads";
 import { logError } from "@/server/telemetry/log";
 
 const MAX_CONTRIBUTOR_HANDLES = 100;
@@ -68,8 +67,8 @@ async function readRecord(
   collectionNsid: l.NsidString,
   rkey: string,
 ): Promise<Stored | null> {
-  const found = await repo.getRecord(collectionNsid, rkey);
-  return found ? { uri: uriOf(repo.did, collectionNsid, rkey), ...found } : null;
+  const record = await repo.getRecord(collectionNsid, rkey);
+  return record ? { uri: uriOf(repo.did, collectionNsid, rkey), ...record } : null;
 }
 
 const readActivity = (repo: ReadRepository, rkey: string) => readRecord(repo, ACTIVITY, rkey);
@@ -318,7 +317,7 @@ export async function activityForEditing(repo: ReadRepository, rkey: string) {
     const handle = handleByDid.get(row.identity);
     return handle ? { ...row, identity: handle } : row;
   });
-  const picture = imageUrl(repo.did, stored.value.image, "card");
+  const picture = storedImageUrl(repo.did, stored.value.image, "card");
   const initial: ActivityDraft = {
     ...fields,
     contributors,
@@ -336,8 +335,8 @@ export async function projectForEditing(repo: ReadRepository, rkey: string) {
   const stored = await readProject(repo, rkey);
   if (!stored) return null;
   const { fields, location, keptDescription, keptDescriptionPreview } = projectFields(stored.value);
-  const avatar = imageUrl(repo.did, stored.value.avatar, "avatar");
-  const picture = imageUrl(repo.did, stored.value.banner, "banner");
+  const avatar = storedImageUrl(repo.did, stored.value.avatar, "avatar");
+  const picture = storedImageUrl(repo.did, stored.value.banner, "banner");
   const initial: ProjectDraft = {
     ...fields,
     avatar: avatar ? { kept: avatar } : null,

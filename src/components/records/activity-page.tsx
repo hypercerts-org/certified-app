@@ -5,8 +5,15 @@
 // and Badges (when it has any), Funding. On the right what stays put: its
 // figures, the projects it is part of, and its identifiers.
 
-import { Card, Eyebrow, Heading, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { notFound } from "next/navigation";
+import {
+  Card,
+  Eyebrow,
+  Heading,
+  IdentityLink,
+  IdentityRow,
+  Skeleton,
+  Text,
+} from "@hypercerts-org/ui-react";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { identityOf } from "@/components/accounts/actor";
@@ -19,21 +26,17 @@ import { ViewablePicture } from "@/components/ui/picture-viewer";
 import { ProfileTabsSkeleton, RouteTabs } from "@/components/ui/route-tabs";
 import { TileSlot } from "@/components/ui/tile-slot";
 import { actorHref } from "@/lib/navigation/routes";
-import { getProjectsWith } from "@/server/hypercerts/queries";
-import type { Contributor } from "@/server/hypercerts/views";
-import { findActivity, withAuthorHandle } from "@/server/routing/record-params";
-
-export type ActivityParams = Promise<{ actor: string; rkey: string }>;
+import { type ActivityDetail, getProjectsWith } from "@/server/hypercerts/queries";
+import { type Contributor, didOf } from "@/server/hypercerts/views";
+import { withAuthorHandle } from "@/server/routing/record-params";
 
 /**
- * The activity these params name, and its pages' base address; else a 404.
- * As the API has it (getActivityRecord): its accounts' cards come without
- * handles, which take outside lookups (AuthorLink and the Contributors tab
- * add them).
+ * The activity and its pages' base address, still loading: the layout looks it
+ * up and decides what a missing one means. Its accounts' cards come without
+ * handles, which take outside lookups (AuthorLink and the Contributors tab add
+ * them).
  */
-export async function activityFrom(params: ActivityParams) {
-  return (await findActivity(await params)) ?? notFound();
-}
+type LoadingActivity = Promise<{ activity: ActivityDetail; uri: string; base: string }>;
 
 const TABS = [
   { label: "Overview", path: "" },
@@ -54,30 +57,50 @@ export function ActivityTabsSkeleton() {
   return <ProfileTabsSkeleton labels={TABS.map((tab) => tab.label)} />;
 }
 
-/** The projects an activity belongs to, as rows. */
+/**
+ * The projects holding an activity, as rows. Only its author's own are what it
+ * is "Part of": any account can publish a project that names the activity, so
+ * another account's goes in a card of its own, by that account's name.
+ */
 async function PartOf({ uri }: { uri: string }) {
   await connection(); // per visit: not in the cached page
   const projects = await getProjectsWith(uri);
-  if (projects.length === 0) return null;
-  return (
-    <Card variant="panel" className="overview-box rail-card">
-      <Heading level={2} size="heading">
-        Part of
-      </Heading>
-      <ul className="context-rows">
-        {projects.map((project) => (
-          <li key={project.uri}>
-            <ProjectRow project={project} />
-          </li>
-        ))}
-      </ul>
-    </Card>
+  const author = didOf(uri);
+  const cards = [
+    { title: "Part of", rows: projects.filter((project) => project.authorDid === author) },
+    { title: "Listed by others", rows: projects.filter((project) => project.authorDid !== author) },
+  ];
+  return cards.map(
+    ({ title, rows }) =>
+      rows.length > 0 && (
+        <Card key={title} variant="panel" className="overview-box rail-card">
+          <Heading level={2} size="heading">
+            {title}
+          </Heading>
+          <ul className="context-rows">
+            {rows.map((project) => (
+              <li key={project.uri}>
+                <ProjectRow project={project} />
+                {project.authorDid !== author && (
+                  <Text as="span" size="body-sm" tone="muted" className="byline">
+                    By{" "}
+                    <IdentityLink
+                      {...identityOf(project.author)}
+                      href={actorHref(project.author)}
+                    />
+                  </Text>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ),
   );
 }
 
 /** The column beside every tab: figures, the projects it is part of, what identifies it. */
-export async function ActivityRail({ params }: { params: ActivityParams }) {
-  const { activity, uri, base } = await activityFrom(params);
+export async function ActivityRail({ loading }: { loading: LoadingActivity }) {
+  const { activity, uri, base } = await loading;
   return (
     <>
       <TileSlot title="In numbers" skeleton={null}>
@@ -90,17 +113,19 @@ export async function ActivityRail({ params }: { params: ActivityParams }) {
         title="Activity"
         uri={uri}
         // The header gives when the work happened, else when it was published.
-        facts={[["Published", activity.period ? activity.createdAt : null]]}
+        facts={[["Published", activity.periodLabel ? activity.createdLabel : null]]}
       />
     </>
   );
 }
 
 /** Title, by whom, when and in what scope; its picture beside, as a blog post's hero. */
-export async function ActivityHeader({ params }: { params: ActivityParams }) {
-  const { activity, uri, base } = await activityFrom(params);
+export async function ActivityHeader({ loading }: { loading: LoadingActivity }) {
+  const { activity, uri, base } = await loading;
   // When, then the work scope, as Explore's rows say them.
-  const meta = [activity.period ?? activity.createdAt, activity.scope].filter(Boolean).join(" · ");
+  const meta = [activity.periodLabel ?? activity.createdLabel, activity.scope]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <header className="activity-head">
       <div className="activity-head-top">

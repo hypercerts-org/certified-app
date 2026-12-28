@@ -10,6 +10,7 @@ import { ChevronDown, ExternalLink } from "@/components/icons";
 import { IntentLink } from "@/components/ui/intent-link";
 import { formatCount } from "@/lib/format";
 import { actorHref } from "@/lib/navigation/routes";
+import { withoutTrailingSlashes } from "@/lib/safe-url";
 import type { AwardedBadge } from "@/server/hypercerts/queries";
 
 type ReactionStatus = "unanswered" | "accepted" | "rejected";
@@ -98,11 +99,11 @@ export function BadgeAwardReactions({ awards }: { awards: AwardedBadge[] }) {
                       </IntentLink>
                     )}
                     <span className="badge-reaction-meta">
-                      {award.awarded}
-                      {award.validUntil &&
+                      {award.awardedLabel}
+                      {award.validUntilLabel &&
                         (award.expired
-                          ? `${award.awarded ? " · " : ""}Expired ${award.validUntil}`
-                          : `${award.awarded ? " · " : ""}Valid until ${award.validUntil}`)}
+                          ? `${award.awardedLabel ? " · " : ""}Expired ${award.validUntilLabel}`
+                          : `${award.awardedLabel ? " · " : ""}Valid until ${award.validUntilLabel}`)}
                     </span>
                   </div>
                   {award.note && (
@@ -117,7 +118,7 @@ export function BadgeAwardReactions({ awards }: { awards: AwardedBadge[] }) {
                       rel="ugc nofollow noopener noreferrer"
                       className="badge-link"
                     >
-                      {award.url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "")}
+                      {withoutTrailingSlashes(award.url.replace(/^https?:\/\/(www\.)?/i, ""))}
                       <ExternalLink size={14} aria-hidden />
                       <span className="visually-hidden"> (opens in a new tab)</span>
                     </a>

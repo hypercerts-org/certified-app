@@ -45,3 +45,14 @@ export function safeUrl(value: unknown, httpsOnly = false): string | null {
 export function domainOf(url: string): string {
   return new URL(url).hostname.replace(/^www\./, "");
 }
+
+/**
+ * `value` without the slashes it ends with. One pass from the end: the regex
+ * `/\/+$/` retries from every slash of a run that isn't at the end, so a
+ * record's URL with a long run of them could stall the render.
+ */
+export function withoutTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "/") end--;
+  return value.slice(0, end);
+}

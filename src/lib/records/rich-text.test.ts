@@ -38,6 +38,21 @@ describe("spansOf", () => {
     expect(spansOf("hi", [facet(5, 9, bold)])).toEqual([{ text: "hi" }]);
   });
 
+  // Records are written by anyone, and their Lexicon doesn't check a text of a
+  // `$type` it doesn't name. Where a number belongs, an object
+  // (`{ "toString": 1 }` in a record's JSON) is no number: an error here fails
+  // every page that shows the record.
+  it("ignores a facet whose offsets aren't numbers, without throwing", () => {
+    const junk = { toString: 1, valueOf: 1 };
+    expect(
+      spansOf("Hello world", [
+        { index: { byteStart: junk, byteEnd: 5 }, features: [bold] },
+        { index: { byteStart: 0, byteEnd: [junk] }, features: [bold] },
+        facet(6, 11, bold),
+      ]),
+    ).toEqual([{ text: "Hello " }, { text: "world", bold: true }]);
+  });
+
   it("lets later overlapping links win and reverts cleanly when they end", () => {
     expect(
       spansOf("abcdef", [
@@ -107,6 +122,31 @@ describe("richTextOf", () => {
       { kind: "paragraph", spans: [{ text: "Body" }] },
       { kind: "list", items: [{ spans: [{ text: "One" }], children: [] }] },
       { kind: "embed", href: "https://video.example/embed/1" },
+    ]);
+  });
+
+  // As for a facet's offsets: a heading's level, a list's first number and a
+  // picture's proportions are left out when they aren't numbers.
+  it("reads a document whose number fields hold objects, without throwing", () => {
+    const junk = { toString: 1, valueOf: 1 };
+    const did = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
+    const cid = "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku";
+    const url = "https://video.example/embed/1";
+    const children = [{ content: { $type: "pub.leaflet.blocks.text", plaintext: "One" } }];
+    const aspectRatio = { width: junk, height: [junk] };
+    const doc = {
+      blocks: [
+        { block: { $type: "pub.leaflet.blocks.header", level: junk, plaintext: "Title" } },
+        { block: { $type: "pub.leaflet.blocks.orderedList", startIndex: junk, children } },
+        { block: { $type: "pub.leaflet.blocks.iframe", url, aspectRatio } },
+        { block: { $type: "pub.leaflet.blocks.image", image: { ref: cid }, aspectRatio } },
+      ],
+    };
+    expect(richTextOf(doc, did)).toEqual([
+      { kind: "heading", level: 3, spans: [{ text: "Title" }] },
+      { kind: "orderedList", items: [{ spans: [{ text: "One" }], children: [] }] },
+      { kind: "embed", href: url },
+      { kind: "image", src: expect.stringContaining(cid) },
     ]);
   });
 

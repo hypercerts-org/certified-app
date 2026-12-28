@@ -14,7 +14,7 @@ import { toast } from "sonner";
 import { lockAccountSession, unlockAccountSession } from "@/actions/settings/account";
 import {
   createPersonalAppPassword,
-  listPersonalAppPasswords,
+  getPersonalAppPasswords,
   revokePersonalAppPassword,
 } from "@/actions/settings/app-password";
 import type { AppPasswordInfo, CreatedAppPassword } from "@/actions/settings/types";
@@ -64,7 +64,7 @@ export function AppPasswordsRow() {
   const refresh = useCallback(async () => {
     setLoadError(null);
     try {
-      const res = await listPersonalAppPasswords();
+      const res = await getPersonalAppPasswords();
       if (!res.ok) {
         if (res.locked) {
           goLocked();

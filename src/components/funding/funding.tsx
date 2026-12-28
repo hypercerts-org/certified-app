@@ -8,12 +8,8 @@ import { skeletonSlots } from "@/components/records/cards";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/ui/route-tabs";
 import { StatRow } from "@/components/ui/stat-row";
 import { formatCount } from "@/lib/format";
-import {
-  getFundingSummary,
-  listReceiptsPage,
-  type ReceiptFilter,
-} from "@/server/hypercerts/queries";
-import { profileActor } from "@/server/routing/profile-route";
+import { getFundingSummary, getReceipts, type ReceiptFilter } from "@/server/hypercerts/queries";
+import type { Profile } from "@/server/routing/profile-route";
 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
@@ -42,9 +38,23 @@ async function FundingStats({
   omit: LedgerOmit[];
 }) {
   const summary = await summaryPromise;
-  if (summary.gifts === 0 && summary.recipientOnlyGifts === 0) return null;
+  // Self-reported figures, kept out of the headline: what the sender recorded
+  // itself on given views, what only the recipient recorded on received ones.
+  const selfReported =
+    summary.senderRecordedGifts > 0
+      ? {
+          label: "Recorded by sender",
+          gifts: summary.senderRecordedGifts,
+          totals: summary.senderRecordedTotals,
+        }
+      : {
+          label: "Recorded by recipient only",
+          gifts: summary.recipientOnlyGifts,
+          totals: summary.recipientOnlyTotals,
+        };
+  if (summary.gifts === 0 && selfReported.gifts === 0) return null;
   const [main, ...others] = summary.totals;
-  const [selfMain, ...selfOthers] = summary.recipientOnlyTotals;
+  const [selfMain, ...selfOthers] = selfReported.totals;
   const plus = summary.capped ? "+" : "";
   const count = (n: number) => `${formatCount(n)}${plus}`;
   const headlineLabel =
@@ -90,17 +100,17 @@ async function FundingStats({
           )}
         </>
       )}
-      {summary.recipientOnlyGifts > 0 && (
+      {selfReported.gifts > 0 && (
         <>
           <Stat
-            value={selfMain ? `${selfMain.amount}${plus}` : count(summary.recipientOnlyGifts)}
-            label="Recorded by recipient only"
+            value={selfMain ? `${selfMain.amount}${plus}` : count(selfReported.gifts)}
+            label={selfReported.label}
           />
           {selfOthers.map((total) => (
             <Stat
               key={`self-${total.currency}`}
               value={`${total.amount}${plus}`}
-              label={`Recorded by recipient only in ${total.currency}`}
+              label={`${selfReported.label} in ${total.currency}`}
             />
           ))}
         </>
@@ -125,7 +135,7 @@ function FundingStatsSkeleton() {
  * figures load on their own: adding up a large account takes a while, and
  * the ledger needn't wait for it.
  */
-export async function Funding({
+async function Funding({
   filter,
   label,
   omit,
@@ -140,7 +150,7 @@ export async function Funding({
   // don't wait on a sequential round trip; slow ones still stream via Suspense.
   const summary = getFundingSummary(filter);
   summary.catch(() => {});
-  const first = await listReceiptsPage(filter);
+  const first = await getReceipts(filter);
   return (
     <div className="funding">
       {first.items.length > 0 && (
@@ -171,6 +181,16 @@ export function FundingSkeleton() {
   );
 }
 
+/**
+ * The funding recorded for a project or activity. Every row is for it, to its
+ * organization: neither is repeated.
+ */
+export function RecordFunding({ uri }: { uri: string }) {
+  return (
+    <Funding filter={{ for: uri }} label="Received" omit={["to", "for"]} empty="No funding yet" />
+  );
+}
+
 type Which = "received" | "given";
 
 const FUNDING_TABS: Record<Which, { label: string; path: string }> = {
@@ -183,13 +203,13 @@ const FUNDING_TABS: Record<Which, { label: string; path: string }> = {
  * and what it gave.
  */
 export async function ProfileFunding({
-  params,
+  loading,
   which,
 }: {
-  params: Promise<{ actor: string }>;
+  loading: Promise<Profile>;
   which: Which;
 }) {
-  const { actor, base } = await profileActor(params);
+  const { actor, base } = await loading;
   const did = actor.did;
   return (
     <div className="profile-list-page funding-page">

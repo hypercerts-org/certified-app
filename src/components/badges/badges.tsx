@@ -14,6 +14,7 @@ import { IntentLink } from "@/components/ui/intent-link";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/ui/route-tabs";
 import { formatCount } from "@/lib/format";
 import { actorHref, badgeHref } from "@/lib/navigation/routes";
+import { withoutTrailingSlashes } from "@/lib/safe-url";
 import {
   getAcceptedBadgeCount,
   getBadges,
@@ -23,7 +24,7 @@ import {
   getUnclaimedBadgeCount,
 } from "@/server/hypercerts/queries";
 import type { BadgeCard, BadgeDetail } from "@/server/hypercerts/views";
-import { profileActor } from "@/server/routing/profile-route";
+import type { Profile } from "@/server/routing/profile-route";
 
 /** A badge's icon, or a generic one. `large` on the badge's own page. */
 export function BadgeIcon({
@@ -109,11 +110,11 @@ export function BadgeList<T extends BadgeCard>({
                   From <Issuer badge={badge} />
                 </>
               )}
-              {badge.awarded && ` · ${badge.awarded}`}
-              {badge.validUntil &&
+              {badge.awardedLabel && ` · ${badge.awardedLabel}`}
+              {badge.validUntilLabel &&
                 (badge.expired
-                  ? ` · Expired ${badge.validUntil}`
-                  : ` · Valid until ${badge.validUntil}`)}
+                  ? ` · Expired ${badge.validUntilLabel}`
+                  : ` · Valid until ${badge.validUntilLabel}`)}
             </p>
             {(badge.note ?? badge.description) && (
               <p className="badge-note" dir="auto">
@@ -127,7 +128,7 @@ export function BadgeList<T extends BadgeCard>({
                 rel="ugc nofollow noopener noreferrer"
                 className="badge-link"
               >
-                {badge.url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/+$/, "")}
+                {withoutTrailingSlashes(badge.url.replace(/^https?:\/\/(www\.)?/i, ""))}
                 <ExternalLink size={14} aria-hidden />
                 <span className="visually-hidden"> (opens in a new tab)</span>
               </a>
@@ -210,13 +211,13 @@ const BADGE_TABS: Record<Which, { label: string; path: string }> = {
  * - Issued: badges the account defined for others.
  */
 export async function ProfileBadges({
-  params,
+  loading,
   which,
 }: {
-  params: Promise<{ actor: string }>;
+  loading: Promise<Profile>;
   which: Which;
 }) {
-  const { actor, base } = await profileActor(params);
+  const { actor, base } = await loading;
   let receivedBadges: BadgeCard[] = [];
   let issuedBadges: BadgeDetail[] = [];
   let counts: Record<Which, number>;

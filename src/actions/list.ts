@@ -45,9 +45,9 @@ import {
   awardedBadgeUri,
   findEndorsementDefinition,
   type ReadRepository,
+  readPublicRecord,
   readRepositoryFor,
   resolveAccountProfileRef,
-  resolvePublicRecord,
 } from "@/server/hypercerts/write/repo-reads";
 import { parseTarget } from "@/server/hypercerts/write/resolve-target";
 import { editFailureReason, sdkContext, writeTo } from "@/server/hypercerts/write/sdk";
@@ -93,11 +93,9 @@ export type AddListItemsResult =
     }
   | ListActionFailed;
 export type RemoveListItemsResult =
-  | { ok: true; removed: number; indexed: boolean }
-  | ListActionFailed;
+  { ok: true; removed: number; indexed: boolean } | ListActionFailed;
 type RemoveAndDeleteEndorsementsResult =
-  | { ok: true; removed: number; deleted: number; indexed: boolean }
-  | ListActionFailed;
+  { ok: true; removed: number; deleted: number; indexed: boolean } | ListActionFailed;
 export type DeleteListResult = { ok: true; href: string; indexed: boolean } | ListActionFailed;
 
 export type ListMembershipRow = {
@@ -110,11 +108,9 @@ export type ListMembershipRow = {
 
 export type ListsForItemResult = { ok: true; lists: ListMembershipRow[] } | ListActionFailed;
 export type ToggleListItemResult =
-  | { ok: true; included: boolean; indexed: boolean }
-  | ListActionFailed;
+  { ok: true; included: boolean; indexed: boolean } | ListActionFailed;
 export type CreateListWithItemResult =
-  | { ok: true; list: ListMembershipRow; indexed: boolean }
-  | ListActionFailed;
+  { ok: true; list: ListMembershipRow; indexed: boolean } | ListActionFailed;
 
 function listUri(repo: string, rkey: string) {
   return `at://${repo}/${COLLECTION}/${rkey}`;
@@ -192,7 +188,7 @@ async function resolveTargetForList(
   const resolved =
     kind === "Accounts"
       ? await resolveAccountProfileRef(target as l.DidString)
-      : await resolvePublicRecord(target);
+      : await readPublicRecord(target);
   if (!resolved) {
     return invalidInput("This item couldn't be resolved.");
   }
@@ -251,9 +247,9 @@ export async function editList(
 
   return withListAccess(repo, "update the list", "edit list", async (session, repoDid) => {
     const repository = await readRepositoryFor(session, repoDid);
-    const found = await listToEdit(repository, rkey);
-    if (!found.ok) return found;
-    const { list: current } = found;
+    const editable = await listToEdit(repository, rkey);
+    if (!editable.ok) return editable;
+    const { list: current } = editable;
 
     const uri = listUri(repoDid, rkey);
     const saved = await updateCollection(
@@ -281,11 +277,11 @@ export async function editList(
 async function resolveLine(line: string) {
   const parsed = parseTarget(line);
   if (!parsed) return null;
-  if (parsed.kind === "uri") return resolvePublicRecord(parsed.uri);
+  if (parsed.kind === "uri") return readPublicRecord(parsed.uri);
   if (parsed.kind === "record-path") {
     const did = isDid(parsed.actor) ? parsed.actor : await getDid(parsed.actor);
     if (!did) return null;
-    return resolvePublicRecord(`at://${did}/${parsed.collection}/${parsed.rkey}`);
+    return readPublicRecord(`at://${did}/${parsed.collection}/${parsed.rkey}`);
   }
   const did = parsed.kind === "did" ? parsed.did : await getDid(parsed.handle);
   if (!did) return null;
@@ -432,9 +428,9 @@ export async function addListItems(
     if (cleaned.length === 0) return invalidInput("Paste at least one item.");
 
     const repository = await readRepositoryFor(session, repoDid);
-    const found = await listToEdit(repository, rkey);
-    if (!found.ok) return found;
-    const { list } = found;
+    const editable = await listToEdit(repository, rkey);
+    if (!editable.ok) return editable;
+    const { list } = editable;
 
     const isEndorsementList = list.value.type === "list:endorsements";
     const accountEntries: {
@@ -546,9 +542,9 @@ export async function removeListItems(
 
   return withListAccess(repo, "remove items", "remove list items", async (session, repoDid) => {
     const repository = await readRepositoryFor(session, repoDid);
-    const found = await listToEdit(repository, rkey);
-    if (!found.ok) return found;
-    const { list: current } = found;
+    const editable = await listToEdit(repository, rkey);
+    if (!editable.ok) return editable;
+    const { list: current } = editable;
 
     const uri = listUri(repoDid, rkey);
     const result = await removeCollectionItems(

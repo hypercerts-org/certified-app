@@ -16,14 +16,7 @@ export type IconArchetype = "trust-ne" | "aperture" | "floating" | "stroke";
 
 /** Functional grouping for catalog browsing and AI discovery. */
 export type IconCategory =
-  | "navigation"
-  | "domain"
-  | "arrows"
-  | "actions"
-  | "communication"
-  | "status"
-  | "media"
-  | "editor";
+  "navigation" | "domain" | "arrows" | "actions" | "communication" | "status" | "media" | "editor";
 
 /** Props accepted by every Certified icon component (drop-in compatible with Lucide). */
 export interface CertifiedIconProps extends Omit<SVGProps<SVGSVGElement>, "ref"> {

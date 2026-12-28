@@ -116,8 +116,7 @@ export type SaveActivityResult =
   | { ok: false; message: string; fields?: Record<string, string> };
 
 export type DeleteActivityResult =
-  | { ok: true; href: string; indexed: boolean }
-  | { ok: false; message: string };
+  { ok: true; href: string; indexed: boolean } | { ok: false; message: string };
 
 const activitySchema = org.hypercerts.claim.activity;
 const check = checkField;

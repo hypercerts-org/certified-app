@@ -9,7 +9,7 @@ import { SignInAgain } from "@/components/accounts/sign-out-form";
 import { PageHeader } from "@/components/ui/page-title";
 import { nameOf } from "@/lib/format";
 import { actorHref, groupSettingsHref } from "@/lib/navigation/routes";
-import { isDid, safeDecode, signInHref } from "@/lib/records/validate";
+import { isDid, isHandle, safeDecode, signInHref } from "@/lib/records/validate";
 import { CERTIFIED_PDS_URL } from "@/server/auth/config";
 import { getUser, readOAuthSession, SessionUnavailableError, type User } from "@/server/auth/dal";
 import { callOAuthPds } from "@/server/auth/elevated-session";
@@ -17,7 +17,7 @@ import { getDid, getHandle } from "@/server/external/identity";
 import { getOwnershipTransferStatus, type OwnershipTransferStatus } from "@/server/groups/cgs";
 import type { Membership } from "@/server/groups/cgs-members";
 import { getGroupMembers, getMemberships } from "@/server/groups/memberships";
-import { type GroupMemberRow, hydrateGroupMembers } from "@/server/groups/organizations";
+import { type GroupMemberRow, withActorCards } from "@/server/groups/organizations";
 import { getActor } from "@/server/hypercerts/queries";
 import { logError } from "@/server/telemetry/log";
 import { SettingsRowsSkeleton, SettingsSection } from "./settings-frame";
@@ -165,10 +165,14 @@ export const readPersonalAccountDetails = cache(async (session: OAuthSession, di
 // Group Settings Access (`/[actor]/settings/*`)
 // ---------------------------------------------------------------------------
 
-export async function resolveGroupParam(rawParam: string): Promise<l.DidString> {
+export async function resolveGroupParam(rawParam: string, subpath = ""): Promise<l.DidString> {
   const decoded = safeDecode(rawParam);
   if (!decoded) notFound();
   if (isDid(decoded)) return decoded as l.DidString;
+  if (!isHandle(decoded)) notFound();
+  // Resolving a handle calls DNS, the handle's domain and the DID's directory,
+  // and a failed lookup isn't cached: only for a signed-in visitor.
+  if (!(await getUser())) redirect(signInHref(`/${decoded}/settings${subpath}`));
   const resolved = await getDid(decoded);
   if (!resolved || !isDid(resolved)) notFound();
   return resolved as l.DidString;
@@ -196,7 +200,7 @@ export type GroupAccess =
     }
   | GroupAccessDenied;
 
-function resolveGroupMembership(
+function findGroupMembership(
   groupDid: l.DidString,
   user: User,
   membershipsResult:
@@ -250,7 +254,7 @@ export const groupSettingsLayoutAccess = cache(async (groupDid: l.DidString) => 
     "[group-settings] memberships failed",
     { groupDid },
   );
-  return resolveGroupMembership(groupDid, user, membershipsResult);
+  return findGroupMembership(groupDid, user, membershipsResult);
 });
 
 const groupSettingsAccess = cache(async (groupDid: l.DidString): Promise<GroupAccess> => {
@@ -266,7 +270,7 @@ const groupSettingsAccess = cache(async (groupDid: l.DidString): Promise<GroupAc
   if (!session) return { status: "signed-out", groupDid };
   if (session === "expired") return { status: "expired", groupDid };
 
-  const member = resolveGroupMembership(groupDid, user, membershipsResult);
+  const member = findGroupMembership(groupDid, user, membershipsResult);
   if (member.status !== "ok") return member;
   return { ...member, session, pdsDomain: PDS_DOMAIN() };
 });
@@ -278,7 +282,7 @@ export async function requireGroupSettings(
 ): Promise<
   (Extract<GroupAccess, { status: "ok" }> & { ok: true }) | { ok: false; fallback: ReactNode }
 > {
-  const groupDid = await resolveGroupParam((await params).actor);
+  const groupDid = await resolveGroupParam((await params).actor, subpath);
   const path = `${groupSettingsHref(groupDid)}${subpath}`;
   const access = await groupSettingsAccess(groupDid);
   if (access.status === "signed-out") redirect(signInHref(path));
@@ -299,7 +303,7 @@ export async function requireGroupSettings(
  * OAuth session during SSR (Appearance, Bluesky sync).
  */
 export async function requireGroupPage(params: Promise<{ actor: string }>, subpath = "") {
-  const groupDid = await resolveGroupParam((await params).actor);
+  const groupDid = await resolveGroupParam((await params).actor, subpath);
   const path = `${groupSettingsHref(groupDid)}${subpath}`;
   const access = await groupSettingsLayoutAccess(groupDid);
   if (access.status === "signed-out") redirect(signInHref(path));
@@ -330,7 +334,7 @@ export const loadGroupMembers = cache(async (groupDid: l.DidString): Promise<Gro
     logError("[group-settings] members failed", err, { groupDid });
     return null;
   });
-  return hydrateGroupMembers(Array.isArray(raw) ? raw : []);
+  return withActorCards(Array.isArray(raw) ? raw : []);
 });
 
 /** Pending ownership transfer status for `groupDid`, cached per request. */
