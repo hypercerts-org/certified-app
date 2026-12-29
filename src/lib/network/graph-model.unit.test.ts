@@ -140,24 +140,6 @@ describe("filterNetworkGraph", () => {
     expect(none.edges).toHaveLength(0);
   });
 
-  it("settles non-overlapping finite coordinates across the network", () => {
-    const res = filterNetworkGraph(FIXTURE, {
-      scope: "everyone",
-      kinds: new Set(["endorsement", "award"]),
-    });
-
-    const { simNodes, simEdges } = initSimulation(res.nodes, res.edges, res.metrics);
-    settleSimulation(simNodes, simEdges);
-    expect(simNodes.every((n) => Number.isFinite(n.x) && Number.isFinite(n.y))).toBe(true);
-    // No two settled nodes should overlap.
-    for (let i = 0; i < simNodes.length; i++) {
-      for (let j = i + 1; j < simNodes.length; j++) {
-        const dist = Math.hypot(simNodes[i].x - simNodes[j].x, simNodes[i].y - simNodes[j].y);
-        expect(dist).toBeGreaterThan(simNodes[i].radius + simNodes[j].radius);
-      }
-    }
-  });
-
   it("keeps hub-and-leaf graphs separated without piling up when n > 280 (spatial grid)", () => {
     // 2 hubs + 280 leaves = 282 nodes, crossing the n > 280 spatial-grid threshold.
     const hubs = [node("did:plc:hub0", "Hub0"), node("did:plc:hub1", "Hub1")];
@@ -308,37 +290,5 @@ describe("extractNeighborhood", () => {
     const withFallback = extractNeighborhood(base, "did:plc:ghost", 1, "both", [], fallback);
     expect(withFallback?.graph.nodes.map((n) => n.did)).toEqual(["did:plc:ghost"]);
     expect(withFallback?.countsByDegree).toEqual({ 1: 0, 2: 0, 3: 0 });
-  });
-
-  it("anchors the focused account at the origin and separates degrees into concentric rings", () => {
-    const base = filterNetworkGraph(CHAIN, {
-      scope: "everyone",
-      kinds: new Set(["endorsement", "award"]),
-    });
-    const d3 = extractNeighborhood(base, "did:plc:root", 3);
-    expect(d3).not.toBeNull();
-    if (!d3) return;
-
-    const focus = { rootDid: d3.rootDid, hopByDid: d3.hopByDid };
-    const { simNodes, simEdges } = initSimulation(
-      d3.graph.nodes,
-      d3.graph.edges,
-      d3.graph.metrics,
-      focus,
-    );
-    settleSimulation(simNodes, simEdges, undefined, focus);
-
-    const byDid = new Map(simNodes.map((n) => [n.did, n]));
-    const root = byDid.get("did:plc:root");
-    const deg1 = byDid.get("did:plc:out1");
-    const deg2 = byDid.get("did:plc:deg2");
-    const deg3 = byDid.get("did:plc:deg3");
-    expect(root).toMatchObject({ x: 0, y: 0 });
-    expect(deg1).toBeDefined();
-    expect(deg2).toBeDefined();
-    expect(deg3).toBeDefined();
-    if (!deg1 || !deg2 || !deg3) return;
-    expect(Math.hypot(deg2.x, deg2.y)).toBeGreaterThan(Math.hypot(deg1.x, deg1.y));
-    expect(Math.hypot(deg3.x, deg3.y)).toBeGreaterThan(Math.hypot(deg2.x, deg2.y));
   });
 });

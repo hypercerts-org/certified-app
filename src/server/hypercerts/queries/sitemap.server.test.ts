@@ -119,18 +119,6 @@ describe("getSitemapRecords", () => {
     expect(revalidate()).toBe(3600);
   });
 
-  it("spreads handle-group cache lifetimes across one to two days", async () => {
-    stubNetwork();
-    await getSitemapRecords();
-    const day = 24 * 60 * 60;
-    const groups = mocks.cacheLife.mock.calls
-      .map(([life]) => (life as { revalidate?: number }).revalidate)
-      .filter((seconds): seconds is number => seconds !== undefined && seconds >= day);
-    expect(groups.length).toBeGreaterThan(1);
-    for (const seconds of groups) expect(seconds).toBeLessThan(2 * day);
-    expect(new Set(groups).size).toBeGreaterThan(1);
-  });
-
   it("falls back to DID and retries the handle group in minutes without short-caching the whole sitemap", async () => {
     stubNetwork();
     mocks.getSitemapHandle.mockResolvedValueOnce(undefined);

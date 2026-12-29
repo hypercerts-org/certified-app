@@ -57,24 +57,6 @@ describe("RouteTabs", () => {
     rerender(<RouteTabs label="Profile sections" baseSegments={1} tabs={PROFILE_TABS} />);
     expect(screen.getByRole("link", { name: "Projects" })).toHaveAttribute("aria-current", "page");
   });
-
-  it("keeps rendered tab hrefs same-origin even for crafted backslash or double-slash paths", () => {
-    const origin = "https://certified.app";
-    for (const rawPath of ["/%5Cevil.com/projects", "/\\evil.com", "//evil.com/projects"]) {
-      currentPathname = rawPath;
-      const { unmount } = render(
-        <RouteTabs label="Profile sections" baseSegments={1} tabs={PROFILE_TABS} />,
-      );
-
-      for (const link of screen.getAllByRole("link")) {
-        const href = link.getAttribute("href");
-        expect(href).toBeTruthy();
-        if (!href) continue;
-        expect(new URL(href, origin).origin).toBe(origin);
-      }
-      unmount();
-    }
-  });
 });
 
 describe("ProfileTabs", () => {

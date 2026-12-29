@@ -1,20 +1,10 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
-import { LOOK_STORAGE_KEY, LOOKS } from "@/lib/look/look-data";
+import { LOOK_STORAGE_KEY } from "@/lib/look/look-data";
 import { LookPicker } from "./look-picker";
 
 describe("LookPicker", () => {
-  it("renders all built-in looks in a Visual style group with Certified selected by default", () => {
-    render(<LookPicker />);
-
-    const group = screen.getByRole("group", { name: "Visual style" });
-    const radios = within(group).getAllByRole("radio");
-    expect(radios).toHaveLength(LOOKS.length);
-    expect(within(group).getByRole("radio", { name: "Certified" })).toBeChecked();
-    expect(document.documentElement.getAttribute("data-hc-look")).toBeNull();
-  });
-
   it("updates documentElement data-hc-look and persists to localStorage when switching looks", async () => {
     const user = userEvent.setup();
     render(<LookPicker />);

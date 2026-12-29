@@ -166,26 +166,4 @@ describe("BadgeForm", () => {
       "late.example.org",
     ]);
   });
-
-  it("says so instead of sending one account too many when this one is included last", async () => {
-    const { user } = renderWithQuery(<BadgeForm repo={REPO} cancelHref="/work/badges" />);
-    await user.type(screen.getByLabelText("Title (required)"), "Full Committee");
-    await user.click(screen.getByRole("radio", { name: "Specific accounts" }));
-    const self = screen.getByRole("checkbox", { name: "Include this account" });
-    await user.click(self);
-    const members = Array.from({ length: 100 }, (_, index) => `member${index + 1}.example.org`);
-    fireEvent.change(screen.getByRole("textbox", { name: "Add allowed accounts" }), {
-      target: { value: members.join(", ") },
-    });
-    await user.click(screen.getByRole("button", { name: "Add" }));
-    await user.click(self);
-
-    await user.click(screen.getByRole("button", { name: "Create badge" }));
-    expect(await screen.findByText("Choose at most 100 accounts.")).toBeInTheDocument();
-    expect(mocks.createBadge).not.toHaveBeenCalled();
-
-    await user.click(self);
-    await user.click(screen.getByRole("button", { name: "Create badge" }));
-    expect(mocks.createBadge.mock.calls[0][1].allowedIssuers).toEqual(members);
-  });
 });

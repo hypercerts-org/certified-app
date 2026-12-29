@@ -5,7 +5,6 @@ import type { FeedEngagement, NetworkFeedEntry } from "@/lib/records/feed-groupi
 import {
   chunkNewSubjects,
   commentsBatchQuery,
-  HttpError,
   queryKeys,
   reactionsBatchQuery,
   toEventBatchData,
@@ -48,20 +47,6 @@ const feedEntry = (uri: string, eng?: FeedEngagement): NetworkFeedEntry => ({
   dateLabel: "Jun 15, 2026",
   createdAt: FIXED_NOW_ISO,
   engagement: eng,
-});
-
-describe("HttpError", () => {
-  it("preserves HTTP status and message on Error instances", () => {
-    const defaultErr = new HttpError(409);
-    expect(defaultErr).toBeInstanceOf(Error);
-    expect(defaultErr.name).toBe("HttpError");
-    expect(defaultErr.status).toBe(409);
-    expect(defaultErr.message).toBe("Request failed (409)");
-
-    const customErr = new HttpError(404, "Not found");
-    expect(customErr.status).toBe(404);
-    expect(customErr.message).toBe("Not found");
-  });
 });
 
 describe("chunkNewSubjects", () => {

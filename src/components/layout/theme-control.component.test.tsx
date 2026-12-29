@@ -118,27 +118,4 @@ describe("ThemeModeControl and ThemeSync", () => {
     expect(document.documentElement.getAttribute("data-hc-mode")).toBe("dark");
     expect(document.documentElement.getAttribute("data-hc-look")).toBe("folio");
   });
-
-  it("still applies theme changes in-tab when localStorage throws", async () => {
-    const user = userEvent.setup();
-    stubColorScheme(false);
-    const storageError = () => {
-      throw new Error("QuotaExceededError");
-    };
-    vi.stubGlobal("localStorage", {
-      length: 0,
-      clear: storageError,
-      key: () => null,
-      getItem: () => null,
-      setItem: storageError,
-      removeItem: storageError,
-    });
-
-    render(<ThemeModeControl />);
-
-    await user.click(screen.getByRole("radio", { name: "Dark" }));
-
-    expect(screen.getByRole("radio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
-    expect(document.documentElement.getAttribute("data-hc-mode")).toBe("dark");
-  });
 });

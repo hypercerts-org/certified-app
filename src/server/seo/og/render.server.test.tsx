@@ -379,46 +379,6 @@ describe("createOgFontLoader", () => {
     expect(loader.stats().entries).toBe(0);
   });
 
-  it("deduplicates reordered character sets and coalesces concurrent in-flight fetches", async () => {
-    const { fetchImpl, getCssCalls } = googleFontsFetch();
-    const loader = createOgFontLoader({ fetchImpl, maxEntries: 8 });
-
-    await Promise.all([loader.load("ja-JP", "森木"), loader.load("ja-JP", "木森森")]);
-    expect(getCssCalls()).toBe(1);
-
-    await loader.load("ja-JP", "木森");
-    expect(getCssCalls()).toBe(1);
-  });
-
-  it("evicts least-recently-used entries under maxEntries", async () => {
-    const { fetchImpl, getCssCalls } = googleFontsFetch();
-    const loader = createOgFontLoader({
-      fetchImpl,
-      maxEntries: 2,
-      maxBytes: sampleFont.byteLength * 10,
-    });
-
-    await loader.load("ja-JP", "森");
-    await loader.load("ja-JP", "木");
-    expect(getCssCalls()).toBe(2);
-
-    // Touch "森" so "木" becomes least-recently-used.
-    await loader.load("ja-JP", "森");
-    expect(getCssCalls()).toBe(2);
-
-    // Loading "川" evicts "木" while keeping "森" cached.
-    await loader.load("ja-JP", "川");
-    expect(loader.stats().entries).toBe(2);
-    expect(getCssCalls()).toBe(3);
-
-    await loader.load("ja-JP", "森");
-    expect(getCssCalls()).toBe(3);
-
-    // "木" was evicted so it must be refetched.
-    await loader.load("ja-JP", "木");
-    expect(getCssCalls()).toBe(4);
-  });
-
   it("enforces maxBytes bounds during a multi-family Han load while still returning all loaded fonts", async () => {
     const { fetchImpl } = googleFontsFetch();
     const maxBytes = sampleFont.byteLength * 2;

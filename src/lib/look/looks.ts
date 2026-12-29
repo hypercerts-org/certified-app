@@ -50,7 +50,7 @@ export function currentLook(): LookId {
 }
 
 /** Apply a built-in look to the document and persist it in this browser. */
-export function applyLook(id: LookId) {
+function applyLook(id: LookId) {
   setDocumentLook(id);
   try {
     if (id === DEFAULT_LOOK) window.localStorage.removeItem(LOOK_STORAGE_KEY);

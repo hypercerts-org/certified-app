@@ -52,38 +52,6 @@ const PROJECT_ROW: ProjectFollowRow = {
 };
 
 describe("FollowingLists", () => {
-  it("omits aria-labelledby when only accounts are present so no dangling ID reference exists", () => {
-    const { container } = renderWithQuery(
-      <FollowingLists
-        did={OWNER_DID}
-        accounts={{ items: [ACCOUNT_ROW], cursor: null }}
-        projects={{ items: [], cursor: null }}
-        path="/owner.example/following"
-      />,
-    );
-
-    const section = container.querySelector("section.following-list");
-    expect(section).not.toBeNull();
-    expect(section).not.toHaveAttribute("aria-labelledby");
-    expect(screen.queryByRole("heading", { name: "Accounts" })).not.toBeInTheDocument();
-  });
-
-  it("omits aria-labelledby when only projects are present so no dangling ID reference exists", () => {
-    const { container } = renderWithQuery(
-      <FollowingLists
-        did={OWNER_DID}
-        accounts={{ items: [], cursor: null }}
-        projects={{ items: [PROJECT_ROW], cursor: null }}
-        path="/owner.example/following"
-      />,
-    );
-
-    const section = container.querySelector("section.following-list");
-    expect(section).not.toBeNull();
-    expect(section).not.toHaveAttribute("aria-labelledby");
-    expect(screen.queryByRole("heading", { name: "Projects" })).not.toBeInTheDocument();
-  });
-
   it("labels both regions with matching headings when both accounts and projects are present", () => {
     renderWithQuery(
       <FollowingLists

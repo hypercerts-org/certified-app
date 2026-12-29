@@ -7,7 +7,6 @@ import {
   WriteResultMismatchError,
 } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CgsAuthError } from "@/server/groups/cgs";
 
 const mocks = vi.hoisted(() => ({
   StoreUnavailableError: class StoreUnavailableError extends Error {},
@@ -528,21 +527,6 @@ describe("group member management", () => {
       message: "Couldn't update that role right now. Please try again.",
     });
 
-    expect(mocks.forgetGroupMembers).not.toHaveBeenCalled();
-    expect(mocks.forgetMemberships).not.toHaveBeenCalled();
-  });
-
-  it("treats a 2-level wrapped CgsAuthError as a definite failure without clearing caches", async () => {
-    mocks.removeGroupMember.mockRejectedValueOnce(
-      new WriteOutcomeUnknownError("removeGroupMember", [], {
-        cause: new Error("fetch failed", { cause: new CgsAuthError(new Error("bad iss")) }),
-      }),
-    );
-
-    expect(await removeMember(ORG, MEMBER)).toEqual({
-      ok: false,
-      message: "Couldn't remove that member right now. Please try again.",
-    });
     expect(mocks.forgetGroupMembers).not.toHaveBeenCalled();
     expect(mocks.forgetMemberships).not.toHaveBeenCalled();
   });

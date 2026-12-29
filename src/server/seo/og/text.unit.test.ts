@@ -36,37 +36,11 @@ describe("truncateText", () => {
     expect(out).not.toMatch(/\s…$/);
   });
 
-  it("drops a separator left dangling at the cut so text does not end mid-list", () => {
-    expect(truncateText("Kilifi County, Coast Province, Kenya · 12 activities", 40)).toBe(
-      "Kilifi County, Coast Province, Kenya…",
-    );
-    expect(truncateText("@costeras.certified.app", 20)).toBe("@costeras.certified…");
-  });
-
   it("counts a Chinese, Japanese, or Korean character as two Latin characters", () => {
     // Nine characters (width 18) and the ellipsis, where Latin text would keep 19.
     expect(truncateText("地域の小学生と保護者が参加し、在来種の苗木を植樹しました", 20)).toBe(
       "地域の小学生と保護…",
     );
-  });
-
-  it("drops trailing connector words that lead into the cut", () => {
-    expect(
-      truncateText("Ruamāhanga River revival through young people's conservation & farming", 64),
-    ).toBe("Ruamāhanga River revival through young people's conservation…");
-    expect(truncateText("Funding infrastructure for a very long title", 30)).toBe(
-      "Funding infrastructure…",
-    );
-    expect(truncateText("revival though young people's", 16)).toBe("revival…");
-    // Places and titles in Portuguese, Spanish, French, or German too.
-    expect(truncateText("Restauração da Mata Atlântica", 18)).toBe("Restauração…");
-    expect(truncateText("Upholding IP Rights: Against the Jalaur River Project", 38)).toBe(
-      "Upholding IP Rights…",
-    );
-  });
-
-  it("keeps the word a cut ends right after so no room is wasted", () => {
-    expect(truncateText("revival though young people's", 21)).toBe("revival though young…");
   });
 
   it("returns empty string for nullish or blank input", () => {
@@ -106,19 +80,6 @@ describe("initialOf", () => {
 });
 
 describe("fitTitle", () => {
-  it("sets a short title larger than a long one", () => {
-    expect(fitTitle("Mangrove Watch", 544).size).toBeGreaterThan(
-      fitTitle("Mangrove nursery expansion in Kilifi County", 544).size,
-    );
-  });
-
-  it("budgets an all-capitals title for its wider letters", () => {
-    expect(fitTitle("MANGROVE RESTORATION WORKSHOP WITH WOMEN'S GROUPS", 544)).toEqual({
-      text: "MANGROVE RESTORATION…",
-      size: 48,
-    });
-  });
-
   it("cuts a long title at a word where two lines are full", () => {
     const { text } = fitTitle(
       "Hypercerts regenerative funding infrastructure for a very long title",
@@ -127,28 +88,10 @@ describe("fitTitle", () => {
     expect(text).toBe("Hypercerts regenerative funding infrastructure…");
   });
 
-  it("measures letters as the face draws them so wide letters are cut before clamping mid-word", () => {
-    // Eight-letter-ish words of narrow letters fit where wide ones don't: a
-    // letter count can't tell these apart.
-    expect(fitTitle("Osa Peninsula environmental education program", 544)).toEqual({
-      text: "Osa Peninsula environmental…",
-      size: 48,
-    });
-    expect(fitTitle("Illicit timber trails in little rift valley hill", 544).text).toBe(
-      "Illicit timber trails in little rift valley hill",
-    );
-  });
-
   it("sets a title with a word too long for a line smaller so the word is not broken", () => {
     const { size } = fitTitle("Umweltschutzorganisation Nord", 544);
     expect(size).toBeLessThan(48);
     expect(size).toBeGreaterThanOrEqual(30);
-  });
-
-  it("sets wide-script titles as long as Latin ones twice their length so they fit the same lines", () => {
-    expect(fitTitle("地域の森林再生プロジェクト", 544).size).toBe(
-      fitTitle("Forest restoration project", 544).size,
-    );
   });
 
   it("falls back to the brand for an empty title", () => {

@@ -2,13 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_LOOK, LOOK_STORAGE_KEY } from "@/lib/look/look-data";
-import {
-  applyLook,
-  currentLook,
-  syncLookFromStorage,
-  useIsDarkMode,
-  useLook,
-} from "@/lib/look/looks";
+import { currentLook, syncLookFromStorage, useIsDarkMode, useLook } from "@/lib/look/looks";
 import { SIDEBAR_STORAGE_KEY, THEME_INIT_SCRIPT, THEME_STORAGE_KEY } from "@/lib/look/theme";
 
 function runThemeInitScript() {
@@ -54,21 +48,6 @@ function DarkModeHarness() {
 }
 
 describe("looks DOM and storage behavior", () => {
-  it("applies and clears data-hc-look and localStorage via applyLook and currentLook", () => {
-    expect(currentLook()).toBe(DEFAULT_LOOK);
-    expect(document.documentElement.getAttribute("data-hc-look")).toBeNull();
-
-    applyLook("bauhaus");
-    expect(currentLook()).toBe("bauhaus");
-    expect(document.documentElement.getAttribute("data-hc-look")).toBe("bauhaus");
-    expect(window.localStorage.getItem(LOOK_STORAGE_KEY)).toBe("bauhaus");
-
-    applyLook(DEFAULT_LOOK);
-    expect(currentLook()).toBe(DEFAULT_LOOK);
-    expect(document.documentElement.getAttribute("data-hc-look")).toBeNull();
-    expect(window.localStorage.getItem(LOOK_STORAGE_KEY)).toBeNull();
-  });
-
   it("falls back to the default look when data-hc-look contains an unknown value", () => {
     document.documentElement.setAttribute("data-hc-look", "not-a-look");
     expect(currentLook()).toBe(DEFAULT_LOOK);
@@ -97,41 +76,6 @@ describe("looks DOM and storage behavior", () => {
     });
     expect(screen.getByText(`look: ${DEFAULT_LOOK}`)).toBeInTheDocument();
     expect(document.documentElement.getAttribute("data-hc-look")).toBeNull();
-  });
-
-  it("handles localStorage SecurityError gracefully without losing the in-tab look", () => {
-    const securityError = () => {
-      throw new DOMException("Storage access denied", "SecurityError");
-    };
-    vi.stubGlobal("localStorage", {
-      length: 0,
-      clear: securityError,
-      key: securityError,
-      getItem: securityError,
-      setItem: securityError,
-      removeItem: securityError,
-    });
-
-    render(<LookHarness />);
-
-    act(() => {
-      applyLook("blueprint");
-    });
-    expect(document.documentElement.getAttribute("data-hc-look")).toBe("blueprint");
-    expect(screen.getByText("look: blueprint")).toBeInTheDocument();
-
-    // Syncing while storage is blocked preserves the in-tab look.
-    act(() => {
-      syncLookFromStorage();
-    });
-    expect(document.documentElement.getAttribute("data-hc-look")).toBe("blueprint");
-    expect(screen.getByText("look: blueprint")).toBeInTheDocument();
-
-    act(() => {
-      applyLook(DEFAULT_LOOK);
-    });
-    expect(document.documentElement.getAttribute("data-hc-look")).toBeNull();
-    expect(screen.getByText(`look: ${DEFAULT_LOOK}`)).toBeInTheDocument();
   });
 
   it("tracks data-hc-mode mutations via useIsDarkMode", async () => {

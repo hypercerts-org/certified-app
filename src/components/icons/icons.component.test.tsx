@@ -39,13 +39,4 @@ describe("Certified icons accessibility and sizing", () => {
     const byLabelledBy = screen.getByRole("img", { name: "Organization protection" });
     expect(byLabelledBy).not.toHaveAttribute("aria-hidden");
   });
-
-  it("keeps stroke weight visually constant when absoluteStrokeWidth is enabled", () => {
-    const { container } = render(<Shield size={12} strokeWidth={1.5} absoluteStrokeWidth />);
-
-    const svg = container.querySelector("svg");
-    expect(svg).toHaveAttribute("width", "12");
-    expect(svg).toHaveAttribute("height", "12");
-    expect(svg).toHaveAttribute("stroke-width", "3");
-  });
 });

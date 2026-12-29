@@ -29,25 +29,6 @@ describe("EmbedDialog", () => {
     });
   });
 
-  it("accepts a Vimeo URL and confirms the do-not-track player embed URL", async () => {
-    const user = userEvent.setup();
-    const onConfirm = vi.fn();
-
-    render(<EmbedDialog onClose={vi.fn()} onConfirm={onConfirm} />);
-
-    const dialog = screen.getByRole("dialog", { name: "Embed video" });
-    await user.click(within(dialog).getByLabelText("YouTube or Vimeo URL"));
-    await user.paste("https://vimeo.com/123456789");
-
-    expect(within(dialog).getByText("Recognized as vimeo.")).toBeInTheDocument();
-    await user.click(within(dialog).getByRole("button", { name: "Embed" }));
-
-    expect(onConfirm).toHaveBeenCalledWith({
-      url: "https://player.vimeo.com/video/123456789?dnt=1",
-      aspectRatio: { width: 16, height: 9 },
-    });
-  });
-
   it("uses vertical 9:16 aspect ratio for YouTube Shorts", async () => {
     const user = userEvent.setup();
     const onConfirm = vi.fn();

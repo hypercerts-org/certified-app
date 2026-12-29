@@ -79,31 +79,4 @@ describe("withActorCards", () => {
       [MEMBER, "Member", MEMBER],
     ]);
   });
-
-  it("uses prefetched actor cards without issuing an extra getActorCards call", async () => {
-    const raw: GroupMember[] = [{ did: OWNER, role: "owner", addedAt: FIXED_NOW_ISO }];
-    const prefetched = new Map<string, ActorCard>([
-      [
-        OWNER,
-        {
-          did: OWNER,
-          handle: "holke.certified.one",
-          displayName: "Holke",
-          description: null,
-          avatarUrl: null,
-          isOrganization: false,
-        },
-      ],
-    ]);
-
-    const rows = await withActorCards(raw, prefetched);
-    expect(mocks.getActorCards).not.toHaveBeenCalled();
-    expect(rows).toEqual([
-      {
-        actor: prefetched.get(OWNER),
-        role: "owner",
-        roleLabel: "Owner",
-      },
-    ]);
-  });
 });

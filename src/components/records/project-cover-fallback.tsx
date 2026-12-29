@@ -16,12 +16,12 @@ export function hashSeed(seed: string): number {
 }
 
 /** First displayable letter/digit from a project title, uppercased. */
-export function coverMonogram(title: string): string {
+function coverMonogram(title: string): string {
   const match = title.trim().match(/[\p{L}\p{N}]/u);
   return match ? match[0].toUpperCase() : "P";
 }
 
-export function coverVariant(seed: string): { palette: number; motif: number } {
+function coverVariant(seed: string): { palette: number; motif: number } {
   const h = hashSeed(seed || "certified");
   return {
     palette: h % PALETTE_COUNT,

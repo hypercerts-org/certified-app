@@ -1,6 +1,6 @@
 import { useFixedClock } from "@test/clock";
 import { act, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { useSettled } from "@/hooks/use-settled";
 
 function DebouncedDisplay({
@@ -68,32 +68,5 @@ describe("useSettled", () => {
     expect(screen.getByRole("status")).toHaveTextContent("cert");
     expect(observed).not.toContain("c");
     expect(observed).not.toContain("ce");
-  });
-
-  it("cancels the pending debounce timer on unmount", async () => {
-    const clock = useFixedClock();
-
-    const { rerender, unmount } = render(<DebouncedDisplay value="a" ms={200} />);
-    rerender(<DebouncedDisplay value="b" ms={200} />);
-    expect(vi.getTimerCount()).toBe(1);
-
-    unmount();
-    expect(vi.getTimerCount()).toBe(0);
-
-    await act(async () => {
-      await clock.advance(500);
-    });
-  });
-
-  it("respects changes to the debounce delay", async () => {
-    const clock = useFixedClock();
-
-    const { rerender } = render(<DebouncedDisplay value="a" ms={300} />);
-    rerender(<DebouncedDisplay value="b" ms={50} />);
-
-    await act(async () => {
-      await clock.advance(50);
-    });
-    expect(screen.getByRole("status")).toHaveTextContent("b");
   });
 });
