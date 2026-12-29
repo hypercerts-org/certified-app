@@ -6,6 +6,9 @@
 //   answers into the URL query string.
 // - `getServiceAuth` is called only in `src/server/groups/cgs.ts`, which
 //   verifies `iss`, `aud`, and `lxm` via `assertServiceAuthToken`.
+// - `com.atproto.server.getSession` is called only in
+//   `src/server/auth/account-email.ts`, which validates the email, requires
+//   `emailConfirmed === true`, and reports whether the PDS is trusted.
 // - `"use cache"` and `"use cache: remote"` functions do not swallow errors
 //   with `.catch(...)`, `softFail(...)` or a `catch` that throws nothing, which
 //   would cache degraded results for every visitor. Deliberate exceptions are
@@ -27,6 +30,7 @@ import {
 } from "./source";
 
 const SERVICE_AUTH_OWNER = "src/server/groups/cgs.ts";
+const ACCOUNT_EMAIL_OWNER = "src/server/auth/account-email.ts";
 const CACHE_DIRECTIVES = new Set(["use cache", "use cache: remote"]);
 const FUNCTION_NODES = new Set([
   "FunctionDeclaration",
@@ -119,6 +123,22 @@ function findServiceAuthRefs(source: Source): number[] {
     if (node.type === "TemplateElement") {
       const raw = String((node.value as { raw?: string } | undefined)?.raw ?? "");
       if (raw.includes("getServiceAuth")) seen.add(node.start);
+    }
+    return undefined;
+  });
+  return [...seen].sort((a, b) => a - b);
+}
+
+function findGetSessionRefs(source: Source): number[] {
+  const seen = new Set<number>();
+  walk(source.program, (node) => {
+    if (node.type === "Literal" && typeof node.value === "string") {
+      if (node.value.includes("com.atproto.server.getSession")) seen.add(node.start);
+      return undefined;
+    }
+    if (node.type === "TemplateElement") {
+      const raw = String((node.value as { raw?: string } | undefined)?.raw ?? "");
+      if (raw.includes("com.atproto.server.getSession")) seen.add(node.start);
     }
     return undefined;
   });
@@ -237,6 +257,23 @@ describe("security", { timeout: 30_000 }, () => {
     }
     expectNone("Direct getServiceAuth outside cgs.ts", problems);
   });
+
+  it.skipIf(UPDATING)(
+    "keeps com.atproto.server.getSession inside src/server/auth/account-email.ts",
+    () => {
+      const problems: string[] = [];
+      for (const source of sourceFiles()) {
+        if (source.file === ACCOUNT_EMAIL_OWNER) continue;
+        for (const offset of findGetSessionRefs(source)) {
+          problems.push(
+            `${source.file}:${lineAt(source.code, offset)} references \`com.atproto.server.getSession\` outside ${ACCOUNT_EMAIL_OWNER}. ` +
+              `Read account email through ${ACCOUNT_EMAIL_OWNER} (\`getAccountEmail\` or \`getElevatedAccountEmail\`), which validates the address, checks \`emailConfirmed === true\`, and reports whether the PDS is trusted.`,
+          );
+        }
+      }
+      expectNone("Direct com.atproto.server.getSession outside account-email.ts", problems);
+    },
+  );
 
   it.runIf(UPDATING)("writes the baseline", () => {
     writeBaseline(BASELINE_FILE, current());

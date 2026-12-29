@@ -4,8 +4,8 @@
 import { unstable_rethrow } from "next/navigation";
 import { connection, type NextRequest } from "next/server";
 import { isEmail, returnPath } from "@/lib/records/validate";
+import { getAccountEmail } from "@/server/auth/account-email";
 import { getOAuthSession, getUser, SessionUnavailableError } from "@/server/auth/dal";
-import { callOAuthPds } from "@/server/auth/elevated-session";
 import { escapeSlackText } from "@/server/external/slack";
 import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 import { clientIp } from "@/server/http/client-ip";
@@ -94,16 +94,9 @@ export async function GET(request: NextRequest) {
   try {
     const session = await getOAuthSession();
     if (session) {
-      const res = await callOAuthPds(session, "com.atproto.server.getSession");
-      if (res.ok) {
-        const info = (await res.json()) as { email?: unknown; emailConfirmed?: unknown } | null;
-        if (
-          info?.emailConfirmed === true &&
-          typeof info.email === "string" &&
-          isEmail(info.email.trim())
-        ) {
-          email = info.email.trim();
-        }
+      const info = await getAccountEmail(session);
+      if (info?.confirmed && info.email) {
+        email = info.email;
       }
     }
   } catch (err) {
