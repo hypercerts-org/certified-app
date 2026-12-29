@@ -10,7 +10,7 @@ import { unstable_rethrow } from "next/navigation";
 import type { ReactNode } from "react";
 import { SignInAgain } from "@/components/accounts/sign-out-form";
 import { readOAuthSession, SessionUnavailableError } from "@/server/auth/dal";
-import { editableRepository, type ReadRepository } from "@/server/hypercerts/write/repo-reads";
+import { getEditableRepository, type ReadRepository } from "@/server/hypercerts/write/repo-reads";
 import { logError } from "@/server/telemetry/log";
 
 /**
@@ -38,7 +38,7 @@ export async function RecordEditor({
         </SignInAgain>
       );
     }
-    const repository = await editableRepository(session, did as l.DidString);
+    const repository = await getEditableRepository(session, did as l.DidString);
     if (!repository) {
       return (
         <Text>

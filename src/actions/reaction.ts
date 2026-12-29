@@ -12,7 +12,7 @@ import { tags } from "@/server/hypercerts/cache";
 import { getIndexedActorReaction } from "@/server/hypercerts/queries";
 import { atUri, did, knownUris, parseInput } from "@/server/hypercerts/write/action-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
-import { sdkContext, writeFailure, writeTo } from "@/server/hypercerts/write/sdk";
+import { getSdkContext, getWriteFailure, getWriteOptions } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import {
   type ActionFailed,
@@ -65,7 +65,7 @@ const MESSAGES: Record<ReactionKind, Record<Step, Record<ActionFailure, string>>
 };
 
 /** The cache tags a `kind` reaction by `repo` on `subject` changes. */
-function reactionTags(kind: ReactionKind, repo: string, subject: string) {
+function getReactionTags(kind: ReactionKind, repo: string, subject: string) {
   return kind === "like"
     ? [tags.likes(subject), tags.actorLikes(repo)]
     : [tags.reposts(subject), tags.actorReposts(repo)];
@@ -111,21 +111,19 @@ export async function addReaction(input: {
     if (existing.reaction) return { ok: true, uri: existing.reaction.uri, indexed: true };
 
     const make = kind === "like" ? like : repost;
-    const made = await make(
-      await sdkContext(session),
-      { subject: { uri: subject } },
-      writeTo(session, repo),
-    );
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, repo);
+    const made = await make(context, { subject: { uri: subject } }, writeOptions);
     const done = await waitAndExpire(
       async () => (await getIndexedActorReaction(repo, subject, kind)) !== null,
-      reactionTags(kind, repo, subject),
+      getReactionTags(kind, repo, subject),
     );
     await trackServerEvent("React", {
       props: { kind, scope: asOrg ? "organization" : "personal" },
     });
     return { ok: true, uri: made.uri, indexed: done };
   } catch (err) {
-    return failed(writeFailure(err, kind), MESSAGES[kind].add, asOrg);
+    return failed(getWriteFailure(err, kind), MESSAGES[kind].add, asOrg);
   }
 }
 
@@ -161,11 +159,11 @@ export async function removeReaction(input: {
     }
     const found = shown.ok && shown.reaction ? [shown.reaction.uri] : [];
     const toRemove = [...new Set([...known, ...found])];
-    const context = await sdkContext(session);
-    const target = writeTo(session, repo);
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, repo);
     for (const uri of toRemove) {
-      if (kind === "like") await unlike(context, { like: { uri } }, target);
-      else await unrepost(context, { repost: { uri } }, target);
+      if (kind === "like") await unlike(context, { like: { uri } }, writeOptions);
+      else await unrepost(context, { repost: { uri } }, writeOptions);
     }
 
     const done = await waitAndExpire(
@@ -173,7 +171,7 @@ export async function removeReaction(input: {
         const left = await getIndexedActorReaction(repo, subject, kind);
         return left === null || !toRemove.includes(left.uri);
       },
-      reactionTags(kind, repo, subject),
+      getReactionTags(kind, repo, subject),
     );
     if (toRemove.length > 0) {
       await trackServerEvent("Remove reaction", {
@@ -183,7 +181,7 @@ export async function removeReaction(input: {
     return { ok: true, uri: null, indexed: done };
   } catch (err) {
     return failed(
-      writeFailure(err, kind === "like" ? "unlike" : "unrepost"),
+      getWriteFailure(err, kind === "like" ? "unlike" : "unrepost"),
       MESSAGES[kind].remove,
       asOrg,
     );

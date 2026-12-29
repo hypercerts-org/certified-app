@@ -54,7 +54,7 @@ import {
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import { waitForIndex } from "@/server/hypercerts/write/index-wait";
 import { resolveAccountDid } from "@/server/hypercerts/write/resolve-target";
-import { sdkContext, writeFailure } from "@/server/hypercerts/write/sdk";
+import { getSdkContext, getWriteFailure } from "@/server/hypercerts/write/sdk";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 
@@ -193,10 +193,10 @@ export async function createGroup(input: NewOrganization): Promise<CreateGroupRe
     );
 
     // Initialize org/profile records and auto-follow (both non-fatal so accountPassword isn't hidden).
-    let context: Awaited<ReturnType<typeof sdkContext>> | null = null;
+    let context: Awaited<ReturnType<typeof getSdkContext>> | null = null;
     let profileNote: string | undefined;
     try {
-      context = await sdkContext(session);
+      context = await getSdkContext(session);
       const initialized = await createOrganization(
         context,
         {
@@ -232,7 +232,7 @@ export async function createGroup(input: NewOrganization): Promise<CreateGroupRe
         await followAccount(context, { subject: { did: groupDid } });
         await waitAndExpire(isFollowed, followTags);
       } catch (err) {
-        if (writeFailure(err, "group creator follow") === "unknown")
+        if (getWriteFailure(err, "group creator follow") === "unknown")
           for (const tag of followTags) updateTag(tag);
       }
     }
@@ -296,7 +296,12 @@ export async function addMember(
         return { ok: false, message: "An organization can't be added as its own member." };
       }
       resolvedMember = memberDid;
-      await addGroupMember(await sdkContext(session), { repo: group, memberDid, role: input.role });
+      const context = await getSdkContext(session);
+      await addGroupMember(context, {
+        repo: group,
+        memberDid,
+        role: input.role,
+      });
       await invalidateGroupCaches(group, [memberDid]);
       await trackServerEvent("Add member", { props: { role: input.role } });
       return { ok: true };
@@ -322,7 +327,8 @@ export async function removeMember(
       Forbidden: "Only admins and owners can remove members.",
     },
     async (session, group) => {
-      await removeGroupMember(await sdkContext(session), { repo: group, memberDid: member });
+      const context = await getSdkContext(session);
+      await removeGroupMember(context, { repo: group, memberDid: member });
       await invalidateGroupCaches(group, [member]);
       await trackServerEvent("Remove member");
       return { ok: true };
@@ -348,7 +354,8 @@ export async function changeMemberRole(
     },
     async (session, group) => {
       const { memberDid, role } = checked;
-      await setGroupMemberRole(await sdkContext(session), { repo: group, memberDid, role });
+      const context = await getSdkContext(session);
+      await setGroupMemberRole(context, { repo: group, memberDid, role });
       await invalidateGroupCaches(group, [checked.memberDid]);
       await trackServerEvent("Change member role", { props: { role: checked.role } });
       return { ok: true };

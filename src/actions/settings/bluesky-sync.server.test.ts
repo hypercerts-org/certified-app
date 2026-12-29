@@ -8,10 +8,10 @@ const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   isMember: vi.fn(),
   countInWindow: vi.fn(),
-  readRepositoryFor: vi.fn(),
+  getReadRepository: vi.fn(),
   actorCards: vi.fn(),
   followAccount: vi.fn(),
-  sdkContext: vi.fn(),
+  getSdkContext: vi.fn(),
   updateTag: vi.fn(),
 }));
 
@@ -32,14 +32,14 @@ vi.mock("@/server/hypercerts/queries/actors", () => ({
   actorCards: (...args: unknown[]) => mocks.actorCards(...args),
 }));
 vi.mock("@/server/hypercerts/write/repo-reads", () => ({
-  readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
+  getReadRepository: (...args: unknown[]) => mocks.getReadRepository(...args),
 }));
 vi.mock("@hypercerts-org/sdk/social", () => ({
   followAccount: (...args: unknown[]) => mocks.followAccount(...args),
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+  getSdkContext: (...args: unknown[]) => mocks.getSdkContext(...args),
 }));
 vi.mock("@/server/telemetry/analytics", () => ({ trackServerEvent: vi.fn(async () => {}) }));
 vi.mock("@/server/telemetry/log", () => ({ logError: () => {} }));
@@ -64,7 +64,7 @@ beforeEach(() => {
   mocks.isMember.mockResolvedValue(true);
   mocks.countInWindow.mockResolvedValue(1);
   mocks.actorCards.mockResolvedValue(new Map());
-  mocks.sdkContext.mockResolvedValue({});
+  mocks.getSdkContext.mockResolvedValue({});
 });
 
 describe("sync input", () => {
@@ -90,11 +90,11 @@ describe("compareSocialGraph", () => {
     mocks.isMember.mockResolvedValueOnce(false);
 
     expect(await compareSocialGraph(GROUP)).toMatchObject({ ok: false });
-    expect(mocks.readRepositoryFor).not.toHaveBeenCalled();
+    expect(mocks.getReadRepository).not.toHaveBeenCalled();
   });
 
   it("computes the diff between Certified and Bluesky follows accurately", async () => {
-    mocks.readRepositoryFor.mockResolvedValueOnce({
+    mocks.getReadRepository.mockResolvedValueOnce({
       did: GROUP,
       getRecord: async () => null,
       listRecords: async (collection: string) => ({
@@ -122,7 +122,7 @@ describe("compareSocialGraph", () => {
 
   it("stops scanning immediately on empty pages even when the PDS returns changing cursors", async () => {
     let calls = 0;
-    mocks.readRepositoryFor.mockResolvedValueOnce({
+    mocks.getReadRepository.mockResolvedValueOnce({
       did: ALICE,
       getRecord: async () => null,
       listRecords: async () => ({ records: [], cursor: `cur-${++calls}` }),
@@ -143,7 +143,7 @@ describe("compareSocialGraph", () => {
   it("caps follow scanning at 200 total pages (100 per collection) and passes an AbortSignal", async () => {
     let calls = 0;
     const seenSignals: (AbortSignal | undefined)[] = [];
-    mocks.readRepositoryFor.mockResolvedValueOnce({
+    mocks.getReadRepository.mockResolvedValueOnce({
       did: ALICE,
       getRecord: async () => null,
       listRecords: async (_collection: string, opts?: { signal?: AbortSignal }) => {
@@ -213,7 +213,7 @@ describe("compareSocialGraph", () => {
         });
       },
     };
-    mocks.readRepositoryFor.mockResolvedValueOnce(repo);
+    mocks.getReadRepository.mockResolvedValueOnce(repo);
 
     const pending = compareSocialGraph(ALICE);
     await page2Started;
@@ -236,14 +236,14 @@ describe("compareSocialGraph", () => {
   });
 
   it("allows 30 scans in 5 minutes per caller and repository, and reads nothing past that", async () => {
-    mocks.readRepositoryFor.mockResolvedValueOnce({
+    mocks.getReadRepository.mockResolvedValueOnce({
       did: GROUP,
       getRecord: async () => null,
       listRecords: async () => ({ records: [] }),
     });
     mocks.countInWindow.mockResolvedValueOnce(30);
     expect(await compareSocialGraph(GROUP)).toMatchObject({ ok: true });
-    mocks.readRepositoryFor.mockClear();
+    mocks.getReadRepository.mockClear();
     mocks.countInWindow.mockResolvedValueOnce(31);
 
     const res = await compareSocialGraph(GROUP);
@@ -255,7 +255,7 @@ describe("compareSocialGraph", () => {
     expect(mocks.countInWindow.mock.calls).toEqual(
       Array(2).fill([`bsky-sync:${ALICE}:${GROUP}`, 300, 1]),
     );
-    expect(mocks.readRepositoryFor).not.toHaveBeenCalled();
+    expect(mocks.getReadRepository).not.toHaveBeenCalled();
   });
 });
 
@@ -274,7 +274,7 @@ describe("importBlueskyFollows and revalidateBlueskySync", () => {
     expect(mocks.updateTag).not.toHaveBeenCalled();
   });
 
-  it("skips self and duplicates, expires subject tags, and maps unknown vs rejected outcomes via real writeFailure", async () => {
+  it("skips self and duplicates, expires subject tags, and maps unknown vs rejected outcomes via real getWriteFailure", async () => {
     mocks.followAccount
       .mockResolvedValueOnce({ uri: "at://follow/1" })
       .mockRejectedValueOnce(new WriteOutcomeUnknownError("followAccount: timeout", []))

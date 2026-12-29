@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => ({
   forgetMemberships: vi.fn(),
   forgetGroupMembers: vi.fn(),
   getGroupMembersFresh: vi.fn(),
-  sdkContext: vi.fn(),
+  getSdkContext: vi.fn(),
   addGroupMember: vi.fn(),
   removeGroupMember: vi.fn(),
   setGroupMemberRole: vi.fn(),
@@ -87,7 +87,7 @@ vi.mock("@/server/telemetry/analytics", () => ({ trackServerEvent: vi.fn(async (
 vi.mock("@/server/telemetry/log", () => ({ logError: () => {} }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+  getSdkContext: (...args: unknown[]) => mocks.getSdkContext(...args),
 }));
 vi.mock("@/server/hypercerts/write/resolve-target", () => ({
   resolveAccountDid: (...args: unknown[]) => mocks.resolveAccountDid(...args),
@@ -169,7 +169,7 @@ beforeEach(() => {
   mocks.setActingAs.mockResolvedValue(undefined);
   mocks.destroyGroup.mockResolvedValue({ groupDid: ORG });
   mocks.acceptOwnershipTransfer.mockResolvedValue({ groupDid: ORG, previousOwner: MEMBER });
-  mocks.sdkContext.mockResolvedValue(SDK_CONTEXT);
+  mocks.getSdkContext.mockResolvedValue(SDK_CONTEXT);
   mocks.addGroupMember.mockResolvedValue({ memberDid: MEMBER, role: "admin" });
   mocks.removeGroupMember.mockResolvedValue(undefined);
   mocks.setGroupMemberRole.mockResolvedValue({ memberDid: MEMBER, role: "member" });

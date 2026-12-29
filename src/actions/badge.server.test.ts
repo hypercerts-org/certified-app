@@ -9,12 +9,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   isMember: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
-  sdkContext: vi.fn(),
+  getSdkContext: vi.fn(),
   createBadgeDefinition: vi.fn(),
   awardBadge: vi.fn(),
   respondToBadgeAward: vi.fn(),
-  badgeDefinitionIndexed: vi.fn(),
-  badgeAwardIndexed: vi.fn(),
+  isBadgeDefinitionIndexed: vi.fn(),
+  isBadgeAwardIndexed: vi.fn(),
   getIndexedBadgeAwardResponse: vi.fn(),
   resolveAccountDid: vi.fn(),
   resolveAwardSubject: vi.fn(),
@@ -38,14 +38,14 @@ vi.mock("@/server/groups/cgs-members", async (importOriginal) => ({
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+  getSdkContext: (...args: unknown[]) => mocks.getSdkContext(...args),
 }));
 vi.mock("@/server/hypercerts/write/index-wait", () => ({
   waitForIndex: (check: () => Promise<boolean>) => mocks.waitForIndex(check),
 }));
 vi.mock("@/server/hypercerts/queries", () => ({
-  badgeDefinitionIndexed: (...args: unknown[]) => mocks.badgeDefinitionIndexed(...args),
-  badgeAwardIndexed: (...args: unknown[]) => mocks.badgeAwardIndexed(...args),
+  isBadgeDefinitionIndexed: (...args: unknown[]) => mocks.isBadgeDefinitionIndexed(...args),
+  isBadgeAwardIndexed: (...args: unknown[]) => mocks.isBadgeAwardIndexed(...args),
   getIndexedBadgeAwardResponse: (...args: unknown[]) => mocks.getIndexedBadgeAwardResponse(...args),
 }));
 vi.mock("@/server/hypercerts/write/resolve-target", () => ({
@@ -100,7 +100,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.isMember.mockResolvedValue(true);
-  mocks.sdkContext.mockResolvedValue({});
+  mocks.getSdkContext.mockResolvedValue({});
   mocks.countInWindow.mockResolvedValue(1);
   mocks.waitForIndex.mockResolvedValue(true);
   mocks.createBadgeDefinition.mockResolvedValue({ uri: DEF_URI, cid: "bafydef" });

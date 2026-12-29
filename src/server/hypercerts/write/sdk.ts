@@ -29,7 +29,7 @@ import {
   hasCgsAuthError,
 } from "@/server/groups/cgs";
 import { getCreatedViaSigner } from "@/server/hypercerts/write/created-via";
-import { latestCommit } from "@/server/hypercerts/write/latest-commit";
+import { fetchLatestCommit } from "@/server/hypercerts/write/latest-commit";
 import { logError } from "@/server/telemetry/log";
 
 const CGS_ALLOWED_AUD = [CGS_DID, `${CGS_DID}#certified_group_service`] as const;
@@ -50,7 +50,7 @@ function readBearerToken(input: RequestInfo | URL, init?: RequestInit): string |
  * was issued for `sessionDid` and the target CGS method. Every other host
  * keeps the SSRF-safe fetch.
  */
-function sdkFetchFor(sessionDid: string): typeof fetch {
+function createSdkFetch(sessionDid: string): typeof fetch {
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const raw = typeof input === "string" || input instanceof URL ? input : input.url;
     let url: URL;
@@ -69,25 +69,25 @@ function sdkFetchFor(sessionDid: string): typeof fetch {
   };
 }
 
-export async function sdkContext(session: OAuthSession): Promise<SDKContext> {
+export async function getSdkContext(session: OAuthSession): Promise<SDKContext> {
   const [oauthClient, createdVia] = await Promise.all([getOAuthClient(), getCreatedViaSigner()]);
   return createSDKContext({
     client: new Client(session),
     didResolver: oauthClient.identityResolver,
     cgs: { url: CGS_URL.href, did: CGS_DID as l.DidString },
-    fetch: sdkFetchFor(session.did),
+    fetch: createSdkFetch(session.did),
     ...(createdVia.status === "ready" ? { signer: createdVia.signer } : {}),
   });
 }
 
 /** Where a write as `actor` goes: the user's own repository, or (through CGS) an organization's. */
-export function writeTo(session: OAuthSession, actor: string): WriteOptions | undefined {
+export function getWriteOptions(session: OAuthSession, actor: string): WriteOptions | undefined {
   return actor === session.did ? undefined : { repo: actor as l.DidString };
 }
 
 // upstream: sdk-swapcommit
 /**
- * `writeTo` for saving an edit form. An organization's edit that also creates a
+ * `getWriteOptions` for saving an edit form. An organization's edit that also creates a
  * record (a new location) is one CGS `applyWrites`, which checks no record's
  * CID: the SDK refuses a stale form, but a change landing between its read and
  * the write would be overwritten. So the write also requires the repository's
@@ -95,13 +95,13 @@ export function writeTo(session: OAuthSession, actor: string): WriteOptions | un
  * in between refuses it as a conflict; saving again works. On the user's own
  * repository the SDK reads the commit itself.
  */
-export async function editTo(
+export async function getEditOptions(
   session: OAuthSession,
   actor: string,
 ): Promise<WriteOptions | undefined> {
-  const target = writeTo(session, actor);
+  const target = getWriteOptions(session, actor);
   if (!target?.repo) return target;
-  return { ...target, swapCommit: await latestCommit(target.repo) };
+  return { ...target, swapCommit: await fetchLatestCommit(target.repo) };
 }
 
 /**
@@ -128,15 +128,15 @@ export function isNotFound(err: unknown, target: string): boolean {
   );
 }
 
-/** Like `writeFailure`, but surfaces compare-and-swap conflicts separately as `"conflict"`. */
-export function editFailureReason(err: unknown, what: string): WriteFailure | "conflict" {
+/** Like `getWriteFailure`, but surfaces compare-and-swap conflicts separately as `"conflict"`. */
+export function getEditFailure(err: unknown, what: string): WriteFailure | "conflict" {
   if (isConflict(err)) return "conflict";
-  return writeFailure(err, what);
+  return getWriteFailure(err, what);
 }
 
 // upstream: sdk-structured-errors
 /** Sorts a failed SDK write; logs what isn't the user's to fix. */
-export function writeFailure(err: unknown, what: string): WriteFailure {
+export function getWriteFailure(err: unknown, what: string): WriteFailure {
   if (hasCgsAuthError(err)) {
     logError(`[write] ${what} rejected invalid service-auth token`, err);
     return "forbidden";

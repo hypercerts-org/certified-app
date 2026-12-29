@@ -15,7 +15,7 @@ import {
 } from "@hypercerts-org/sdk/group";
 import { jsonStore } from "@/server/auth/stores";
 import { readPages } from "@/server/hypercerts/read-pages";
-import { sdkContext } from "@/server/hypercerts/write/sdk";
+import { getSdkContext } from "@/server/hypercerts/write/sdk";
 import { logError } from "@/server/telemetry/log";
 
 export type { GroupMember };
@@ -32,7 +32,7 @@ const CGS_PAGES_BUDGET_MS = 15_000;
 async function readMembershipsFresh(
   session: OAuthSession,
 ): Promise<{ items: Membership[]; more: boolean }> {
-  const context = await sdkContext(session);
+  const context = await getSdkContext(session);
   return readPages(
     async (cursor) => {
       const result = await listGroupMemberships(context, { limit: 100, cursor });
@@ -149,7 +149,7 @@ async function readGroupMembersFresh(
   session: OAuthSession,
   groupDid: l.DidString,
 ): Promise<{ items: GroupMember[]; more: boolean }> {
-  const context = await sdkContext(session);
+  const context = await getSdkContext(session);
   return readPages(
     async (cursor) => {
       const result = await sdkListGroupMembers(context, {

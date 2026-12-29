@@ -18,13 +18,13 @@ vi.mock("@/server/telemetry/log", () => ({
 }));
 
 import {
-  awardedBadgeUri,
   findEndorsementDefinition,
+  getReadRepository,
   type ReadRepository,
+  readAwardedBadgeUri,
   readOrganizationDetails,
   readProfileDetails,
   readPublicRecord,
-  readRepositoryFor,
   readUpdateDraft,
 } from "./repo-reads";
 
@@ -50,18 +50,18 @@ beforeEach(() => {
   mocks.getPdsUrl.mockRejectedValue(new Error("PDS down"));
 });
 
-describe("awardedBadgeUri", () => {
+describe("readAwardedBadgeUri", () => {
   const BADGE = `at://${ORG}/app.certified.badge.definition/b1`;
 
   it("reads the badge an award points to", async () => {
     const repo = repoFrom({
       "app.certified.badge.award/a1": { cid: "bafya1", value: { badge: { uri: BADGE } } },
     });
-    expect(await awardedBadgeUri(repo, "a1")).toBe(BADGE);
+    expect(await readAwardedBadgeUri(repo, "a1")).toBe(BADGE);
   });
 
   it("returns null when the award does not exist", async () => {
-    expect(await awardedBadgeUri(repoFrom({}), "a1")).toBeNull();
+    expect(await readAwardedBadgeUri(repoFrom({}), "a1")).toBeNull();
   });
 
   it("logs a failed read and returns null so deletion can proceed", async () => {
@@ -71,7 +71,7 @@ describe("awardedBadgeUri", () => {
         throw new Error("PDS down");
       },
     };
-    expect(await awardedBadgeUri(repo, "a1")).toBeNull();
+    expect(await readAwardedBadgeUri(repo, "a1")).toBeNull();
     expect(mocks.logError).toHaveBeenCalledTimes(1);
   });
 });
@@ -154,7 +154,7 @@ describe("findEndorsementDefinition", () => {
   });
 });
 
-describe("readRepositoryFor", () => {
+describe("getReadRepository", () => {
   it("strips foreign-DID URIs from listRecords and rejects mismatched URIs from getRecord", async () => {
     const session = {
       did: USER,
@@ -183,7 +183,7 @@ describe("readRepositoryFor", () => {
       },
     } as unknown as OAuthSession;
 
-    const repo = await readRepositoryFor(session, USER);
+    const repo = await getReadRepository(session, USER);
     const listed = await repo.listRecords("app.certified.badge.definition");
     expect(listed.records.map((r) => r.uri)).toEqual([
       `at://${USER}/app.certified.badge.definition/own1`,
@@ -200,7 +200,7 @@ describe("readRepositoryFor", () => {
         Response.json({ error: "RecordNotFound", message: "missing" }, { status: 400 }),
     } as unknown as OAuthSession;
 
-    const repo = await readRepositoryFor(session, USER);
+    const repo = await getReadRepository(session, USER);
     expect(await repo.getRecord("app.certified.actor.profile", "self")).toBeNull();
   });
 });

@@ -30,6 +30,7 @@ const sdkWrites = vi.hoisted(
             return {
               uri,
               cid: "bafywritten",
+              ref: "bafkreiwritten",
               definition: { uri },
               added: 1,
               skipped: 0,
@@ -98,10 +99,10 @@ vi.mock("@/server/valkey", () => ({
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: async () => ({}),
+  getSdkContext: async () => ({}),
 }));
 vi.mock("@/server/hypercerts/write/latest-commit", () => ({
-  latestCommit: async () => "bafycommit",
+  fetchLatestCommit: async () => "bafycommit",
 }));
 vi.mock("@/server/hypercerts/write/index-wait", () => ({ waitForIndex: async () => true }));
 vi.mock("@/server/hypercerts/write/resolve-target", () => ({
@@ -140,11 +141,11 @@ vi.mock("@/server/hypercerts/write/repo-reads", async (importOriginal) => {
   };
   return {
     ...(await importOriginal<typeof import("@/server/hypercerts/write/repo-reads")>()),
-    awardedBadgeUri: async () => null,
+    readAwardedBadgeUri: async () => null,
     findEndorsementDefinition: async () => null,
     readOrganizationDetails: async () => ({ additionalLocationUris: [] }),
     readProfileDetails: async () => ({}),
-    readRepositoryFor: async (_session: OAuthSession, did: string) => ({
+    getReadRepository: async (_session: OAuthSession, did: string) => ({
       did,
       getRecord: async (collection: string) => ({ cid: "bafy1", value: stored[collection] }),
     }),
@@ -155,6 +156,7 @@ import { tooFast } from "@/server/hypercerts/write/write-messages";
 import * as activity from "./activity";
 import * as badge from "./badge";
 import * as comment from "./comment";
+import * as documentImage from "./document-image";
 import * as endorsement from "./endorsement";
 import * as evaluation from "./evaluation";
 import * as follow from "./follow";
@@ -365,7 +367,7 @@ const ACTIONS: Record<string, Action> = {
   },
   uploadDocumentImage: {
     needs: "member",
-    run: (repo) => project.uploadDocumentImage(repo, new File(["picture"], "a.png")),
+    run: (repo) => documentImage.uploadDocumentImage(repo, new File(["picture"], "a.png")),
   },
   deleteProject: {
     needs: "editor",
@@ -433,6 +435,7 @@ describe("who may write records", () => {
       activity,
       badge,
       comment,
+      documentImage,
       endorsement,
       evaluation,
       follow,

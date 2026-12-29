@@ -10,13 +10,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   canEdit: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
-  readRepositoryFor: vi.fn(),
+  getReadRepository: vi.fn(),
   readProfileDetails: vi.fn(),
   readOrganizationDetails: vi.fn(),
   updateProfile: vi.fn(),
   updateOrganization: vi.fn(),
-  sdkContext: vi.fn(),
-  latestCommit: vi.fn<(...args: unknown[]) => Promise<string>>(),
+  getSdkContext: vi.fn(),
+  fetchLatestCommit: vi.fn<(...args: unknown[]) => Promise<string>>(),
   getIndexedProfile: vi.fn(),
   getIndexedOrganizationCid: vi.fn(),
   waitForIndex: vi.fn(),
@@ -46,10 +46,10 @@ vi.mock("@/server/hypercerts/queries", () => ({
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+  getSdkContext: (...args: unknown[]) => mocks.getSdkContext(...args),
 }));
 vi.mock("@/server/hypercerts/write/latest-commit", () => ({
-  latestCommit: (...args: unknown[]) => mocks.latestCommit(...args),
+  fetchLatestCommit: (...args: unknown[]) => mocks.fetchLatestCommit(...args),
 }));
 vi.mock("@hypercerts-org/sdk/actor", () => ({
   updateProfile: (...args: unknown[]) => mocks.updateProfile(...args),
@@ -58,7 +58,7 @@ vi.mock("@hypercerts-org/sdk/organization", () => ({
   updateOrganization: (...args: unknown[]) => mocks.updateOrganization(...args),
 }));
 vi.mock("@/server/hypercerts/write/repo-reads", () => ({
-  readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
+  getReadRepository: (...args: unknown[]) => mocks.getReadRepository(...args),
   readProfileDetails: (...args: unknown[]) => mocks.readProfileDetails(...args),
   readOrganizationDetails: (...args: unknown[]) => mocks.readOrganizationDetails(...args),
 }));
@@ -76,9 +76,9 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.canEdit.mockResolvedValue(true);
-  mocks.readRepositoryFor.mockResolvedValue({ did: USER });
-  mocks.sdkContext.mockResolvedValue({ ctx: true });
-  mocks.latestCommit.mockResolvedValue("bafycommit");
+  mocks.getReadRepository.mockResolvedValue({ did: USER });
+  mocks.getSdkContext.mockResolvedValue({ ctx: true });
+  mocks.fetchLatestCommit.mockResolvedValue("bafycommit");
   mocks.countInWindow.mockResolvedValue(1);
   mocks.waitForIndex.mockResolvedValue(true);
 });
@@ -316,7 +316,7 @@ describe("saveOrganizationFields", () => {
       patch: { legalName: "Updated" },
     });
 
-    expect(mocks.latestCommit).toHaveBeenCalledExactlyOnceWith(GROUP);
+    expect(mocks.fetchLatestCommit).toHaveBeenCalledExactlyOnceWith(GROUP);
     expect(mocks.updateOrganization).toHaveBeenCalledWith(
       { ctx: true },
       { organization: { cid: "bafyprev" }, legalName: "Updated" },

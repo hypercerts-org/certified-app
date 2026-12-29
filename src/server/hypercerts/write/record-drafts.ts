@@ -24,7 +24,7 @@ import { editableTextOf, richTextOf } from "@/lib/records/rich-text";
 import { isDid } from "@/lib/records/validate";
 import { getHandle } from "@/server/external/identity";
 import { getPlace } from "@/server/hypercerts/queries";
-import { type ReadRepository, storedImageUrl } from "@/server/hypercerts/write/repo-reads";
+import { getStoredImageUrl, type ReadRepository } from "@/server/hypercerts/write/repo-reads";
 import { logError } from "@/server/telemetry/log";
 
 const MAX_CONTRIBUTOR_HANDLES = 100;
@@ -51,9 +51,9 @@ type Stored = { uri: string; cid: string; value: LexMap };
 
 type StrongRef = { uri: string; cid: string };
 
-const uriOf = (repo: string, collectionNsid: string, rkey: string) =>
+const getUri = (repo: string, collectionNsid: string, rkey: string) =>
   `at://${repo}/${collectionNsid}/${rkey}`;
-const typeOf = (value: unknown) =>
+const getType = (value: unknown) =>
   typeof value === "object" && value !== null ? (value as { $type?: unknown }).$type : undefined;
 const isRef = (value: unknown): value is StrongRef =>
   typeof value === "object" &&
@@ -68,7 +68,7 @@ async function readRecord(
   rkey: string,
 ): Promise<Stored | null> {
   const record = await repo.getRecord(collectionNsid, rkey);
-  return record ? { uri: uriOf(repo.did, collectionNsid, rkey), ...record } : null;
+  return record ? { uri: getUri(repo.did, collectionNsid, rkey), ...record } : null;
 }
 
 const readActivity = (repo: ReadRepository, rkey: string) => readRecord(repo, ACTIVITY, rkey);
@@ -77,10 +77,10 @@ const readProject = (repo: ReadRepository, rkey: string) => readRecord(repo, COL
 // Reading a record into a form ----------------------------------------------
 
 /** A description the form edits as text: a plain string or a descriptionString; else null. */
-function descriptionText(value: unknown): string | null {
+function toDescriptionText(value: unknown): string | null {
   if (value === undefined) return "";
   if (typeof value === "string") return value;
-  if (typeOf(value) === defs.descriptionString.$type) {
+  if (getType(value) === defs.descriptionString.$type) {
     const text = (value as { value?: unknown }).value;
     return typeof text === "string" ? text : null;
   }
@@ -88,10 +88,10 @@ function descriptionText(value: unknown): string | null {
 }
 
 /** A work scope the form edits as text; else null. */
-function workScopeText(value: unknown): string | null {
+function toWorkScopeText(value: unknown): string | null {
   if (value === undefined) return "";
   if (typeof value === "string") return value;
-  if (typeOf(value) === activity.workScopeString.$type) {
+  if (getType(value) === activity.workScopeString.$type) {
     const scope = (value as { scope?: unknown }).scope;
     return typeof scope === "string" ? scope : null;
   }
@@ -99,7 +99,7 @@ function workScopeText(value: unknown): string | null {
 }
 
 /** A contributor the form edits as a row: identity and role inline; else null. */
-function inlineContributor(
+function toInlineContributor(
   entry: unknown,
 ): { identity: string; role: string; share: string } | null {
   const e = entry as {
@@ -107,12 +107,12 @@ function inlineContributor(
     contributionDetails?: unknown;
     contributionWeight?: unknown;
   };
-  if (typeOf(e?.contributorIdentity) !== activity.contributorIdentity.$type) return null;
+  if (getType(e?.contributorIdentity) !== activity.contributorIdentity.$type) return null;
   const identity = (e.contributorIdentity as { identity?: unknown }).identity;
   if (typeof identity !== "string") return null;
   let role = "";
   if (e.contributionDetails !== undefined) {
-    if (typeOf(e.contributionDetails) !== activity.contributorRole.$type) return null;
+    if (getType(e.contributionDetails) !== activity.contributorRole.$type) return null;
     const stored = (e.contributionDetails as { role?: unknown }).role;
     if (typeof stored !== "string") return null;
     role = stored;
@@ -123,12 +123,12 @@ function inlineContributor(
 
 // upstream: sdk-list-field-edits
 /** Editable inline contributor rows stored in an activity record. */
-export function inlineContributors(
+export function getInlineContributors(
   value: LexMap,
 ): { identity: string; role: string; share: string }[] {
   const list = Array.isArray(value.contributors) ? value.contributors : [];
   return list
-    .map(inlineContributor)
+    .map(toInlineContributor)
     .filter((entry): entry is { identity: string; role: string; share: string } => entry !== null);
 }
 
@@ -136,15 +136,15 @@ export function inlineContributors(
 function isInlineContributor(entry: unknown): boolean {
   if (!entry || typeof entry !== "object") return false;
   const e = entry as { contributorIdentity?: unknown; contributionDetails?: unknown };
-  if (typeOf(e.contributorIdentity) !== activity.contributorIdentity.$type) return false;
+  if (getType(e.contributorIdentity) !== activity.contributorIdentity.$type) return false;
   if (e.contributionDetails !== undefined) {
-    if (typeOf(e.contributionDetails) !== activity.contributorRole.$type) return false;
+    if (getType(e.contributionDetails) !== activity.contributorRole.$type) return false;
   }
   return true;
 }
 
 /** Converts a stored non-inline contributor entry back into an SDK ContributorInput to preserve it. */
-function preservedContributorInput(entry: unknown): ContributorInput | null {
+function toKeptContributorInput(entry: unknown): ContributorInput | null {
   if (!entry || typeof entry !== "object" || isInlineContributor(entry)) return null;
   const e = entry as {
     contributorIdentity?: { $type?: unknown; identity?: unknown; uri?: unknown };
@@ -179,22 +179,22 @@ function preservedContributorInput(entry: unknown): ContributorInput | null {
  * The stored activity's contributors the form doesn't edit (linked as records
  * of their own), as the SDK takes them, so a save keeps them as they are.
  */
-export function keptContributors(value: LexMap): ContributorInput[] {
+export function getKeptContributors(value: LexMap): ContributorInput[] {
   const entries = Array.isArray(value.contributors) ? value.contributors : [];
   return entries
-    .map(preservedContributorInput)
+    .map(toKeptContributorInput)
     .filter((entry): entry is ContributorInput => entry !== null);
 }
 
-const day = (value: unknown) =>
+const toDay = (value: unknown) =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : "";
 
 /** The activity's fields as the form holds them, and what it keeps as stored. */
-function activityFields(value: LexMap) {
-  const description = descriptionText(value.description);
-  const workScope = workScopeText(value.workScope);
+function toActivityFields(value: LexMap) {
+  const description = toDescriptionText(value.description);
+  const workScope = toWorkScopeText(value.workScope);
   const entries = Array.isArray(value.contributors) ? value.contributors : [];
-  const rows = entries.map(inlineContributor);
+  const rows = entries.map(toInlineContributor);
   const locations = Array.isArray(value.locations) ? value.locations.filter(isRef) : [];
   const kept: Kept = {
     description: description === null,
@@ -207,8 +207,8 @@ function activityFields(value: LexMap) {
       title: typeof value.title === "string" ? value.title : "",
       shortDescription: typeof value.shortDescription === "string" ? value.shortDescription : "",
       description: description ?? "",
-      startDate: day(value.startDate),
-      endDate: day(value.endDate),
+      startDate: toDay(value.startDate),
+      endDate: toDay(value.endDate),
       workScope: workScope ?? "",
       contributors: rows.filter((row) => row !== null),
     },
@@ -219,8 +219,8 @@ function activityFields(value: LexMap) {
 }
 
 /** The project's fields as the form holds them, and what it keeps as stored. */
-function projectFields(value: LexMap) {
-  const plainDescription = descriptionText(value.description);
+function toProjectFields(value: LexMap) {
+  const plainDescription = toDescriptionText(value.description);
   const leafletDescription: LinearDocument | null =
     plainDescription === null && value.description && typeof value.description === "object"
       ? asLinearDocument(lexToJson(value.description))
@@ -248,7 +248,7 @@ function projectFields(value: LexMap) {
 // The forms' starting values -------------------------------------------------
 
 /** A location record as the picker's chosen place, named as the index reads it. */
-async function chosenPlace(uri: string | null): Promise<LocationChoice | null> {
+async function getChosenPlace(uri: string | null): Promise<LocationChoice | null> {
   if (!uri) return null;
   const place = await getPlace(uri).catch((err) => {
     unstable_rethrow(err);
@@ -301,7 +301,7 @@ async function resolveContributorHandles(dids: string[]): Promise<Map<string, st
 export async function readActivityDraft(repo: ReadRepository, rkey: string) {
   const stored = await readActivity(repo, rkey);
   if (!stored) return null;
-  const { fields, location, kept } = activityFields(stored.value);
+  const { fields, location, kept } = toActivityFields(stored.value);
   const candidateDids = fields.contributors
     .slice(0, MAX_CONTRIBUTOR_HANDLES)
     .map((row) => row.identity);
@@ -310,12 +310,12 @@ export async function readActivityDraft(repo: ReadRepository, rkey: string) {
     const handle = handleByDid.get(row.identity);
     return handle ? { ...row, identity: handle } : row;
   });
-  const picture = storedImageUrl(repo.did, stored.value.image, "card");
+  const picture = getStoredImageUrl(repo.did, stored.value.image, "card");
   const initial: ActivityDraft = {
     ...fields,
     contributors,
     image: picture ? { kept: picture } : null,
-    location: await chosenPlace(location),
+    location: await getChosenPlace(location),
   };
   return { uri: stored.uri, cid: stored.cid, initial, kept };
 }
@@ -327,14 +327,16 @@ export async function readActivityDraft(repo: ReadRepository, rkey: string) {
 export async function readProjectDraft(repo: ReadRepository, rkey: string) {
   const stored = await readProject(repo, rkey);
   if (!stored) return null;
-  const { fields, location, keptDescription, keptDescriptionPreview } = projectFields(stored.value);
-  const avatar = storedImageUrl(repo.did, stored.value.avatar, "avatar");
-  const picture = storedImageUrl(repo.did, stored.value.banner, "banner");
+  const { fields, location, keptDescription, keptDescriptionPreview } = toProjectFields(
+    stored.value,
+  );
+  const avatar = getStoredImageUrl(repo.did, stored.value.avatar, "avatar");
+  const picture = getStoredImageUrl(repo.did, stored.value.banner, "banner");
   const initial: ProjectDraft = {
     ...fields,
     avatar: avatar ? { kept: avatar } : null,
     banner: picture ? { kept: picture } : null,
-    location: await chosenPlace(location),
+    location: await getChosenPlace(location),
   };
   return { uri: stored.uri, cid: stored.cid, initial, keptDescription, keptDescriptionPreview };
 }

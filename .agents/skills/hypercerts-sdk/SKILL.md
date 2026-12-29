@@ -18,9 +18,9 @@ The installed package is the reference, so it always matches the version the app
 ## How the app calls it
 
 - **Only from the write layer.** SDK imports are allowed in `src/actions/`, `src/server/hypercerts/` and `src/server/groups/` (`guardrails/boundaries.test.ts`). Components call Server Actions in `src/actions/*.ts`, which authenticate first.
-- **One context.** `sdkContext(session)` in `src/server/hypercerts/write/sdk.ts` builds it, with `sdkFetchFor` (the configured `CGS_URL.origin` through bounded `cgsFetch` once the service-auth token is checked, every other host through SSRF-safe `safeFetch`) and the `#createdVia` signer. Never call `createSDKContext` elsewhere.
-- **The target repository is explicit.** `writeTo(session, repo)` for creates and deletes; `editTo(session, repo)` for saving an edit form, which also guards an organization's multi-record write with `swapCommit`.
-- **Errors are sorted, not retried.** `writeFailure` and `editFailureReason` in `sdk.ts` turn SDK errors into what the user is told. An unknown outcome is reported as unknown, never as a failure, and never retried.
+- **One context.** `getSdkContext(session)` in `src/server/hypercerts/write/sdk.ts` builds it, with `createSdkFetch` (the configured `CGS_URL.origin` through bounded `cgsFetch` once the service-auth token is checked, every other host through SSRF-safe `safeFetch`) and the `#createdVia` signer. Never call `createSDKContext` elsewhere.
+- **The target repository is explicit.** `getWriteOptions(session, repo)` for creates and deletes; `getEditOptions(session, repo)` for saving an edit form, which also guards an organization's multi-record write with `swapCommit`.
+- **Errors are sorted, not retried.** `getWriteFailure` and `getEditFailure` in `sdk.ts` turn SDK errors into what the user is told. An unknown outcome is reported as unknown, never as a failure, and never retried.
 - **Limits come from the Lexicon.** Form checks use `src/lib/generated/lexicon-limits.ts` and `stringFieldValidator` (`src/lib/forms/form-rules.ts`); don't copy a limit as a number.
 
 ## Things the SDK already does

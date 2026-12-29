@@ -77,7 +77,10 @@ async function getRecordFrom(
  * the badge's page can be refreshed. Null when the award or its badge is
  * gone; a failed read is logged, and the delete goes ahead without it.
  */
-export async function awardedBadgeUri(repo: ReadRepository, rkey: string): Promise<string | null> {
+export async function readAwardedBadgeUri(
+  repo: ReadRepository,
+  rkey: string,
+): Promise<string | null> {
   try {
     const award = await repo.getRecord(app.certified.badge.award.$type, rkey);
     const badge = (award?.value as { badge?: { uri?: unknown } } | undefined)?.badge;
@@ -105,16 +108,16 @@ async function getRecordsFrom(
 }
 
 /** Unauthenticated PDS client for reading `did`'s public records (SSRF-safe). */
-async function pdsClientFor(did: string): Promise<Client> {
+async function getPdsClient(did: string): Promise<Client> {
   return new Client({ service: await getPdsUrl(did), fetch: safeFetch });
 }
 
 /** Read-only PDS handle for `did`: the user's own session client, or `did`'s public PDS. */
-export async function readRepositoryFor(
+export async function getReadRepository(
   session: OAuthSession,
   did: l.DidString,
 ): Promise<ReadRepository> {
-  const client = did === session.did ? new Client(session) : await pdsClientFor(did);
+  const client = did === session.did ? new Client(session) : await getPdsClient(did);
   return {
     did,
     getRecord: (collection, rkey) => getRecordFrom(client, did, collection, rkey),
@@ -126,12 +129,12 @@ export async function readRepositoryFor(
  * Authoritative PDS read handle for `did` when the session's user may edit it
  * (their own account, or an organization they manage on CGS); null otherwise.
  */
-export async function editableRepository(
+export async function getEditableRepository(
   session: OAuthSession,
   did: l.DidString,
 ): Promise<ReadRepository | null> {
   if (!(await canEdit(session, did))) return null;
-  return readRepositoryFor(session, did);
+  return getReadRepository(session, did);
 }
 
 // ---------------------------------------------------------------------------
@@ -204,7 +207,7 @@ function toLongDescription(value: unknown): { text: string; readOnly: boolean } 
  * repository holds, and a form that misses a picture would remove it on save,
  * so any object with an image counts, whatever type it names.
  */
-export function storedImageUrl(
+export function getStoredImageUrl(
   did: string,
   field: LexValue | undefined,
   size: ImageSize,
@@ -224,8 +227,8 @@ export async function readProfileDetails(repo: ReadRepository): Promise<ProfileD
     displayName: typeof record?.displayName === "string" ? record.displayName : "",
     description: typeof record?.description === "string" ? record.description : "",
     website: typeof record?.website === "string" ? record.website : "",
-    avatarUrl: storedImageUrl(repo.did, record?.avatar, "thumbnail"),
-    bannerUrl: storedImageUrl(repo.did, record?.banner, "banner"),
+    avatarUrl: getStoredImageUrl(repo.did, record?.avatar, "thumbnail"),
+    bannerUrl: getStoredImageUrl(repo.did, record?.banner, "banner"),
   };
 }
 
@@ -246,7 +249,7 @@ export async function readOrganizationDetails(repo: ReadRepository): Promise<Org
     exists: current !== null,
     cid: current?.cid ?? null,
     legalName: typeof record?.legalName === "string" ? record.legalName : "",
-    logoUrl: storedImageUrl(repo.did, record?.logo, "card"),
+    logoUrl: getStoredImageUrl(repo.did, record?.logo, "card"),
     publicEmail: typeof record?.publicEmail === "string" ? record.publicEmail : "",
     organizationType: toStrings(record?.organizationType),
     foundedDate,
@@ -402,7 +405,7 @@ export async function readPublicRecord(
   if (!did || !collectionNsid || !rkey) return null;
   if (!isDid(did) || !l.isNsidString(collectionNsid) || !isRkey(rkey)) return null;
   try {
-    const pds = await pdsClientFor(did);
+    const pds = await getPdsClient(did);
     const record = await getRecordFrom(
       pds,
       did as l.DidString,
@@ -424,7 +427,7 @@ export async function readPublicRecord(
  */
 export async function resolveAccountProfileRef(did: l.DidString): Promise<StoredRecordRef | null> {
   try {
-    const pds = await pdsClientFor(did);
+    const pds = await getPdsClient(did);
     for (const nsid of ["app.certified.actor.profile", "app.bsky.actor.profile"] as const) {
       const profile = await getRecordFrom(pds, did, nsid as l.NsidString, "self");
       if (profile) return { uri: `at://${did}/${nsid}/self`, cid: profile.cid };

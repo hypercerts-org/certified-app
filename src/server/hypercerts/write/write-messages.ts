@@ -52,7 +52,7 @@ export function tooFast(): ActionFailed<"unavailable"> {
  * The messages for publishing, editing and deleting a record the workspace
  * forms make (`noun`: "activity", "project"), by why the write failed.
  */
-export function recordMessages(noun: string): {
+export function getRecordMessages(noun: string): {
   publish: Messages<WriteFailure | "signed-out">;
   edit: Messages<WriteFailure | "signed-out" | "conflict">;
   delete: Messages<WriteFailure | "signed-out" | "conflict">;

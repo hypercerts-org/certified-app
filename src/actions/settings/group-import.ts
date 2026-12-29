@@ -20,7 +20,7 @@ import { forgetMemberships } from "@/server/groups/cgs-members";
 import { cgsErrorMessage, isUnknownCgsOutcome } from "@/server/groups/cgs-messages";
 import { tags } from "@/server/hypercerts/cache";
 import { parseInput, text } from "@/server/hypercerts/write/action-input";
-import { sdkContext } from "@/server/hypercerts/write/sdk";
+import { getSdkContext } from "@/server/hypercerts/write/sdk";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 import type { CreatedAppPassword, PromoteToGroupResult } from "./types";
@@ -126,11 +126,8 @@ export async function promotePersonalAccountToGroup(input: {
 
     // Seed the organization marker record if missing (best-effort; group is already imported).
     try {
-      await createOrganization(
-        await sdkContext(session),
-        { organization: {} },
-        { repo: session.did },
-      );
+      const context = await getSdkContext(session);
+      await createOrganization(context, { organization: {} }, { repo: session.did });
     } catch (err) {
       logError("[settings] organization marker after import failed", err, { did: session.did });
     }

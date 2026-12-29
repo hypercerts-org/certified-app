@@ -100,7 +100,7 @@ Before writing a helper, use the one that exists. Most problems in `docs/ecosyst
 | Read from the Hypercerts API                        | a query in `src/server/hypercerts/queries/`, mapped in `src/server/hypercerts/views/`; check the `hypercerts-api` skill for filters and totals                                                                                                 |
 | Read a cursor-paged list                            | `readPages` (`src/server/hypercerts/read-pages.ts`), after checking the API can't answer directly                                                                                                                                              |
 | Read a feed, with one cursor                        | Views via `src/server/external/views-service.ts`; see `src/server/hypercerts/queries/event-pages.ts` and `workspace-history.ts`                                                                                                                |
-| Write a record                                      | a Server Action in `src/actions/`, through `sdk.ts` (`sdkContext`, `writeTo`, `editTo`); see the `hypercerts-sdk` skill                                                                                                                        |
+| Write a record                                      | a Server Action in `src/actions/`, through `sdk.ts` (`getSdkContext`, `getWriteOptions`, `getEditOptions`); see the `hypercerts-sdk` skill                                                                                                     |
 | Check and parse an action's input                   | `parseInput` (`src/server/hypercerts/write/action-input.ts`) and `authorizeWrite` (`write-access.ts`)                                                                                                                                          |
 | Limit how often an action runs                      | `authorizeWrite` counts every write; `withinRateLimit` (`src/server/http/rate-limit.ts`) for batches and other work                                                                                                                            |
 | Answer that an action failed                        | `failed` and `invalidInput` (`src/server/hypercerts/write/write-messages.ts`)                                                                                                                                                                  |
@@ -130,6 +130,17 @@ Start a function's name with the word that says what it does:
 | `to…`      | Turn one object into another, without fetching anything                                                                          |
 | `with…`    | Return the same items with something added (`withHandles`)                                                                       |
 
+Start a function's name with a verb, and name what it returns: `getWriteOptions`, not `writeTo`; `getReactionTags`, not `reactionTags`. One that answers yes or no starts with `is…`, `has…` or `can…` (`isProjectIndexed`). A verb the function doesn't do misleads: `writeTo` wrote nothing.
+
+Give each argument of an SDK call a name first, and an input of several fields its SDK type, so that the call says what it takes:
+
+```ts
+const context = await getSdkContext(session);
+const writeOptions = getWriteOptions(session, repo);
+const newProject = toNewProject(draft);
+const created = await createProject(context, newProject, writeOptions);
+```
+
 A name says what a thing is or does, not how it got there: `location`, not `hydrated`; `fetchReactionCounts`, not `cachedReactionCounts`.
 
 A field named after a date holds the date itself, as the API gives it (`createdAt`, `startDate`). Text made for showing a date ends in `Label` (`createdLabel`: "12 Mar 2026").
@@ -138,7 +149,7 @@ Use our word for a thing in our code, and the API's only in the call: a "project
 
 ## Guardrails
 
-`pnpm test` includes the guardrail tests in `guardrails/` (`pnpm guardrails` runs only them). They fail when a change adds a copy of an existing helper, imports a package outside its module, adds code nothing uses, copies a block of code, pages through the API in a loop of its own, or grows the counts in `guardrails/ratchet.json`. Each failure says what to use instead. Server Actions must authenticate, parse their input with `parseInput` and save edits with `editTo`. Code that works around something missing upstream is tagged `// upstream: <key>`, with the key listed in `docs/ecosystem-friction.md`. Every pull request gets a guardrails report comment listing the exceptions it adds. Fix the code; don't raise a baseline to get green. When a change is deliberate, run `pnpm guardrails:update` and explain it in the pull request. When a fix lowers a count, the tests ask you to run it too, so the improvement stays. `pnpm guardrails:all` lists every existing problem, for cleanup work. See `guardrails/README.md`.
+`pnpm test` includes the guardrail tests in `guardrails/` (`pnpm guardrails` runs only them). They fail when a change adds a copy of an existing helper, imports a package outside its module, adds code nothing uses, copies a block of code, pages through the API in a loop of its own, or grows the counts in `guardrails/ratchet.json`. Each failure says what to use instead. Server Actions must authenticate, parse their input with `parseInput` and save edits with `getEditOptions`. Code that works around something missing upstream is tagged `// upstream: <key>`, with the key listed in `docs/ecosystem-friction.md`. Every pull request gets a guardrails report comment listing the exceptions it adds. Fix the code; don't raise a baseline to get green. When a change is deliberate, run `pnpm guardrails:update` and explain it in the pull request. When a fix lowers a count, the tests ask you to run it too, so the improvement stays. `pnpm guardrails:all` lists every existing problem, for cleanup work. See `guardrails/README.md`.
 
 The block below is maintained by `next dev`. Leave it in place; edit only outside the markers.
 

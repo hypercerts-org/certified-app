@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   forgetMemberships: vi.fn(),
   forgetGroupMembers: vi.fn(),
-  sdkContext: vi.fn(),
+  getSdkContext: vi.fn(),
   updateTag: vi.fn(),
   cgs: vi.fn<(request: Request) => Promise<Response>>(),
   pds: vi.fn<(path: string, init?: RequestInit) => Promise<Response>>(),
@@ -28,7 +28,7 @@ vi.mock("@/server/groups/cgs-members", () => ({
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+  getSdkContext: (...args: unknown[]) => mocks.getSdkContext(...args),
 }));
 vi.mock("@/server/telemetry/analytics", () => ({ trackServerEvent: vi.fn(async () => {}) }));
 vi.mock("@/server/telemetry/log", () => ({ logError: () => {} }));
@@ -49,7 +49,7 @@ beforeEach(() => {
   mocks.forgetMemberships.mockResolvedValue(undefined);
   mocks.forgetGroupMembers.mockResolvedValue(undefined);
   mocks.pds.mockImplementation(async () => Response.json({ token: "service-token" }));
-  mocks.sdkContext.mockResolvedValue(
+  mocks.getSdkContext.mockResolvedValue(
     createSDKContext({
       client: new Client(SESSION),
       cgs: { url: "https://groups.certified.app", did: "did:web:groups.certified.app" },

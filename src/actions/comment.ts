@@ -6,7 +6,11 @@
 
 import { l } from "@atproto/lex";
 import { org } from "@hypercerts-org/lexicon";
-import { createAttachment, deleteAttachment } from "@hypercerts-org/sdk/context";
+import {
+  type AttachmentInput,
+  createAttachment,
+  deleteAttachment,
+} from "@hypercerts-org/sdk/context";
 import { updateTag } from "next/cache";
 import {
   COMMENT_CONTENT_TYPE,
@@ -16,13 +20,13 @@ import {
 } from "@/lib/records/comments";
 import { getHandle } from "@/server/external/identity";
 import { tags } from "@/server/hypercerts/cache";
-import { attachmentIndexed, getActorCards } from "@/server/hypercerts/queries";
+import { getActorCards, isAttachmentIndexed } from "@/server/hypercerts/queries";
 import { type ActorCard, didOf, formatDate, rkeyOf } from "@/server/hypercerts/views";
 import { atUri, did, isText, parseInput, recordUri } from "@/server/hypercerts/write/action-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import { waitForIndex } from "@/server/hypercerts/write/index-wait";
-import { readRepositoryFor } from "@/server/hypercerts/write/repo-reads";
-import { sdkContext, writeFailure, writeTo } from "@/server/hypercerts/write/sdk";
+import { getReadRepository } from "@/server/hypercerts/write/repo-reads";
+import { getSdkContext, getWriteFailure, getWriteOptions } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import {
   type ActionFailed,
@@ -80,20 +84,19 @@ export async function postComment(input: {
     const { session } = access;
 
     const createdAt = new Date().toISOString();
-    const created = await createAttachment(
-      await sdkContext(session),
-      {
-        title: commentTitle(trimmed),
-        contentType: COMMENT_CONTENT_TYPE,
-        subjects: [{ uri: subject }],
-        description: trimmed,
-        createdAt,
-      },
-      writeTo(session, repo),
-    );
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, repo);
+    const newComment: AttachmentInput = {
+      title: commentTitle(trimmed),
+      contentType: COMMENT_CONTENT_TYPE,
+      subjects: [{ uri: subject }],
+      description: trimmed,
+      createdAt,
+    };
+    const created = await createAttachment(context, newComment, writeOptions);
 
     const [indexed, cards, handle] = await Promise.all([
-      waitForIndex(() => attachmentIndexed(created.uri)),
+      waitForIndex(() => isAttachmentIndexed(created.uri)),
       getActorCards([repo]).catch((err) => {
         logError("[comment] author card lookup failed after post", err, { repo });
         return [] as ActorCard[];
@@ -136,7 +139,7 @@ export async function postComment(input: {
       },
     };
   } catch (err) {
-    return failed(writeFailure(err, "comment post"), MESSAGES.post, asOrg);
+    return failed(getWriteFailure(err, "comment post"), MESSAGES.post, asOrg);
   }
 }
 
@@ -159,7 +162,7 @@ export async function deleteComment(input: {
 
     // Verify the target attachment is actually a comment before deleting at
     // "member" level so non-editors cannot delete project updates via deleteComment.
-    const repository = await readRepositoryFor(session, repo);
+    const repository = await getReadRepository(session, repo);
     const existing = await repository.getRecord(ATTACHMENT, rkeyOf(commentUri));
     const existingType =
       existing && typeof existing.value.contentType === "string"
@@ -169,14 +172,12 @@ export async function deleteComment(input: {
       return failed("invalid", MESSAGES.delete);
     }
 
-    await deleteAttachment(
-      await sdkContext(session),
-      { attachment: { uri: commentUri } },
-      writeTo(session, repo),
-    );
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, repo);
+    await deleteAttachment(context, { attachment: { uri: commentUri } }, writeOptions);
 
     const indexed = await waitAndExpire(
-      async () => !(await attachmentIndexed(commentUri)),
+      async () => !(await isAttachmentIndexed(commentUri)),
       [tags.context(subject), tags.feed(repo)],
     );
     await trackServerEvent("Delete comment", {
@@ -184,6 +185,6 @@ export async function deleteComment(input: {
     });
     return { ok: true, indexed };
   } catch (err) {
-    return failed(writeFailure(err, "comment delete"), MESSAGES.delete, asOrg);
+    return failed(getWriteFailure(err, "comment delete"), MESSAGES.delete, asOrg);
   }
 }

@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   isMember: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
   getIndexedActorReaction: vi.fn(),
-  sdkContext: vi.fn(),
+  getSdkContext: vi.fn(),
   like: vi.fn(),
   unlike: vi.fn(),
   repost: vi.fn(),
@@ -40,7 +40,7 @@ vi.mock("@/server/hypercerts/queries", () => ({
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+  getSdkContext: (...args: unknown[]) => mocks.getSdkContext(...args),
 }));
 vi.mock("@/server/hypercerts/write/index-wait", () => ({
   waitForIndex: (check: () => Promise<boolean>) => mocks.waitForIndex(check),
@@ -61,7 +61,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.isMember.mockResolvedValue(true);
-  mocks.sdkContext.mockResolvedValue({});
+  mocks.getSdkContext.mockResolvedValue({});
   mocks.countInWindow.mockResolvedValue(1);
   mocks.waitForIndex.mockResolvedValue(true);
   mocks.getIndexedActorReaction.mockResolvedValue(null);
@@ -111,7 +111,7 @@ describe("addReaction", () => {
   });
 
   it("reports a failure before anything was sent as unavailable", async () => {
-    mocks.sdkContext.mockRejectedValueOnce(new Error("no signing key"));
+    mocks.getSdkContext.mockRejectedValueOnce(new Error("no signing key"));
     const res = await addReaction({ kind: "repost", repo: USER, subject: SUBJECT });
     expect(res).toMatchObject({ ok: false, reason: "unavailable" });
     expect(mocks.repost).not.toHaveBeenCalled();

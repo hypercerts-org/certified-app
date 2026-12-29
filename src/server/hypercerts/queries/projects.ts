@@ -55,7 +55,7 @@ export async function getProjectPlace(uri: string): Promise<Place | null> {
 }
 
 /** Whether the index shows project `uri` yet. Never cached: actions ask it after a write. */
-export async function projectIndexed(uri: string): Promise<boolean> {
+export async function isProjectIndexed(uri: string): Promise<boolean> {
   return (await getIndexedProjectCid(uri)) !== null;
 }
 

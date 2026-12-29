@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { evaluationIndexed, getActorEvaluations } from "./evaluations";
+import { getActorEvaluations, isEvaluationIndexed } from "./evaluations";
 import { activityView, actorView, CID, collectionView, evaluationView } from "./test-views";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
@@ -94,10 +94,10 @@ describe("getActorEvaluations", () => {
 it("tells whether an evaluation is still indexed", async () => {
   const uri = `at://${AUTHOR_DID}/org.hypercerts.context.evaluation/e1`;
   vi.stubGlobal("fetch", async () => Response.json({ evaluation: evaluationView(uri) }));
-  expect(await evaluationIndexed(uri)).toBe(true);
+  expect(await isEvaluationIndexed(uri)).toBe(true);
 
   vi.stubGlobal("fetch", async () =>
     Response.json({ error: "RecordNotFound", message: "missing" }, { status: 400 }),
   );
-  expect(await evaluationIndexed(uri)).toBe(false);
+  expect(await isEvaluationIndexed(uri)).toBe(false);
 });

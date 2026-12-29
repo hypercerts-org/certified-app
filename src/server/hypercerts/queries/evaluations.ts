@@ -144,7 +144,7 @@ export async function getActorEvaluations(
 }
 
 /** Uncached: whether evaluation `uri` is indexed by the Hypercerts API. */
-export async function evaluationIndexed(uri: string): Promise<boolean> {
+export async function isEvaluationIndexed(uri: string): Promise<boolean> {
   const body = await fetchOrNull(org.hypercerts.context.getEvaluation, {
     params: { uri: uri as AtUri },
   });

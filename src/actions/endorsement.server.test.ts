@@ -5,15 +5,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   isMember: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
-  sdkContext: vi.fn(),
+  getSdkContext: vi.fn(),
   getIndexedEndorsement: vi.fn(),
   getIndexedEndorsements: vi.fn(),
-  badgeAwardIndexed: vi.fn(),
+  isBadgeAwardIndexed: vi.fn(),
   resolveAccountDid: vi.fn(),
   awardBadge: vi.fn(),
   deleteBadgeAward: vi.fn(),
   findEndorsementDefinition: vi.fn(),
-  readRepositoryFor: vi.fn(),
+  getReadRepository: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
   countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(),
@@ -34,7 +34,7 @@ vi.mock("@/server/groups/cgs-members", async (importOriginal) => ({
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+  getSdkContext: (...args: unknown[]) => mocks.getSdkContext(...args),
 }));
 vi.mock("@/server/hypercerts/write/index-wait", () => ({
   waitForIndex: (check: () => Promise<boolean>) => mocks.waitForIndex(check),
@@ -42,7 +42,7 @@ vi.mock("@/server/hypercerts/write/index-wait", () => ({
 vi.mock("@/server/hypercerts/queries", () => ({
   getIndexedEndorsement: (...args: unknown[]) => mocks.getIndexedEndorsement(...args),
   getIndexedEndorsements: (...args: unknown[]) => mocks.getIndexedEndorsements(...args),
-  badgeAwardIndexed: (...args: unknown[]) => mocks.badgeAwardIndexed(...args),
+  isBadgeAwardIndexed: (...args: unknown[]) => mocks.isBadgeAwardIndexed(...args),
 }));
 vi.mock("@/server/hypercerts/write/resolve-target", () => ({
   resolveAccountDid: (...args: unknown[]) => mocks.resolveAccountDid(...args),
@@ -56,7 +56,7 @@ vi.mock("@hypercerts-org/sdk/badge", async (importOriginal) => ({
 vi.mock("@/server/hypercerts/write/repo-reads", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/repo-reads")>()),
   findEndorsementDefinition: (...args: unknown[]) => mocks.findEndorsementDefinition(...args),
-  readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
+  getReadRepository: (...args: unknown[]) => mocks.getReadRepository(...args),
 }));
 
 import { endorse, endorseFromWorkspace, revokeEndorsement, unendorse } from "./endorsement";
@@ -71,11 +71,11 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.isMember.mockResolvedValue(true);
-  mocks.sdkContext.mockResolvedValue({});
+  mocks.getSdkContext.mockResolvedValue({});
   mocks.resolveAccountDid.mockResolvedValue(SUBJECT);
   mocks.getIndexedEndorsement.mockResolvedValue(null);
   mocks.getIndexedEndorsements.mockResolvedValue([]);
-  mocks.readRepositoryFor.mockResolvedValue({ did: USER, getRecord: vi.fn(async () => null) });
+  mocks.getReadRepository.mockResolvedValue({ did: USER, getRecord: vi.fn(async () => null) });
   mocks.findEndorsementDefinition.mockResolvedValue(null);
   mocks.awardBadge.mockResolvedValue({
     uri: `at://${USER}/app.certified.badge.award/new1`,
@@ -125,7 +125,7 @@ describe("endorse", () => {
 
     expect(result.ok).toBe(true);
     // The organization's own badge, not one of the user's.
-    expect(mocks.readRepositoryFor).toHaveBeenCalledWith(FAKE_SESSION, ORG);
+    expect(mocks.getReadRepository).toHaveBeenCalledWith(FAKE_SESSION, ORG);
     expect(mocks.awardBadge).toHaveBeenCalledWith(
       expect.anything(),
       { definition: { uri: orgDef }, subject: { did: SUBJECT } },

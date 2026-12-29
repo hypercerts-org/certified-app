@@ -10,13 +10,12 @@ const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   isMember: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
   canEdit: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
-  sdkContext: vi.fn(),
-  latestCommit: vi.fn<(...args: unknown[]) => Promise<string>>(),
+  getSdkContext: vi.fn(),
+  fetchLatestCommit: vi.fn<(...args: unknown[]) => Promise<string>>(),
   createProject: vi.fn(),
   sdkUpdateProject: vi.fn(),
   sdkDeleteProject: vi.fn(),
-  uploadBlob: vi.fn(),
-  projectIndexed: vi.fn(),
+  isProjectIndexed: vi.fn(),
   getIndexedProjectCid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
@@ -39,22 +38,19 @@ vi.mock("@/server/groups/cgs-members", async (importOriginal) => ({
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+  getSdkContext: (...args: unknown[]) => mocks.getSdkContext(...args),
 }));
 vi.mock("@/server/hypercerts/write/latest-commit", () => ({
-  latestCommit: (...args: unknown[]) => mocks.latestCommit(...args),
+  fetchLatestCommit: (...args: unknown[]) => mocks.fetchLatestCommit(...args),
 }));
 vi.mock("@/server/hypercerts/write/index-wait", () => ({
   waitForIndex: (check: () => Promise<boolean>) => mocks.waitForIndex(check),
 }));
 vi.mock("@/server/hypercerts/queries", () => ({
-  projectIndexed: (...args: unknown[]) => mocks.projectIndexed(...args),
+  isProjectIndexed: (...args: unknown[]) => mocks.isProjectIndexed(...args),
   getIndexedProjectCid: (...args: unknown[]) => mocks.getIndexedProjectCid(...args),
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
-vi.mock("@hypercerts-org/sdk/blob", () => ({
-  uploadBlob: (...args: unknown[]) => mocks.uploadBlob(...args),
-}));
 vi.mock("@hypercerts-org/sdk/project", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@hypercerts-org/sdk/project")>()),
   createProject: (...args: unknown[]) => mocks.createProject(...args),
@@ -62,13 +58,7 @@ vi.mock("@hypercerts-org/sdk/project", async (importOriginal) => ({
   deleteProject: (...args: unknown[]) => mocks.sdkDeleteProject(...args),
 }));
 
-import {
-  deleteProject,
-  type ProjectDraft,
-  publishProject,
-  updateProject,
-  uploadDocumentImage,
-} from "./project";
+import { deleteProject, type ProjectDraft, publishProject, updateProject } from "./project";
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org111111111111111111111";
@@ -91,8 +81,8 @@ beforeEach(() => {
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.isMember.mockResolvedValue(true);
   mocks.canEdit.mockResolvedValue(true);
-  mocks.sdkContext.mockResolvedValue({});
-  mocks.latestCommit.mockResolvedValue("bafycommit");
+  mocks.getSdkContext.mockResolvedValue({});
+  mocks.fetchLatestCommit.mockResolvedValue("bafycommit");
   mocks.waitForIndex.mockResolvedValue(true);
   mocks.createProject.mockResolvedValue({ uri: PROJ_URI, cid: "bafyproj" });
   mocks.sdkUpdateProject.mockResolvedValue({ uri: PROJ_URI, cid: "bafyproj2" });
@@ -119,13 +109,6 @@ describe("publishProject", () => {
       reason: "invalid",
       message: "The changes couldn't be saved as entered.",
     });
-    // A description that holds a bigger image couldn't be published.
-    for (const file of ["x", new Blob([new Uint8Array(1_000_001)])]) {
-      expect(await uploadDocumentImage(USER, file as never)).toEqual({
-        ok: false,
-        message: "Embedded images must be 1 MB or smaller.",
-      });
-    }
     // Another collection's record, a handle for the account, and no record key.
     for (const uri of [
       `at://${ORG}/org.hypercerts.claim.activity/a1`,
@@ -197,7 +180,7 @@ describe("publishProject", () => {
   });
 });
 
-describe("updateProject, uploadDocumentImage, and deleteProject", () => {
+describe("updateProject and deleteProject", () => {
   it("updates a project via SDK with CAS and expires project tags", async () => {
     const res = await updateProject(
       PROJ_URI,
@@ -244,22 +227,6 @@ describe("updateProject, uploadDocumentImage, and deleteProject", () => {
     expect(await updateProject(PROJ_URI, "bafy1", baseDraft({ location }), false)).toMatchObject({
       ok: false,
       fields: { location: "That saved location could not be found. Pick another location." },
-    });
-  });
-
-  it("uploads a description's image to the project's repository", async () => {
-    const blob = {
-      $type: "blob",
-      ref: { $link: "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku" },
-      mimeType: "image/png",
-      size: 4,
-    };
-    mocks.uploadBlob.mockResolvedValueOnce(blob);
-    const file = new File([new Uint8Array(4)], "diagram.png", { type: "image/png" });
-
-    expect(await uploadDocumentImage(ORG, file)).toEqual({ ok: true, blob });
-    expect(mocks.uploadBlob).toHaveBeenCalledExactlyOnceWith(expect.anything(), file, {
-      repo: ORG,
     });
   });
 

@@ -28,7 +28,7 @@ import type { ActionFailure, EmailInfoResult, SimpleResult, UnlockActionResult }
 const UNKNOWN_OUTCOME = "We couldn't confirm whether the change succeeded. Reload to check.";
 
 /** Explicit scope resolution: `undefined` → personal; any string (even `""`) → group. */
-const scopeTarget = (groupDid?: string): ScopeTarget =>
+const toScopeTarget = (groupDid?: string): ScopeTarget =>
   groupDid === undefined ? { kind: "personal" } : { kind: "group", groupDid };
 
 function cleanHandle(raw: unknown): string | null {
@@ -130,7 +130,7 @@ export async function unlockAccountSession(
   input: { password: string; authFactorToken?: string },
   groupDid?: string,
 ): Promise<UnlockActionResult> {
-  const target = scopeTarget(groupDid);
+  const target = toScopeTarget(groupDid);
   const isGroup = target.kind === "group";
   const password = parseInput(text, input?.password) ?? "";
   const authFactorToken = parseInput(text, input?.authFactorToken)?.trim();
@@ -227,7 +227,7 @@ export async function getGroupAccountEmail(groupDid: string): Promise<EmailInfoR
 export async function requestEmailUpdate(
   groupDid?: string,
 ): Promise<{ ok: true; tokenRequired: boolean } | ActionFailure> {
-  const target = scopeTarget(groupDid);
+  const target = toScopeTarget(groupDid);
   return runWithScope(
     target,
     target.kind === "group" ? "requestGroupAccountEmailUpdate" : "requestPersonalEmailUpdate",
@@ -254,7 +254,7 @@ export async function updateAccountEmail(
   const email = cleanEmail(input?.email);
   if (!email) return { ok: false, message: "Enter a valid email address." };
   const token = parseInput(text, input?.token)?.trim() ?? "";
-  const target = scopeTarget(groupDid);
+  const target = toScopeTarget(groupDid);
   const isGroup = target.kind === "group";
   const subject = isGroup ? "the group's email" : "your email address";
   return runWithScope(
@@ -275,7 +275,7 @@ export async function updateAccountEmail(
 
 /** Sends a confirmation code to the account's current email address. */
 export async function requestEmailConfirmation(groupDid?: string): Promise<SimpleResult> {
-  const target = scopeTarget(groupDid);
+  const target = toScopeTarget(groupDid);
   return runWithScope(
     target,
     target.kind === "group"
@@ -301,7 +301,7 @@ export async function confirmAccountEmail(
 ): Promise<SimpleResult> {
   const email = cleanEmail(input?.email);
   const token = parseInput(text, input?.token)?.trim() ?? "";
-  const target = scopeTarget(groupDid);
+  const target = toScopeTarget(groupDid);
   const isGroup = target.kind === "group";
   if (!email || !token) {
     return {
@@ -335,7 +335,7 @@ export async function requestPasswordReset(
 ): Promise<SimpleResult> {
   const email = cleanEmail(rawEmail);
   if (!email) return { ok: false, message: "Enter a valid email address." };
-  const target = scopeTarget(groupDid);
+  const target = toScopeTarget(groupDid);
   return runWithScope(
     target,
     target.kind === "group" ? "requestGroupAccountPasswordReset" : "requestOwnPasswordReset",
@@ -365,7 +365,7 @@ export async function confirmPasswordReset(
 ): Promise<SimpleResult> {
   const token = parseInput(text, input?.token)?.trim() ?? "";
   const password = parseInput(text, input?.password) ?? "";
-  const target = scopeTarget(groupDid);
+  const target = toScopeTarget(groupDid);
   const isGroup = target.kind === "group";
   if (!token) {
     return {

@@ -57,7 +57,7 @@ export async function getProjectActivities(options: {
 }
 
 /** Whether the index shows activity `uri` yet. Never cached: actions ask it after a write. */
-export async function activityIndexed(uri: string): Promise<boolean> {
+export async function isActivityIndexed(uri: string): Promise<boolean> {
   return (await getIndexedActivityCid(uri)) !== null;
 }
 

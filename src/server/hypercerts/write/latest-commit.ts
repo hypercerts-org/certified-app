@@ -14,7 +14,7 @@ const getLatestCommit = l.query(
 );
 
 /** The CID of `did`'s latest repository commit, asked of the PDS that hosts it. */
-export async function latestCommit(did: l.DidString): Promise<l.CidString> {
+export async function fetchLatestCommit(did: l.DidString): Promise<l.CidString> {
   const service = await getPdsUrl(did);
   const { body } = await xrpc({ service, fetch: safeFetch }, getLatestCommit, { params: { did } });
   return body.cid;

@@ -6,10 +6,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   isMember: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
-  sdkContext: vi.fn(),
+  getSdkContext: vi.fn(),
   createAttachment: vi.fn(),
   deleteAttachment: vi.fn(),
-  attachmentIndexed: vi.fn(),
+  isAttachmentIndexed: vi.fn(),
   getActorCards: vi.fn(),
   getRecord: vi.fn(),
   getHandle: vi.fn(),
@@ -36,15 +36,15 @@ vi.mock("@/server/groups/cgs-members", async (importOriginal) => ({
   isMember: (...args: unknown[]) => mocks.isMember(...args),
 }));
 vi.mock("@/server/hypercerts/queries", () => ({
-  attachmentIndexed: (...args: unknown[]) => mocks.attachmentIndexed(...args),
+  isAttachmentIndexed: (...args: unknown[]) => mocks.isAttachmentIndexed(...args),
   getActorCards: (...args: unknown[]) => mocks.getActorCards(...args),
 }));
 vi.mock("@/server/hypercerts/write/repo-reads", () => ({
-  readRepositoryFor: async () => ({ getRecord: (...args: unknown[]) => mocks.getRecord(...args) }),
+  getReadRepository: async () => ({ getRecord: (...args: unknown[]) => mocks.getRecord(...args) }),
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+  getSdkContext: (...args: unknown[]) => mocks.getSdkContext(...args),
 }));
 vi.mock("@/server/external/identity", () => ({
   getHandle: (...args: unknown[]) => mocks.getHandle(...args),
@@ -68,7 +68,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.isMember.mockResolvedValue(true);
-  mocks.sdkContext.mockResolvedValue({});
+  mocks.getSdkContext.mockResolvedValue({});
   mocks.getRecord.mockResolvedValue({ value: { contentType: "comment" } });
   mocks.countInWindow.mockResolvedValue(1);
   mocks.waitForIndex.mockResolvedValue(true);
@@ -156,7 +156,7 @@ describe("postComment", () => {
   });
 
   it("reports a failure before anything was sent as unavailable", async () => {
-    mocks.sdkContext.mockRejectedValueOnce(new Error("no signing key"));
+    mocks.getSdkContext.mockRejectedValueOnce(new Error("no signing key"));
     expect(await post()).toMatchObject({ ok: false, reason: "unavailable" });
     expect(mocks.createAttachment).not.toHaveBeenCalled();
   });

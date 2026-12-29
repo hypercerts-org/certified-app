@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
   getOAuthClient: vi.fn(),
   getCreatedViaSigner: vi.fn(),
   safeFetch: vi.fn(),
-  latestCommit: vi.fn(),
+  fetchLatestCommit: vi.fn(),
 }));
 
 vi.mock("@/server/telemetry/log", () => ({
@@ -39,19 +39,19 @@ vi.mock("@/server/external/identity", async (importOriginal) => ({
   safeFetch: (...args: unknown[]) => mocks.safeFetch(...args),
 }));
 vi.mock("@/server/hypercerts/write/latest-commit", () => ({
-  latestCommit: (...args: unknown[]) => mocks.latestCommit(...args),
+  fetchLatestCommit: (...args: unknown[]) => mocks.fetchLatestCommit(...args),
 }));
 
 import { SessionUnavailableError } from "@/server/auth/dal";
 import { CGS_DID, CGS_URL, CgsAuthError } from "@/server/groups/cgs";
 import {
-  editFailureReason,
-  editTo,
+  getEditFailure,
+  getEditOptions,
+  getSdkContext,
+  getWriteFailure,
+  getWriteOptions,
   isConflict,
   isNotFound,
-  sdkContext,
-  writeFailure,
-  writeTo,
 } from "./sdk";
 
 const USER = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
@@ -71,20 +71,20 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe("writeTo and editTo", () => {
+describe("getWriteOptions and getEditOptions", () => {
   it("targets the personal repository when actor matches session, and CGS repo otherwise", () => {
-    expect(writeTo(SESSION, USER)).toBeUndefined();
-    expect(writeTo(SESSION, ORG)).toEqual({ repo: ORG });
+    expect(getWriteOptions(SESSION, USER)).toBeUndefined();
+    expect(getWriteOptions(SESSION, ORG)).toEqual({ repo: ORG });
   });
 
-  it("attaches latestCommit swapCommit for organization edits only", async () => {
-    mocks.latestCommit.mockResolvedValue("bafycommit123");
+  it("attaches fetchLatestCommit swapCommit for organization edits only", async () => {
+    mocks.fetchLatestCommit.mockResolvedValue("bafycommit123");
 
-    expect(await editTo(SESSION, USER)).toBeUndefined();
-    expect(mocks.latestCommit).not.toHaveBeenCalled();
+    expect(await getEditOptions(SESSION, USER)).toBeUndefined();
+    expect(mocks.fetchLatestCommit).not.toHaveBeenCalled();
 
-    expect(await editTo(SESSION, ORG)).toEqual({ repo: ORG, swapCommit: "bafycommit123" });
-    expect(mocks.latestCommit).toHaveBeenCalledWith(ORG);
+    expect(await getEditOptions(SESSION, ORG)).toEqual({ repo: ORG, swapCommit: "bafycommit123" });
+    expect(mocks.fetchLatestCommit).toHaveBeenCalledWith(ORG);
   });
 });
 
@@ -104,10 +104,10 @@ describe("isNotFound", () => {
   });
 });
 
-describe("writeFailure, isConflict, and editFailureReason", () => {
+describe("getWriteFailure, isConflict, and getEditFailure", () => {
   it("preserves unknown outcomes even under RecordAlreadyExistsError and InvalidSwap wrappers and logs them", () => {
-    expect(writeFailure(new WriteOutcomeUnknownError("op", []), "op")).toBe("unknown");
-    expect(writeFailure(new WriteResultMismatchError("op", [], []), "op")).toBe("unknown");
+    expect(getWriteFailure(new WriteOutcomeUnknownError("op", []), "op")).toBe("unknown");
+    expect(getWriteFailure(new WriteResultMismatchError("op", [], []), "op")).toBe("unknown");
 
     // A CGS read-back finding the fixed key taken after a lost answer carries
     // WriteOutcomeUnknownError as its cause — both as RecordAlreadyExistsError
@@ -120,8 +120,8 @@ describe("writeFailure, isConflict, and editFailureReason", () => {
       { cause: new WriteOutcomeUnknownError("op", []) },
     );
     expect(isConflict(unknownExists)).toBe(false);
-    expect(writeFailure(unknownExists, "op")).toBe("unknown");
-    expect(editFailureReason(unknownExists, "op")).toBe("unknown");
+    expect(getWriteFailure(unknownExists, "op")).toBe("unknown");
+    expect(getEditFailure(unknownExists, "op")).toBe("unknown");
 
     const unknownSingletonSwap = new WriteRejectedError(
       "singleton create already exists after unknown write outcome",
@@ -130,15 +130,15 @@ describe("writeFailure, isConflict, and editFailureReason", () => {
       { cause: new WriteOutcomeUnknownError("op", []) },
     );
     expect(isConflict(unknownSingletonSwap)).toBe(false);
-    expect(writeFailure(unknownSingletonSwap, "op")).toBe("unknown");
-    expect(editFailureReason(unknownSingletonSwap, "op")).toBe("unknown");
+    expect(getWriteFailure(unknownSingletonSwap, "op")).toBe("unknown");
+    expect(getEditFailure(unknownSingletonSwap, "op")).toBe("unknown");
 
     expect(mocks.logError).toHaveBeenCalledTimes(6);
   });
 
   it("classifies SignatureError as unavailable (nothing written) and logs it", () => {
     expect(
-      writeFailure(
+      getWriteFailure(
         new SignatureError("bad sig", { key: "did:web:certified.app#signing-key" }),
         "op",
       ),
@@ -148,13 +148,13 @@ describe("writeFailure, isConflict, and editFailureReason", () => {
 
   it("maps WriteRejectedError statuses and codes accurately", () => {
     expect(
-      writeFailure(new WriteRejectedError("op", [], { status: 401, code: undefined }), "op"),
+      getWriteFailure(new WriteRejectedError("op", [], { status: 401, code: undefined }), "op"),
     ).toBe("forbidden");
     expect(
-      writeFailure(new WriteRejectedError("op", [], { status: 403, code: undefined }), "op"),
+      getWriteFailure(new WriteRejectedError("op", [], { status: 403, code: undefined }), "op"),
     ).toBe("forbidden");
     expect(
-      writeFailure(
+      getWriteFailure(
         new RecordAlreadyExistsError(
           "taken",
           "at://did:plc:x/app.certified.actor.profile/self",
@@ -165,16 +165,19 @@ describe("writeFailure, isConflict, and editFailureReason", () => {
       ),
     ).toBe("invalid");
     expect(
-      writeFailure(new WriteRejectedError("op", [], { status: 408, code: undefined }), "op"),
+      getWriteFailure(new WriteRejectedError("op", [], { status: 408, code: undefined }), "op"),
     ).toBe("unavailable");
     expect(
-      writeFailure(new WriteRejectedError("op", [], { status: 429, code: undefined }), "op"),
+      getWriteFailure(new WriteRejectedError("op", [], { status: 429, code: undefined }), "op"),
     ).toBe("unavailable");
     expect(
-      writeFailure(new WriteRejectedError("op", [], { status: 400, code: "InvalidSwap" }), "op"),
+      getWriteFailure(new WriteRejectedError("op", [], { status: 400, code: "InvalidSwap" }), "op"),
     ).toBe("unavailable");
     expect(
-      writeFailure(new WriteRejectedError("op", [], { status: 400, code: "InvalidRecord" }), "op"),
+      getWriteFailure(
+        new WriteRejectedError("op", [], { status: 400, code: "InvalidRecord" }),
+        "op",
+      ),
     ).toBe("invalid");
   });
 
@@ -188,13 +191,13 @@ describe("writeFailure, isConflict, and editFailureReason", () => {
     );
 
     expect(isConflict(swap)).toBe(true);
-    expect(editFailureReason(swap, "op")).toBe("conflict");
+    expect(getEditFailure(swap, "op")).toBe("conflict");
     expect(isConflict(exists)).toBe(false);
-    expect(editFailureReason(exists, "op")).toBe("invalid");
+    expect(getEditFailure(exists, "op")).toBe("invalid");
   });
 
   it("maps PermissionError, ServiceAuthError, and RecordResolutionError by reason and cause", () => {
-    expect(writeFailure(new PermissionError("not allowed"), "op")).toBe("forbidden");
+    expect(getWriteFailure(new PermissionError("not allowed"), "op")).toBe("forbidden");
 
     const xrpc = (status: number, body: { error: string; message?: string }) =>
       new XrpcResponseError(
@@ -204,7 +207,7 @@ describe("writeFailure, isConflict, and editFailureReason", () => {
       );
 
     expect(
-      writeFailure(
+      getWriteFailure(
         new ServiceAuthError("denied", "app.certified.group.repo.putRecord", {
           cause: xrpc(403, { error: "Forbidden" }),
         }),
@@ -212,7 +215,7 @@ describe("writeFailure, isConflict, and editFailureReason", () => {
       ),
     ).toBe("forbidden");
     expect(
-      writeFailure(
+      getWriteFailure(
         new ServiceAuthError("scope", "app.certified.group.repo.putRecord", {
           cause: xrpc(400, { error: "InvalidRequest", message: "missing scope" }),
         }),
@@ -220,11 +223,11 @@ describe("writeFailure, isConflict, and editFailureReason", () => {
       ),
     ).toBe("forbidden");
     expect(
-      writeFailure(new ServiceAuthError("down", "app.certified.group.repo.putRecord"), "op"),
+      getWriteFailure(new ServiceAuthError("down", "app.certified.group.repo.putRecord"), "op"),
     ).toBe("unavailable");
 
     expect(
-      writeFailure(
+      getWriteFailure(
         new RecordResolutionError("missing", {
           target: "at://did:plc:x/col/1",
           reason: "not_found",
@@ -233,7 +236,7 @@ describe("writeFailure, isConflict, and editFailureReason", () => {
       ),
     ).toBe("invalid");
     expect(
-      writeFailure(
+      getWriteFailure(
         new RecordResolutionError("malformed", {
           target: "at://did:plc:x/col/1",
           reason: "invalid",
@@ -242,7 +245,7 @@ describe("writeFailure, isConflict, and editFailureReason", () => {
       ),
     ).toBe("invalid");
     expect(
-      writeFailure(
+      getWriteFailure(
         new RecordResolutionError("timeout", {
           target: "at://did:plc:x/col/1",
           reason: "unavailable",
@@ -253,18 +256,18 @@ describe("writeFailure, isConflict, and editFailureReason", () => {
   });
 
   it("maps TypeError to invalid, SessionUnavailableError to unavailable without logging, and logs unexpected errors", () => {
-    expect(writeFailure(new TypeError("bad input"), "op")).toBe("invalid");
+    expect(getWriteFailure(new TypeError("bad input"), "op")).toBe("invalid");
     expect(mocks.logError).not.toHaveBeenCalled();
 
-    expect(writeFailure(new SessionUnavailableError(), "op")).toBe("unavailable");
+    expect(getWriteFailure(new SessionUnavailableError(), "op")).toBe("unavailable");
     expect(mocks.logError).not.toHaveBeenCalled();
 
-    expect(writeFailure(new Error("unexpected"), "op")).toBe("unavailable");
+    expect(getWriteFailure(new Error("unexpected"), "op")).toBe("unavailable");
     expect(mocks.logError).toHaveBeenCalledTimes(1);
   });
 });
 
-describe("sdkContext fetch routing and CGS JWT guard", () => {
+describe("getSdkContext fetch routing and CGS JWT guard", () => {
   let fetchImpl: typeof fetch | undefined;
 
   beforeEach(() => {
@@ -288,12 +291,12 @@ describe("sdkContext fetch routing and CGS JWT guard", () => {
       signer: fakeSigner,
     });
 
-    await sdkContext(SESSION);
+    await getSdkContext(SESSION);
     expect(mocks.createSDKContext).toHaveBeenLastCalledWith(
       expect.objectContaining({ signer: fakeSigner }),
     );
 
-    await sdkContext(SESSION);
+    await getSdkContext(SESSION);
     const secondCall = mocks.createSDKContext.mock.calls[1]?.[0] as Record<string, unknown>;
     expect("signer" in secondCall).toBe(false);
   });
@@ -304,9 +307,9 @@ describe("sdkContext fetch routing and CGS JWT guard", () => {
     );
     vi.stubGlobal("fetch", directFetch);
 
-    await sdkContext(SESSION);
+    await getSdkContext(SESSION);
     const runFetch = fetchImpl;
-    if (!runFetch) throw new Error("sdkContext did not pass a fetch function");
+    if (!runFetch) throw new Error("getSdkContext did not pass a fetch function");
 
     const controller = new AbortController();
     const cgsUrl = new URL("/xrpc/app.certified.group.member.list", CGS_URL);
@@ -340,9 +343,9 @@ describe("sdkContext fetch routing and CGS JWT guard", () => {
     const directFetch = vi.fn(async () => new Response(null));
     vi.stubGlobal("fetch", directFetch);
 
-    await sdkContext(SESSION);
+    await getSdkContext(SESSION);
     const runFetch = fetchImpl;
-    if (!runFetch) throw new Error("sdkContext did not pass a fetch function");
+    if (!runFetch) throw new Error("getSdkContext did not pass a fetch function");
 
     const cgsUrl = new URL("/xrpc/app.certified.group.member.list", CGS_URL);
     const stolenToken = makeJwt({
@@ -360,10 +363,13 @@ describe("sdkContext fetch routing and CGS JWT guard", () => {
     expect(directFetch).not.toHaveBeenCalled();
 
     expect(
-      writeFailure(new Error("wrapped", { cause: new CgsAuthError(new Error("bad iss")) }), "op"),
+      getWriteFailure(
+        new Error("wrapped", { cause: new CgsAuthError(new Error("bad iss")) }),
+        "op",
+      ),
     ).toBe("forbidden");
     expect(
-      writeFailure(
+      getWriteFailure(
         new WriteOutcomeUnknownError("op", [], {
           cause: new Error("fetch failed", { cause: new CgsAuthError(new Error("bad iss")) }),
         }),

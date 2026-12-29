@@ -7,7 +7,13 @@
 
 import { l } from "@atproto/lex";
 import { app } from "@hypercerts-org/lexicon";
-import { awardBadge, createBadgeDefinition, respondToBadgeAward } from "@hypercerts-org/sdk/badge";
+import {
+  type AwardBadgeInput,
+  awardBadge,
+  type BadgeDefinitionInput,
+  createBadgeDefinition,
+  respondToBadgeAward,
+} from "@hypercerts-org/sdk/badge";
 import { plural } from "@/lib/format";
 import { MAX_ALLOWED_ISSUERS, MAX_RECIPIENTS } from "@/lib/forms/badge-rules";
 import { badgeHref } from "@/lib/navigation/routes";
@@ -15,9 +21,9 @@ import { normalizeUrl } from "@/lib/safe-url";
 import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import {
-  badgeAwardIndexed,
-  badgeDefinitionIndexed,
   getIndexedBadgeAwardResponse,
+  isBadgeAwardIndexed,
+  isBadgeDefinitionIndexed,
 } from "@/server/hypercerts/queries";
 import { didOf, rkeyOf } from "@/server/hypercerts/views";
 import {
@@ -31,7 +37,7 @@ import {
 } from "@/server/hypercerts/write/action-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import { resolveAccountDid, resolveAwardSubject } from "@/server/hypercerts/write/resolve-target";
-import { sdkContext, writeFailure, writeTo } from "@/server/hypercerts/write/sdk";
+import { getSdkContext, getWriteFailure, getWriteOptions } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import {
   type ActionFailed,
@@ -142,11 +148,9 @@ export async function respondToBadge(
     if (!access.ok) return failed(access.reason, MESSAGES.respond);
     const { session } = access;
 
-    await respondToBadgeAward(
-      await sdkContext(session),
-      { award: { uri: awardUri }, response },
-      writeTo(session, repo),
-    );
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, repo);
+    await respondToBadgeAward(context, { award: { uri: awardUri }, response }, writeOptions);
     const expired = [tags.badges(repo), tags.endorsements(repo), tags.feed(repo)];
     if (badgeUri) {
       expired.push(tags.badge(badgeUri));
@@ -162,7 +166,7 @@ export async function respondToBadge(
     });
     return { ok: true, response, indexed };
   } catch (err) {
-    return failed(writeFailure(err, "respond to badge"), MESSAGES.respond);
+    return failed(getWriteFailure(err, "respond to badge"), MESSAGES.respond);
   }
 }
 
@@ -185,19 +189,18 @@ export async function createBadge(repo: string, badge: NewBadge): Promise<Create
       allowedIssuers.add(issuer);
     }
 
-    const created = await createBadgeDefinition(
-      await sdkContext(session),
-      {
-        title: badge.title.trim(),
-        badgeType: badge.badgeType.trim(),
-        description: badge.description.trim() || undefined,
-        icon: badge.icon ?? undefined,
-        allowedIssuers: badge.allowedIssuers ? [...allowedIssuers] : undefined,
-      },
-      writeTo(session, repo),
-    );
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, repo);
+    const newBadge: BadgeDefinitionInput = {
+      title: badge.title.trim(),
+      badgeType: badge.badgeType.trim(),
+      description: badge.description.trim() || undefined,
+      icon: badge.icon ?? undefined,
+      allowedIssuers: badge.allowedIssuers ? [...allowedIssuers] : undefined,
+    };
+    const created = await createBadgeDefinition(context, newBadge, writeOptions);
     const indexed = await waitAndExpire(
-      () => badgeDefinitionIndexed(created.uri),
+      () => isBadgeDefinitionIndexed(created.uri),
       [tags.badges(repo), tags.feed(repo)],
     );
     await trackServerEvent("Create badge", {
@@ -211,7 +214,7 @@ export async function createBadge(repo: string, badge: NewBadge): Promise<Create
       indexed,
     };
   } catch (err) {
-    return failed(writeFailure(err, "create badge definition"), MESSAGES.create);
+    return failed(getWriteFailure(err, "create badge definition"), MESSAGES.create);
   }
 }
 
@@ -251,7 +254,7 @@ async function expireAwards(
       if (owner) expired.push(tags.badges(owner), tags.feed(owner));
     }
   }
-  return waitAndExpire(() => badgeAwardIndexed(lastUri), expired);
+  return waitAndExpire(() => isBadgeAwardIndexed(lastUri), expired);
 }
 
 /** The account or record each of `entries` names, or null; ten at a time. */
@@ -302,20 +305,17 @@ export async function awardBadgeToSubjects(
       return tooFast();
     }
 
-    const ctx = await sdkContext(session);
-    const targetRepo = writeTo(session, repo);
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, repo);
     for (const subject of targets.values()) {
-      const created = await awardBadge(
-        ctx,
-        {
-          definition: { uri: definitionUri },
-          subject,
-          note: awards.note.trim() || undefined,
-          url: normalizeUrl(awards.url) ?? undefined,
-          validUntil: validUntil ? `${validUntil}T23:59:59Z` : undefined,
-        },
-        targetRepo,
-      );
+      const newAward: AwardBadgeInput = {
+        definition: { uri: definitionUri },
+        subject,
+        note: awards.note.trim() || undefined,
+        url: normalizeUrl(awards.url) ?? undefined,
+        validUntil: validUntil ? `${validUntil}T23:59:59Z` : undefined,
+      };
+      const created = await awardBadge(context, newAward, writeOptions);
       createdAwards.push({ uri: created.uri, subject });
     }
 
@@ -338,6 +338,6 @@ export async function awardBadgeToSubjects(
         unknown: `Awarded ${createdAwards.length} before an error interrupted the batch. Reload to check which recipients received the badge before trying again.`,
       });
     }
-    return failed(writeFailure(err, "award badge"), MESSAGES.award);
+    return failed(getWriteFailure(err, "award badge"), MESSAGES.award);
   }
 }

@@ -14,8 +14,8 @@ import { actorCards } from "@/server/hypercerts/queries/actors";
 import { readPages } from "@/server/hypercerts/read-pages";
 import type { ActorCard } from "@/server/hypercerts/views";
 import { parseInput, did as validDid } from "@/server/hypercerts/write/action-input";
-import { type ReadRepository, readRepositoryFor } from "@/server/hypercerts/write/repo-reads";
-import { sdkContext, writeFailure, writeTo } from "@/server/hypercerts/write/sdk";
+import { getReadRepository, type ReadRepository } from "@/server/hypercerts/write/repo-reads";
+import { getSdkContext, getWriteFailure, getWriteOptions } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
@@ -104,7 +104,7 @@ export async function compareSocialGraph(
       };
     }
 
-    const repo = await readRepositoryFor(session, repoAccount);
+    const repo = await getReadRepository(session, repoAccount);
     const signal = AbortSignal.timeout(FOLLOW_SCAN_TIMEOUT_MS);
     const [certified, bluesky] = await Promise.all([
       readFollowSubjects(repo, "app.certified.graph.follow", signal),
@@ -188,18 +188,18 @@ export async function importBlueskyFollows(
     }
     const { session } = access;
 
-    const context = await sdkContext(session);
-    const repoOpt = writeTo(session, repoDid);
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, repoDid);
     const importedDids: string[] = [];
     let unknownCount = 0;
     const errors: { subjectDid: string; message: string; unknown?: boolean }[] = [];
 
     for (const subjectDid of uniqueDids) {
       try {
-        await followAccount(context, { subject: { did: subjectDid } }, repoOpt);
+        await followAccount(context, { subject: { did: subjectDid } }, writeOptions);
         importedDids.push(subjectDid);
       } catch (err) {
-        const reason = writeFailure(err, "importBlueskyFollow");
+        const reason = getWriteFailure(err, "importBlueskyFollow");
         const isUnknown = reason === "unknown";
         if (isUnknown) unknownCount++;
         errors.push({

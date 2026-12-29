@@ -19,11 +19,11 @@ export {
 export { getAccountStats } from "./account-stats";
 export {
   type ActivityDetail,
-  activityIndexed,
   getActivityContributors,
   getActivityRecord,
   getIndexedActivityCid,
   getProjectActivities,
+  isActivityIndexed,
 } from "./activities";
 export {
   didOfSegment,
@@ -38,8 +38,6 @@ export {
 export {
   type AwardedBadge,
   type BadgeHolder,
-  badgeAwardIndexed,
-  badgeDefinitionIndexed,
   getAwardedBadges,
   getBadge,
   getBadgeHolders,
@@ -52,6 +50,8 @@ export {
   getRejectedBadges,
   getYourBadges,
   hasAwardsTo,
+  isBadgeAwardIndexed,
+  isBadgeDefinitionIndexed,
 } from "./badges";
 export { getCommentCounts, getComments } from "./comments";
 export {
@@ -60,8 +60,8 @@ export {
   getProjectCount,
 } from "./counts";
 export {
-  evaluationIndexed,
   getActorEvaluations,
+  isEvaluationIndexed,
   type ProfileEvaluation,
 } from "./evaluations";
 export { getProfileFeed } from "./event-pages";
@@ -101,7 +101,7 @@ export {
   getProjectPlace,
   getProjectRecord,
   getProjectsWith,
-  projectIndexed,
+  isProjectIndexed,
 } from "./projects";
 export { getIndexedActorReaction, getReactions, getReactors } from "./reactions";
 export { getReceipt, type ReceiptDetail } from "./receipt";
@@ -124,8 +124,8 @@ export {
   type ProjectFollowRow,
 } from "./social";
 export {
-  attachmentIndexed,
   getIndexedAttachmentCid,
+  isAttachmentIndexed,
   type TimelineItem,
   type TimelineOn,
 } from "./timeline";

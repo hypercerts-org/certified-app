@@ -6,7 +6,7 @@
 
 import { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
-import { updateProfile } from "@hypercerts-org/sdk/actor";
+import { type UpdateProfileInput, updateProfile } from "@hypercerts-org/sdk/actor";
 import { type UpdateOrganizationInput, updateOrganization } from "@hypercerts-org/sdk/organization";
 import { locationRef } from "@/lib/forms/location-choice";
 import { normalizeUrl } from "@/lib/safe-url";
@@ -24,19 +24,19 @@ import {
 } from "@/server/hypercerts/write/action-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import {
+  getReadRepository,
   type OrganizationDetails,
   type ProfileDetails,
   type ReadRepository,
   readOrganizationDetails,
   readProfileDetails,
-  readRepositoryFor,
 } from "@/server/hypercerts/write/repo-reads";
 import {
-  editFailureReason,
-  editTo,
+  getEditFailure,
+  getEditOptions,
+  getSdkContext,
+  getWriteOptions,
   isNotFound,
-  sdkContext,
-  writeTo,
 } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import {
@@ -114,7 +114,7 @@ const RELOAD_AFTER_SAVE: ProfileActionFailure = {
 const INDEX_WAIT_MS = 5_000;
 
 /** Cache tags a profile or organization save changes: its pages, and Explore's accounts. */
-const profileTags = (repo: string) => [tags.actor(repo), tags.explore()];
+const getProfileTags = (repo: string) => [tags.actor(repo), tags.explore()];
 
 /** The session, and the profile's repository to read back from, when the user may edit it. */
 async function requireEditableRepo(
@@ -127,7 +127,7 @@ async function requireEditableRepo(
   return {
     ok: true,
     session: access.session,
-    repository: await readRepositoryFor(access.session, repo),
+    repository: await getReadRepository(access.session, repo),
   };
 }
 
@@ -142,11 +142,11 @@ async function readBack<T>(read: () => Promise<T>, what: string, repo: string): 
 }
 
 /** `value` as an update takes it: a cleared text is removed (null), one not in the patch kept. */
-const textOrNull = (value: string | undefined) =>
+const toTextOrNull = (value: string | undefined) =>
   value === undefined ? undefined : value.trim() || null;
 
 /** A list as an update takes it: an empty one is removed (null), one not in the patch kept. */
-const listOrNull = <T>(list: readonly T[] | undefined) => (list?.length === 0 ? null : list);
+const toListOrNull = <T>(list: readonly T[] | undefined) => (list?.length === 0 ? null : list);
 
 /** Changes the fields in `patch` of `app.certified.actor.profile/self`; an empty one is removed. */
 export async function saveProfileFields(
@@ -160,20 +160,19 @@ export async function saveProfileFields(
     if (!access.ok) return access;
     const { session, repository } = access;
 
-    const updated = await updateProfile(
-      await sdkContext(session),
-      {
-        ...(expectedCid && { profile: { cid: expectedCid } }),
-        ...patch,
-        displayName: textOrNull(patch.displayName),
-        description: textOrNull(patch.description),
-        website: patch.website === undefined ? undefined : normalizeUrl(patch.website),
-      },
-      writeTo(session, repo),
-    );
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, repo);
+    const changes: UpdateProfileInput = {
+      ...(expectedCid && { profile: { cid: expectedCid } }),
+      ...patch,
+      displayName: toTextOrNull(patch.displayName),
+      description: toTextOrNull(patch.description),
+      website: patch.website === undefined ? undefined : normalizeUrl(patch.website),
+    };
+    const updated = await updateProfile(context, changes, writeOptions);
     await waitAndExpire(
       async () => (await getIndexedProfile(repo))?.cid === updated.cid,
-      profileTags(repo),
+      getProfileTags(repo),
       INDEX_WAIT_MS,
     );
     const slot = (["avatar", "banner"] as const).find((name) => patch[name] !== undefined);
@@ -183,7 +182,7 @@ export async function saveProfileFields(
     const saved = await readBack(() => readProfileDetails(repository), "profile", repo);
     return saved ? { ok: true, data: { ...saved, cid: updated.cid } } : RELOAD_AFTER_SAVE;
   } catch (err) {
-    return failed(editFailureReason(err, "save profile"), FAILURE_MESSAGES);
+    return failed(getEditFailure(err, "save profile"), FAILURE_MESSAGES);
   }
 }
 
@@ -192,7 +191,7 @@ export async function saveProfileFields(
  * they can't be saved: the SDK reads each of them, other accounts' from those
  * accounts' servers. A list that is too long can still be made shorter.
  */
-async function changedAdditionalLocations(
+async function getChangedAdditionalLocations(
   repository: ReadRepository,
   { addLocation, removeLocationUri }: OrganizationPatch,
 ): Promise<NonNullable<UpdateOrganizationInput["additionalLocations"]> | string> {
@@ -233,30 +232,29 @@ export async function saveOrganizationFields(
 
     const additionalLocations =
       addLocation || removeLocationUri
-        ? await changedAdditionalLocations(repository, patch)
+        ? await getChangedAdditionalLocations(repository, patch)
         : undefined;
     if (typeof additionalLocations === "string") return invalidInput(additionalLocations);
 
-    const updated = await updateOrganization(
-      await sdkContext(session),
-      {
-        ...(expectedCid && { organization: { cid: expectedCid } }),
-        ...fields,
-        legalName: textOrNull(patch.legalName),
-        publicEmail: textOrNull(patch.publicEmail),
-        organizationType: listOrNull(patch.organizationType),
-        foundedDate: textOrNull(patch.foundedDate && `${patch.foundedDate}T00:00:00.000Z`),
-        urls: listOrNull(patch.urls?.map(({ url, label }) => ({ url, ...(label && { label }) }))),
-        longDescription: textOrNull(patch.longDescription),
-        location: patch.location && locationRef(patch.location),
-        additionalLocations: listOrNull(additionalLocations),
-      },
-      await editTo(session, repo),
-    );
+    const context = await getSdkContext(session);
+    const editOptions = await getEditOptions(session, repo);
+    const changes: UpdateOrganizationInput = {
+      ...(expectedCid && { organization: { cid: expectedCid } }),
+      ...fields,
+      legalName: toTextOrNull(patch.legalName),
+      publicEmail: toTextOrNull(patch.publicEmail),
+      organizationType: toListOrNull(patch.organizationType),
+      foundedDate: toTextOrNull(patch.foundedDate && `${patch.foundedDate}T00:00:00.000Z`),
+      urls: toListOrNull(patch.urls?.map(({ url, label }) => ({ url, ...(label && { label }) }))),
+      longDescription: toTextOrNull(patch.longDescription),
+      location: patch.location && locationRef(patch.location),
+      additionalLocations: toListOrNull(additionalLocations),
+    };
+    const updated = await updateOrganization(context, changes, editOptions);
     await waitAndExpire(
       async () => (await getIndexedOrganizationCid(repo)) === updated.cid,
       [
-        ...profileTags(repo),
+        ...getProfileTags(repo),
         ...(picked.some((choice) => choice?.kind === "new") ? [tags.locations(repo)] : []),
         // Kept for hours otherwise, still showing an organization that is now unlisted.
         ...(patch.visibility !== undefined ? [tags.featured(), tags.networkGraph()] : []),
@@ -272,6 +270,6 @@ export async function saveOrganizationFields(
     if (picked.some((choice) => choice?.kind === "saved" && isNotFound(err, choice.uri))) {
       return invalidInput("That saved location could not be found. Pick another location.");
     }
-    return failed(editFailureReason(err, "save organization"), FAILURE_MESSAGES);
+    return failed(getEditFailure(err, "save organization"), FAILURE_MESSAGES);
   }
 }

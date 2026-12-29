@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   importGroup: vi.fn(),
   forgetMemberships: vi.fn(),
   createOrganization: vi.fn(),
-  sdkContext: vi.fn(),
+  getSdkContext: vi.fn(),
   updateTag: vi.fn(),
 }));
 
@@ -39,7 +39,7 @@ vi.mock("@hypercerts-org/sdk/organization", () => ({
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+  getSdkContext: (...args: unknown[]) => mocks.getSdkContext(...args),
 }));
 vi.mock("@/server/telemetry/analytics", () => ({ trackServerEvent: vi.fn(async () => {}) }));
 vi.mock("@/server/telemetry/log", () => ({ logError: () => {} }));
@@ -68,7 +68,7 @@ beforeEach(() => {
   mocks.readPdsError.mockResolvedValue("PDS error");
   mocks.forgetMemberships.mockResolvedValue(undefined);
   mocks.createOrganization.mockResolvedValue({});
-  mocks.sdkContext.mockResolvedValue({});
+  mocks.getSdkContext.mockResolvedValue({});
 });
 
 describe("promotePersonalAccountToGroup", () => {

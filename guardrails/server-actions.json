@@ -32,7 +32,7 @@
     "src/actions/settings/bluesky-sync.ts#importBlueskyFollows",
     "src/actions/settings/bluesky-sync.ts#revalidateBlueskySync"
   ],
-  "updatesWithWriteTo": {
+  "updatesWithWriteOptions": {
     "src/actions/list.ts": 1,
     "src/actions/profile.ts": 1,
     "src/actions/update.ts": 1

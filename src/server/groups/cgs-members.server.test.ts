@@ -8,7 +8,7 @@ const valkey = vi.hoisted(() => ({
   failGet: null as null | ((fullKey: string) => boolean),
 }));
 const sdk = vi.hoisted(() => ({
-  sdkContext: vi.fn(),
+  getSdkContext: vi.fn(),
   listGroupMemberships: vi.fn(),
   listGroupMembers: vi.fn(),
 }));
@@ -37,7 +37,7 @@ vi.mock("@/server/auth/stores", () => ({
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: () => {} }));
 vi.mock("@/server/hypercerts/write/sdk", () => ({
-  sdkContext: (...args: unknown[]) => sdk.sdkContext(...args),
+  getSdkContext: (...args: unknown[]) => sdk.getSdkContext(...args),
 }));
 vi.mock("@hypercerts-org/sdk/group", () => ({
   listGroupMemberships: (...args: unknown[]) => sdk.listGroupMemberships(...args),
@@ -68,7 +68,7 @@ beforeEach(() => {
   valkey.data.clear();
   valkey.down = false;
   valkey.failGet = null;
-  sdk.sdkContext.mockResolvedValue(SDK_CONTEXT);
+  sdk.getSdkContext.mockResolvedValue(SDK_CONTEXT);
 });
 
 describe("SDK-backed memberships", () => {
@@ -95,7 +95,7 @@ describe("SDK-backed memberships", () => {
       { groupDid: MEMBER_OF, role: "member" },
       { groupDid: ORG, role: "admin" },
     ]);
-    expect(sdk.sdkContext).toHaveBeenCalledWith(SESSION);
+    expect(sdk.getSdkContext).toHaveBeenCalledWith(SESSION);
     expect(sdk.listGroupMemberships).toHaveBeenNthCalledWith(1, SDK_CONTEXT, {
       limit: 100,
       cursor: undefined,
@@ -242,7 +242,7 @@ describe("SDK-backed group members", () => {
       .mockResolvedValueOnce({ items: [SECOND_MEMBER] });
 
     expect(await getGroupMembersFresh(SESSION, ORG)).toEqual([OWNER_MEMBER, SECOND_MEMBER]);
-    expect(sdk.sdkContext).toHaveBeenCalledWith(SESSION);
+    expect(sdk.getSdkContext).toHaveBeenCalledWith(SESSION);
     expect(sdk.listGroupMembers).toHaveBeenNthCalledWith(1, SDK_CONTEXT, {
       repo: ORG,
       limit: 100,
@@ -278,7 +278,7 @@ describe("SDK-backed group members", () => {
 
     await expect(getGroupMembersForDisplay(outsiderSession, ORG)).rejects.toThrow("Not a member");
     expect(sdk.listGroupMembers).toHaveBeenCalledTimes(2);
-    expect(sdk.sdkContext).toHaveBeenLastCalledWith(outsiderSession);
+    expect(sdk.getSdkContext).toHaveBeenLastCalledWith(outsiderSession);
   });
 
   it("does not write back stale group members if forgetGroupMembers runs while CGS read is in flight", async () => {

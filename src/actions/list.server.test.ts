@@ -6,7 +6,7 @@ import { tooFast } from "@/server/hypercerts/write/write-messages";
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   isMember: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
-  sdkContext: vi.fn(),
+  getSdkContext: vi.fn(),
   createCollection: vi.fn(),
   updateCollection: vi.fn(),
   addCollectionItems: vi.fn(),
@@ -15,11 +15,11 @@ const mocks = vi.hoisted(() => ({
   getIndexedList: vi.fn(),
   getIndexedListsByType: vi.fn(),
   getIndexedEndorsementsOf: vi.fn(),
-  badgeAwardIndexed: vi.fn(),
+  isBadgeAwardIndexed: vi.fn(),
   findEndorsementDefinition: vi.fn(),
   awardBadge: vi.fn(),
   deleteBadgeAward: vi.fn(),
-  readRepositoryFor: vi.fn(),
+  getReadRepository: vi.fn(),
   readPublicRecord: vi.fn(),
   resolveAccountProfileRef: vi.fn(),
   getDid: vi.fn(),
@@ -43,7 +43,7 @@ vi.mock("@/server/groups/cgs-members", async (importOriginal) => ({
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+  getSdkContext: (...args: unknown[]) => mocks.getSdkContext(...args),
 }));
 vi.mock("@/server/hypercerts/write/index-wait", () => ({
   waitForIndex: (check: () => Promise<boolean>) => mocks.waitForIndex(check),
@@ -52,7 +52,7 @@ vi.mock("@/server/hypercerts/queries", () => ({
   getIndexedList: (...args: unknown[]) => mocks.getIndexedList(...args),
   getIndexedListsByType: (...args: unknown[]) => mocks.getIndexedListsByType(...args),
   getIndexedEndorsementsOf: (...args: unknown[]) => mocks.getIndexedEndorsementsOf(...args),
-  badgeAwardIndexed: (...args: unknown[]) => mocks.badgeAwardIndexed(...args),
+  isBadgeAwardIndexed: (...args: unknown[]) => mocks.isBadgeAwardIndexed(...args),
 }));
 vi.mock("@hypercerts-org/sdk/badge", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@hypercerts-org/sdk/badge")>()),
@@ -74,7 +74,7 @@ vi.mock("@hypercerts-org/sdk/collection", async (importOriginal) => ({
 }));
 vi.mock("@/server/hypercerts/write/repo-reads", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/repo-reads")>()),
-  readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
+  getReadRepository: (...args: unknown[]) => mocks.getReadRepository(...args),
   readPublicRecord: (...args: unknown[]) => mocks.readPublicRecord(...args),
   resolveAccountProfileRef: (...args: unknown[]) => mocks.resolveAccountProfileRef(...args),
   findEndorsementDefinition: (...args: unknown[]) => mocks.findEndorsementDefinition(...args),
@@ -126,9 +126,9 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.isMember.mockResolvedValue(true);
-  mocks.sdkContext.mockResolvedValue({});
+  mocks.getSdkContext.mockResolvedValue({});
   mocks.countInWindow.mockResolvedValue(1);
-  mocks.readRepositoryFor.mockResolvedValue(repoReturning({ type: "list:certs", items: [] }));
+  mocks.getReadRepository.mockResolvedValue(repoReturning({ type: "list:certs", items: [] }));
   mocks.waitForIndex.mockResolvedValue(true);
   mocks.createCollection.mockResolvedValue({ uri: LIST_URI, cid: "bafylist", tags: [], items: [] });
   mocks.updateCollection.mockResolvedValue({ uri: LIST_URI, cid: "bafyupdated" });
@@ -299,7 +299,7 @@ describe("addListItems & removeListItems", () => {
   });
 
   it("short-circuits without calling the SDK when every valid item is already listed", async () => {
-    mocks.readRepositoryFor.mockResolvedValueOnce(
+    mocks.getReadRepository.mockResolvedValueOnce(
       repoReturning({ type: "list:certs", items: [{ itemIdentifier: { uri: ACTIVITY_URI } }] }),
     );
 
@@ -311,7 +311,7 @@ describe("addListItems & removeListItems", () => {
 
   it("leaves skipping an already listed item to the SDK when another one is new", async () => {
     const second = `at://${OTHER}/org.hypercerts.claim.activity/a2`;
-    mocks.readRepositoryFor.mockResolvedValueOnce(
+    mocks.getReadRepository.mockResolvedValueOnce(
       repoReturning({ type: "list:certs", items: [{ itemIdentifier: { uri: ACTIVITY_URI } }] }),
     );
     mocks.addCollectionItems.mockResolvedValueOnce({ cid: "bafyadded", added: 1, skipped: 1 });
@@ -362,7 +362,7 @@ describe("addListItems on Endorsements lists", () => {
 
   it("batches existing-endorsement lookup in one call and only endorses missing accounts", async () => {
     const existing = `at://${USER}/app.certified.badge.award/existing`;
-    mocks.readRepositoryFor.mockResolvedValueOnce(repoReturning(endorsementsListValue(0)));
+    mocks.getReadRepository.mockResolvedValueOnce(repoReturning(endorsementsListValue(0)));
     mocks.getIndexedEndorsementsOf.mockResolvedValueOnce(
       new Map([[OTHER, { uri: existing, cid: "bafyexisting" }]]),
     );
@@ -384,7 +384,7 @@ describe("addListItems on Endorsements lists", () => {
 
   // Each pasted account is an endorsement written, which one call must not hide.
   it("counts every new endorsement against 200 a minute, and writes none past that", async () => {
-    mocks.readRepositoryFor.mockResolvedValue(repoReturning(endorsementsListValue(0)));
+    mocks.getReadRepository.mockResolvedValue(repoReturning(endorsementsListValue(0)));
     const endorsementsCounted = (total: number) =>
       mocks.countInWindow.mockImplementation(async (name) =>
         name === `write:list-endorsement:${USER}` ? total : 1,
@@ -404,7 +404,7 @@ describe("addListItems on Endorsements lists", () => {
   });
 
   it("checks the 1000-item capacity limit before writing any endorsements", async () => {
-    mocks.readRepositoryFor.mockResolvedValueOnce(repoReturning(endorsementsListValue(999)));
+    mocks.getReadRepository.mockResolvedValueOnce(repoReturning(endorsementsListValue(999)));
 
     const res = await addListItems(USER, "list1", [OTHER, SECOND]);
 
@@ -414,7 +414,7 @@ describe("addListItems on Endorsements lists", () => {
   });
 
   it("returns unknown and expires written endorsement tags when a subsequent award fails", async () => {
-    mocks.readRepositoryFor.mockResolvedValueOnce(repoReturning(endorsementsListValue(0)));
+    mocks.getReadRepository.mockResolvedValueOnce(repoReturning(endorsementsListValue(0)));
     mocks.awardBadge
       .mockResolvedValueOnce({
         uri: awardUri(1),
@@ -435,7 +435,7 @@ describe("addListItems on Endorsements lists", () => {
   });
 
   it("returns unknown when adding to the list fails after endorsements were already written", async () => {
-    mocks.readRepositoryFor.mockResolvedValueOnce(repoReturning(endorsementsListValue(0)));
+    mocks.getReadRepository.mockResolvedValueOnce(repoReturning(endorsementsListValue(0)));
     mocks.addCollectionItems.mockRejectedValueOnce(
       new WriteRejectedError("addCollectionItems", [], { status: 400, code: "InvalidRequest" }),
     );
@@ -446,7 +446,7 @@ describe("addListItems on Endorsements lists", () => {
   });
 
   it("returns invalid when the very first award is rejected because nothing was written", async () => {
-    mocks.readRepositoryFor.mockResolvedValueOnce(repoReturning(endorsementsListValue(0)));
+    mocks.getReadRepository.mockResolvedValueOnce(repoReturning(endorsementsListValue(0)));
     mocks.awardBadge.mockRejectedValueOnce(
       new WriteRejectedError("awardBadge", [], { status: 400, code: "InvalidRequest" }),
     );
@@ -494,7 +494,7 @@ describe("visitor list actions", () => {
   });
 
   it("setListMembership rejects project collections (non-lists) and wrong-kind items", async () => {
-    mocks.readRepositoryFor.mockResolvedValueOnce(repoReturning({ type: "project", items: [] }));
+    mocks.getReadRepository.mockResolvedValueOnce(repoReturning({ type: "project", items: [] }));
     expect(
       await setListMembership(USER, "proj1", { kind: "Activities", target: ACTIVITY_URI }, true),
     ).toMatchObject({ ok: false, reason: "invalid" });
@@ -515,7 +515,7 @@ describe("visitor list actions", () => {
       undefined,
     );
 
-    mocks.readRepositoryFor.mockResolvedValueOnce(
+    mocks.getReadRepository.mockResolvedValueOnce(
       repoReturning({ type: "list:certs", items: [{ itemIdentifier: { uri: ACTIVITY_URI } }] }),
     );
     expect(
@@ -570,7 +570,7 @@ describe("removeAndDeleteEndorsements", () => {
       mocks.countInWindow.mockImplementation(async (name) =>
         name === `write:list-bulk-delete:${USER}` ? total : 1,
       );
-    mocks.readRepositoryFor.mockResolvedValue(repoReturning(endorsementsListValue(0)));
+    mocks.getReadRepository.mockResolvedValue(repoReturning(endorsementsListValue(0)));
 
     bulkDeletesCounted(6);
     expect(await removeAndDeleteEndorsements(USER, "list1", batch51)).toEqual(tooFast());
@@ -586,7 +586,7 @@ describe("removeAndDeleteEndorsements", () => {
   });
 
   it("refuses non-endorsement lists without deleting any awards", async () => {
-    mocks.readRepositoryFor.mockResolvedValueOnce(
+    mocks.getReadRepository.mockResolvedValueOnce(
       repoReturning({ type: "list:projects", items: [{ itemIdentifier: { uri: LISTED_1 } }] }),
     );
     expect(await removeAndDeleteEndorsements(USER, "list1", [{ uri: LISTED_1 }])).toMatchObject({
@@ -597,7 +597,7 @@ describe("removeAndDeleteEndorsements", () => {
   });
 
   it("deletes only own awards that are actually listed and ignores unlisted URIs", async () => {
-    mocks.readRepositoryFor.mockResolvedValueOnce(
+    mocks.getReadRepository.mockResolvedValueOnce(
       repoReturning({ type: "list:endorsements", items: [{ itemIdentifier: { uri: LISTED_1 } }] }),
     );
     mocks.removeCollectionItems.mockResolvedValueOnce({ removed: 1, cid: "bafylist2" });
@@ -616,7 +616,7 @@ describe("removeAndDeleteEndorsements", () => {
   });
 
   it("returns unknown when award deletion fails partway through after list removal", async () => {
-    mocks.readRepositoryFor.mockResolvedValueOnce(
+    mocks.getReadRepository.mockResolvedValueOnce(
       repoReturning({
         type: "list:endorsements",
         items: [{ itemIdentifier: { uri: LISTED_1 } }, { itemIdentifier: { uri: LISTED_2 } }],

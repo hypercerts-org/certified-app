@@ -10,9 +10,11 @@ import { app, org } from "@hypercerts-org/lexicon";
 import { deleteBadgeAward } from "@hypercerts-org/sdk/badge";
 import {
   addCollectionItems,
+  type CollectionInput,
   createCollection,
   deleteCollection,
   removeCollectionItems,
+  type UpdateCollectionInput,
   updateCollection,
 } from "@hypercerts-org/sdk/collection";
 import { workspaceHref } from "@/lib/navigation/routes";
@@ -27,9 +29,9 @@ import {
 import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import {
-  badgeAwardIndexed,
   getIndexedList,
   getIndexedListsByType,
+  isBadgeAwardIndexed,
 } from "@/server/hypercerts/queries";
 import { collectionOf, didOf, rkeyOf } from "@/server/hypercerts/views";
 import {
@@ -39,11 +41,11 @@ import {
   rkey as recordKey,
   text,
 } from "@/server/hypercerts/write/action-input";
-import { endorseAll, endorsementTags } from "@/server/hypercerts/write/endorsements";
+import { endorseAll, getEndorsementTags } from "@/server/hypercerts/write/endorsements";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import { resolveListLines } from "@/server/hypercerts/write/list-lines";
-import { awardedBadgeUri, readRepositoryFor } from "@/server/hypercerts/write/repo-reads";
-import { editFailureReason, sdkContext, writeTo } from "@/server/hypercerts/write/sdk";
+import { getReadRepository, readAwardedBadgeUri } from "@/server/hypercerts/write/repo-reads";
+import { getEditFailure, getSdkContext, getWriteOptions } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import {
   type ActionFailed,
@@ -139,12 +141,12 @@ export type ToggleListItemResult =
 export type CreateListWithItemResult =
   { ok: true; list: ListMembershipRow; indexed: boolean } | ListActionFailed;
 
-function listUri(repo: string, rkey: string) {
+function getListUri(repo: string, rkey: string) {
   return `at://${repo}/${COLLECTION}/${rkey}`;
 }
 
 /** What went wrong while trying to `action` ("update the list"), for the toast. */
-function messagesFor(action: string): Record<ListFailure, string> {
+function getListMessages(action: string): Record<ListFailure, string> {
   return {
     "signed-out": `Your session has ended. Sign in again to ${action}.`,
     forbidden: `You don't have permission to ${action} for this account.`,
@@ -165,7 +167,7 @@ async function runListAction<Input extends { repo: l.DidString }, Result>(
   input: unknown,
   work: (session: OAuthSession, input: Input) => Promise<Result | ListActionFailed>,
 ): Promise<Result | ListActionFailed> {
-  const messages = messagesFor(action);
+  const messages = getListMessages(action);
   const checked = parseInput(schema, input);
   if (!checked) return failed("invalid", messages);
   try {
@@ -173,7 +175,7 @@ async function runListAction<Input extends { repo: l.DidString }, Result>(
     if (!access.ok) return failed(access.reason, messages);
     return await work(access.session, checked);
   } catch (err) {
-    return failed(editFailureReason(err, action), messages);
+    return failed(getEditFailure(err, action), messages);
   }
 }
 
@@ -201,7 +203,7 @@ async function listToEdit(
   { repo, rkey }: { repo: l.DidString; rkey: string },
   type?: string,
 ) {
-  const repository = await readRepositoryFor(session, repo);
+  const repository = await getReadRepository(session, repo);
   const record = await repository.getRecord(COLLECTION, rkey);
   if (!record) return invalidInput("This list no longer exists.");
   const { cid, value } = record;
@@ -209,7 +211,7 @@ async function listToEdit(
   if (type && value.type !== type) return invalidInput("This list doesn't hold this type of item.");
   const list: StoredList = {
     repo,
-    uri: listUri(repo, rkey),
+    uri: getListUri(repo, rkey),
     cid,
     type: value.type,
     itemUris: itemUrisOf(value),
@@ -230,21 +232,22 @@ async function writeNewList(
   kind: ListKind["label"],
   details: { title: string; description?: string; items?: { uri: string }[] },
 ) {
-  const { uri, cid } = await createCollection(
-    await sdkContext(session),
-    { type: COLLECTION_TYPES[kind], ...details },
-    writeTo(session, repo),
-  );
+  const context = await getSdkContext(session);
+  const writeOptions = getWriteOptions(session, repo);
+  const newList: CollectionInput = { type: COLLECTION_TYPES[kind], ...details };
+  const { uri, cid } = await createCollection(context, newList, writeOptions);
   const indexed = await waitAndExpireList(uri, cid, repo);
   await track("Create list", session, repo, { kind });
   return { uri, rkey: rkeyOf(uri), indexed };
 }
 
 async function addToList(session: OAuthSession, { uri, cid, repo }: StoredList, uris: string[]) {
+  const context = await getSdkContext(session);
+  const writeOptions = getWriteOptions(session, repo);
   const { added, skipped, ...stored } = await addCollectionItems(
-    await sdkContext(session),
+    context,
     { collection: { uri, cid }, items: uris.map((uri) => ({ uri })) },
-    writeTo(session, repo),
+    writeOptions,
   );
   const indexed = await waitAndExpireList(uri, stored.cid, repo);
   await track("Edit list", session, repo, { action: "add_items" });
@@ -256,10 +259,12 @@ async function removeFromList(
   { uri, cid, repo }: StoredList,
   uris: string[],
 ) {
+  const context = await getSdkContext(session);
+  const writeOptions = getWriteOptions(session, repo);
   const { removed, ...stored } = await removeCollectionItems(
-    await sdkContext(session),
+    context,
     { collection: { uri, cid }, items: uris.map((uri) => ({ uri })) },
-    writeTo(session, repo),
+    writeOptions,
   );
   if (removed === 0) return { removed, indexed: true };
   const indexed = await waitAndExpireList(uri, stored.cid, repo);
@@ -302,16 +307,15 @@ export async function editList(
       const { uri, cid, repo } = editable.list;
 
       const description = input.description.trim();
-      const saved = await updateCollection(
-        await sdkContext(session),
-        {
-          collection: { uri, cid },
-          title: input.title.trim(),
-          description: description || null,
-          ...(!description && { shortDescription: null }),
-        },
-        writeTo(session, repo),
-      );
+      const context = await getSdkContext(session);
+      const writeOptions = getWriteOptions(session, repo);
+      const changes: UpdateCollectionInput = {
+        collection: { uri, cid },
+        title: input.title.trim(),
+        description: description || null,
+        ...(!description && { shortDescription: null }),
+      };
+      const saved = await updateCollection(context, changes, writeOptions);
       const indexed = await waitAndExpireList(uri, saved.cid, repo);
       await track("Edit list", session, repo);
       return { ok: true, indexed };
@@ -360,7 +364,7 @@ export async function addListItems(
     }
     const endorsed = toEndorse.length > 0 ? await endorseAll(session, repository, toEndorse) : [];
     // Some endorsements were written, then one failed: reload to see which.
-    if (endorsed.length < toEndorse.length) return failed("unknown", messagesFor("add items"));
+    if (endorsed.length < toEndorse.length) return failed("unknown", getListMessages("add items"));
     try {
       const { added, skipped, indexed } = await addToList(session, list, [...uris, ...endorsed]);
       return { ok: true, added, skipped, ...problems, indexed };
@@ -369,7 +373,7 @@ export async function addListItems(
       logError("[write] adding new endorsements to a list failed", err, {
         endorsed: endorsed.length,
       });
-      return failed("unknown", messagesFor("add items"));
+      return failed("unknown", getListMessages("add items"));
     }
   });
 }
@@ -426,10 +430,11 @@ export async function removeAndDeleteEndorsements(
       );
       const badges: (string | null)[] = [];
       try {
-        const context = await sdkContext(session);
+        const context = await getSdkContext(session);
+        const writeOptions = getWriteOptions(session, list.repo);
         for (const uri of ownAwards) {
-          const badge = await awardedBadgeUri(repository, rkeyOf(uri));
-          await deleteBadgeAward(context, { award: { uri } }, writeTo(session, list.repo));
+          const badge = await readAwardedBadgeUri(repository, rkeyOf(uri));
+          await deleteBadgeAward(context, { award: { uri } }, writeOptions);
           badges.push(badge);
         }
       } catch (err) {
@@ -439,16 +444,16 @@ export async function removeAndDeleteEndorsements(
           removed,
           deleted: badges.length,
         });
-        return failed("unknown", messagesFor(action));
+        return failed("unknown", getListMessages(action));
       }
 
       const lastAward = ownAwards.at(-1);
       if (lastAward) {
         const subjects = [...new Set(input.items.flatMap(({ subjectDid }) => subjectDid ?? []))];
         await waitAndExpire(
-          async () => !(await badgeAwardIndexed(lastAward)),
+          async () => !(await isBadgeAwardIndexed(lastAward)),
           [
-            ...endorsementTags(list.repo, subjects, badges),
+            ...getEndorsementTags(list.repo, subjects, badges),
             ...subjects.map((subject) => tags.badges(subject)),
             tags.explore(),
           ],
@@ -462,19 +467,17 @@ export async function removeAndDeleteEndorsements(
 /** Deletes a list record from `repo`. The items themselves are untouched. */
 export async function deleteList(repo: string, rkey: string): Promise<DeleteListResult> {
   return runListAction("delete the list", LIST, { repo, rkey }, async (session, { repo, rkey }) => {
-    const repository = await readRepositoryFor(session, repo);
+    const repository = await getReadRepository(session, repo);
     const current = await repository.getRecord(COLLECTION, rkey);
     if (current && !isListType(current.value.type)) {
       return invalidInput("This collection is not a list.");
     }
 
-    const uri = listUri(repo, rkey);
+    const uri = getListUri(repo, rkey);
     if (current) {
-      await deleteCollection(
-        await sdkContext(session),
-        { collection: { uri } },
-        writeTo(session, repo),
-      );
+      const context = await getSdkContext(session);
+      const writeOptions = getWriteOptions(session, repo);
+      await deleteCollection(context, { collection: { uri } }, writeOptions);
     }
     const indexed = await waitAndExpire(
       async () => (await getIndexedList(uri)) === null,

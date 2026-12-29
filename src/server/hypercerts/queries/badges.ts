@@ -315,7 +315,7 @@ export async function getBadge(uri: string): Promise<BadgeDetail | null> {
 }
 
 /** Whether badge definition `uri` is in the index. Never cached (waitForIndex). */
-export async function badgeDefinitionIndexed(uri: string): Promise<boolean> {
+export async function isBadgeDefinitionIndexed(uri: string): Promise<boolean> {
   const result = await api.xrpcSafe(app.certified.badge.getBadgeDefinition, {
     params: { uri: uri as AtUri },
     ...requestOptions(),
@@ -324,7 +324,7 @@ export async function badgeDefinitionIndexed(uri: string): Promise<boolean> {
 }
 
 /** Whether badge award `uri` is in the index. Never cached (waitForIndex). */
-export async function badgeAwardIndexed(uri: string): Promise<boolean> {
+export async function isBadgeAwardIndexed(uri: string): Promise<boolean> {
   const result = await api.xrpcSafe(app.certified.badge.getBadgeAward, {
     params: { uri: uri as AtUri },
     ...requestOptions(),
