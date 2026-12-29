@@ -17,6 +17,7 @@ import {
 import { getPluralForm } from "@/lib/format";
 import { MAX_ALLOWED_ISSUERS, MAX_RECIPIENTS } from "@/lib/forms/badge-rules";
 import { getBadgeHref } from "@/lib/navigation/routes";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { normalizeUrl } from "@/lib/safe-url";
 import { consumeRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
@@ -52,11 +53,11 @@ export type RespondBadgeResult =
   { ok: true; response: "accepted" | "rejected"; indexed: boolean } | ActionFailed;
 
 export type CreateBadgeResult =
-  | { ok: true; uri: string; href: string; indexed: boolean }
+  | { ok: true; uri: AtUri; href: string; indexed: boolean }
   | (ActionFailed & { fields?: Record<string, string> });
 
 type BatchAwardBadgeResult =
-  { ok: true; count: number; uris: string[]; indexed: boolean } | ActionFailed;
+  { ok: true; count: number; uris: AtUri[]; indexed: boolean } | ActionFailed;
 
 /** A new badge as its form sends it. */
 export type NewBadge = {
@@ -70,7 +71,7 @@ export type NewBadge = {
 
 /** What an award's form sends: the recipients as entered, and what each award says. */
 export type NewAwards = {
-  definitionUri: string;
+  definitionUri: AtUri;
   subjects: string[];
   note: string;
   url: string;
@@ -133,10 +134,10 @@ const MESSAGES: Record<"respond" | "create" | "award", Record<ActionFailure, str
 
 /** Accepts or rejects a received badge award for `repo`. */
 export async function respondToBadge(
-  repo: string,
+  repo: Did,
   input: {
-    awardUri: string;
-    badgeUri?: string;
+    awardUri: AtUri;
+    badgeUri?: AtUri;
     response: "accepted" | "rejected";
   },
 ): Promise<RespondBadgeResult> {
@@ -176,7 +177,7 @@ export async function respondToBadge(
 }
 
 /** Creates a new `app.certified.badge.definition` in `repo`. */
-export async function createBadge(repo: string, badge: NewBadge): Promise<CreateBadgeResult> {
+export async function createBadge(repo: Did, badge: NewBadge): Promise<CreateBadgeResult> {
   const checked = parseInput(CREATE_INPUT, { repo, badge });
   if (!checked) return buildFailure("invalid", MESSAGES.create);
 
@@ -226,15 +227,15 @@ export async function createBadge(repo: string, badge: NewBadge): Promise<Create
 
 const MAX_AWARDS_PER_MINUTE = 2 * MAX_RECIPIENTS;
 
-type CreatedAward = { uri: string; subject: { did: string } | { uri: string } };
+type CreatedAward = { uri: AtUri; subject: { did: Did } | { uri: AtUri } };
 
 /**
  * After awards were written (all of a batch, or the ones before an error):
  * waits for the last in the index, then expires every page they change.
  */
 async function expireAwards(
-  repo: string,
-  definitionUri: string,
+  repo: Did,
+  definitionUri: AtUri,
   created: CreatedAward[],
 ): Promise<boolean> {
   const lastUri = created.at(-1)?.uri;
@@ -278,7 +279,7 @@ async function resolveRecipients(entries: string[]) {
  * day. Looks up every recipient before writing, so a typo leaves nothing written.
  */
 export async function awardBadgeToSubjects(
-  repo: string,
+  repo: Did,
   awards: NewAwards,
 ): Promise<BatchAwardBadgeResult> {
   const checked = parseInput(AWARD_INPUT, { repo, awards });

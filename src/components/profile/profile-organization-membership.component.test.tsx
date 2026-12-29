@@ -1,6 +1,7 @@
 import { renderWithQuery } from "@test/render";
 import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Did } from "@/lib/records/identifiers";
 import type { GroupMember, Membership } from "@/server/groups/cgs-members";
 import type { ActorCard } from "@/server/hypercerts/views";
 
@@ -8,11 +9,11 @@ class MockSessionUnavailableError extends Error {}
 
 const mocks = {
   push: vi.fn(),
-  switchActingAs: vi.fn<(did: string) => Promise<{ ok: true; previous: string } | { ok: false }>>(),
-  getActingAs: vi.fn<() => Promise<string | null>>(),
+  switchActingAs: vi.fn<(did: Did) => Promise<{ ok: true; previous: Did } | { ok: false }>>(),
+  getActingAs: vi.fn<() => Promise<Did | null>>(),
   getMemberships: vi.fn<() => Promise<Membership[] | "expired" | null>>(),
   getGroupMembers: vi.fn<() => Promise<GroupMember[] | "expired" | null>>(),
-  getActorCards: vi.fn<(dids: string[]) => Promise<ActorCard[]>>(),
+  getActorCards: vi.fn<(dids: Did[]) => Promise<ActorCard[]>>(),
   logError: vi.fn(),
 };
 
@@ -21,7 +22,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mocks.push }),
 }));
 vi.mock("@/actions/acting-as", () => ({
-  switchActingAs: (did: string) => mocks.switchActingAs(did),
+  switchActingAs: (did: Did) => mocks.switchActingAs(did),
 }));
 vi.mock("@/server/auth/acting-as", () => ({
   getActingAs: () => mocks.getActingAs(),
@@ -34,7 +35,7 @@ vi.mock("@/server/groups/memberships", () => ({
   getGroupMembers: (...args: unknown[]) => mocks.getGroupMembers(...(args as [])),
 }));
 vi.mock("@/server/hypercerts/queries", () => ({
-  getActorCards: (dids: string[]) => mocks.getActorCards(dids),
+  getActorCards: (dids: Did[]) => mocks.getActorCards(dids),
 }));
 vi.mock("@/server/telemetry/log", () => ({
   logError: (...args: unknown[]) => mocks.logError(...args),
@@ -45,11 +46,11 @@ const { OrganizationRoleIndicator, OrganizationTeamCard } = await import(
   "./profile-organization-membership"
 );
 
-const USER = "did:plc:user11111111111111111111";
-const ADMIN = "did:plc:admn11111111111111111111";
-const MEMBER = "did:plc:memb11111111111111111111";
-const ORG = "did:plc:org111111111111111111111";
-const OTHER_ORG = "did:plc:org222222222222222222222";
+const USER = "did:plc:user11111111111111111111" as const;
+const ADMIN = "did:plc:admn11111111111111111111" as const;
+const MEMBER = "did:plc:memb11111111111111111111" as const;
+const ORG = "did:plc:org111111111111111111111" as const;
+const OTHER_ORG = "did:plc:org222222222222222222222" as const;
 
 const ORG_IDENTITY = {
   did: ORG,

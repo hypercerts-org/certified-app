@@ -11,6 +11,7 @@
 //   <AvatarStack avatars={actors.map(toAvatarProps)} total={count} />
 
 import { getActorName } from "@/lib/format";
+import type { Did } from "@/lib/records/identifiers";
 import type { ActorCard } from "@/server/hypercerts/views";
 
 /**
@@ -19,7 +20,7 @@ import type { ActorCard } from "@/server/hypercerts/views";
  * activity's contributor given by name).
  */
 export type ActorLike = Pick<ActorCard, "handle" | "displayName" | "avatarUrl"> & {
-  did?: string;
+  did?: Did;
   isOrganization?: boolean;
 };
 

@@ -16,10 +16,11 @@ import { getSkeletonKeys } from "@/components/records/cards";
 import { ActivityRow, ProjectRow } from "@/components/records/records";
 import { IntentLink } from "@/components/ui/intent-link";
 import { getActorHref, getBadgeHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import type { ListItem } from "@/server/hypercerts/views";
 
 /** One item's content (no row of its own: the caller adds the row and a checkbox). */
-function ListItemContent({ item, ownerDid }: { item: ListItem; ownerDid?: string }) {
+function ListItemContent({ item, ownerDid }: { item: ListItem; ownerDid?: Did }) {
   switch (item.kind) {
     case "account":
       return (
@@ -153,7 +154,7 @@ export function ListItemRows({
   start,
 }: {
   items: ListItem[];
-  ownerDid?: string;
+  ownerDid?: Did;
   start?: (item: ListItem) => ReactNode;
 }) {
   return (

@@ -5,6 +5,7 @@
 // error (getBlueskyHandles throws instead, so its cache keeps no failure).
 import "server-only";
 
+import type { Did } from "@/lib/records/identifiers";
 import { isDid, isHandle } from "@/lib/records/validate";
 import { signImageProxyUrl } from "@/server/external/image-proxy";
 import { splitIntoChunks } from "@/server/hypercerts/queries/client";
@@ -17,7 +18,7 @@ const PROFILES_BATCH = 25;
 
 /** A Bluesky account, checked: a valid handle or none, an https avatar or none. */
 export type BlueskyProfile = {
-  did: string;
+  did: Did;
   handle: string | null;
   displayName: string | null;
   avatarUrl: string | null;
@@ -85,7 +86,7 @@ export async function getBlueskyProfile(actor: string): Promise<BlueskyProfile |
  * know is left out. For the sitemap's many accounts. Throws when Bluesky
  * doesn't answer, so a failure isn't taken, or cached, as "no handle".
  */
-export async function getBlueskyHandles(dids: string[]): Promise<Map<string, string | null>> {
+export async function getBlueskyHandles(dids: Did[]): Promise<Map<Did, string | null>> {
   const params = new URLSearchParams(dids.map((did) => ["actors", did]));
   const response = await fetch(`${APPVIEW}/xrpc/app.bsky.actor.getProfiles?${params}`, {
     headers: { Accept: "application/json" },
@@ -98,7 +99,7 @@ export async function getBlueskyHandles(dids: string[]): Promise<Map<string, str
 }
 
 /** The accounts of `dids` that Bluesky knows, asked for in batches. */
-export async function getBlueskyProfiles(dids: string[]): Promise<BlueskyProfile[]> {
+export async function getBlueskyProfiles(dids: Did[]): Promise<BlueskyProfile[]> {
   const bodies = await Promise.all(
     splitIntoChunks(dids, PROFILES_BATCH).map((batch) =>
       fetchFromBluesky(

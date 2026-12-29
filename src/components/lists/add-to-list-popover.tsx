@@ -7,11 +7,14 @@
 import { Popover, PopoverContent } from "@hypercerts-org/ui-react";
 import dynamic from "next/dynamic";
 import { type ReactNode, useRef } from "react";
+import type { Did } from "@/lib/records/identifiers";
 import type { AddToListTarget } from "./add-to-list-panel";
 
 const AddToListPanel = dynamic(() => import("./add-to-list-panel"), { ssr: false });
 
-type AddToListProps = AddToListTarget & {
+type AddToListProps = Omit<AddToListTarget, "repo"> & {
+  /** The acting account, once known: nothing opens without one. */
+  repo: Did | null | undefined;
   open: boolean;
   onClose: () => void;
   /** Anchor element (e.g. the More actions menu). */

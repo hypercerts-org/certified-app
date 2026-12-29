@@ -9,6 +9,7 @@ import { uploadDocumentImage } from "@/actions/document-image";
 import LeafletEditor from "@/components/leaflet/leaflet-editor-dynamic";
 import type { DescriptionDraft } from "@/lib/forms/description-draft";
 import type { LeafletBlobRef, LinearDocument } from "@/lib/leaflet/types";
+import type { Did } from "@/lib/records/identifiers";
 
 export function DescriptionField({
   repo,
@@ -19,7 +20,7 @@ export function DescriptionField({
   placeholder,
   ariaLabel,
 }: {
-  repo: string;
+  repo: Did;
   value: DescriptionDraft;
   onChange: (next: DescriptionDraft) => void;
   error?: string;

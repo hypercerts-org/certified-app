@@ -9,6 +9,7 @@ import { l } from "@atproto/lex";
 import { type DescriptionDraft, getDescriptionProblem } from "@/lib/forms/description-draft";
 import { isImageChoice } from "@/lib/forms/image-choice";
 import { getCollectionFromUri, getDidFromUri } from "@/lib/records/at-uri";
+import type { AtUri } from "@/lib/records/identifiers";
 import { isAtUri, isDid, isRkey } from "@/lib/records/validate";
 import { normalizeUrl } from "@/lib/safe-url";
 
@@ -18,10 +19,7 @@ export const isText = (value: unknown): value is string => typeof value === "str
 export const text = l.custom(isText, "string");
 
 export const did = l.custom((value): value is l.DidString => isText(value) && isDid(value), "DID");
-export const atUri = l.custom(
-  (value): value is string => isText(value) && isAtUri(value),
-  "AT-URI",
-);
+export const atUri = l.custom((value): value is AtUri => isText(value) && isAtUri(value), "AT-URI");
 const isRecordUri = (
   value: unknown,
   collection: string,
@@ -68,7 +66,7 @@ export const location = l.nullable(
     l.object({
       kind: l.literal("saved"),
       uri: l.custom(
-        (value): value is string => isRecordUri(value, "app.certified.location"),
+        (value): value is AtUri => isRecordUri(value, "app.certified.location"),
         "AT-URI of a app.certified.location record",
       ),
       name: text,

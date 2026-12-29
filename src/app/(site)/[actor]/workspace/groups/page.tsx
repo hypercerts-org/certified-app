@@ -1,7 +1,6 @@
 // /[actor]/workspace/groups: the organizations you belong to, with their
 // members.
 
-import type { l } from "@atproto/lex";
 import { Button } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { redirect, unstable_rethrow } from "next/navigation";
@@ -92,7 +91,7 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
     getOrganizations(memberships),
     Promise.all(
       memberships.map(async (m) => {
-        const raw = await getGroupMembers(m.groupDid as l.DidString).catch((err) => {
+        const raw = await getGroupMembers(m.groupDid).catch((err) => {
           unstable_rethrow(err);
           if (!(err instanceof SessionUnavailableError)) {
             logError("[workspace/groups] group members lookup failed", err, {

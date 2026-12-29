@@ -10,6 +10,7 @@ import { updateOwnHandle } from "@/actions/settings/account";
 import type { SimpleResult } from "@/actions/settings/types";
 import { checking, useActionForm, useAppForm } from "@/components/forms/use-action-form";
 import { queryKeys } from "@/lib/query-keys";
+import type { Did } from "@/lib/records/identifiers";
 import {
   isHandle,
   isPdsHandleLabel,
@@ -48,7 +49,7 @@ export function HandleRow({
   description = "The @username people use to find and mention you.",
   onSave = updateOwnHandle,
 }: {
-  did: string;
+  did: Did;
   initialHandle: string | null;
   pdsDomain: string;
   description?: string;
@@ -253,7 +254,7 @@ function DnsForm({
   onSaved,
   onBack,
   onCancel,
-}: StepProps & { did: string; domain: string; onBack: () => void }) {
+}: StepProps & { did: Did; domain: string; onBack: () => void }) {
   const form = useActionForm({
     defaultValues: {},
     action: () => save(domain),

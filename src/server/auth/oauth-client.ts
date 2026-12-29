@@ -14,6 +14,7 @@ import {
   type RuntimeLock,
   requestLocalLock,
 } from "@atproto/oauth-client-node";
+import type { Did } from "@/lib/records/identifiers";
 import { fetchPublicUrl } from "@/server/external/safe-fetch";
 import { logError } from "@/server/telemetry/log";
 import { CALLBACK_PATH, getOAuthMode, OAUTH_SCOPE } from "./config";
@@ -113,7 +114,7 @@ export function getOAuthClient(): Promise<NodeOAuthClient> {
  */
 export async function exchangeCode(
   params: URLSearchParams,
-  keep: (did: string, tokens: NodeSavedSession, state: string | null) => Promise<void>,
+  keep: (did: Did, tokens: NodeSavedSession, state: string | null) => Promise<void>,
 ): Promise<void> {
   const issued = new Map<string, NodeSavedSession>();
   // Nothing else reads this store, so a lock in this process will do. The

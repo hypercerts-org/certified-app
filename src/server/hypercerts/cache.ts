@@ -3,18 +3,20 @@
 // cacheLife profile in next.config.ts.
 import "server-only";
 
+import type { AtUri, Did } from "@/lib/records/identifiers";
+
 export const tags = {
   /** Signed-in browser session read via `"use cache: private"` (`getUser()`). */
   session: () => "session",
-  actor: (did: string) => `actor:${did}`,
+  actor: (did: Did) => `actor:${did}`,
   /** Remote DID document, verified handle, and PDS URL (`src/server/external/identity.ts`). */
-  identity: (did: string) => `identity:${did}`,
+  identity: (did: Did) => `identity:${did}`,
   /** Chronological profile activity feed (`queries/event-pages.ts`). */
-  feed: (did: string) => `feed:${did}`,
+  feed: (did: Did) => `feed:${did}`,
   handle: (handle: string) => `handle:${handle.toLowerCase()}`,
-  activities: (author: string) => `activities:${author}`,
-  projects: (author: string) => `projects:${author}`,
-  project: (uri: string) => `project:${uri}`,
+  activities: (author: Did) => `activities:${author}`,
+  projects: (author: Did) => `projects:${author}`,
+  project: (uri: AtUri) => `project:${uri}`,
   /** Explore's network-wide lists of projects and accounts. */
   explore: () => "explore",
   /** Explore's Featured, kept for hours. */
@@ -22,30 +24,31 @@ export const tags = {
   /** Cached network-wide endorsement & badge graph snapshots for `/graph`. */
   networkGraph: () => "network-graph",
   /** Per-user CGS memberships cached privately for display. */
-  memberships: (did: string) => `memberships:${did}`,
+  memberships: (did: Did) => `memberships:${did}`,
   /** Per-group CGS member list cached privately for display. */
-  groupMembers: (did: string) => `group-members:${did}`,
-  endorsements: (did: string) => `endorsements:${did}`,
-  badges: (did: string) => `badges:${did}`,
-  badge: (uri: string) => `badge:${uri}`,
-  list: (uri: string) => `list:${uri}`,
+  groupMembers: (did: Did) => `group-members:${did}`,
+  endorsements: (did: Did) => `endorsements:${did}`,
+  /** Badges awarded to this account or record, or by this account. */
+  badges: (subject: Did | AtUri) => `badges:${subject}`,
+  badge: (uri: AtUri) => `badge:${uri}`,
+  list: (uri: AtUri) => `list:${uri}`,
   /** Receipts to, from or for this account or record. */
-  funding: (subject: string) => `funding:${subject}`,
+  funding: (subject: Did | AtUri) => `funding:${subject}`,
   /** A single funding receipt record. */
-  receipt: (uri: string) => `receipt:${uri}`,
-  follows: (did: string) => `follows:${did}`,
+  receipt: (uri: AtUri) => `receipt:${uri}`,
+  follows: (did: Did) => `follows:${did}`,
   /** The location records an account published (the location picker's "My locations"). */
-  locations: (did: string) => `locations:${did}`,
+  locations: (did: Did) => `locations:${did}`,
   /** What others add to a record: evaluations, measurements, attachments. */
-  context: (uri: string) => `context:${uri}`,
+  context: (uri: AtUri) => `context:${uri}`,
   /** Evaluations authored by an actor DID. */
-  evaluations: (did: string) => `evaluations:${did}`,
+  evaluations: (did: Did) => `evaluations:${did}`,
   /** Like counts for a subject record AT-URI. */
-  likes: (uri: string) => `likes:${uri}`,
+  likes: (uri: AtUri) => `likes:${uri}`,
   /** Likes authored by an actor DID. */
-  actorLikes: (did: string) => `actor-likes:${did}`,
+  actorLikes: (did: Did) => `actor-likes:${did}`,
   /** Repost counts for a subject record AT-URI. */
-  reposts: (uri: string) => `reposts:${uri}`,
+  reposts: (uri: AtUri) => `reposts:${uri}`,
   /** Reposts authored by an actor DID. */
-  actorReposts: (did: string) => `actor-reposts:${did}`,
+  actorReposts: (did: Did) => `actor-reposts:${did}`,
 };

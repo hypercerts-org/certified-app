@@ -9,6 +9,7 @@ import type { OAuthSession } from "@atproto/oauth-client-node";
 import { type UpdateProfileInput, updateProfile } from "@hypercerts-org/sdk/actor";
 import { type UpdateOrganizationInput, updateOrganization } from "@hypercerts-org/sdk/organization";
 import { toLocationInput } from "@/lib/forms/location-choice";
+import type { Did } from "@/lib/records/identifiers";
 import { normalizeUrl } from "@/lib/safe-url";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedOrganizationCid, getIndexedProfile } from "@/server/hypercerts/queries";
@@ -114,7 +115,7 @@ const RELOAD_AFTER_SAVE: ProfileActionFailure = {
 const INDEX_WAIT_MS = 5_000;
 
 /** Cache tags a profile or organization save changes: its pages, and Explore's accounts. */
-const getProfileTags = (repo: string) => [tags.actor(repo), tags.explore()];
+const getProfileTags = (repo: Did) => [tags.actor(repo), tags.explore()];
 
 /** The session, and the profile's repository to read back from, when the user may edit it. */
 async function requireEditableRepo(
@@ -132,7 +133,7 @@ async function requireEditableRepo(
 }
 
 /** `read`'s answer after a save, or null (logged as `what`) when it fails. */
-async function readBack<T>(read: () => Promise<T>, what: string, repo: string): Promise<T | null> {
+async function readBack<T>(read: () => Promise<T>, what: string, repo: Did): Promise<T | null> {
   try {
     return await read();
   } catch (readErr) {

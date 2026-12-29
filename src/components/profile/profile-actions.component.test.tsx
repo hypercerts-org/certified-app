@@ -5,7 +5,7 @@ import type { EndorseResult, UnendorseResult } from "@/actions/endorsement";
 import type { FollowResult, UnfollowResult } from "@/actions/follow";
 import { ProjectFollowersButton } from "@/components/social/likes-dialog";
 import type { EndorsementRef, FollowRef } from "@/server/hypercerts/views";
-import { FollowControl, VisitorActions } from "./profile-actions";
+import { FollowControl, ShareButton, VisitorActions } from "./profile-actions";
 
 const mockPush = vi.fn();
 const mockFollow = vi.fn<(input: { repo: string; subject: string }) => Promise<FollowResult>>();
@@ -249,5 +249,27 @@ describe("VisitorActions EndorseControl", () => {
     expect(mockToastError).toHaveBeenCalledWith(
       "We couldn't confirm revoking the endorsement. Reload to check.",
     );
+  });
+});
+
+describe("ShareButton", () => {
+  it("opens the Share menu on a computer", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const { user } = renderWithQuery(<ShareButton path="/alice.example" title="Alice" />);
+    await user.click(screen.getByRole("button", { name: "Share" }));
+    expect(await screen.findByRole("menuitem", { name: "Copy link" })).toBeInTheDocument();
+  });
+
+  it("opens the phone's own share sheet on touch", async () => {
+    const share = vi.fn().mockRejectedValue(new Error("closed"));
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { share }));
+    const { user } = renderWithQuery(<ShareButton path="/project" title="Trees" what="Link" />);
+    await user.click(screen.getByRole("button", { name: "Share" }));
+    expect(share).toHaveBeenCalledExactlyOnceWith({
+      title: "Trees",
+      url: new URL("/project", window.location.origin).href,
+    });
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
   });
 });

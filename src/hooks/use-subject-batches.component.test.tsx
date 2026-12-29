@@ -1,5 +1,6 @@
 import { QueryClient } from "@tanstack/react-query";
 import { FIXED_NOW_MS } from "@test/clock";
+import { buildMalformed } from "@test/malformed";
 import { renderWithQuery } from "@test/render";
 import { screen } from "@testing-library/react";
 import { toast } from "sonner";
@@ -10,6 +11,7 @@ import {
   type FeedBatchData,
   getCommentsBatchQueryOptions,
 } from "@/lib/query-keys";
+import type { AtUri } from "@/lib/records/identifiers";
 
 function jsonResponse(body: CommentsBatchResponse, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -23,9 +25,9 @@ function SubjectCounts({
   feed,
   extraLookup,
 }: {
-  subjects: string[];
+  subjects: AtUri[];
   feed?: FeedBatchData;
-  extraLookup?: string;
+  extraLookup?: AtUri;
 }) {
   const resultOf = useSubjectBatches(subjects, (batch) =>
     getCommentsBatchQueryOptions(batch, feed),
@@ -55,7 +57,7 @@ function SubjectCounts({
   );
 }
 
-function makeSubject(index: number): string {
+function makeSubject(index: number): AtUri {
   return `at://did:plc:alice/org.hypercerts.claim.activity/rec-${String(index).padStart(3, "0")}`;
 }
 
@@ -73,7 +75,7 @@ describe("useSubjectBatches", () => {
 
     // Reverse order + duplicate + empty string to verify sorting and deduplication.
     const subjects = Array.from({ length: 65 }, (_, i) => makeSubject(64 - i));
-    subjects.push(makeSubject(0), "");
+    subjects.push(makeSubject(0), buildMalformed(""));
 
     renderWithQuery(
       <SubjectCounts

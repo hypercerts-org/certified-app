@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Did } from "@/lib/records/identifiers";
 import type { ActorCard } from "@/server/hypercerts/views";
 
 const mocks = vi.hoisted(() => ({
@@ -11,7 +12,7 @@ vi.mock("@/server/hypercerts/queries", () => ({
 
 const { withAuthorHandle } = await import("./record-params");
 
-const card = (did: string, handle: string | null = null): ActorCard => ({
+const card = (did: Did, handle: string | null = null): ActorCard => ({
   did,
   handle,
   displayName: did,

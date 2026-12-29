@@ -8,13 +8,14 @@ import * as groupActions from "@/actions/group";
 import { useActionForm } from "@/components/forms/use-action-form";
 import { createRequiredRule } from "@/lib/forms/form-rules";
 import { queryKeys } from "@/lib/query-keys";
+import type { Did } from "@/lib/records/identifiers";
 
 export function AddMemberForm({
   groupDid,
   open,
   onClose,
 }: {
-  groupDid: string;
+  groupDid: Did;
   open: boolean;
   onClose: () => void;
 }) {

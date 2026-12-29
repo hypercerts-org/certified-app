@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import type { AtUri } from "@/lib/records/identifiers";
 import { getItemUris, getListItemKey, isAllowedInList, isListType } from "./lists";
 
-const at = (collection: string) => `at://did:plc:abc/${collection}/r1`;
+const at = (collection: string): AtUri => `at://did:plc:abc/${collection}/r1`;
 
 describe("isListType", () => {
   it("recognizes typed list collection types and rejects projects or prototype keys", () => {

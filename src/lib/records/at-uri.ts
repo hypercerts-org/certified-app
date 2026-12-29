@@ -1,11 +1,13 @@
 // The parts of an AT-URI (`at://<did>/<collection>/<rkey>`). Plain string
 // work, safe on the server and in the browser; `server/hypercerts/views` re-exports them.
 
-import type { l } from "@atproto/lex";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 
-/** The repository's DID (the URI itself when it has no path). */
-export function getDidFromUri(uri: `at://${l.DidString}/${string}`): l.DidString;
-export function getDidFromUri(uri: string): string;
+/**
+ * The account a record belongs to: the API and our own `isAtUri` give every
+ * record by its account's DID. Other text gives whatever stands in its place.
+ */
+export function getDidFromUri(uri: AtUri): Did;
 export function getDidFromUri(uri: string): string {
   return uri.split("/")[2] ?? uri;
 }

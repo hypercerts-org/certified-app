@@ -13,6 +13,7 @@ import {
 import { type app, org } from "@hypercerts-org/api";
 import { cacheLife } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { isAtUri } from "@/lib/records/validate";
 import { getBlobText } from "@/server/external/blobs";
 import { getPlaceLabel, searchPlaces } from "@/server/external/geocode";
@@ -21,8 +22,6 @@ import { type ActorCard, getLocationBlobCid, type Place, toPlace } from "../view
 
 export type BadgeAwardView = app.certified.badge.getBadgeAward.BadgeAwardView;
 export type ActivityView = org.hypercerts.claim.getActivity.ActivityView;
-export type Did = l.DidString;
-export type AtUri = l.AtUriString;
 
 const apiBase = process.env.HYPERCERTS_API_URL ?? "https://api.hypercerts.dev";
 /**
@@ -83,7 +82,7 @@ export async function fetchOrNull<const M extends Query>(
 }
 
 /** Distinct subjects in a stable order, so one set of subjects is one cache entry. */
-export function getUniqueSubjects(subjects: string[]): string[] {
+export function getUniqueSubjects(subjects: AtUri[]): AtUri[] {
   return [...new Set(subjects)].filter(Boolean).sort();
 }
 
@@ -136,13 +135,13 @@ export async function mapBounded<T, R>(
  * wall-clock budget. A key that cannot finish before the deadline is left out
  * of the answer, and leaves no dangling timers.
  */
-async function resolveBounded<T>(
-  keys: readonly string[],
+async function resolveBounded<K, T>(
+  keys: readonly K[],
   concurrency: number,
   budgetMs: number,
-  lookup: (key: string) => Promise<T | null>,
-): Promise<Map<string, T | null>> {
-  const results = new Map<string, T | null>();
+  lookup: (key: K) => Promise<T | null>,
+): Promise<Map<K, T | null>> {
+  const results = new Map<K, T | null>();
   if (keys.length === 0) return results;
   const deadline = Date.now() + budgetMs;
   let next = 0;
@@ -189,13 +188,13 @@ export async function withHandles<T extends ActorCard>(cards: T[]): Promise<T[]>
   );
 }
 
-function isValidAtUri(uri: string): uri is AtUri {
+function isValidAtUri(uri: AtUri): uri is AtUri {
   return isAtUri(uri) && l.isAtUriString(uri);
 }
 
 /** The records `uris` name (each once, `MAX_BATCH_URIS` at most), a hundred per `fetchBatch`. */
 async function fetchByUris<T>(
-  uris: string[],
+  uris: AtUri[],
   fetchBatch: (batch: AtUri[]) => Promise<T[]>,
 ): Promise<T[]> {
   const bounded = [...new Set(uris.filter(isValidAtUri))].slice(0, MAX_BATCH_URIS);
@@ -203,7 +202,7 @@ async function fetchByUris<T>(
 }
 
 /** The indexed collections among `uris`: projects and lists. */
-export function fetchCollectionsByUris(uris: string[]) {
+export function fetchCollectionsByUris(uris: AtUri[]) {
   return fetchByUris(uris, async (batch) => {
     const params = { uris: batch, limit: 100 };
     const page = await api.call(
@@ -216,7 +215,7 @@ export function fetchCollectionsByUris(uris: string[]) {
 }
 
 /** The indexed activities among `uris`. */
-export function fetchActivitiesByUris(uris: string[]) {
+export function fetchActivitiesByUris(uris: AtUri[]) {
   return fetchByUris(uris, async (batch) => {
     const params = { uris: batch, limit: 100 };
     const page = await api.call(org.hypercerts.claim.listActivities, params, getRequestOptions());
@@ -252,7 +251,7 @@ const NON_GEOGRAPHIC_PLACES = new Set([
  */
 export async function getPlaceFromRecord(
   record: Parameters<typeof toPlace>[0],
-  did: string,
+  did: Did,
   {
     geocodeName = false,
     reverseGeocode = true,
@@ -274,7 +273,7 @@ export async function getPlaceFromRecord(
 }
 
 /** The address files are served from on an account's server, or null if it can't be found. */
-async function getBlobBase(did: string): Promise<string | null> {
+async function getBlobBase(did: Did): Promise<string | null> {
   try {
     const url = new URL("/xrpc/com.atproto.sync.getBlob", await getPdsUrl(did));
     return url.protocol === "https:" ? url.href : null;
@@ -304,7 +303,7 @@ export function hasNonImageBlob(content: unknown): boolean {
  * page; unresolved DIDs fall back to null. Only in a cached function: when time
  * ran out it is cached briefly, as files are missing that the next try may find.
  */
-export async function getBlobBases(dids: string[]): Promise<Map<string, string | null>> {
+export async function getBlobBases(dids: Did[]): Promise<Map<string, string | null>> {
   const unique = [...new Set(dids)];
   const bounded = unique.slice(0, MAX_BLOB_BASES);
   const resolved = await resolveBounded(

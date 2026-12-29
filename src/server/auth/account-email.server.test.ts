@@ -160,8 +160,8 @@ describe("getAccountEmail", () => {
 describe("getElevatedAccountEmail", () => {
   const scope = {
     kind: "group" as const,
-    callerDid: "did:plc:user11111111111111111111",
-    groupDid: "did:plc:group1111111111111111111",
+    callerDid: "did:plc:user11111111111111111111" as const,
+    groupDid: "did:plc:group1111111111111111111" as const,
     sessionId: "sess-1",
   };
 

@@ -4,12 +4,14 @@
 // when it is missing.
 
 import type { OAuthSession } from "@atproto/oauth-client-node";
+import { buildMalformed } from "@test/malformed";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
-  isMember: vi.fn<(session: OAuthSession, repo: string) => Promise<boolean>>(),
-  canEdit: vi.fn<(session: OAuthSession, repo: string) => Promise<boolean>>(),
+  isMember: vi.fn<(session: OAuthSession, repo: Did) => Promise<boolean>>(),
+  canEdit: vi.fn<(session: OAuthSession, repo: Did) => Promise<boolean>>(),
   countInWindow: vi.fn<(name: string, seconds: number, count: number) => Promise<number>>(),
   /** Every write the SDK is asked for, by its name. */
   sdkWrite: vi.fn<(name: string) => void>(),
@@ -26,7 +28,7 @@ const sdkWrites = vi.hoisted(
           name,
           async () => {
             mocks.sdkWrite(name);
-            const uri = "at://did:plc:org222222222222222222222/app.certified.written/w1";
+            const uri = "at://did:plc:org222222222222222222222/app.certified.written/w1" as const;
             return {
               uri,
               cid: "bafywritten",
@@ -89,8 +91,8 @@ vi.mock("@/server/auth/dal", () => ({
 }));
 vi.mock("@/server/groups/cgs-members", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/groups/cgs-members")>()),
-  isMember: (session: OAuthSession, repo: string) => mocks.isMember(session, repo),
-  canEdit: (session: OAuthSession, repo: string) => mocks.canEdit(session, repo),
+  isMember: (session: OAuthSession, repo: Did) => mocks.isMember(session, repo),
+  canEdit: (session: OAuthSession, repo: Did) => mocks.canEdit(session, repo),
 }));
 vi.mock("@/server/valkey", () => ({
   countInWindow: (name: string, seconds: number, count: number) =>
@@ -107,10 +109,10 @@ vi.mock("@/server/hypercerts/write/latest-commit", () => ({
 vi.mock("@/server/hypercerts/write/index-wait", () => ({ waitForIndex: async () => true }));
 vi.mock("@/server/hypercerts/write/resolve-target", () => ({
   resolveAccountDid: async (entry: string) => entry,
-  resolveAwardSubject: async (did: string) => ({ did }),
+  resolveAwardSubject: async (did: Did) => ({ did }),
 }));
 vi.mock("@/server/hypercerts/write/list-lines", () => ({
-  resolveListLines: async (_repo: string, _type: string, uris: string[]) => ({
+  resolveListLines: async (_repo: string, _type: string, uris: AtUri[]) => ({
     uris,
     toEndorse: [],
     unresolved: [],
@@ -145,7 +147,7 @@ vi.mock("@/server/hypercerts/write/repo-reads", async (importOriginal) => {
     findEndorsementDefinition: async () => null,
     readOrganizationDetails: async () => ({ additionalLocationUris: [] }),
     readProfileDetails: async () => ({}),
-    getReadRepository: async (_session: OAuthSession, did: string) => ({
+    getReadRepository: async (_session: OAuthSession, did: Did) => ({
       did,
       getRecord: async (collection: string) => ({ cid: "bafy1", value: stored[collection] }),
     }),
@@ -166,24 +168,24 @@ import * as project from "./project";
 import * as reaction from "./reaction";
 import * as update from "./update";
 
-const USER = "did:plc:user11111111111111111111";
-const ORG = "did:plc:org222222222222222222222";
-const OTHER = "did:plc:other3333333333333333333";
+const USER = "did:plc:user11111111111111111111" as const;
+const ORG = "did:plc:org222222222222222222222" as const;
+const OTHER = "did:plc:other3333333333333333333" as const;
 const SESSION = { did: USER } as unknown as OAuthSession;
-const SUBJECT = `at://${OTHER}/org.hypercerts.claim.activity/3k2a`;
+const SUBJECT = `at://${OTHER}/org.hypercerts.claim.activity/3k2a` as const;
 
 type Action = {
   /** Who may do it to an organization: any member, or only its admins and owners. */
   needs: "member" | "editor";
   /** Calls it with valid input, for repository `repo`. */
-  run: (repo: string) => Promise<{ ok: boolean }>;
+  run: (repo: Did) => Promise<{ ok: boolean }>;
   /** It answers from the index, so allowing it writes nothing. */
   onlyReads?: true;
 };
 
-const uriIn = (repo: string, collection: string) => `at://${repo}/${collection}/r1`;
-const attachment = (repo: string) => uriIn(repo, "org.hypercerts.context.attachment");
-const award = (repo: string) => uriIn(repo, "app.certified.badge.award");
+const uriIn = (repo: Did, collection: string): AtUri => `at://${repo}/${collection}/r1`;
+const attachment = (repo: Did) => uriIn(repo, "org.hypercerts.context.attachment");
+const award = (repo: Did) => uriIn(repo, "app.certified.badge.award");
 const item = { kind: "Endorsements" as const, target: award(OTHER) };
 
 const activityDraft: activity.ActivityDraft = {
@@ -449,7 +451,7 @@ describe("who may write records", () => {
   });
 
   it.each(actions)("$name refuses malformed input before reading the session", async ({ run }) => {
-    expect(await run("alice.example")).toMatchObject({ ok: false });
+    expect(await run(buildMalformed("alice.example"))).toMatchObject({ ok: false });
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
   });
 

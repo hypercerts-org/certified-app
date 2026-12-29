@@ -8,6 +8,7 @@ import "server-only";
 import { org } from "@hypercerts-org/api";
 import { formatToken } from "@/lib/format";
 import { getBlobCid, getBlobImageUrl } from "@/lib/images/blob-image";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { type RichText, toRichText } from "@/lib/records/rich-text";
 import { toSafeUrl } from "@/lib/safe-url";
 import { signImageProxyUrl } from "@/server/external/image-proxy";
@@ -28,9 +29,9 @@ export type FileLink = { href: string; label: string; thumbnail?: string; audio?
 
 /** An evaluation of the work: by its publishing author, its verdict, and its score if it gives one. */
 export type Evaluation = {
-  uri: string;
+  uri: AtUri;
   /** The records it evaluates (a project, an activity). */
-  subjects: string[];
+  subjects: AtUri[];
   /** The account that actually published the evaluation record. */
   author: ActorCard;
   summary: string;
@@ -43,9 +44,9 @@ export type Evaluation = {
 
 /** A measured result: "25 hectares", what was measured, when and how. */
 export type Measurement = {
-  uri: string;
+  uri: AtUri;
   /** The records it measures (a project, an activity). */
-  subjects: string[];
+  subjects: AtUri[];
   author: ActorCard;
   /** "Forest area restored". */
   metric: string;
@@ -63,9 +64,9 @@ export type Measurement = {
 
 /** An attachment: an update, a report, a recording, a photo. */
 export type Attachment = {
-  uri: string;
+  uri: AtUri;
   /** The records it is about (a project, an activity). */
-  subjects: string[];
+  subjects: AtUri[];
   author: ActorCard;
   /** The record's own type ("update", "report", "audio"), as written. */
   kind: string;
@@ -120,7 +121,7 @@ function toWebLinks(uris: (string | undefined)[]): FileLink[] {
  */
 function toFileLinks(
   content: AttachmentRecordView["record"]["content"],
-  did: string,
+  did: Did,
   blobBase: string | null,
 ): FileLink[] {
   return (content ?? []).flatMap((item): FileLink[] => {
@@ -148,8 +149,8 @@ function toFileLinks(
 }
 
 type ProjectedContext = {
-  uri: string;
-  did: string;
+  uri: AtUri;
+  did: Did;
   actorCard: ActorCard;
   record: Partial<EventRecord>;
 };

@@ -1,6 +1,8 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
+import { buildMalformed } from "@test/malformed";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AtUri } from "@/lib/records/identifiers";
 import { buildTooFastFailure } from "@/server/hypercerts/write/write-messages";
 
 const mocks = vi.hoisted(() => ({
@@ -92,17 +94,17 @@ import {
   setListMembership,
 } from "./list";
 
-const USER = "did:plc:user11111111111111111111";
-const ORG = "did:plc:org111111111111111111111";
-const OTHER = "did:plc:other1111111111111111111";
-const SECOND = "did:plc:second111111111111111111";
-const LIST_URI = `at://${USER}/org.hypercerts.collection/list1`;
-const ACTIVITY_URI = `at://${OTHER}/org.hypercerts.claim.activity/a1`;
-const PROJECT_URI = `at://${OTHER}/org.hypercerts.collection/p1`;
-const ENDORSE_DEF = `at://${USER}/app.certified.badge.definition/endorse`;
+const USER = "did:plc:user11111111111111111111" as const;
+const ORG = "did:plc:org111111111111111111111" as const;
+const OTHER = "did:plc:other1111111111111111111" as const;
+const SECOND = "did:plc:second111111111111111111" as const;
+const LIST_URI = `at://${USER}/org.hypercerts.collection/list1` as const;
+const ACTIVITY_URI = `at://${OTHER}/org.hypercerts.claim.activity/a1` as const;
+const PROJECT_URI = `at://${OTHER}/org.hypercerts.collection/p1` as const;
+const ENDORSE_DEF = `at://${USER}/app.certified.badge.definition/endorse` as const;
 const FAKE_SESSION = { did: USER, fetchHandler: vi.fn() } as unknown as OAuthSession;
 
-const awardUri = (n: number) => `at://${USER}/app.certified.badge.award/a${n}`;
+const awardUri = (n: number): AtUri => `at://${USER}/app.certified.badge.award/a${n}`;
 
 function repoReturning(value: Record<string, unknown>, cid = "bafylist") {
   return {
@@ -147,7 +149,7 @@ beforeEach(() => {
     uri: `at://${OTHER}/app.certified.actor.profile/self`,
     cid: "bafyprof",
   });
-  mocks.readPublicRecord.mockImplementation(async (uri: string) => ({
+  mocks.readPublicRecord.mockImplementation(async (uri: AtUri) => ({
     uri,
     cid: uri.includes("claim.activity") ? "bafyact" : "bafyproj",
     value: uri.includes("claim.activity") ? {} : { type: "project" },
@@ -165,12 +167,20 @@ describe("list input", () => {
     ],
     [
       "createList, account",
-      () => createList("alice.example", { kind: "Badges", title: "X", description: "" }),
+      () =>
+        createList(buildMalformed("alice.example"), {
+          kind: "Badges",
+          title: "X",
+          description: buildMalformed(""),
+        }),
     ],
     ["editList, record key", () => editList(USER, "a/b", { title: "X", description: "" })],
     ["addListItems, no lines", () => addListItems(USER, "list1", [])],
     ["addListItems, over 100 lines", () => addListItems(USER, "list1", Array(101).fill("a"))],
-    ["removeListItems, not a URI", () => removeListItems(USER, "list1", ["not-a-uri"])],
+    [
+      "removeListItems, not a URI",
+      () => removeListItems(USER, "list1", [buildMalformed("not-a-uri")]),
+    ],
     [
       "removeAndDeleteEndorsements, over 200 items",
       () => removeAndDeleteEndorsements(USER, "list1", tooManyAwards),
@@ -310,7 +320,7 @@ describe("addListItems & removeListItems", () => {
   });
 
   it("leaves skipping an already listed item to the SDK when another one is new", async () => {
-    const second = `at://${OTHER}/org.hypercerts.claim.activity/a2`;
+    const second = `at://${OTHER}/org.hypercerts.claim.activity/a2` as const;
     mocks.getReadRepository.mockResolvedValueOnce(
       repoReturning({ type: "list:certs", items: [{ itemIdentifier: { uri: ACTIVITY_URI } }] }),
     );
@@ -361,7 +371,7 @@ describe("addListItems on Endorsements lists", () => {
   });
 
   it("batches existing-endorsement lookup in one call and only endorses missing accounts", async () => {
-    const existing = `at://${USER}/app.certified.badge.award/existing`;
+    const existing = `at://${USER}/app.certified.badge.award/existing` as const;
     mocks.getReadRepository.mockResolvedValueOnce(repoReturning(endorsementsListValue(0)));
     mocks.getIndexedEndorsementsOf.mockResolvedValueOnce(
       new Map([[OTHER, { uri: existing, cid: "bafyexisting" }]]),
@@ -558,13 +568,13 @@ describe("visitor list actions", () => {
 });
 
 describe("removeAndDeleteEndorsements", () => {
-  const LISTED_1 = `at://${USER}/app.certified.badge.award/a1`;
-  const LISTED_2 = `at://${USER}/app.certified.badge.award/a2`;
-  const UNLISTED = `at://${USER}/app.certified.badge.award/unlisted`;
+  const LISTED_1 = `at://${USER}/app.certified.badge.award/a1` as const;
+  const LISTED_2 = `at://${USER}/app.certified.badge.award/a2` as const;
+  const UNLISTED = `at://${USER}/app.certified.badge.award/unlisted` as const;
 
   it("allows five bulk deletes a minute per user, and changes nothing past that", async () => {
     const batch51 = Array.from({ length: 51 }, (_, i) => ({
-      uri: `at://${USER}/app.certified.badge.award/x${i}`,
+      uri: `at://${USER}/app.certified.badge.award/x${i}` as const,
     }));
     const bulkDeletesCounted = (total: number) =>
       mocks.countInWindow.mockImplementation(async (name) =>

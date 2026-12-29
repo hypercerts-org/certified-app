@@ -1,10 +1,12 @@
 // Author-scoped evaluation read queries for a profile's Evaluations tab and rail.
-import { cacheLife, cacheTag } from "next/cache";
+
 import "server-only";
 
 import { org } from "@hypercerts-org/api";
+import { cacheLife, cacheTag } from "next/cache";
 import { getActorName } from "@/lib/format";
 import { getActorHref } from "@/lib/navigation/routes";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { isDid } from "@/lib/records/validate";
 import { tags } from "../cache";
 import {
@@ -17,9 +19,7 @@ import {
 } from "../views";
 import { getActorCardsByDid } from "./actors";
 import {
-  type AtUri,
   api,
-  type Did,
   fetchOrNull,
   getBlobBases,
   getRequestOptions,
@@ -41,7 +41,7 @@ const ACTOR_SUBJECT_COLLECTIONS = new Set([
   "app.bsky.actor.profile",
 ]);
 
-function getSubjectActorDid(uri: string): string | null {
+function getSubjectActorDid(uri: AtUri): Did | null {
   if (isDid(uri)) return uri;
   const collection = getCollectionFromUri(uri);
   if (collection && ACTOR_SUBJECT_COLLECTIONS.has(collection)) {
@@ -83,7 +83,7 @@ async function withFilesAndHandles(
  * and organizations).
  */
 export async function getActorEvaluations(
-  did: string,
+  did: Did,
   cursor?: string,
 ): Promise<Page<ProfileEvaluation>> {
   "use cache";
@@ -93,7 +93,7 @@ export async function getActorEvaluations(
   const page = await api.call(
     org.hypercerts.context.listEvaluations,
     {
-      authors: [did as Did],
+      authors: [did],
       sortDirection: "desc",
       limit: EVALUATIONS_PAGE,
       cursor,
@@ -103,8 +103,8 @@ export async function getActorEvaluations(
 
   const evaluations = await withFilesAndHandles(page.evaluations);
 
-  const recordUris = new Set<string>();
-  const actorDids = new Set<string>();
+  const recordUris = new Set<AtUri>();
+  const actorDids = new Set<Did>();
   for (const evaluation of evaluations) {
     const primary = evaluation.subjects[0];
     if (!primary) continue;
@@ -146,9 +146,9 @@ export async function getActorEvaluations(
 }
 
 /** Uncached: whether evaluation `uri` is indexed by the Hypercerts API. */
-export async function isEvaluationIndexed(uri: string): Promise<boolean> {
+export async function isEvaluationIndexed(uri: AtUri): Promise<boolean> {
   const body = await fetchOrNull(org.hypercerts.context.getEvaluation, {
-    params: { uri: uri as AtUri },
+    params: { uri: uri },
   });
   return body !== null;
 }

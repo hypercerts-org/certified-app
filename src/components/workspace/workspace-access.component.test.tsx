@@ -1,6 +1,7 @@
 import { renderWithQuery } from "@test/render";
 import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Did } from "@/lib/records/identifiers";
 import type { Membership } from "@/server/groups/cgs-members";
 import type { ActorDetail } from "@/server/hypercerts/views";
 
@@ -8,9 +9,9 @@ class MockSessionUnavailableError extends Error {}
 
 const mocks = {
   signOut: vi.fn(),
-  getUser: vi.fn<() => Promise<{ did: string } | null>>(),
-  getActingAs: vi.fn<() => Promise<string | null>>(),
-  getActor: vi.fn<(actor: string) => Promise<ActorDetail | null>>(),
+  getUser: vi.fn<() => Promise<{ did: Did } | null>>(),
+  getActingAs: vi.fn<() => Promise<Did | null>>(),
+  getActor: vi.fn<(actor: Did) => Promise<ActorDetail | null>>(),
   getMemberships: vi.fn<() => Promise<Membership[] | "expired" | null>>(),
   logError: vi.fn(),
 };
@@ -35,7 +36,7 @@ vi.mock("@/server/auth/acting-as", () => ({
   getActingAs: () => mocks.getActingAs(),
 }));
 vi.mock("@/server/hypercerts/queries", () => ({
-  getActor: (actor: string) => mocks.getActor(actor),
+  getActor: (actor: Did) => mocks.getActor(actor),
 }));
 vi.mock("@/server/groups/memberships", () => ({
   getMemberships: () => mocks.getMemberships(),
@@ -48,9 +49,9 @@ vi.resetModules();
 const { isOwnWorkspace, requireActingAsOrganization, WorkspaceAccessNotice, getWorkspaceDid } =
   await import("./workspace-access");
 
-const USER = "did:plc:user11111111111111111111";
-const ORG = "did:plc:org111111111111111111111";
-const OTHER_ORG = "did:plc:org222222222222222222222";
+const USER = "did:plc:user11111111111111111111" as const;
+const ORG: Did = "did:plc:org111111111111111111111";
+const OTHER_ORG = "did:plc:org222222222222222222222" as const;
 
 beforeEach(() => {
   vi.resetAllMocks();

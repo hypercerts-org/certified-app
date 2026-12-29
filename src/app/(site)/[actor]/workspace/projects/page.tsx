@@ -12,6 +12,7 @@ import { WorkLanes, WorkLanesSkeleton } from "@/components/workspace/work-lists"
 import { getWorkspaceDid, isOwnWorkspace } from "@/components/workspace/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace/workspace-nav";
 import { getWorkspaceHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import { SessionUnavailableError } from "@/server/auth/dal";
 import { getMemberships } from "@/server/groups/memberships";
 import { getAccountProjects } from "@/server/hypercerts/queries";
@@ -43,7 +44,7 @@ async function Content({ params }: { params: Promise<{ actor: string }> }) {
   const did = await getWorkspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
   const own = await isOwnWorkspace(did);
-  let groupDids: string[] = [];
+  let groupDids: Did[] = [];
   let groupsWarning: string | null = null;
   if (own) {
     try {

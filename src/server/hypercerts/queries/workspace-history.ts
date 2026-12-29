@@ -1,10 +1,12 @@
 // One ordered page of actions for the workspace's current authorized accounts.
 import "server-only";
 import { createHash } from "node:crypto";
+import { l } from "@atproto/lex";
 import { cacheLife, cacheTag } from "next/cache";
 import { formatToken, getActorName } from "@/lib/format";
 import { getBlobImageUrl } from "@/lib/images/blob-image";
 import { getActorHref, getWorkspaceHref } from "@/lib/navigation/routes";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { isListType } from "@/lib/records/lists";
 import { signImageProxyUrl } from "@/server/external/image-proxy";
 import { projection, readAction } from "@/server/external/views-response";
@@ -46,7 +48,7 @@ export type WorkspaceHistoryItem = {
 };
 
 async function getHistory(
-  actors: string[],
+  actors: Did[],
   cursor?: string,
   combined = false,
 ): Promise<Page<WorkspaceHistoryItem> & { scopeKey: string }> {
@@ -70,9 +72,9 @@ async function getHistory(
     if (parsed.success) records.set(parsed.value.uri, parsed.value);
   }
 
-  function link(key?: string, parent?: string, list = false): HistoryLink | null {
+  function link(key?: Did | AtUri, parent?: string, list = false): HistoryLink | null {
     if (!key) return null;
-    if (key.startsWith("did:")) {
+    if (l.isDidString(key)) {
       const card = cards.get(key);
       return { label: card ? getActorName(card) : key, href: getActorHref(card ?? key) };
     }
@@ -153,27 +155,27 @@ const historyTags = [
 
 // Only public actions are shared. Access and memberships are resolved before
 // this call on every visit; the complete sorted scope and link mode key it.
-async function getFirstHistoryPage(actors: string[], combined: boolean) {
+async function getFirstHistoryPage(actors: Did[], combined: boolean) {
   "use cache";
   cacheLife({ stale: 0, revalidate: 15, expire: 60 });
   for (const actor of actors) cacheTag(...historyTags.map((tag) => tag(actor)));
   return getHistory(actors, undefined, combined);
 }
 
-function getWorkspaceHistoryPage(actors: string[], cursor: string | undefined, combined: boolean) {
+function getWorkspaceHistoryPage(actors: Did[], cursor: string | undefined, combined: boolean) {
   // Keep pagination live and never drop invalidation tags for a large workspace.
   return cursor || actors.length * historyTags.length > 128
     ? getHistory(actors, cursor, combined)
     : getFirstHistoryPage(actors, combined);
 }
 
-export function getWorkspaceHistory(did: string, cursor?: string) {
+export function getWorkspaceHistory(did: Did, cursor?: string) {
   return getWorkspaceHistoryPage([did], cursor, false);
 }
 
 export function getCombinedWorkspaceHistory(
-  did: string,
-  groupDids: readonly string[],
+  did: Did,
+  groupDids: readonly Did[],
   cursor?: string,
   scope: WorkspaceScope = "all",
 ) {

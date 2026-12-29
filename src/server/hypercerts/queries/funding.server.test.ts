@@ -1,5 +1,6 @@
 import { useFixedClock } from "@test/clock";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Did } from "@/lib/records/identifiers";
 import { BIOME_TRUST_DID, GAINFOREST_DID, MAEARTH_DID } from "../views";
 
 const mocks = vi.hoisted(() => ({ apiCall: vi.fn(), callView: vi.fn(), cacheLife: vi.fn() }));
@@ -16,10 +17,10 @@ vi.mock("./client", () => ({
 
 import { getFundingSummary, getReceipts, hasFunding } from "./funding";
 
-const OWNER = "did:web:recipient.test";
-const DONOR = "did:web:sender.test";
-const PROJECT = `at://${OWNER}/org.hypercerts.collection/p1`;
-const ACTIVITY = `at://${OWNER}/org.hypercerts.claim.activity/a1`;
+const OWNER = "did:web:recipient.test" as const;
+const DONOR = "did:web:sender.test" as const;
+const PROJECT = `at://${OWNER}/org.hypercerts.collection/p1` as const;
+const ACTIVITY = `at://${OWNER}/org.hypercerts.claim.activity/a1` as const;
 const TRUSTED_RECORDERS = [MAEARTH_DID, GAINFOREST_DID, BIOME_TRUST_DID];
 
 const EMPTY_SUMMARY = {
@@ -36,7 +37,7 @@ const EMPTY_SUMMARY = {
   bothSides: false,
 };
 
-const receipt = (did: string, key: string, from?: string) => ({
+const receipt = (did: Did, key: string, from?: string) => ({
   uri: `at://${did}/org.hypercerts.funding.receipt/${key}`,
   did,
   author: { did },
@@ -192,7 +193,7 @@ describe("getReceipts", () => {
   });
 
   /** The gift of DONOR to OWNER, as `by` reports it. */
-  const report = (by: string) => {
+  const report = (by: Did) => {
     const { record, ...view } = receipt(by, "1", DONOR);
     return { ...view, record: { ...record, to: { did: OWNER } } };
   };

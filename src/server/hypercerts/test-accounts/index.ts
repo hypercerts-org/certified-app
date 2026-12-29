@@ -12,8 +12,10 @@
 // but published a test record or two are not listed.
 import "server-only";
 
+import type { Did } from "@/lib/records/identifiers";
+
 // upstream: api-quality-filtering
-export const TEST_ACCOUNTS: ReadonlySet<string> = new Set([
+export const TEST_ACCOUNTS: ReadonlySet<Did> = new Set<Did>([
   // The Hypercerts indexer's end-to-end tests, which publish activities here
   // 100 to 300 a day (5,133 of the 6,538 indexed activities on 2026-12-16).
   "did:plc:mybak52h5b2aobvn6vvgvzep", // hyperindex-tester.dev.certified.app: "hyperindex e2e tester"
@@ -461,6 +463,6 @@ export const TEST_ACCOUNTS: ReadonlySet<string> = new Set([
 ]);
 
 /** Whether `did` is a test account (TEST_ACCOUNTS). */
-export function isTestAccount(did: string): boolean {
+export function isTestAccount(did: Did): boolean {
   return TEST_ACCOUNTS.has(did);
 }

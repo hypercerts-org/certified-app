@@ -14,6 +14,7 @@ import { Empty } from "@/components/ui/empty";
 import { IntentLink } from "@/components/ui/intent-link";
 import { formatCount } from "@/lib/format";
 import { getBadgeHref, getWorkspaceHref } from "@/lib/navigation/routes";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import type { AwardedBadge } from "@/server/hypercerts/queries";
 import type { BadgeCard, BadgeDetail } from "@/server/hypercerts/views";
 
@@ -23,14 +24,14 @@ const RESPONSE_KIND = {
   rejected: "rejected",
 } as const;
 
-const getDefinitionUri = (badge: Pick<BadgeCard, "ownerDid" | "rkey">) =>
+const getDefinitionUri = (badge: Pick<BadgeCard, "ownerDid" | "rkey">): AtUri =>
   `at://${badge.ownerDid}/app.certified.badge.definition/${badge.rkey}`;
 
 /**
  * Badges others awarded the account, in a framed panel matching Awarded:
  * awaiting response first (Accept or Reject), then accepted, then rejected.
  */
-export function ReceivedBadges({ repo, badges }: { repo: string; badges: BadgeCard[] }) {
+export function ReceivedBadges({ repo, badges }: { repo: Did; badges: BadgeCard[] }) {
   if (badges.length === 0) {
     return (
       <Empty
@@ -60,8 +61,8 @@ export function ReceivedBadges({ repo, badges }: { repo: string; badges: BadgeCa
 }
 
 type AwardedBadgeGroup = {
-  definitionUri: string;
-  ownerDid: string;
+  definitionUri: AtUri;
+  ownerDid: Did;
   rkey: string;
   title: string;
   type: string | null;
@@ -120,7 +121,7 @@ export function AwardedBadges({
   created,
   badges,
 }: {
-  repo: string;
+  repo: Did;
   created: BadgeDetail[];
   badges: AwardedBadge[];
 }) {
@@ -176,7 +177,7 @@ export function AwardedBadges({
 }
 
 /** "Create badge" (or compact "+ New" in phone top bar): links to badge creation for `repo`. */
-export function NewBadge({ repo, compact = false }: { repo: string; compact?: boolean }) {
+export function NewBadge({ repo, compact = false }: { repo: Did; compact?: boolean }) {
   return (
     <Button
       {...SECTION_ACTION}

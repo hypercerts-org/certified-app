@@ -7,14 +7,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type SwitchResult, switchActingAs } from "@/actions/acting-as";
 import { useActAs } from "@/hooks/use-act-as";
 import { queryKeys } from "@/lib/query-keys";
+import type { Did } from "@/lib/records/identifiers";
 
 vi.mock("@/actions/acting-as", () => ({
-  switchActingAs: vi.fn<(did: string) => Promise<SwitchResult>>(),
+  switchActingAs: vi.fn<(did: Did) => Promise<SwitchResult>>(),
 }));
 
 const switchActingAsMock = vi.mocked(switchActingAs);
 
-function ActAsHarness({ did, name }: { did: string; name: string }) {
+function ActAsHarness({ did, name }: { did: Did; name: string }) {
   const actAs = useActAs();
   const [status, setStatus] = useState("idle");
 

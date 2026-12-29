@@ -4,6 +4,7 @@
 import "server-only";
 
 import { l } from "@atproto/lex";
+import type { Did } from "@/lib/records/identifiers";
 import { logError } from "@/server/telemetry/log";
 import { isCountableFundingReceipt } from "./currencies";
 import type { Receipt } from "./receipts";
@@ -55,12 +56,12 @@ export const TRUSTED_FUNDING_PLATFORMS = readTrustedFundingPlatforms();
 const TRUSTED_FUNDING_PLATFORM_SET = new Set<string>(TRUSTED_FUNDING_PLATFORMS);
 
 /** Whether `did` is a curated partner funding platform. */
-export function isTrustedFundingPlatform(did: string | null | undefined): boolean {
+export function isTrustedFundingPlatform(did: Did | null | undefined): boolean {
   return typeof did === "string" && TRUSTED_FUNDING_PLATFORM_SET.has(did);
 }
 
 /** Display name for a built-in partner funding platform, if known. */
-export function getTrustedPlatformName(did: string | null | undefined): string | null {
+export function getTrustedPlatformName(did: Did | null | undefined): string | null {
   return typeof did === "string" && l.isDidString(did)
     ? (BUILTIN_FUNDING_PLATFORM_NAMES.get(did) ?? null)
     : null;
@@ -71,7 +72,7 @@ export function getTrustedPlatformName(did: string | null | undefined): string |
  * owner on received views, or the donor on given views): the party itself plus
  * curated partner platforms.
  */
-export function getTrustedFundingAuthors(partyDid: string): l.DidString[] {
+export function getTrustedFundingAuthors(partyDid: Did): l.DidString[] {
   if (!l.isDidString(partyDid) || TRUSTED_FUNDING_PLATFORM_SET.has(partyDid)) {
     return [...TRUSTED_FUNDING_PLATFORMS];
   }
@@ -81,7 +82,7 @@ export function getTrustedFundingAuthors(partyDid: string): l.DidString[] {
 /** Whether `receipt` was recorded by `partyDid` or a trusted partner platform. */
 export function isTrustedFundingReceipt(
   receipt: Pick<Receipt, "recorderDid">,
-  partyDid: string,
+  partyDid: Did,
 ): boolean {
   return receipt.recorderDid === partyDid || TRUSTED_FUNDING_PLATFORM_SET.has(receipt.recorderDid);
 }
@@ -110,7 +111,7 @@ function getTransferAmount(receipt: Receipt): string | null {
   return `${coefficient}e${Number(exponent) - fraction.length + digits.length - coefficient.length}`;
 }
 
-function getTransferKey(receipt: Receipt, recipientDid: string): string | null {
+function getTransferKey(receipt: Receipt, recipientDid: Did): string | null {
   const fromDid = receipt.from.kind === "account" ? receipt.from.did : null;
   const toDid = receipt.to.kind === "account" ? receipt.to.did : null;
   if (!fromDid || fromDid === recipientDid || fromDid === toDid) return null;
@@ -135,7 +136,7 @@ export type ClassifiedReceipt = {
  */
 export function classifyFundingReceipts(
   receipts: readonly Receipt[],
-  recipientDid: string,
+  recipientDid: Did,
 ): ClassifiedReceipt[] {
   // Deduplicate by URI as defense-in-depth so overlapping queries can never
   // double-count the same receipt.

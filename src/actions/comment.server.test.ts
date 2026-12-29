@@ -1,6 +1,7 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { FIXED_NOW_ISO, useFixedClock } from "@test/clock";
+import { buildMalformed } from "@test/malformed";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -57,11 +58,11 @@ vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
 import { MAX_COMMENT_LENGTH } from "@/lib/records/comments";
 import { deleteComment, postComment } from "./comment";
 
-const USER = "did:plc:user11111111111111111111";
-const ORG = "did:plc:org222222222222222222222";
-const SUBJECT = `at://${USER}/org.hypercerts.claim.activity/3k2a`;
-const COMMENT_URI = `at://${USER}/org.hypercerts.context.attachment/3k2c`;
-const ORG_COMMENT_URI = `at://${ORG}/org.hypercerts.context.attachment/3k2o`;
+const USER = "did:plc:user11111111111111111111" as const;
+const ORG = "did:plc:org222222222222222222222" as const;
+const SUBJECT = `at://${USER}/org.hypercerts.claim.activity/3k2a` as const;
+const COMMENT_URI = `at://${USER}/org.hypercerts.context.attachment/3k2c` as const;
+const ORG_COMMENT_URI = `at://${ORG}/org.hypercerts.context.attachment/3k2o` as const;
 const FAKE_SESSION = { did: USER } as unknown as OAuthSession;
 
 beforeEach(() => {
@@ -94,8 +95,8 @@ describe("postComment", () => {
   it.each([
     ["an empty comment", { text: "   " }],
     ["a comment over the limit", { text: "a".repeat(MAX_COMMENT_LENGTH + 1) }],
-    ["a repo that isn't a DID", { repo: "alice.example" }],
-    ["a subject that isn't an AT-URI", { subject: "https://example.org" }],
+    ["a repo that isn't a DID", { repo: buildMalformed("alice.example") }],
+    ["a subject that isn't an AT-URI", { subject: buildMalformed("https://example.org") }],
   ])("refuses %s before reading the session", async (_, input) => {
     expect(await post(input)).toMatchObject({ ok: false, reason: "invalid" });
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();

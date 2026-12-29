@@ -2,6 +2,8 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import type { EventPage } from "@/lib/query-keys";
+import type { AtUri, Did } from "@/lib/records/identifiers";
+import { isDid } from "@/lib/records/validate";
 import { readEventRow } from "@/server/external/views-response";
 import { callFeed, toActorsByDid } from "@/server/external/views-service";
 import { tags } from "../cache";
@@ -34,16 +36,11 @@ import type { TimelineItem } from "./timeline";
 const prefix = "views_";
 const named = 3;
 
-async function getEvents(
-  scope: "profile" | "timeline",
-  target: string,
-  cursor?: string,
-  viewer?: string,
-) {
-  const profile = scope === "profile";
+async function getEvents(target: Did | AtUri, cursor?: string, viewer?: Did) {
+  const profile = isDid(target);
   const owner = profile ? target : getDidFromUri(target);
   const page = await callFeed(
-    `certified-${scope}`,
+    profile ? "certified-profile" : "certified-timeline",
     viewer,
     {
       ...(profile
@@ -55,7 +52,7 @@ async function getEvents(
     { limit: profile ? 40 : 10, cursor: cursor?.slice(prefix.length) },
   );
   const records = new Map<string, EventRecord>();
-  const files = new Set<string>();
+  const files = new Set<Did>();
   for (const raw of page.records) {
     const record = toEventRecord(raw);
     if (!record) continue;
@@ -64,7 +61,7 @@ async function getEvents(
   }
   const bases = files.size ? await getBlobBases([...files]) : null;
   const cards = toActorsByDid(page.actors);
-  const actor = (did: string): ActorCard =>
+  const actor = (did: Did): ActorCard =>
     cards.get(did) ?? {
       did,
       displayName: did,
@@ -85,7 +82,7 @@ async function getEvents(
     const on = about && about !== target ? getEventLink(about, records.get(about)) : null;
     if (!profile && about && on)
       cacheTag(tags.context(about), tags.badges(about), tags.funding(about));
-    const badge: (Partial<EventRecord> & { uri: string }) | undefined =
+    const badge: (Partial<EventRecord> & { uri: AtUri }) | undefined =
       context && getCollectionFromUri(context) === "app.certified.badge.definition"
         ? (records.get(context) ?? { uri: context })
         : undefined;
@@ -256,14 +253,14 @@ function toProfilePost(item: Event): FeedRow {
 }
 
 export async function getProfileFeed(
-  did: string,
+  did: Did,
   cursor?: string,
-  viewer?: string,
+  viewer?: Did,
 ): Promise<EventPage<FeedRow>> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.feed(did));
-  const { rows, ...page } = await getEvents("profile", did, cursor, viewer);
+  const { rows, ...page } = await getEvents(did, cursor, viewer);
   return { ...page, items: rows.map(toProfilePost) };
 }
 
@@ -301,9 +298,9 @@ function toTimelinePost(item: Event): TimelineItem {
 }
 
 export async function getTimelinePage(
-  uri: string,
+  uri: AtUri,
   cursor?: string,
-  viewer?: string,
+  viewer?: Did,
 ): Promise<EventPage<TimelineItem>> {
   "use cache";
   cacheLife("public");
@@ -314,6 +311,6 @@ export async function getTimelinePage(
     tags.badges(uri),
     tags.funding(uri),
   );
-  const { rows, ...page } = await getEvents("timeline", uri, cursor, viewer);
+  const { rows, ...page } = await getEvents(uri, cursor, viewer);
   return { ...page, items: rows.map(toTimelinePost) };
 }

@@ -23,6 +23,7 @@ import {
 import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 import { formatCount } from "@/lib/format";
 import { getWorkspaceHistoryQueryOptions } from "@/lib/query-keys";
+import type { Did } from "@/lib/records/identifiers";
 import type { WorkspaceHistoryItem, WorkspaceScope } from "@/server/hypercerts/queries";
 import type { Page } from "@/server/hypercerts/views";
 
@@ -168,7 +169,7 @@ export function WorkspaceOverviewHistory({
   initialScope,
   initialHistory,
 }: {
-  did: string;
+  did: Did;
   hasGroups: boolean;
   initialScope: WorkspaceScope;
   initialHistory: Page<WorkspaceHistoryItem> & { scopeKey: string };

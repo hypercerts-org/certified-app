@@ -7,6 +7,7 @@
 import { connection } from "next/server";
 import { useId } from "react";
 import { ArrowUpRight } from "@/components/icons";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { type AlsoOnLink, getAlsoOn } from "@/server/external/also-on";
 
 export function AlsoOnRow({ links, what }: { links: AlsoOnLink[]; what: string }) {
@@ -42,7 +43,7 @@ export function AlsoOnRow({ links, what }: { links: AlsoOnLink[]; what: string }
 }
 
 /** The apps that also show `subject` (a DID or a project's URI); `what` names it: "project". */
-export async function AlsoOn({ subject, what }: { subject: string; what: string }) {
+export async function AlsoOn({ subject, what }: { subject: Did | AtUri; what: string }) {
   await connection(); // per visit: not in the cached page
   return <AlsoOnRow links={await getAlsoOn(subject)} what={what} />;
 }

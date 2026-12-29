@@ -15,6 +15,7 @@ import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { useListItemPages } from "@/hooks/use-list-item-pages";
 import { getActorName, getPluralForm } from "@/lib/format";
 import { getDidFromUri } from "@/lib/records/at-uri";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { getListItemKey, MAX_DELETED_ENDORSEMENTS } from "@/lib/records/lists";
 import type { ListItem, Page } from "@/server/hypercerts/views";
 
@@ -44,7 +45,7 @@ export function ManageListItems({
   initial,
   revision,
 }: {
-  repo: string;
+  repo: Did;
   rkey: string;
   list: string;
   kind: string;
@@ -54,7 +55,7 @@ export function ManageListItems({
   const { items, hasMore, loading, error, loadMore } = useListItemPages(list, initial, revision);
   const [selection, setSelection] = useState<{
     revision: string | undefined;
-    uris: ReadonlySet<string>;
+    uris: ReadonlySet<AtUri>;
   }>({ revision, uris: new Set() });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [removing, startTransition] = useTransition();
@@ -83,7 +84,7 @@ export function ManageListItems({
       ).length
     : 0;
   const nonDeletableCount = selected.size - deletableCount;
-  const toggle = (uri: string, on: boolean) =>
+  const toggle = (uri: AtUri, on: boolean) =>
     setSelection((prev) => {
       const next = new Set(prev.revision === revision ? prev.uris : undefined);
       if (on) next.add(uri);

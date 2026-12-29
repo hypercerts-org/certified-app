@@ -28,6 +28,7 @@ import { toLinearDocument } from "@/lib/leaflet/from-tiptap";
 import { parseLinearDocument } from "@/lib/leaflet/guards";
 import { toTipTapDocument } from "@/lib/leaflet/to-tiptap";
 import type { LeafletBlobRef, LinearDocument } from "@/lib/leaflet/types";
+import type { Did } from "@/lib/records/identifiers";
 import { toSafeUrl } from "@/lib/safe-url";
 import EmbedDialog, { type EmbedDialogResult } from "./embed-dialog";
 import LinkDialog, { type LinkDialogResult } from "./link-dialog";
@@ -47,12 +48,12 @@ export interface LeafletEditorProps {
   ariaDescribedBy?: string;
   invalid?: boolean;
   /** DID of the repo that owns embedded image blobs. */
-  did?: string;
+  did?: Did;
   /** Uploads an image blob to `did`'s repo and returns its blob ref. */
   onImageUpload?: (file: File) => Promise<LeafletBlobRef>;
 }
 
-function setImageStorageDid(editor: Editor, did: string | null) {
+function setImageStorageDid(editor: Editor, did: Did | null) {
   const storage = (editor.storage as unknown as Record<string, LeafletImageStorage>).leafletImage;
   if (storage) storage.did = did;
 }

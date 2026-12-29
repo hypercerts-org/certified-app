@@ -4,6 +4,7 @@ import "server-only";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
+import type { Did } from "@/lib/records/identifiers";
 import { logError } from "@/server/telemetry/log";
 import { ENDORSEMENT_BADGE_TYPE } from "../views";
 import { getAccountStats } from "./account-stats";
@@ -13,7 +14,7 @@ import { api, getRequestOptions } from "./client";
 export type Count = { value: number; capped: boolean };
 
 /** Created projects, for profile tab metadata. */
-export async function getProjectCount(did: string): Promise<Count> {
+export async function getProjectCount(did: Did): Promise<Count> {
   const [account] = await getAccountStats(did);
   return { value: account.projects, capped: false };
 }

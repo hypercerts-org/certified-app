@@ -4,6 +4,7 @@ import "server-only";
 import { l } from "@atproto/lex";
 import { cacheLife, cacheTag } from "next/cache";
 import { cache } from "react";
+import type { Did } from "@/lib/records/identifiers";
 import { callView } from "@/server/external/views-service";
 import { tags } from "../cache";
 
@@ -31,7 +32,7 @@ const account = l.object({
 });
 const output = l.object({ accounts: l.array(account, bounds) });
 
-async function fetchAccountStats(actors: string[]) {
+async function fetchAccountStats(actors: Did[]) {
   const { accounts } = output.parse(await callView("getAccountStats", { actors }));
   if (accounts.length !== actors.length || accounts.some((row, i) => row.did !== actors[i])) {
     throw new Error("Views returned different accounts than requested");
@@ -48,7 +49,7 @@ const dependencies = [
   tags.follows,
 ];
 
-async function getPublicStats(actors: string[]) {
+async function getPublicStats(actors: Did[]) {
   "use cache";
   cacheLife("public");
   for (const actor of actors) cacheTag(...dependencies.map((tag) => tag(actor)));
@@ -57,7 +58,7 @@ async function getPublicStats(actors: string[]) {
 
 /** One row per distinct DID in request order. Keep large scopes request-local
  * so invalidation can never drop an actor beyond the 128-tag cache budget. */
-export const getAccountStats = cache(async (...dids: string[]) => {
+export const getAccountStats = cache(async (...dids: Did[]) => {
   const actors = actorsSchema.parse([...new Set(dids)]);
   return actors.length * dependencies.length > 128
     ? fetchAccountStats(actors)

@@ -7,12 +7,13 @@ import { isExpectedSessionError, type OAuthSession } from "@atproto/oauth-client
 import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { connection } from "next/server";
 import { cache } from "react";
+import type { Did } from "@/lib/records/identifiers";
 import { tags } from "@/server/hypercerts/cache";
 import { logError } from "@/server/telemetry/log";
 import { getOAuthClient } from "./oauth-client";
 import { endAccountSessions, endAppSession, getCurrentSessionId, readAppSession } from "./session";
 
-export type User = { did: string };
+export type User = { did: Did };
 
 /**
  * The signed-in account, or null, from the app session alone. Cached privately
@@ -36,7 +37,7 @@ export class SessionUnavailableError extends Error {
 }
 
 /** Restores the user's OAuth session, or "gone" when it can no longer be used. */
-async function restore(did: string): Promise<OAuthSession | "gone"> {
+async function restore(did: Did): Promise<OAuthSession | "gone"> {
   try {
     return await (await getOAuthClient()).restore(did);
   } catch (err) {

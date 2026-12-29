@@ -18,6 +18,7 @@ import {
   getCommentDraftProblem,
   getCommentTitle,
 } from "@/lib/records/comments";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { getHandle } from "@/server/external/identity";
 import { tags } from "@/server/hypercerts/cache";
 import { getActorCards, isAttachmentIndexed } from "@/server/hypercerts/queries";
@@ -79,8 +80,8 @@ const MESSAGES: Record<Action, Record<ActionFailure, string>> = {
 
 /** Posts a comment on `subject` (AT-URI) as `repo` (DID). */
 export async function postComment(input: {
-  repo: string;
-  subject: string;
+  repo: Did;
+  subject: AtUri;
   text: string;
 }): Promise<PostCommentResult> {
   const checked = parseInput(POST_INPUT, input);
@@ -156,13 +157,13 @@ export async function postComment(input: {
 
 /** Deletes comment `commentUri` from its repository and expires `subject`'s comment cache. */
 export async function deleteComment(input: {
-  commentUri: string;
-  subject: string;
+  commentUri: AtUri;
+  subject: AtUri;
 }): Promise<DeleteCommentResult> {
   const checked = parseInput(DELETE_INPUT, input);
   if (!checked) return buildFailure("invalid", MESSAGES.delete);
   const { commentUri, subject } = checked;
-  const repo = getDidFromUri(commentUri) as l.DidString;
+  const repo = getDidFromUri(commentUri);
 
   let asOrganization = false;
   try {

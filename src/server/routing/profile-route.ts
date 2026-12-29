@@ -8,6 +8,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { getActorName } from "@/lib/format";
 import { getActorSegment } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import { decodeOrNull } from "@/lib/records/validate";
 import { getActor, hasPublishedRecords } from "@/server/hypercerts/queries";
 import { isTestAccount } from "@/server/hypercerts/test-accounts";
@@ -60,7 +61,7 @@ export async function isAccountIndexable(actor: ActorDetail): Promise<boolean> {
  * badge): not one by a test account or an unlisted organization. When the
  * API can't tell, the page is indexed.
  */
-export async function isRecordIndexable(authorDid: string): Promise<boolean> {
+export async function isRecordIndexable(authorDid: Did): Promise<boolean> {
   if (isTestAccount(authorDid)) return false;
   const author = await getActor(authorDid).catch(
     createFallbackHandler(null, "[seo] record author check failed", { did: authorDid }),
@@ -80,7 +81,7 @@ export async function buildProfileTabMetadata(
   parent: ResolvingMetadata,
   section: string,
   subpath: string,
-  isEmpty: ((did: string) => Promise<boolean>) | "never-index",
+  isEmpty: ((did: Did) => Promise<boolean>) | "never-index",
 ): Promise<Metadata> {
   const profile = await getProfileByRoute(await params);
   if (!profile) notFound();

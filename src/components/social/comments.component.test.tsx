@@ -3,12 +3,13 @@ import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeleteCommentResult, PostCommentResult } from "@/actions/comment";
 import type { CommentItem } from "@/lib/records/comments";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { RecordComments } from "./comments";
 
 const mockPostComment =
-  vi.fn<(input: { repo: string; subject: string; text: string }) => Promise<PostCommentResult>>();
+  vi.fn<(input: { repo: Did; subject: string; text: string }) => Promise<PostCommentResult>>();
 const mockDeleteComment =
-  vi.fn<(input: { commentUri: string; subject: string }) => Promise<DeleteCommentResult>>();
+  vi.fn<(input: { commentUri: AtUri; subject: string }) => Promise<DeleteCommentResult>>();
 const mockToastError = vi.fn();
 
 vi.mock("next/navigation", () => ({
@@ -16,8 +17,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/actions/comment", () => ({
-  postComment: (input: { repo: string; subject: string; text: string }) => mockPostComment(input),
-  deleteComment: (input: { commentUri: string; subject: string }) => mockDeleteComment(input),
+  postComment: (input: { repo: Did; subject: string; text: string }) => mockPostComment(input),
+  deleteComment: (input: { commentUri: AtUri; subject: string }) => mockDeleteComment(input),
 }));
 
 vi.mock("sonner", () => ({
@@ -26,11 +27,11 @@ vi.mock("sonner", () => ({
   }),
 }));
 
-const ACTOR_DID = "did:plc:actor111111111111111111";
-const OTHER_DID = "did:plc:other222222222222222222";
-const SUBJECT = "at://did:plc:author11111111111111111/org.hypercerts.collection/proj1";
+const ACTOR_DID = "did:plc:actor111111111111111111" as const;
+const OTHER_DID = "did:plc:other222222222222222222" as const;
+const SUBJECT = "at://did:plc:author11111111111111111/org.hypercerts.collection/proj1" as const;
 
-function makeComment(id: number, text: string, authorDid = ACTOR_DID): CommentItem {
+function makeComment(id: number, text: string, authorDid: Did = ACTOR_DID): CommentItem {
   const isActor = authorDid === ACTOR_DID;
   return {
     uri: `at://${authorDid}/org.hypercerts.context.attachment/comment${id}`,
@@ -51,7 +52,7 @@ function makeComment(id: number, text: string, authorDid = ACTOR_DID): CommentIt
 }
 
 function stubCommentsFetch(options: {
-  actor?: string | null;
+  actor?: Did | null;
   count?: number;
   onThread: (url: string) => Response | Promise<Response>;
 }) {

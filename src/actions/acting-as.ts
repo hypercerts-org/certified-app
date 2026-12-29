@@ -3,6 +3,7 @@
 // Server Action that switches which identity the user acts as: their own
 // account or an organization.
 
+import type { Did } from "@/lib/records/identifiers";
 import { getActingAs } from "@/server/auth/acting-as";
 import { getUser, SessionUnavailableError } from "@/server/auth/dal";
 import { setActingAs } from "@/server/auth/session";
@@ -11,7 +12,7 @@ import { parseInput, did as validDid } from "@/server/hypercerts/write/action-in
 import { logError } from "@/server/telemetry/log";
 
 /** `previous`: whom the user acted as before, for Undo. */
-export type SwitchResult = { ok: true; previous: string } | { ok: false };
+export type SwitchResult = { ok: true; previous: Did } | { ok: false };
 
 /**
  * Acts as `did` from now on: the user's own account, or an organization they
@@ -21,7 +22,7 @@ export type SwitchResult = { ok: true; previous: string } | { ok: false };
  * Server Action, it returns the page re-rendered as the new identity in the
  * same round trip.
  */
-export async function switchActingAs(did: string): Promise<SwitchResult> {
+export async function switchActingAs(did: Did): Promise<SwitchResult> {
   if (!parseInput(validDid, did)) return { ok: false };
   try {
     const user = await getUser();

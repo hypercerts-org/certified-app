@@ -3,6 +3,7 @@
 import "server-only";
 
 import type { app, org } from "@hypercerts-org/api";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { toSafeUrl } from "@/lib/safe-url";
 import {
   formatDate,
@@ -14,7 +15,7 @@ import {
 } from "./fields";
 
 /** A follow record: what unfollowing deletes. */
-export type FollowRef = { uri: string; cid: string };
+export type FollowRef = { uri: AtUri; cid: string };
 
 type ActorView = org.hypercerts.api.defs.ActorView;
 
@@ -26,7 +27,7 @@ type ProfileView = org.hypercerts.api.defs.ProfileView;
 type ProfileFields = { displayName: string; description: string };
 
 /** One version of an account's profile record: which version, and its fields. */
-export type ProfileVersion = ProfileFields & { uri: string; cid: string };
+export type ProfileVersion = ProfileFields & { uri: AtUri; cid: string };
 
 export function toProfileVersion(view: ProfileView): ProfileVersion {
   return {
@@ -38,7 +39,7 @@ export function toProfileVersion(view: ProfileView): ProfileVersion {
 }
 
 export type ActorCard = {
-  did: string;
+  did: Did;
   /** Its handle, verified both ways, for links (queries fill it in); null without one. */
   handle: string | null;
   displayName: string;
@@ -80,7 +81,7 @@ export interface ActorDetail extends ActorCard {
 /** An account in a list of people: who follows, who endorsed, and when. */
 export type PersonRow = {
   /** The follow or award record, as a stable key. */
-  uri: string;
+  uri: AtUri;
   actor: ActorCard;
   note: string | null;
   dateLabel: string | null;

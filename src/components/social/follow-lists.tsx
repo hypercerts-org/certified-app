@@ -31,6 +31,7 @@ import { IntentLink } from "@/components/ui/intent-link";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { useCursorPages } from "@/hooks/use-cursor-pages";
 import { getActorHref, getProjectHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import type { ProjectFollowRow } from "@/server/hypercerts/queries";
 import type { Page, PersonRow } from "@/server/hypercerts/views";
 
@@ -66,7 +67,7 @@ export function FollowAccountsList({
   initial: Page<PersonRow>;
   target: FollowAccountsTarget;
   empty: string;
-  actingAs?: string | null;
+  actingAs?: Did | null;
   path?: string;
   variant?: "list" | "table";
 }) {
@@ -192,7 +193,7 @@ function FollowedProjects({
 }: {
   initial: Page<ProjectFollowRow>;
   actor: string;
-  actingAs?: string | null;
+  actingAs?: Did | null;
   path: string;
   variant?: "list" | "table";
 }) {
@@ -316,10 +317,10 @@ export function FollowingLists({
   path,
   variant = "list",
 }: {
-  did: string;
+  did: Did;
   accounts: Page<PersonRow>;
   projects: Page<ProjectFollowRow>;
-  actingAs?: string | null;
+  actingAs?: Did | null;
   path: string;
   variant?: "list" | "table";
 }) {

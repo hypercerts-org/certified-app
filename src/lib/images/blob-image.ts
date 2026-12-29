@@ -9,6 +9,8 @@
 // infrastructure, not a service offered to other apps: a dependency to replace
 // once the API returns image URLs of its own.
 
+import type { Did } from "@/lib/records/identifiers";
+
 const CID = /^(?:b[a-z2-7]{20,}|Qm[1-9A-HJ-NP-Za-km-z]{44})$/;
 
 /**
@@ -52,7 +54,7 @@ export type ImageSize = keyof typeof IMAGE_PRESET;
 const CDN = "https://cdn.bsky.app/img/";
 
 /** Blob `cid` in `did`'s repository, through the image CDN at `size`. */
-export function getBlobImageUrl(did: string, cid: string, size: ImageSize): string {
+export function getBlobImageUrl(did: Did, cid: string, size: ImageSize): string {
   return `${CDN}${IMAGE_PRESET[size]}/plain/${did}/${cid}@jpeg`;
 }
 

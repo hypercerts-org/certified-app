@@ -4,6 +4,7 @@
 import { unstable_rethrow } from "next/navigation";
 import { connection, type NextRequest, NextResponse } from "next/server";
 import { getAtUriDestination, parseAtUriPath } from "@/lib/records/at-uri-path";
+import type { Did } from "@/lib/records/identifiers";
 import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
 import { getClientIp } from "@/server/http/client-ip";
 import { consumeRateLimit } from "@/server/http/rate-limit";
@@ -48,7 +49,7 @@ export async function GET(request: NextRequest) {
   let collectionKind: "project" | "list" = "project";
   let degraded = false;
 
-  const resolveCanonicalHandle = async (did: string) => {
+  const resolveCanonicalHandle = async (did: Did) => {
     try {
       const handle = (await getActor(did))?.handle;
       if (handle) actorSlug = handle;
@@ -58,7 +59,7 @@ export async function GET(request: NextRequest) {
     }
   };
 
-  const checkCollectionKind = async (did: string, rkey: string) => {
+  const checkCollectionKind = async (did: Did, rkey: string) => {
     try {
       if (await getList(did, rkey)) collectionKind = "list";
     } catch (err) {
@@ -80,7 +81,7 @@ export async function GET(request: NextRequest) {
   } else if (parsed.kind === "collection") {
     // Handle authorities already carry the handle segment; only collections
     // need the DID (via the cached API-first lookup) to tell lists from projects.
-    let did: string | null = null;
+    let did: Did | null = null;
     try {
       did = await resolveSegmentDid(parsed.authority);
     } catch (err) {

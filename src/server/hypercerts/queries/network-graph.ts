@@ -12,6 +12,7 @@ import type {
   GraphNode,
   NetworkGraphData,
 } from "@/lib/network/graph-model";
+import type { Did } from "@/lib/records/identifiers";
 import { getItemUris } from "@/lib/records/lists";
 import { isDid } from "@/lib/records/validate";
 import { getBlueskyProfiles } from "@/server/external/bluesky";
@@ -31,14 +32,7 @@ import {
   isAllowedBadgeIssuer,
   toActorCard,
 } from "../views";
-import {
-  type AtUri,
-  api,
-  type Did,
-  fetchOrNull,
-  getRequestOptions,
-  splitIntoChunks,
-} from "./client";
+import { api, fetchOrNull, getRequestOptions, splitIntoChunks } from "./client";
 
 /** As sent in a URL: anyone can award longer ones, and enough make `getActors` refuse. */
 const MAX_DID_LENGTH = lexiconLimits["app.certified.defs#did"].did.maxLength;
@@ -87,7 +81,7 @@ function shortenText(value: unknown, maxChars: number): string | null {
   if (!trimmed) return null;
   return trimmed.length > maxChars ? `${trimmed.slice(0, maxChars - 1)}…` : trimmed;
 }
-async function resolveOneHandle(did: string): Promise<string | null> {
+async function resolveOneHandle(did: Did): Promise<string | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -109,7 +103,7 @@ async function resolveOneHandle(did: string): Promise<string | null> {
  * cache entries/tags to the outer cached graph snapshot.
  */
 async function resolveHandlesBounded(
-  dids: string[],
+  dids: Did[],
   budgetMs = HANDLE_BUDGET_MS,
 ): Promise<Map<string, string | null>> {
   const handles = new Map<string, string | null>();
@@ -233,7 +227,7 @@ async function buildKindsGraph(
         const issuerCount = countByIssuer.get(issuerDid) ?? 0;
         if (issuerCount >= MAX_AWARDS_PER_ISSUER) continue;
         const subject = getAwardSubject(award.record?.subject);
-        const subjectDid = subject?.startsWith("at://") ? getDidFromUri(subject) : subject;
+        const subjectDid = subject && (isDid(subject) ? subject : getDidFromUri(subject));
         if (
           !subjectDid ||
           !isDid(subjectDid) ||
@@ -395,7 +389,7 @@ export async function getNetworkGraphData(): Promise<NetworkGraphData> {
   // `getIndexedList` so an API outage throws instead of caching `trustedDids: []`).
   // Fall back to the owner's PDS when the indexer doesn't have it indexed.
   const body = await fetchOrNull(org.hypercerts.collection.getCollection, {
-    params: { uri: TRUSTED_EVALUATORS_URI as AtUri },
+    params: { uri: TRUSTED_EVALUATORS_URI },
   });
   const rawDids = body
     ? [...new Set(getItemUris(body.collection.record).map((uri) => uri.split("/")[2]))]

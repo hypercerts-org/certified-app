@@ -13,6 +13,7 @@ import { getPluralForm } from "@/lib/format";
 import { getDescriptionProblem } from "@/lib/forms/description-draft";
 import { createRequiredRule } from "@/lib/forms/form-rules";
 import { checkProjectField } from "@/lib/forms/project-rules";
+import type { Did } from "@/lib/records/identifiers";
 import { LIST_KINDS, type ListKind, MAX_ADDED_LIST_ITEMS } from "@/lib/records/lists";
 
 type DialogProps = { open: boolean; onClose: () => void };
@@ -49,7 +50,7 @@ export function NewListForm({
   label,
   open,
   onClose,
-}: DialogProps & { repo: string; fixedKind?: ListKind["label"]; label: string }) {
+}: DialogProps & { repo: Did; fixedKind?: ListKind["label"]; label: string }) {
   const router = useRouter();
   const endorsements = fixedKind === "Endorsements";
   const defaultValues: ListDetails = {
@@ -111,7 +112,7 @@ export function EditListForm({
   description,
   onClose,
 }: {
-  repo: string;
+  repo: Did;
   rkey: string;
   title: string;
   description: string;
@@ -155,7 +156,7 @@ export function AddItemsForm({
   noun,
   open,
   onClose,
-}: DialogProps & { repo: string; rkey: string; noun: string }) {
+}: DialogProps & { repo: Did; rkey: string; noun: string }) {
   const form = useActionForm({
     defaultValues: { items: "" },
     action: ({ items }) => listActions.addListItems(repo, rkey, splitLines(items)),

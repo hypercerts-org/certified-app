@@ -1,5 +1,6 @@
 import { cacheTag } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Did } from "@/lib/records/identifiers";
 import { tags } from "@/server/hypercerts/cache";
 import { getAccountStats } from "@/server/hypercerts/queries/account-stats";
 import { loadFiguresByScope } from "./workspace-overview";
@@ -10,10 +11,10 @@ vi.mock("@/server/groups/memberships", () => ({}));
 vi.mock("@/server/hypercerts/write/repo-reads", () => ({}));
 vi.mock("@/server/hypercerts/queries", () => import("@/server/hypercerts/queries/account-stats"));
 
-const USER = "did:web:person.test";
-const ORG = "did:web:org.test";
+const USER = "did:web:person.test" as const;
+const ORG = "did:web:org.test" as const;
 
-function row(did: string) {
+function row(did: Did) {
   return {
     did,
     projects: did === USER ? 1 : 2,
@@ -48,7 +49,7 @@ describe("workspace overview figures", () => {
   it.each([0, 1, 5, 1000])(
     "loads all three scopes for %i organizations in one POST and omits cache tags at 1,000",
     async (n) => {
-      const groups = Array.from({ length: n }, (_, i) => `did:web:org${i}.test`);
+      const groups = Array.from({ length: n }, (_, i): Did => `did:web:org${i}.test`);
       const actors = [USER, ...groups];
       const fetchMock = respond(actors.map(row));
 

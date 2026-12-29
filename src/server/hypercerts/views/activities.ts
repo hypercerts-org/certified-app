@@ -3,13 +3,14 @@
 import "server-only";
 
 import { org } from "@hypercerts-org/api";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { type ActorCard, toActorCard } from "./actors";
 import { formatDate, getAvatarUrl, getImageUrl, getPlainText, toIsoDate } from "./fields";
 
 type ActivityView = org.hypercerts.claim.getActivity.ActivityView;
 
 export type ActivityCard = {
-  uri: string;
+  uri: AtUri;
   cid: string;
   title: string;
   summary: string | null;
@@ -29,8 +30,8 @@ export type ActivityCard = {
 };
 
 type ActivityProjection = {
-  uri: string;
-  did: string;
+  uri: AtUri;
+  did: Did;
   cid: string;
   indexedAt: null;
   actorCard: ActorCard;

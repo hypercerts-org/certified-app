@@ -1,7 +1,11 @@
 // Pure URL builders and workspace path matchers, shared by Server Actions,
 // server code and UI components.
 
+import { getCollectionFromUri, getDidFromUri, getRkeyFromUri } from "@/lib/records/at-uri";
+import type { AtUri, Did } from "@/lib/records/identifiers";
+
 /** Path segment for an actor: DIDs keep their colons (RFC 3986 pchar); handles are encoded. */
+
 export function getActorSegment(slug: string): string {
   return slug.startsWith("did:") ? slug : encodeURIComponent(slug);
 }
@@ -10,18 +14,18 @@ export function getActorSegment(slug: string): string {
  * An account's profile: at its handle when known (the address people share),
  * otherwise at its DID, which redirects to the handle.
  */
-export function getActorHref(actor: string | { did: string; handle: string | null }) {
+export function getActorHref(actor: string | { did: Did; handle: string | null }) {
   if (typeof actor === "string") return `/${actor}`;
   return `/${actor.handle ?? actor.did}`;
 }
 
 /** An account's workspace. */
-export function getWorkspaceHref(did: string) {
+export function getWorkspaceHref(did: Did) {
   return `/${did}/workspace`;
 }
 
 /** An organization's settings page (its members may open it). */
-export function getGroupSettingsHref(did: string) {
+export function getGroupSettingsHref(did: Did) {
   return `/${did}/settings`;
 }
 
@@ -57,23 +61,23 @@ export const PRIVATE_PATH =
   /^\/(?:(?:[^/]+\/)?(workspace|settings|edit)|(oauth|sign-in))(\/[^/]+)?(?:\/|$)/i;
 
 /** A project's page: /{author}/project/{rkey}. */
-export function getProjectHref(project: { authorDid: string; rkey: string }) {
+export function getProjectHref(project: { authorDid: Did; rkey: string }) {
   return `/${project.authorDid}/project/${project.rkey}`;
 }
 
 /** An activity's page: /{author}/activity/{rkey}. */
-export function getActivityHref(uri: string) {
+export function getActivityHref(uri: AtUri) {
   const [, , did, , rkey] = uri.split("/");
   return `/${did}/activity/${rkey}`;
 }
 
 /** A badge's page, under the account that defined it: /{issuer}/badge/{rkey}. */
-export function getBadgeHref(badge: { ownerDid: string; rkey: string }) {
+export function getBadgeHref(badge: { ownerDid: Did; rkey: string }) {
   return `/${badge.ownerDid}/badge/${badge.rkey}`;
 }
 
 /** A funding receipt's page, under the account that recorded it: /{recorder}/receipt/{rkey}. */
-export function getReceiptHref(receipt: string | { recorderDid: string; rkey: string }) {
+export function getReceiptHref(receipt: string | { recorderDid: Did; rkey: string }) {
   if (typeof receipt === "string") {
     const [, , did, , rkey] = receipt.split("/");
     return `/${did}/receipt/${rkey}`;
@@ -82,19 +86,20 @@ export function getReceiptHref(receipt: string | { recorderDid: string; rkey: st
 }
 
 /** Dedicated page to post a new update for `subjectUri` in `repo`'s workspace. */
-export function getNewUpdateHref(repo: string, subjectUri: string) {
+export function getNewUpdateHref(repo: Did, subjectUri: AtUri) {
   return `${getWorkspaceHref(repo)}/projects/new-update?subject=${encodeURIComponent(subjectUri)}`;
 }
 
 /** Dedicated page to edit update `rkey` in `repo`'s workspace. */
-export function getEditUpdateHref(repo: string, rkey: string, subjectUri: string) {
+export function getEditUpdateHref(repo: Did, rkey: string, subjectUri: AtUri) {
   return `${getWorkspaceHref(repo)}/projects/edit-update/${encodeURIComponent(rkey)}?subject=${encodeURIComponent(subjectUri)}`;
 }
 
 /** Canonical page for a project, activity, or funding receipt AT-URI, or null for other collections. */
-export function getSubjectHref(uri: string): string | null {
-  const [, , did, collection, rkey] = uri.split("/");
-  if (!did || !collection || !rkey) return null;
+export function getSubjectHref(uri: AtUri): string | null {
+  const did = getDidFromUri(uri);
+  const collection = getCollectionFromUri(uri);
+  const rkey = getRkeyFromUri(uri);
   if (collection === "org.hypercerts.collection") return getProjectHref({ authorDid: did, rkey });
   if (collection === "org.hypercerts.claim.activity") return getActivityHref(uri);
   if (collection === "org.hypercerts.funding.receipt") {

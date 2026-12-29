@@ -4,6 +4,8 @@
 import "server-only";
 
 import { cacheLife } from "next/cache";
+import type { AtUri, Did } from "@/lib/records/identifiers";
+import { isDid } from "@/lib/records/validate";
 import { createSafeFetch } from "@/server/external/safe-fetch";
 import { getIssuerBadgesForSubject } from "@/server/hypercerts/queries";
 import { getDidFromUri, getRkeyFromUri, MAEARTH_DID } from "@/server/hypercerts/views";
@@ -154,7 +156,7 @@ async function readSource(name: string, read: () => Promise<AlsoOnLink | null>) 
   return read().catch(createFallbackHandler(null, `[also-on] ${name} unavailable`));
 }
 
-async function getProjectLinks(uri: string): Promise<(AlsoOnLink | null)[]> {
+async function getProjectLinks(uri: AtUri): Promise<(AlsoOnLink | null)[]> {
   const did = getDidFromUri(uri);
   const rkey = getRkeyFromUri(uri);
   return Promise.all([
@@ -178,7 +180,7 @@ async function getProjectLinks(uri: string): Promise<(AlsoOnLink | null)[]> {
   ]);
 }
 
-async function getAccountPageLinks(did: string): Promise<(AlsoOnLink | null)[]> {
+async function getAccountPageLinks(did: Did): Promise<(AlsoOnLink | null)[]> {
   return Promise.all([
     readSource("Ma Earth", async () => {
       const page = maearth.accounts[did];
@@ -208,8 +210,8 @@ async function getAccountPageLinks(did: string): Promise<(AlsoOnLink | null)[]> 
  * The other apps' pages for `subject`: an account (its DID) or a project
  * (its org.hypercerts.collection URI). Empty for anything else.
  */
-export async function getAlsoOn(subject: string): Promise<AlsoOnLink[]> {
-  const links = subject.startsWith("did:")
+export async function getAlsoOn(subject: Did | AtUri): Promise<AlsoOnLink[]> {
+  const links = isDid(subject)
     ? await getAccountPageLinks(subject)
     : subject.includes("/org.hypercerts.collection/")
       ? await getProjectLinks(subject)

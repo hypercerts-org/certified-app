@@ -6,6 +6,7 @@
 import { l } from "@atproto/lex";
 import { org } from "@hypercerts-org/lexicon";
 import { deleteEvaluation as sdkDeleteEvaluation } from "@hypercerts-org/sdk/context";
+import type { AtUri } from "@/lib/records/identifiers";
 import { tags } from "@/server/hypercerts/cache";
 import { isEvaluationIndexed } from "@/server/hypercerts/queries";
 import { getDidFromUri } from "@/server/hypercerts/views";
@@ -35,8 +36,8 @@ export type DeleteEvaluationResult = { ok: true; indexed: boolean } | ActionFail
  * subject's context cache when provided).
  */
 export async function deleteEvaluation(input: {
-  uri: string;
-  subjectUris?: string[];
+  uri: AtUri;
+  subjectUris?: AtUri[];
 }): Promise<DeleteEvaluationResult> {
   const checked = parseInput(DELETE_INPUT, input);
   if (!checked) return buildFailure("invalid", DELETE_MESSAGES);

@@ -18,6 +18,7 @@ import { Empty } from "@/components/ui/empty";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { useCursorPages } from "@/hooks/use-cursor-pages";
 import { getActorHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import { isAtUri } from "@/lib/records/validate";
 import type { ProfileEvaluation } from "@/server/hypercerts/queries";
 import type { Page } from "@/server/hypercerts/views";
@@ -31,7 +32,7 @@ export function EvaluationsList({
   initial,
   canDelete,
 }: {
-  actorDid: string;
+  actorDid: Did;
   initial: Page<ProfileEvaluation>;
   canDelete: boolean;
 }) {

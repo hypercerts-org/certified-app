@@ -6,6 +6,7 @@
 import { XrpcResponseError } from "@atproto/lex";
 import { createOrganization } from "@hypercerts-org/sdk/organization";
 import { updateTag } from "next/cache";
+import type { Did } from "@/lib/records/identifiers";
 import { getOAuthSessionWithId, SessionUnavailableError } from "@/server/auth/dal";
 import {
   callElevatedPds,
@@ -63,7 +64,7 @@ export async function promotePersonalAccountToGroup(input: {
 
     const appPwName = `Certified Group Service (${Date.now().toString(36).slice(-4)})`;
     let mintedName: string | null = null;
-    let imported: { groupDid: string; handle: string } | null = null;
+    let imported: { groupDid: Did; handle: string } | null = null;
 
     try {
       const createdResult = await callElevatedPds(scope, "com.atproto.server.createAppPassword", {

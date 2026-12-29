@@ -12,6 +12,7 @@ import * as badgeActions from "@/actions/badge";
 import { useFormDialog } from "@/components/forms/use-form-dialog";
 import { Badge, Check, X } from "@/components/icons";
 import { ROW_ACTION } from "@/components/ui/button-roles";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 
 const AwardBadgeForm = dynamic(() => import("./award-badge-form").then((m) => m.AwardBadgeForm), {
   ssr: false,
@@ -24,9 +25,9 @@ export function BadgeResponseButtons({
   badgeUri,
   kind,
 }: {
-  repo: string;
-  awardUri: string;
-  badgeUri: string;
+  repo: Did;
+  awardUri: AtUri;
+  badgeUri: AtUri;
   kind: "awaiting" | "accepted" | "rejected";
 }) {
   const [acting, setActing] = useState<"accepted" | "rejected" | null>(null);
@@ -123,11 +124,7 @@ export function BadgeResponseButtons({
 }
 
 /** "Award": the form loads when it is opened. */
-export function AwardBadgeDialog(badge: {
-  repo: string;
-  definitionUri: string;
-  badgeTitle: string;
-}) {
+export function AwardBadgeDialog(badge: { repo: Did; definitionUri: AtUri; badgeTitle: string }) {
   const { opened, show, dialog } = useFormDialog();
   return (
     <>

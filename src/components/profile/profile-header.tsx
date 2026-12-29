@@ -28,6 +28,7 @@ import { PageTitle } from "@/components/ui/page-title";
 import { ViewablePicture } from "@/components/ui/picture-viewer";
 import { formatCount, getActorName, getPluralForm, getProfileFacts } from "@/lib/format";
 import { getWorkspaceHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import { getDomain, stripTrailingSlashes } from "@/lib/safe-url";
 import { getActingAs } from "@/server/auth/acting-as";
 import { getAlsoOn } from "@/server/external/also-on";
@@ -244,7 +245,7 @@ async function AppsAndLinks({
   what,
   links,
 }: {
-  did: string;
+  did: Did;
   what: string;
   links: AccountLink[];
 }) {
@@ -457,7 +458,7 @@ async function ViewerActions({ actor, base }: { actor: ActorDetail; base: string
 }
 
 /** Prompts the account's editor to add a bio when viewing their own bio-less profile. */
-async function AddBioAction({ did }: { did: string }) {
+async function AddBioAction({ did }: { did: Did }) {
   if ((await getActingAs()) !== did) return null;
   if (!(await canEditAccount(did))) return null;
   return (
@@ -564,7 +565,7 @@ function renderEndorserNames(endorsers: ActorCard[], more: boolean): ReactNode {
  * Each part comes on its own: the follow counts are quick, the endorsers may
  * take longer.
  */
-function TrustLine({ did, base }: { did: string; base: string }) {
+function TrustLine({ did, base }: { did: Did; base: string }) {
   return (
     // Empty (hidden) when there is nothing to show this viewer.
     <div className="trust-line">
@@ -579,7 +580,7 @@ function TrustLine({ did, base }: { did: string; base: string }) {
 }
 
 /** Endorsements only when there are some: an absence says nothing here. */
-async function Endorsed({ did, base }: { did: string; base: string }) {
+async function Endorsed({ did, base }: { did: Did; base: string }) {
   await connection(); // per visit: not in the cached page (profile layout)
   const { endorsers, more } = await getEndorsers(did);
   if (endorsers.length === 0) return null;
@@ -595,7 +596,7 @@ async function Endorsed({ did, base }: { did: string; base: string }) {
 }
 
 /** On one line under the endorsements, as staging has it. */
-async function FollowCounts({ did, base }: { did: string; base: string }) {
+async function FollowCounts({ did, base }: { did: Did; base: string }) {
   await connection(); // per visit: not in the cached page (profile layout)
   const [{ followers, following }] = await getAccountStats(did);
   if (followers === 0 && following === 0) return null;

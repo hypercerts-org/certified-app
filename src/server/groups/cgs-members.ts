@@ -13,6 +13,7 @@ import {
   listGroupMemberships,
   listGroupMembers as sdkListGroupMembers,
 } from "@hypercerts-org/sdk/group";
+import type { Did } from "@/lib/records/identifiers";
 import { createJsonStore } from "@/server/auth/stores";
 import { readPages } from "@/server/hypercerts/read-pages";
 import { getSdkContext } from "@/server/hypercerts/write/sdk";
@@ -93,7 +94,7 @@ function createDisplayCache<T>(name: string) {
  * needed), or undefined when none are cached. memberships.ts reads them so
  * pages can remember them per session.
  */
-export async function readCachedMemberships(did: string): Promise<Membership[] | undefined> {
+export async function readCachedMemberships(did: Did): Promise<Membership[] | undefined> {
   return membershipCache.get(did);
 }
 
@@ -109,7 +110,7 @@ export async function getMembershipsForDisplay(session: OAuthSession): Promise<M
 }
 
 /** Drops the user's cached memberships (on sign-out or membership change). */
-export async function clearCachedMemberships(did: string): Promise<void> {
+export async function clearCachedMemberships(did: Did): Promise<void> {
   await membershipCache.forget(did);
 }
 
@@ -172,7 +173,7 @@ export async function getGroupMembersFresh(
 }
 
 /** Cached member list for `groupDid` (without asking CGS), or undefined on miss. */
-export async function readCachedGroupMembers(groupDid: string): Promise<GroupMember[] | undefined> {
+export async function readCachedGroupMembers(groupDid: Did): Promise<GroupMember[] | undefined> {
   return groupMembersCache.get(groupDid);
 }
 
@@ -192,6 +193,6 @@ export async function getGroupMembersForDisplay(
 }
 
 /** Drops the cached member list for `groupDid` after a membership change. */
-export async function clearCachedGroupMembers(groupDid: string): Promise<void> {
+export async function clearCachedGroupMembers(groupDid: Did): Promise<void> {
   await groupMembersCache.forget(groupDid);
 }

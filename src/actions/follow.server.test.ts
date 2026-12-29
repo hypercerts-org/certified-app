@@ -52,11 +52,11 @@ vi.mock("@hypercerts-org/sdk/social", async (importOriginal) => ({
 
 import { follow, unfollow } from "./follow";
 
-const USER = "did:plc:user11111111111111111111";
-const ORG = "did:plc:org111111111111111111111";
-const TARGET = "did:plc:targ11111111111111111111";
-const PROJECT_URI = `at://${TARGET}/org.hypercerts.collection/proj1`;
-const KNOWN = `at://${USER}/app.certified.graph.follow/k1`;
+const USER = "did:plc:user11111111111111111111" as const;
+const ORG = "did:plc:org111111111111111111111" as const;
+const TARGET = "did:plc:targ11111111111111111111" as const;
+const PROJECT_URI = `at://${TARGET}/org.hypercerts.collection/proj1` as const;
+const KNOWN = `at://${USER}/app.certified.graph.follow/k1` as const;
 const FAKE_SESSION = { did: USER, fetchHandler: vi.fn() } as unknown as OAuthSession;
 
 beforeEach(() => {
@@ -159,7 +159,7 @@ describe("follow", () => {
 
 describe("unfollow", () => {
   it("deletes both client-known and indexed follow URIs and maps unknown/forbidden failures", async () => {
-    const indexed = `at://${USER}/app.certified.graph.follow/i2`;
+    const indexed = `at://${USER}/app.certified.graph.follow/i2` as const;
     mocks.getIndexedFollow.mockResolvedValueOnce({ uri: indexed, cid: "bafyi2" });
 
     expect(await unfollow({ repo: USER, subject: TARGET, uris: [KNOWN] })).toEqual({
@@ -189,7 +189,7 @@ describe("unfollow", () => {
   });
 
   it("undoes a project follow as an entity follow, for the organization", async () => {
-    const uri = `at://${ORG}/app.certified.graph.entityFollow/ef1`;
+    const uri = `at://${ORG}/app.certified.graph.entityFollow/ef1` as const;
     expect(await unfollow({ repo: ORG, subject: PROJECT_URI, uris: [uri] })).toMatchObject({
       ok: true,
       follow: null,

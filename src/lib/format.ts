@@ -1,6 +1,9 @@
 // Client-safe display formatters shared across server and client components.
 
 // Fixed to English grouping so server-rendered HTML and client hydration always match.
+
+import type { Did } from "@/lib/records/identifiers";
+
 const countFormat = new Intl.NumberFormat("en");
 
 /** A count with English grouping ("1,234"), and with `one` or `many` after it when given. */
@@ -20,7 +23,7 @@ export function getPluralForm(n: number, one: string, many: string): string {
 export function getActorName(actor: {
   handle: string | null;
   displayName: string;
-  did?: string;
+  did?: Did;
 }): string {
   return actor.displayName === actor.did && actor.handle ? `@${actor.handle}` : actor.displayName;
 }

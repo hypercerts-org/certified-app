@@ -47,10 +47,11 @@ import {
   groupNetworkFeed,
   type NetworkFeedEntry,
 } from "@/lib/records/feed-grouping";
+import type { Did } from "@/lib/records/identifiers";
 import type { ActorCard, Page } from "@/server/hypercerts/views";
 
 /** Whose feed it is: the signed-in account, or the group it acts as. */
-export type FeedViewer = { viewerDid: string; asGroup: boolean };
+export type FeedViewer = { viewerDid: Did; asGroup: boolean };
 
 const VISIBLE_FEED_KINDS = new Set<string>(DEFAULT_FEED_KINDS);
 
@@ -329,7 +330,7 @@ function EvaluatorList({
 }: {
   evaluators: Promise<ActorCard[]>;
   excluded: ReadonlySet<string>;
-  onToggle: (did: string) => void;
+  onToggle: (did: Did) => void;
 }) {
   const trustedList = use(evaluators);
   if (trustedList.length === 0) {
@@ -376,7 +377,7 @@ function NoneLink({
   onExclude,
 }: {
   evaluators: Promise<ActorCard[]>;
-  onExclude: (dids: string[]) => void;
+  onExclude: (dids: Did[]) => void;
 }) {
   const trustedList = use(evaluators);
   return (
@@ -393,8 +394,8 @@ function NoneLink({
 type FilterPanelProps = {
   evaluators: Promise<ActorCard[]>;
   excluded: ReadonlySet<string>;
-  onToggleEvaluator: (did: string) => void;
-  onSetExcluded: (dids: string[]) => void;
+  onToggleEvaluator: (did: Did) => void;
+  onSetExcluded: (dids: Did[]) => void;
 };
 
 /**
@@ -454,7 +455,7 @@ function FeedList({
 }) {
   const currentViewer = use(viewer);
   const first = use(firstPage);
-  const viewerDid = currentViewer?.viewerDid ?? "";
+  const viewerDid = currentViewer?.viewerDid ?? null;
   const { excludedParam, kindsParam, isDefault } = filters;
 
   const buildUrl = useCallback(
@@ -500,7 +501,7 @@ function FeedList({
 
   const grouped = useMemo(() => groupNetworkFeed(entries), [entries]);
   const feed = useMemo(
-    () => toFeedBatchData(entries, viewerDid, query.dataUpdatedAt),
+    () => (viewerDid ? toFeedBatchData(entries, viewerDid, query.dataUpdatedAt) : undefined),
     [entries, viewerDid, query.dataUpdatedAt],
   );
 
@@ -520,8 +521,7 @@ function FeedList({
     ) {
       return;
     }
-    if (grouped.length >= MIN_VISIBLE_ITEMS) return;
-    if (autoLoadsRef.current.count >= MAX_AUTO_LOADS) return;
+    if (grouped.length >= MIN_VISIBLE_ITEMS || autoLoadsRef.current.count >= MAX_AUTO_LOADS) return;
     autoLoadsRef.current.count += 1;
     void query.fetchNextPage();
   }, [
@@ -535,7 +535,7 @@ function FeedList({
   ]);
 
   const syncHref = currentViewer?.asGroup
-    ? `${getGroupSettingsHref(viewerDid)}#social-graph`
+    ? `${getGroupSettingsHref(currentViewer.viewerDid)}#social-graph`
     : "/settings#social-graph";
 
   if (!currentViewer || (query.isError && grouped.length === 0)) {
@@ -651,7 +651,7 @@ export function NetworkFeed({
     setKindGroups(new Set());
   }, []);
 
-  const toggleEvaluator = useCallback((did: string) => {
+  const toggleEvaluator = useCallback((did: Did) => {
     setExcluded((prev) => toggleInSet(prev, did));
   }, []);
 

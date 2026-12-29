@@ -25,6 +25,7 @@ import { createRequiredRule, createTextRule } from "@/lib/forms/form-rules";
 import type { ImageChoice } from "@/lib/forms/image-choice";
 import { getImageProblem } from "@/lib/forms/image-choice";
 import { getWorkspaceHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 
 const BADGE_TYPES = [
   { value: "certification", label: "Certification" },
@@ -81,7 +82,7 @@ const LABELS: Record<string, string> = {
 const getBadgeType = (draft: BadgeDraft) =>
   draft.preset === "custom" ? draft.customType.trim() : draft.preset;
 
-export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: string }) {
+export function BadgeForm({ repo, cancelHref }: { repo: Did; cancelHref: string }) {
   const form = useRecordForm({
     defaultValues: EMPTY,
     publish: async (draft) => {

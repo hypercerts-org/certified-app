@@ -3,6 +3,7 @@
 // (`src/server/external/views-service.ts`). Plain data only — safe in both Server and
 // Client Components.
 
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import type { Reactions } from "@/lib/records/reactions";
 import type { ActorCard, FeedLink } from "@/server/hypercerts/views";
 
@@ -65,12 +66,12 @@ export const FEED_KIND_GROUPS = [
 
 export type FeedKindGroupId = (typeof FEED_KIND_GROUPS)[number]["id"];
 
-export type FeedEngagement = { viewerDid: string; reactions: Reactions; comments: number };
+export type FeedEngagement = { viewerDid: Did; reactions: Reactions; comments: number };
 
 type NetworkFeedEntryBase = {
   engagement?: FeedEngagement;
   /** Source record AT-URI — stable key for pagination deduplication. */
-  uri: string;
+  uri: AtUri;
   actor: ActorCard;
   /** Formatted display date ("Jun 30, 2026"), or null if absent. */
   dateLabel: string | null;

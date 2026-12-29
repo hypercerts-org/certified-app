@@ -15,6 +15,7 @@ import type {
   GraphNode,
   GraphScopeMode,
 } from "@/lib/network/graph-model";
+import type { Did } from "@/lib/records/identifiers";
 
 export interface MobileSearchMatch {
   node: GraphNode;
@@ -188,7 +189,7 @@ export function GraphMobilePeekCard({
   detailsButtonRef?: RefObject<HTMLButtonElement | null>;
   onClearSelection: () => void;
   onClearFocus: () => void;
-  onFocusAccount: (did: string) => void;
+  onFocusAccount: (did: Did) => void;
   onOpenDetails: (trigger: HTMLElement) => void;
 }) {
   if (!nodePeek && !edgePeek) return null;

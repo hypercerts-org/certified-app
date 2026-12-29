@@ -16,6 +16,7 @@ import {
   unfollowAccount,
   unfollowEntity,
 } from "@hypercerts-org/sdk/social";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { isAtUri, isDid } from "@/lib/records/validate";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedEntityFollow, getIndexedFollow } from "@/server/hypercerts/queries";
@@ -42,42 +43,46 @@ type Kind = "account" | "project";
 export type FollowResult = { ok: true; follow: FollowRef; indexed: boolean } | ActionFailed;
 export type UnfollowResult = { ok: true; follow: null; indexed: boolean } | ActionFailed;
 
-/** What can be followed: an account by its DID, a project by its URI. */
-function getFollowKind(subject: string): Kind | null {
-  if (isDid(subject)) return "account";
-  if (isAtUri(subject) && getCollectionFromUri(subject) === "org.hypercerts.collection")
-    return "project";
-  return null;
-}
-
 const WRITER_INPUT = l.object({ repo: did, subject: text });
 
-/** How each kind is followed, looked up, unfollowed and expired. */
-const KINDS: Record<
-  Kind,
-  {
-    getFollow: (actor: string, subject: string) => Promise<FollowRef | null>;
-    create: (context: SDKContext, subject: string, options?: WriteOptions) => Promise<FollowRef>;
-    remove: (context: SDKContext, uri: string, options?: WriteOptions) => Promise<void>;
-    /** The cache tags a follow of `subject` by `actor` changes. */
-    getTags: (actor: string, subject: string) => string[];
-  }
-> = {
-  account: {
-    getFollow: getIndexedFollow,
-    create: (context, did, options) => followAccount(context, { subject: { did } }, options),
-    remove: (context, uri, options) => unfollowAccount(context, { follow: { uri } }, options),
-    // Both accounts' follows (counts, lists, the button) and feeds.
-    getTags: (actor, did) => [actor, did].flatMap((d) => [tags.follows(d), tags.feed(d)]),
-  },
-  project: {
-    getFollow: getIndexedEntityFollow,
-    create: (context, uri, options) => followEntity(context, { subject: { uri } }, options),
-    remove: (context, uri, options) => unfollowEntity(context, { follow: { uri } }, options),
-    // The follower's follows (the button) and feed; the project's followers.
-    getTags: (actor, uri) => [tags.follows(actor), tags.feed(actor), tags.project(uri)],
-  },
+/** Following one subject as `actor`: how it is looked up, written, undone and expired. */
+type FollowPlan = {
+  kind: Kind;
+  /** The account followed, or the one whose project it is. */
+  owner: Did;
+  getFollow: () => Promise<FollowRef | null>;
+  create: (context: SDKContext, options?: WriteOptions) => Promise<FollowRef>;
+  remove: (context: SDKContext, uri: AtUri, options?: WriteOptions) => Promise<void>;
+  /** The cache tags a follow changes. */
+  expired: string[];
 };
+
+/** How `actor` follows `subject`: an account by its DID, a project by its URI, nothing else. */
+function getFollowPlan(actor: Did, subject: string): FollowPlan | null {
+  if (isDid(subject)) {
+    return {
+      kind: "account",
+      owner: subject,
+      getFollow: () => getIndexedFollow(actor, subject),
+      create: (context, options) => followAccount(context, { subject: { did: subject } }, options),
+      remove: (context, uri, options) => unfollowAccount(context, { follow: { uri } }, options),
+      // Both accounts' follows (counts, lists, the button) and feeds.
+      expired: [actor, subject].flatMap((did) => [tags.follows(did), tags.feed(did)]),
+    };
+  }
+  if (isAtUri(subject) && getCollectionFromUri(subject) === "org.hypercerts.collection") {
+    return {
+      kind: "project",
+      owner: getDidFromUri(subject),
+      getFollow: () => getIndexedEntityFollow(actor, subject),
+      create: (context, options) => followEntity(context, { subject: { uri: subject } }, options),
+      remove: (context, uri, options) => unfollowEntity(context, { follow: { uri } }, options),
+      // The follower's follows (the button) and feed; the project's followers.
+      expired: [tags.follows(actor), tags.feed(actor), tags.project(subject)],
+    };
+  }
+  return null;
+}
 
 /**
  * What went wrong with following or unfollowing a `kind`, for the toast.
@@ -106,14 +111,13 @@ function getFollowMessages(kind: Kind): Record<Action, Record<ActionFailure, str
 /** Who follows what, and what to say when it goes wrong; or why it can't be followed. */
 function parseRequest(input: unknown, action: Action) {
   const checked = parseInput(WRITER_INPUT, input);
-  const kind = checked && getFollowKind(checked.subject);
-  if (!checked || !kind) return buildFailure("invalid", getFollowMessages("account")[action]);
+  const plan = checked && getFollowPlan(checked.repo, checked.subject);
+  if (!checked || !plan) return buildFailure("invalid", getFollowMessages("account")[action]);
   const { repo: actor, subject: target } = checked;
-  const problems = getFollowMessages(kind)[action];
+  const problems = getFollowMessages(plan.kind)[action];
   // Not yourself, nor your own project.
-  if (actor === (kind === "account" ? target : getDidFromUri(target)))
-    return buildFailure("invalid", problems);
-  return { ok: true as const, actor, target, kind, problems };
+  if (actor === plan.owner) return buildFailure("invalid", problems);
+  return { ok: true as const, actor, target, plan, problems };
 }
 
 /**
@@ -121,11 +125,10 @@ function parseRequest(input: unknown, action: Action) {
  * index already shows a follow (made in another tab, say), returns that one
  * rather than writing a duplicate.
  */
-export async function follow(input: { repo: string; subject: string }): Promise<FollowResult> {
+export async function follow(input: { repo: Did; subject: string }): Promise<FollowResult> {
   const request = parseRequest(input, "follow");
   if (!request.ok) return request;
-  const { actor, target, kind, problems } = request;
-  const how = KINDS[kind];
+  const { actor, target, plan, problems } = request;
   let asOrganization = false;
   try {
     const access = await authorizeWrite(actor, "member");
@@ -133,22 +136,21 @@ export async function follow(input: { repo: string; subject: string }): Promise<
     if (!access.ok) return buildFailure(access.reason, problems, asOrganization);
     const { session } = access;
     const writeOptions = getWriteOptions(session, actor);
-    const existing = await findIndexed(
-      () => how.getFollow(actor, target),
-      "[follow] index check failed",
-      { actor, target },
-    );
+    const existing = await findIndexed(plan.getFollow, "[follow] index check failed", {
+      actor,
+      target,
+    });
     if (existing.status === "unavailable")
       return buildFailure("unavailable", problems, asOrganization);
     if (existing.status === "found") return { ok: true, follow: existing.value, indexed: true };
     const context = await getSdkContext(session);
-    const made = await how.create(context, target, writeOptions);
+    const made = await plan.create(context, writeOptions);
     const indexed = await waitAndExpire(
-      async () => (await how.getFollow(actor, target)) !== null,
-      how.getTags(actor, target),
+      async () => (await plan.getFollow()) !== null,
+      plan.expired,
     );
     await trackServerEvent("Follow", {
-      props: { target: kind, scope: asOrganization ? "organization" : "personal" },
+      props: { target: plan.kind, scope: asOrganization ? "organization" : "personal" },
     });
     return { ok: true, follow: { uri: made.uri, cid: made.cid }, indexed };
   } catch (err) {
@@ -162,14 +164,13 @@ export async function follow(input: { repo: string; subject: string }): Promise<
  * Safe to repeat.
  */
 export async function unfollow(input: {
-  repo: string;
+  repo: Did;
   subject: string;
-  uris: string[];
+  uris: AtUri[];
 }): Promise<UnfollowResult> {
   const request = parseRequest(input, "unfollow");
   if (!request.ok) return request;
-  const { actor, target, kind, problems } = request;
-  const how = KINDS[kind];
+  const { actor, target, plan, problems } = request;
   let asOrganization = false;
   try {
     const access = await authorizeWrite(actor, "member");
@@ -179,11 +180,10 @@ export async function unfollow(input: {
     const writeOptions = getWriteOptions(session, actor);
     const known = parseInput(knownUris, input.uris);
     if (!known) return buildFailure("invalid", problems);
-    const shown = await findIndexed(
-      () => how.getFollow(actor, target),
-      "[unfollow] index check failed",
-      { actor, target },
-    );
+    const shown = await findIndexed(plan.getFollow, "[unfollow] index check failed", {
+      actor,
+      target,
+    });
     if (shown.status === "unavailable" && known.length === 0) {
       // Without a known follow there is nothing to delete, and "done" would be untrue.
       return buildFailure("unavailable", problems, asOrganization);
@@ -193,18 +193,15 @@ export async function unfollow(input: {
     ];
     const context = await getSdkContext(session);
     // One at a time: each is its own write, and a failure stops the rest.
-    for (const uri of removed) await how.remove(context, uri, writeOptions);
+    for (const uri of removed) await plan.remove(context, uri, writeOptions);
     // Done once the index shows none of them (a follow made since, elsewhere, may remain).
-    const indexed = await waitAndExpire(
-      async () => {
-        const left = await how.getFollow(actor, target);
-        return left === null || !removed.includes(left.uri);
-      },
-      how.getTags(actor, target),
-    );
+    const indexed = await waitAndExpire(async () => {
+      const left = await plan.getFollow();
+      return left === null || !removed.includes(left.uri);
+    }, plan.expired);
     if (removed.length > 0) {
       await trackServerEvent("Unfollow", {
-        props: { target: kind, scope: asOrganization ? "organization" : "personal" },
+        props: { target: plan.kind, scope: asOrganization ? "organization" : "personal" },
       });
     }
     return { ok: true, follow: null, indexed };

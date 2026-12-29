@@ -1,5 +1,6 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
+import { buildMalformed } from "@test/malformed";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReadPagesTruncatedError } from "@/server/hypercerts/read-pages";
 
@@ -62,10 +63,10 @@ vi.mock("@/server/hypercerts/write/repo-reads", async (importOriginal) => ({
 
 import { endorse, endorseFromWorkspace, revokeEndorsement, unendorse } from "./endorsement";
 
-const USER = "did:plc:user11111111111111111111";
-const ORG = "did:plc:org111111111111111111111";
-const SUBJECT = "did:plc:subj11111111111111111111";
-const AWARD_URI = `at://${USER}/app.certified.badge.award/awd9`;
+const USER = "did:plc:user11111111111111111111" as const;
+const ORG = "did:plc:org111111111111111111111" as const;
+const SUBJECT = "did:plc:subj11111111111111111111" as const;
+const AWARD_URI = `at://${USER}/app.certified.badge.award/awd9` as const;
 const FAKE_SESSION = { did: USER, fetchHandler: vi.fn() } as unknown as OAuthSession;
 
 beforeEach(() => {
@@ -119,7 +120,7 @@ describe("endorse", () => {
   });
 
   it("reuses an existing Endorsement definition URI and routes organization writes via CGS", async () => {
-    const orgDef = `at://${ORG}/app.certified.badge.definition/orgdef`;
+    const orgDef = `at://${ORG}/app.certified.badge.definition/orgdef` as const;
     mocks.findEndorsementDefinition.mockResolvedValueOnce(orgDef);
 
     const result = await endorse({ repo: ORG, subject: SUBJECT });
@@ -185,7 +186,7 @@ describe("endorse", () => {
 describe("unendorse", () => {
   it("refuses a partial revocation when a scan stalls even with a known award", async () => {
     mocks.getIndexedEndorsements.mockRejectedValueOnce(new ReadPagesTruncatedError("cursor", 2, 1));
-    const known = `at://${USER}/app.certified.badge.award/known1`;
+    const known = `at://${USER}/app.certified.badge.award/known1` as const;
     expect(await unendorse({ repo: USER, subject: SUBJECT, uris: [known] })).toMatchObject({
       ok: false,
       reason: "unavailable",
@@ -194,8 +195,8 @@ describe("unendorse", () => {
   });
 
   it("deletes both client-known and indexed awards and expires endorsement tags", async () => {
-    const knownUri = `at://${USER}/app.certified.badge.award/known1`;
-    const indexedUri = `at://${USER}/app.certified.badge.award/indexed2`;
+    const knownUri = `at://${USER}/app.certified.badge.award/known1` as const;
+    const indexedUri = `at://${USER}/app.certified.badge.award/indexed2` as const;
     mocks.getIndexedEndorsements.mockResolvedValueOnce([{ uri: indexedUri, cid: "bafy2" }]);
 
     const result = await unendorse({ repo: USER, subject: SUBJECT, uris: [knownUri] });
@@ -253,7 +254,7 @@ describe("unendorse", () => {
   });
 
   it("still revokes a client-known award URI during an index outage", async () => {
-    const known = `at://${USER}/app.certified.badge.award/known1`;
+    const known = `at://${USER}/app.certified.badge.award/known1` as const;
     mocks.getIndexedEndorsements.mockRejectedValueOnce(new Error("API timeout"));
 
     const result = await unendorse({ repo: USER, subject: SUBJECT, uris: [known] });
@@ -267,7 +268,7 @@ describe("unendorse", () => {
   });
 
   it("maps CGS forbidden and WriteOutcomeUnknownError delete errors", async () => {
-    const uri = `at://${ORG}/app.certified.badge.award/a1`;
+    const uri = `at://${ORG}/app.certified.badge.award/a1` as const;
     mocks.deleteBadgeAward.mockRejectedValueOnce(
       new WriteRejectedError("no", [], { status: 403, code: "Forbidden" }),
     );
@@ -358,10 +359,14 @@ describe("input", () => {
   };
 
   it.each([
-    ["endorse a non-DID", () => endorse({ repo: USER, subject: "not-a-did" }), cantEndorse],
+    [
+      "endorse a non-DID",
+      () => endorse({ repo: USER, subject: buildMalformed("not-a-did") }),
+      cantEndorse,
+    ],
     [
       "unendorse a non-DID",
-      () => unendorse({ repo: USER, subject: "not-a-did", uris: [] }),
+      () => unendorse({ repo: USER, subject: buildMalformed("not-a-did"), uris: [] }),
       cantRevoke,
     ],
     [
@@ -377,12 +382,12 @@ describe("input", () => {
     ["endorse nothing", () => endorseFromWorkspace(USER, null as never), cantEndorse],
     [
       "revoke from a non-DID",
-      () => revokeEndorsement(USER, { awardUri: AWARD_URI, subjectDid: "x" }),
+      () => revokeEndorsement(USER, { awardUri: AWARD_URI, subjectDid: buildMalformed("x") }),
       cantRevoke,
     ],
     [
       "revoke a non-URI",
-      () => revokeEndorsement(USER, { awardUri: "x", subjectDid: SUBJECT }),
+      () => revokeEndorsement(USER, { awardUri: buildMalformed("x"), subjectDid: SUBJECT }),
       cantRevoke,
     ],
   ])("refuses to %s before reading the session", async (_, act, refused) => {

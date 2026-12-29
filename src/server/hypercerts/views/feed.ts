@@ -6,6 +6,7 @@
 
 import "server-only";
 
+import type { AtUri } from "@/lib/records/identifiers";
 import type { ActivityCard } from "./activities";
 import type { ActorCard } from "./actors";
 import type { BadgeCard } from "./badges";
@@ -18,7 +19,7 @@ export type FeedLink = { title: string; href: string };
 /** A badge or gift can go to an account, a project or an activity. */
 export type FeedRecipient =
   | { kind: "account"; actor: ActorCard }
-  | { kind: "record"; uri: string; title: string; href: string; imageUrl: string | null };
+  | { kind: "record"; uri: AtUri; title: string; href: string; imageUrl: string | null };
 
 export type FeedTarget =
   FeedRecipient | { kind: "wallet"; address: string; label: string; href: string | null };

@@ -23,6 +23,7 @@ import {
   updateFieldLimits,
 } from "@/lib/forms/update-rules";
 import { IMAGE_CROP_PRESETS, MAX_RAW_CROP_BYTES } from "@/lib/images/image-crop";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import type { StoredUpdate, StoredUpdateImage } from "@/server/hypercerts/write/repo-reads";
 
 const ACCEPTED_IMAGES = "image/jpeg,image/png,image/webp";
@@ -36,12 +37,12 @@ const LABELS: Record<string, string> = {
 };
 
 type UpdateFormProps =
-  | { mode: "create"; repo: string; subjectUri: string; cancelHref: string }
+  | { mode: "create"; repo: Did; subjectUri: AtUri; cancelHref: string }
   | {
       mode: "edit";
-      repo: string;
+      repo: Did;
       rkey: string;
-      subjectUri: string;
+      subjectUri: AtUri;
       initial: StoredUpdate;
       cancelHref: string;
     };

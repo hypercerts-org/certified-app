@@ -1,7 +1,6 @@
 // /[actor]/workspace/profile: workspace → Profile: edit the account's public
 // profile, with a link to view it live.
 
-import type { l } from "@atproto/lex";
 import { Button, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
@@ -112,7 +111,7 @@ async function ProfileEditor({ params }: { params: Promise<{ actor: string }> })
   return (
     <ProfileSettingsLoader
       session={session}
-      repo={did as l.DidString}
+      repo={did}
       isGroup={isGroup}
       handlePromise={Promise.resolve(actor?.handle ?? null)}
     />

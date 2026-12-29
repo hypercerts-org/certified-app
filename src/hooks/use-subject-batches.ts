@@ -4,6 +4,7 @@ import { type UseQueryOptions, type UseQueryResult, useQueries } from "@tanstack
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { HttpError, splitNewSubjects } from "@/lib/query-keys";
+import type { AtUri } from "@/lib/records/identifiers";
 
 // upstream: feed-counts
 /**
@@ -12,10 +13,10 @@ import { HttpError, splitNewSubjects } from "@/lib/query-keys";
  * subjects appends immutable batches so prior pages stay cached.
  */
 export function useSubjectBatches<T, K extends readonly unknown[]>(
-  subjects: string[],
-  queryFor: (batch: string[]) => UseQueryOptions<T, Error, T, K>,
-): (subject: string) => Pick<UseQueryResult<T>, "data" | "isError"> | undefined {
-  const [batches, setBatches] = useState<string[][]>(() => splitNewSubjects(subjects, new Set()));
+  subjects: AtUri[],
+  queryFor: (batch: AtUri[]) => UseQueryOptions<T, Error, T, K>,
+): (subject: AtUri) => Pick<UseQueryResult<T>, "data" | "isError"> | undefined {
+  const [batches, setBatches] = useState<AtUri[][]>(() => splitNewSubjects(subjects, new Set()));
 
   const seen = useMemo(() => new Set(batches.flat()), [batches]);
   const extra = useMemo(() => splitNewSubjects(subjects, seen), [subjects, seen]);
@@ -52,7 +53,7 @@ export function useSubjectBatches<T, K extends readonly unknown[]>(
   }, [activeBatches]);
 
   return useCallback(
-    (subject: string) => {
+    (subject: AtUri) => {
       // A failed refetch retains old data. Don't offer writes as a stale actor.
       if (viewerError) return { data: undefined, isError: true };
       const index = subjectBatch.get(subject);

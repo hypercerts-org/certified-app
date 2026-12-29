@@ -3,6 +3,7 @@
 
 import "server-only";
 
+import type { Did } from "@/lib/records/identifiers";
 import type { GroupAuditEntry } from "@/server/groups/cgs";
 import { canManage, type GroupMember, type Membership } from "@/server/groups/cgs-members";
 import { getActorCards } from "@/server/hypercerts/queries";
@@ -10,7 +11,7 @@ import type { ActorCard } from "@/server/hypercerts/views";
 
 /** An organization you belong to: the account (as the app shows any), and your role in it. */
 export type Organization = {
-  did: string;
+  did: Did;
   displayName: string;
   description: string | null;
   avatarUrl: string | null;
@@ -63,7 +64,7 @@ export type ViewerMembership = {
  */
 export function getViewerMembership(
   memberships: readonly Membership[] | "expired" | null,
-  organizationDid: string,
+  organizationDid: Did,
 ): ViewerMembership | null {
   if (!Array.isArray(memberships)) return null;
   const match = memberships.find((m) => m.groupDid === organizationDid);

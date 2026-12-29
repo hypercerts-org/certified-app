@@ -23,6 +23,7 @@ import { ResponsiveSectionAction } from "@/components/layout/phone-header-action
 import { NewListDialog } from "@/components/lists/list-dialogs";
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { ROW_ACTION } from "@/components/ui/button-roles";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 
 const EndorseSomeoneForm = dynamic(
   () => import("./endorse-someone-form").then((m) => m.EndorseSomeoneForm),
@@ -35,8 +36,8 @@ export function EndorsementVisibilityButton({
   awardUri,
   renderedHidden,
 }: {
-  repo: string;
-  awardUri: string;
+  repo: Did;
+  awardUri: AtUri;
   renderedHidden: boolean;
 }) {
   const [written, setWritten] = useState<{ hidden: boolean; over: boolean } | null>(null);
@@ -75,7 +76,7 @@ export function EndorsementVisibilityButton({
 }
 
 /** Tells the Given list that an endorsement was revoked, so its row goes at once. */
-const RevokedContext = createContext<(awardUri: string) => void>(() => {});
+const RevokedContext = createContext<(awardUri: AtUri) => void>(() => {});
 
 /**
  * The Given tab's rows, each leaving as soon as its endorsement is revoked:
@@ -87,7 +88,7 @@ export function GivenEndorsementRows({
   rows,
   empty,
 }: {
-  rows: { uri: string; row: ReactNode }[];
+  rows: { uri: AtUri; row: ReactNode }[];
   empty: ReactNode;
 }) {
   const [revoked, setRevoked] = useState<ReadonlySet<string>>(new Set());
@@ -129,9 +130,9 @@ export function RevokeEndorsementButton({
   subjectDid,
   subjectName,
 }: {
-  repo: string;
-  awardUri: string;
-  subjectDid: string;
+  repo: Did;
+  awardUri: AtUri;
+  subjectDid: Did;
   subjectName: string;
 }) {
   const revoked = useContext(RevokedContext);
@@ -176,7 +177,7 @@ export function RevokeEndorsementButton({
 }
 
 /** "Endorse someone": the form loads when it is opened. */
-function EndorseSomeoneDialog({ repo }: { repo: string }) {
+function EndorseSomeoneDialog({ repo }: { repo: Did }) {
   const { opened, show, dialog } = useFormDialog();
   return (
     <>
@@ -190,7 +191,7 @@ function EndorseSomeoneDialog({ repo }: { repo: string }) {
  * Top-right action for Workspace → Endorsements: "Create endorsement list" on
  * the Endorsement lists tab, and "Endorse someone" on Received / Given.
  */
-export function EndorsementsHeaderAction({ repo }: { repo: string }) {
+export function EndorsementsHeaderAction({ repo }: { repo: Did }) {
   const pathname = usePathname();
   if (pathname.endsWith("/endorsements/lists")) {
     return <NewListDialog repo={repo} fixedKind="Endorsements" />;

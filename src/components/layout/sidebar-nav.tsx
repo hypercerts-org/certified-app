@@ -17,6 +17,7 @@ import {
   getWorkspaceSettingsItem,
   isWorkspaceNavItemActive,
 } from "@/components/workspace/workspace-sections";
+import type { Did } from "@/lib/records/identifiers";
 import { decodePathname } from "@/lib/records/validate";
 
 type Item = {
@@ -26,7 +27,7 @@ type Item = {
   isActive?: (pathname: string) => boolean;
 };
 
-function getWorkspaceItems(did: string, isGroup: boolean): Item[] {
+function getWorkspaceItems(did: Did, isGroup: boolean): Item[] {
   return getWorkspaceNavItems({ did, isGroup, includeSettings: false }).map((item) => ({
     label: item.label,
     icon: item.icon,
@@ -35,7 +36,7 @@ function getWorkspaceItems(did: string, isGroup: boolean): Item[] {
   }));
 }
 
-function getSettingsItems(did: string, isGroup: boolean): Item[] {
+function getSettingsItems(did: Did, isGroup: boolean): Item[] {
   const item = getWorkspaceSettingsItem({ did, isGroup });
   return [
     {
@@ -88,7 +89,7 @@ function RowsHere({ items }: { items: readonly Item[] }) {
 export function SidebarRows(
   props:
     | { group: "network" | "feed" | "ecosystem" }
-    | { group: "workspace" | "settings"; did: string; isGroup: boolean },
+    | { group: "workspace" | "settings"; did: Did; isGroup: boolean },
 ) {
   const items =
     props.group === "workspace"

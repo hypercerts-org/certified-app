@@ -24,6 +24,7 @@ import { ActorName, toAvatarProps } from "@/components/accounts/actor";
 import { Users, X } from "@/components/icons";
 import { StatRow } from "@/components/ui/stat-row";
 import { getActorName, getPluralForm } from "@/lib/format";
+import type { Did } from "@/lib/records/identifiers";
 import type { ActorCard } from "@/server/hypercerts/views";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 
@@ -44,7 +45,7 @@ export function BlueskySyncSection({
   allowExport,
   description = "Your follows on Certified and on Bluesky are kept apart. You can sync them here.",
 }: {
-  repoDid: string;
+  repoDid: Did;
   allowExport: boolean;
   description?: string;
 }) {
@@ -53,7 +54,7 @@ export function BlueskySyncSection({
   const [error, setError] = useState<string | null>(null);
 
   const [direction, setDirection] = useState<Direction | null>(null);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<Set<Did>>(new Set());
   const [query, setQuery] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [syncedInRun, setSyncedInRun] = useState(0);
@@ -146,11 +147,10 @@ export function BlueskySyncSection({
     if (needsReload) void load();
   };
 
-  const toggleDid = (did: string) => {
+  const toggleDid = (did: Did) => {
     setSelected((prev) => {
       const next = new Set(prev);
-      if (next.has(did)) next.delete(did);
-      else next.add(did);
+      if (!next.delete(did)) next.add(did);
       return next;
     });
   };
@@ -167,7 +167,7 @@ export function BlueskySyncSection({
     let imported = 0;
     let failed = 0;
     let unknown = 0;
-    const importedDids: string[] = [];
+    const importedDids: Did[] = [];
     try {
       for (let i = 0; i < dids.length; i += CHUNK_SIZE) {
         if (cancelRef.current || repoSeq !== repoSeqRef.current) break;

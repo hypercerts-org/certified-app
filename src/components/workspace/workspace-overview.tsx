@@ -45,6 +45,7 @@ import {
 } from "@/components/workspace/workspace-overview-main";
 import { getPluralForm } from "@/lib/format";
 import { getActorHref, getWorkspaceHref, withScope } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import { SessionUnavailableError } from "@/server/auth/dal";
 import { getMemberships } from "@/server/groups/memberships";
 import type { GroupMemberRow, Organization } from "@/server/groups/organizations";
@@ -63,7 +64,7 @@ export function WorkspaceOverview({
   own,
   organizations,
 }: {
-  did: string;
+  did: Did;
   /** True on the signed-in user's own workspace; false on a group's workspace. */
   own: boolean;
   /** Your groups (personal workspace) or group members (organization workspace). */
@@ -253,7 +254,7 @@ function sumAccountStats(rows: Awaited<ReturnType<typeof getAccountStats>>) {
   return sum;
 }
 
-function toOverviewFigures(did: string, raw: ReturnType<typeof sumAccountStats>): OverviewFigure[] {
+function toOverviewFigures(did: Did, raw: ReturnType<typeof sumAccountStats>): OverviewFigure[] {
   const base = getWorkspaceHref(did);
   return [
     {
@@ -284,20 +285,20 @@ function toOverviewFigures(did: string, raw: ReturnType<typeof sumAccountStats>)
   ];
 }
 
-async function StatsFigures({ did }: { did: string }) {
+async function StatsFigures({ did }: { did: Did }) {
   const raw = sumAccountStats(await getAccountStats(did));
   return <DossierFigures figures={toOverviewFigures(did, raw)} />;
 }
 
 // Personal Activity History ----------------------------------------------------
 
-async function HistorySection({ did }: { did: string }) {
+async function HistorySection({ did }: { did: Did }) {
   const initial = await getWorkspaceHistory(did);
   return <WorkspaceHistory did={did} initial={initial} />;
 }
 
 /** Reads the user's organization DIDs via request-cached `getMemberships()`. */
-async function loadOverviewGroupDids(did: string): Promise<string[]> {
+async function loadOverviewGroupDids(did: Did): Promise<Did[]> {
   try {
     const memberships = await getMemberships();
     if (Array.isArray(memberships)) {
@@ -316,7 +317,7 @@ async function loadOverviewGroupDids(did: string): Promise<string[]> {
  * Your overview's band: drawn once your organizations are known (cached, so
  * at once), with the figures streaming into it when their counts arrive.
  */
-async function PersonalOverviewStats({ did }: { did: string }) {
+async function PersonalOverviewStats({ did }: { did: Did }) {
   const groupDids = await loadOverviewGroupDids(did);
   return (
     <WorkspaceOverviewStats
@@ -328,8 +329,8 @@ async function PersonalOverviewStats({ did }: { did: string }) {
 
 /** The figures for each scope: All, My organizations, and Personal. */
 export async function loadFiguresByScope(
-  did: string,
-  groupDids: string[],
+  did: Did,
+  groupDids: Did[],
 ): Promise<Record<WorkspaceScope, OverviewFigure[]>> {
   const [personal, ...groups] = await getAccountStats(did, ...groupDids);
   const personalStats = sumAccountStats([personal]);
@@ -363,7 +364,7 @@ export async function loadFiguresByScope(
   };
 }
 
-async function PersonalOverviewHistory({ did }: { did: string }) {
+async function PersonalOverviewHistory({ did }: { did: Did }) {
   const groupDids = await loadOverviewGroupDids(did);
   const initialScope = groupDids.length > 0 ? ("all" as const) : ("personal" as const);
   const initialHistory =
@@ -393,11 +394,11 @@ function getFirstLine(text: string | null): string | null {
   );
 }
 
-async function IdentityBox({ did }: { did: string }) {
+async function IdentityBox({ did }: { did: Did }) {
   return <IdentityView did={did} actor={await getActor(did)} />;
 }
 
-function IdentityView({ did, actor }: { did: string; actor: ActorDetail | null }) {
+function IdentityView({ did, actor }: { did: Did; actor: ActorDetail | null }) {
   // An account the index doesn't know yet: by its DID.
   const account = actor ?? { did, handle: null, displayName: did, avatarUrl: null };
   const bio = getFirstLine(actor?.description ?? null);
@@ -470,7 +471,7 @@ export function OrganizationsSection({
   did,
   organizations,
 }: {
-  did: string;
+  did: Did;
   /** Or why they can't be shown: memberships unreadable, or the sign-in expired. */
   organizations: Organization[] | "unavailable" | "expired";
 }) {
@@ -498,7 +499,7 @@ export function GroupMembersSection({
   groupDid,
   members,
 }: {
-  groupDid: string;
+  groupDid: Did;
   members: GroupMemberRow[] | "unavailable" | "expired";
 }) {
   return (

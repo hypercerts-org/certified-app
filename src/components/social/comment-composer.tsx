@@ -11,14 +11,15 @@ import {
   getCommentDraftProblem,
   MAX_COMMENT_LENGTH,
 } from "@/lib/records/comments";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 
 export default function CommentComposer({
   repo,
   subject,
   onPosted,
 }: {
-  repo: string;
-  subject: string;
+  repo: Did;
+  subject: AtUri;
   onPosted: (comment: CommentItem) => void;
 }) {
   const form = useActionForm({

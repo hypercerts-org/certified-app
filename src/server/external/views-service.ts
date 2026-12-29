@@ -5,6 +5,7 @@ import { isPlainObject } from "@atproto/lex";
 import { cacheLife, cacheTag } from "next/cache";
 import { formatCount } from "@/lib/format";
 import { getActivityHref, getProjectHref } from "@/lib/navigation/routes";
+import { getCollectionFromUri, getDidFromUri, getRkeyFromUri } from "@/lib/records/at-uri";
 import {
   DEFAULT_ORGANIZATION_QUALITY,
   FEED_EVENT_KINDS,
@@ -12,6 +13,7 @@ import {
   type NetworkFeedEntry,
   type OrganizationQualityTier,
 } from "@/lib/records/feed-grouping";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { getItemUris } from "@/lib/records/lists";
 import { isAtUri, isDid, isHandle } from "@/lib/records/validate";
 import { signImageProxyUrl } from "@/server/external/image-proxy";
@@ -102,7 +104,7 @@ export async function callView(
 
 export async function callFeed(
   feedId: string,
-  viewerDid: string | undefined,
+  viewerDid: Did | undefined,
   params: Record<string, unknown>,
   options: { limit?: number; cursor?: string } = {},
 ): Promise<ReturnType<typeof toWirePage>> {
@@ -116,7 +118,7 @@ export async function callFeed(
       ...(options.cursor ? { cursor: options.cursor } : {}),
     });
     if (!isPlainObject(data)) throw new FeedServiceError("Invalid Views response", 502);
-    return toWirePage(data, viewerDid ?? "");
+    return toWirePage(data, viewerDid);
   } catch (error) {
     // Older network deployments reject unknown params. New feeds require current Views.
     if (
@@ -137,11 +139,11 @@ export async function callFeed(
 function toTrimmedString(value: unknown): string | null {
   return toNonEmptyString(value)?.trim() || null;
 }
-function getAccountRefDid(ref: unknown): string | null {
+function getAccountRefDid(ref: unknown): Did | null {
   const did = toTrimmedString(toRecordOrNull(ref)?.did);
   return did && isDid(did) ? did : null;
 }
-function getRecordRefUri(ref: unknown): string | null {
+function getRecordRefUri(ref: unknown): AtUri | null {
   const uri = toTrimmedString(toRecordOrNull(ref)?.uri);
   return uri && isAtUri(uri) ? uri : null;
 }
@@ -182,8 +184,8 @@ function toRecordsByUri(rawRecords: unknown[]): Map<string, Record<string, unkno
 }
 function getActorOrMarkMissing(
   actors: Map<string, ActorCard>,
-  missingDids: Set<string>,
-  did: string | null,
+  missingDids: Set<Did>,
+  did: Did | null,
 ): ActorCard | null {
   if (!did) return null;
   const actor = actors.get(did);
@@ -193,12 +195,12 @@ function getActorOrMarkMissing(
 function getTargetUri(
   record: Record<string, unknown> | undefined,
   item: Record<string, unknown>,
-): string | null {
+): AtUri | null {
   const refs = [record?.target, item.subject, item.context];
   return refs.map(getRecordRefUri).find((uri) => uri !== null) ?? null;
 }
-function getTargetUris(feed: unknown[], records: Map<string, Record<string, unknown>>): string[] {
-  const uris = new Set<string>();
+function getTargetUris(feed: unknown[], records: Map<string, Record<string, unknown>>): AtUri[] {
+  const uris = new Set<AtUri>();
   for (const raw of feed) {
     const item = toRecordOrNull(raw);
     if (!item || item.$type !== ITEM_VIEW_TYPE) continue;
@@ -210,29 +212,27 @@ function getTargetUris(feed: unknown[], records: Map<string, Record<string, unkn
   }
   return [...uris];
 }
-function getAtUriHref(uri: string): string | null {
-  if (!isAtUri(uri)) return null;
-  const [, , authorDid, collection, rkey] = uri.split("/");
-  if (!authorDid || !collection || !rkey) return null;
+function getAtUriHref(uri: AtUri): string | null {
+  const did = getDidFromUri(uri);
+  const collection = getCollectionFromUri(uri);
   if (collection === "org.hypercerts.claim.activity") return getActivityHref(uri);
-  if (collection === "org.hypercerts.collection") return getProjectHref({ authorDid, rkey });
-  if (["app.certified.actor.profile", "app.certified.actor.organization"].includes(collection)) {
-    return `/${authorDid}`;
+  if (collection === "org.hypercerts.collection") {
+    return getProjectHref({ authorDid: did, rkey: getRkeyFromUri(uri) });
   }
-  return null;
+  return /\/app\.certified\.actor\.(profile|organization)\//.test(uri) ? `/${did}` : null;
 }
-function getAtUriFallbackTitle(uri: string): string {
-  const collection = uri.split("/")[3];
+function getAtUriFallbackTitle(uri: AtUri): string {
+  const collection = getCollectionFromUri(uri);
   if (collection === "org.hypercerts.claim.activity") return "an activity";
   if (collection === "org.hypercerts.collection") return "a project";
   return "a record";
 }
 async function getTargetLinks(
-  uris: string[],
+  uris: AtUri[],
   records: Map<string, Record<string, unknown>>,
 ): Promise<Map<string, FeedLink>> {
   const links = new Map<string, FeedLink>();
-  const missing: string[] = [];
+  const missing: AtUri[] = [];
   for (const uri of uris) {
     const title = toTrimmedString(records.get(uri)?.title);
     const href = getAtUriHref(uri);
@@ -256,7 +256,7 @@ function toItemEntry(
   item: Record<string, unknown>,
   records: Map<string, Record<string, unknown>>,
   actors: Map<string, ActorCard>,
-  missingActorDids: Set<string>,
+  missingActorDids: Set<Did>,
   targetLinks: Map<string, FeedLink>,
 ): NetworkFeedEntry | null {
   const uri = toTrimmedString(item.uri);
@@ -317,7 +317,7 @@ function toItemEntry(
 function toGroupEntries(
   group: Record<string, unknown>,
   actors: Map<string, ActorCard>,
-  missingActorDids: Set<string>,
+  missingActorDids: Set<Did>,
   skippedGroups: { emptySubjects: number },
 ): NetworkFeedEntry[] {
   if (toTrimmedString(group.kind) !== "endorsement") return [];
@@ -336,13 +336,13 @@ function toGroupEntries(
   const createdAt = toTrimmedString(group.sortAt) ?? from;
   const dateLabel = formatDate(createdAt);
   // groupView names no record URI and caps subjects at 10 while count is exact.
-  const groupKey = `at://${actor.did}/org.hypercerts.view.endorsementGroup/${from ?? createdAt ?? ""}`;
+  const groupKey: AtUri = `at://${actor.did}/org.hypercerts.view.endorsementGroup/${from ?? createdAt ?? ""}`;
   const entries: NetworkFeedEntry[] = [];
   for (const member of subjects) {
     const subjectDid = getAccountRefDid(toRecordOrNull(member)?.ref);
     const subject = getActorOrMarkMissing(actors, missingActorDids, subjectDid);
     if (!subject) continue;
-    const uri = `${groupKey}-${subject.did}`;
+    const uri: AtUri = `${groupKey}-${subject.did}`;
     entries.push({
       uri,
       actor,
@@ -356,7 +356,7 @@ function toGroupEntries(
   return entries;
 }
 export type NetworkFeedQuery = {
-  viewerDid: string;
+  viewerDid: Did;
   trustedEvaluators?: readonly string[];
   organizationQuality?: { allowed: readonly OrganizationQualityTier[]; includeUnrated: boolean };
   kinds?: readonly FeedEventKind[];
@@ -395,7 +395,7 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
   const records = toRecordsByUri(rawRecords);
   const actors = toActorsByDid(rawActors);
   const targetLinks = await getTargetLinks(getTargetUris(feed, records), records);
-  const missingActorDids = new Set<string>();
+  const missingActorDids = new Set<Did>();
   const skippedGroups = { emptySubjects: 0 };
   const items: NetworkFeedEntry[] = [];
   for (const raw of feed) {
@@ -429,8 +429,8 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
   return { items, cursor };
 }
 
-function getItemDids(itemUris: readonly string[]): string[] {
-  return [...new Set(itemUris.map((uri) => uri.split("/")[2]))].filter((did) => did && isDid(did));
+function getItemDids(itemUris: readonly AtUri[]): Did[] {
+  return [...new Set(itemUris.map((uri) => getDidFromUri(uri)))].filter(isDid);
 }
 
 /**
@@ -445,7 +445,7 @@ export async function readTrustedEvaluatorDidsFromPds(options?: { strict: boolea
 
 // Share the public list across instances: an index miss adds a PDS round trip
 // before Views can start. Viewer-specific exclusions are applied by the caller.
-async function fetchTrustedEvaluatorDids(): Promise<string[]> {
+async function fetchTrustedEvaluatorDids(): Promise<Did[]> {
   "use cache: remote";
   cacheTag(tags.list(TRUSTED_EVALUATORS_URI));
   const list = await getList(TRUSTED_EVALUATORS_DID, TRUSTED_EVALUATORS_RKEY);
@@ -473,7 +473,7 @@ async function fetchTrustedEvaluators(): Promise<ActorCard[]> {
  * DIDs of the default trusted endorsers (`list:accounts`), cached publicly
  * without their actor cards or handles.
  */
-export async function getTrustedEvaluatorDids(): Promise<string[]> {
+export async function getTrustedEvaluatorDids(): Promise<Did[]> {
   try {
     return await fetchTrustedEvaluatorDids();
   } catch (err) {

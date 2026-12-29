@@ -17,6 +17,7 @@ import { ResponsiveSectionAction } from "@/components/layout/phone-header-action
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { ROW_ACTION, SECTION_ACTION } from "@/components/ui/button-roles";
 import { getPluralForm } from "@/lib/format";
+import type { Did } from "@/lib/records/identifiers";
 import type { ListKind } from "@/lib/records/lists";
 
 const NewListForm = dynamic(() => import("./list-forms").then((m) => m.NewListForm), {
@@ -55,7 +56,7 @@ export function NewListDialog({
   repo,
   fixedKind,
 }: {
-  repo: string;
+  repo: Did;
   /** Locks the list kind (e.g. `"Endorsements"` on Workspace → Endorsements → Endorsement lists). */
   fixedKind?: ListKind["label"];
 }) {
@@ -71,7 +72,7 @@ export function NewListDialog({
 
 /** "Edit details": opens with the list's name and description as they are. */
 export function EditListDialog(list: {
-  repo: string;
+  repo: Did;
   rkey: string;
   title: string;
   description: string;
@@ -90,7 +91,7 @@ export function EditListDialog(list: {
 }
 
 /** "Add items". */
-export function AddItemsDialog(list: { repo: string; rkey: string; noun: string }) {
+export function AddItemsDialog(list: { repo: Did; rkey: string; noun: string }) {
   const { opened, show, dialog } = useFormDialog();
   return (
     <>
@@ -107,7 +108,7 @@ export function DeleteListDialog({
   title,
   itemCount,
 }: {
-  repo: string;
+  repo: Did;
   rkey: string;
   title: string;
   itemCount: number;

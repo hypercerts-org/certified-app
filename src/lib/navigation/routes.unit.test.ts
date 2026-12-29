@@ -1,4 +1,5 @@
 import { globSync } from "node:fs";
+import { buildMalformed } from "@test/malformed";
 import { describe, expect, it } from "vitest";
 import {
   createPathMatcher,
@@ -21,7 +22,7 @@ import {
   withScope,
 } from "./routes";
 
-const RECORDER_DID = "did:plc:7ffezlhobzihdt3nbazysgvr";
+const RECORDER_DID = "did:plc:7ffezlhobzihdt3nbazysgvr" as const;
 
 describe("route builders", () => {
   it("formats actor segments, profile hrefs, and workspace/settings routes", () => {
@@ -59,7 +60,7 @@ describe("route builders", () => {
   });
 
   it("builds record and update page URLs", () => {
-    const activityUri = `at://${RECORDER_DID}/org.hypercerts.claim.activity/3act`;
+    const activityUri = `at://${RECORDER_DID}/org.hypercerts.claim.activity/3act` as const;
     expect(getProjectHref({ authorDid: RECORDER_DID, rkey: "3proj" })).toBe(
       `/${RECORDER_DID}/project/3proj`,
     );
@@ -101,7 +102,7 @@ describe("getSubjectHref", () => {
     expect(
       getSubjectHref(`at://${RECORDER_DID}/org.hypercerts.context.measurement/3meas`),
     ).toBeNull();
-    expect(getSubjectHref("not-an-at-uri")).toBeNull();
+    expect(getSubjectHref(buildMalformed("not-an-at-uri"))).toBeNull();
   });
 });
 

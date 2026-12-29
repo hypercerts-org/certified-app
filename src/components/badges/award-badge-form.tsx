@@ -15,6 +15,7 @@ import { useActionForm } from "@/components/forms/use-action-form";
 import { getPluralForm } from "@/lib/format";
 import { getAwardNoteProblem, MAX_RECIPIENTS } from "@/lib/forms/badge-rules";
 import { createOptionalUrlRule, createTextRule } from "@/lib/forms/form-rules";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 
 type AwardDraft = {
   mode: "search" | "paste";
@@ -56,8 +57,8 @@ export function AwardBadgeForm({
   open,
   onClose,
 }: {
-  repo: string;
-  definitionUri: string;
+  repo: Did;
+  definitionUri: AtUri;
   badgeTitle: string;
   open: boolean;
   onClose: () => void;

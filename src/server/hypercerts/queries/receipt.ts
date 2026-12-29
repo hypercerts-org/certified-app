@@ -3,6 +3,7 @@ import "server-only";
 
 import { org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { isDid } from "@/lib/records/validate";
 import { tags } from "../cache";
 import {
@@ -17,7 +18,7 @@ import {
   toReceiptDetail,
 } from "../views";
 import { getActorCardsByDid } from "./actors";
-import { type AtUri, type Did, fetchOrNull, withHandles } from "./client";
+import { fetchOrNull, withHandles } from "./client";
 import { fetchCounterpartyConfirmations } from "./funding";
 import { getRecordTitles } from "./record-titles";
 
@@ -34,12 +35,12 @@ export type ReceiptDetail = ReturnType<typeof toReceiptDetail> & {
   forTitle: string | null;
   forHref: string | null;
   /** Matching counterparty receipt AT-URI when confirmed by both sides. */
-  counterpartyUri: string | null;
+  counterpartyUri: AtUri | null;
 };
 
 async function getReceiptProvenance(receipt: Receipt): Promise<{
   provenance: FundingProvenance;
-  counterpartyUri: string | null;
+  counterpartyUri: AtUri | null;
   confirmationStatus: ConfirmationStatus;
 }> {
   if (isTrustedFundingPlatform(receipt.recorderDid)) {
@@ -74,7 +75,7 @@ async function getReceiptProvenance(receipt: Receipt): Promise<{
     receipt.to.kind === "account"
       ? { to: [receipt.to.did] }
       : receipt.forUri
-        ? { forUris: [receipt.forUri as AtUri] }
+        ? { forUris: [receipt.forUri] }
         : null;
   if (!target) {
     return { provenance: fallback, counterpartyUri: null, confirmationStatus: "complete" };
@@ -85,7 +86,7 @@ async function getReceiptProvenance(receipt: Receipt): Promise<{
     capped,
     unavailable,
   } = await fetchCounterpartyConfirmations(
-    { ...target, from: [senderDid], authors: [counterpartyDid as Did] },
+    { ...target, from: [senderDid], authors: [counterpartyDid] },
     (entry) => entry.recorderDid === counterpartyDid,
   );
   const unmatchedStatus: ConfirmationStatus = unavailable
@@ -131,14 +132,14 @@ async function getReceiptProvenance(receipt: Receipt): Promise<{
  * One indexed funding receipt with its parties, funded target, and
  * provenance, or null when no receipt exists at `uri`.
  */
-export async function getReceipt(uri: string): Promise<ReceiptDetail | null> {
+export async function getReceipt(uri: AtUri): Promise<ReceiptDetail | null> {
   "use cache";
   cacheTag(tags.receipt(uri));
   const recorderFromUri = getDidFromUri(uri);
   if (recorderFromUri) cacheTag(tags.funding(recorderFromUri));
 
   const body = await fetchOrNull(org.hypercerts.funding.getReceipt, {
-    params: { uri: uri as AtUri },
+    params: { uri: uri },
   });
   if (!body) {
     cacheLife("brief");
@@ -151,7 +152,7 @@ export async function getReceipt(uri: string): Promise<ReceiptDetail | null> {
   if (details.to.kind === "account") cacheTag(tags.funding(details.to.did));
   if (details.forUri) cacheTag(tags.funding(details.forUri));
 
-  const dids = new Set<string>();
+  const dids = new Set<Did>();
   if (details.from.kind === "account") dids.add(details.from.did);
   if (details.to.kind === "account") dids.add(details.to.did);
   if (details.viaDid && details.viaDid !== details.recorderDid) dids.add(details.viaDid);

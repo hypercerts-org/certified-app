@@ -14,6 +14,7 @@ import { MapControls } from "@/components/maps/map-controls";
 import { BASEMAP_STYLE, loadMapLibre } from "@/components/maps/maplibre";
 import { IntentLink } from "@/components/ui/intent-link";
 import { getProjectHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import type { ProjectOwner } from "@/server/hypercerts/queries";
 import type { ProjectCard } from "@/server/hypercerts/views";
 
@@ -88,7 +89,7 @@ export function ProjectsMap({
   selfDid,
 }: {
   items: readonly MapProjectItem[];
-  selfDid?: string;
+  selfDid?: Did;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const container = useRef<HTMLDivElement>(null);

@@ -1,7 +1,6 @@
 // /[actor]/workspace/members: a group workspace's members list and role
 // management.
 
-import type { l } from "@atproto/lex";
 import { Badge, Button, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
@@ -20,6 +19,7 @@ import {
 import { WorkspaceTitle } from "@/components/workspace/workspace-nav";
 import { getActorName } from "@/lib/format";
 import { getActorHref, getWorkspaceHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import { SessionUnavailableError } from "@/server/auth/dal";
 import { getGroupMembers } from "@/server/groups/memberships";
 import { withActorCards } from "@/server/groups/organizations";
@@ -27,11 +27,11 @@ import { logError } from "@/server/telemetry/log";
 
 export const metadata: Metadata = { title: "Members", robots: { index: false } };
 
-const loadMembersState = cache(async (did: string) => {
+const loadMembersState = cache(async (did: Did) => {
   try {
     const gate = await requireActingAsOrganization(did);
     if (gate.status !== "ok") return gate;
-    const raw = await getGroupMembers(did as l.DidString);
+    const raw = await getGroupMembers(did);
     if (raw === null) return { status: "not-a-group" as const };
     if (raw === "expired") return { status: "expired" as const };
     const viewerRole = raw.find((member) => member.did === gate.callerDid)?.role ?? null;

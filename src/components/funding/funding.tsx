@@ -7,6 +7,7 @@ import { Ledger, type LedgerOmit } from "@/components/funding/receipts";
 import { getSkeletonKeys } from "@/components/records/cards";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/ui/route-tabs";
 import { formatCount, getPluralForm } from "@/lib/format";
+import type { AtUri } from "@/lib/records/identifiers";
 import { getFundingSummary, getReceipts, type ReceiptFilter } from "@/server/hypercerts/queries";
 import type { Profile } from "@/server/routing/profile-route";
 
@@ -174,7 +175,7 @@ export function FundingSkeleton() {
  * The funding recorded for a project or activity. Every row is for it, to its
  * organization: neither is repeated.
  */
-export function RecordFunding({ uri }: { uri: string }) {
+export function RecordFunding({ uri }: { uri: AtUri }) {
   return (
     <Funding filter={{ for: uri }} label="Received" omit={["to", "for"]} empty="No funding yet" />
   );

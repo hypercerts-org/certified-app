@@ -203,9 +203,9 @@ import {
   verifyGroupPassword,
 } from "./elevated-session";
 
-const ALICE = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
-const GROUP = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
-const GROUP_2 = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
+const ALICE = "did:plc:ewvi7nxzyoun6zhxrhs64oiz" as const;
+const GROUP = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa" as const;
+const GROUP_2 = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb" as const;
 const SESS_A = "session-hash-a";
 const SESS_B = "session-hash-b";
 
@@ -274,7 +274,7 @@ describe("elevated PDS sessions", () => {
     // Another admin still gets their full 10 attempts (bringing shared target total to 20).
     const other = {
       kind: "group" as const,
-      callerDid: "did:plc:other",
+      callerDid: "did:plc:other" as const,
       groupDid: GROUP,
       sessionId: SESS_B,
     };
@@ -286,7 +286,7 @@ describe("elevated PDS sessions", () => {
     // A third caller hits the shared target cap of 20 immediately.
     const carol = {
       kind: "group" as const,
-      callerDid: "did:plc:carol",
+      callerDid: "did:plc:carol" as const,
       groupDid: GROUP,
       sessionId: "sess-c",
     };

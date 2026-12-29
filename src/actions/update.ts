@@ -14,6 +14,7 @@ import {
   updateAttachment,
 } from "@hypercerts-org/sdk/context";
 import type { DescriptionDraft } from "@/lib/forms/description-draft";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { normalizeUrl } from "@/lib/safe-url";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedAttachmentCid, isAttachmentIndexed } from "@/server/hypercerts/queries";
@@ -83,9 +84,9 @@ const DELETE_INPUT = l.object({ repo: did, rkey, subjectUri: atUri });
 type UpdateFailure = ActionFailure | "conflict";
 type UpdateFailed = ActionFailed<UpdateFailure>;
 
-export type PublishUpdateResult = { ok: true; uri: string; indexed: boolean } | UpdateFailed;
+export type PublishUpdateResult = { ok: true; uri: AtUri; indexed: boolean } | UpdateFailed;
 export type SaveUpdateResult =
-  { ok: true; uri: string; cid: string; indexed: boolean } | UpdateFailed;
+  { ok: true; uri: AtUri; cid: string; indexed: boolean } | UpdateFailed;
 export type DeleteUpdateResult = { ok: true; indexed: boolean } | UpdateFailed;
 
 const MESSAGES: Record<UpdateFailure, string> = {
@@ -104,7 +105,7 @@ const POST_FORBIDDEN = "You can't post updates for this account. Check that you'
 const toLinkUrls = (links: string[]) => links.flatMap((link) => normalizeUrl(link) ?? []);
 
 /** Cache tags an update on `subjectUri` by `repo` changes. */
-function getUpdateTags(subjectUri: string, repo: string) {
+function getUpdateTags(subjectUri: AtUri, repo: Did) {
   return [tags.context(subjectUri), tags.project(subjectUri), tags.feed(repo)];
 }
 
@@ -117,8 +118,8 @@ async function authorizeUpdate(repo: l.DidString, role: "member" | "editor", mes
 
 /** Publishes a new `contentType: "update"` attachment on a project or activity. */
 export async function publishUpdate(input: {
-  repo: string;
-  subjectUri: string;
+  repo: Did;
+  subjectUri: AtUri;
   draft: UpdateDraft;
 }): Promise<PublishUpdateResult> {
   const checked = parseInput(PUBLISH_INPUT, input);
@@ -160,7 +161,7 @@ export async function publishUpdate(input: {
 }
 
 /** The stored files that stay: the pictures in `keptImages`, and any file that is no picture. */
-function getKeptFiles(repo: string, content: unknown, keptImages: Set<string>) {
+function getKeptFiles(repo: Did, content: unknown, keptImages: Set<string>) {
   const entries = Array.isArray(content) ? content : [];
   return entries.flatMap((entry) => {
     const file = classifyAttachmentContentEntry(repo, entry);
@@ -171,10 +172,10 @@ function getKeptFiles(repo: string, content: unknown, keptImages: Set<string>) {
 
 /** Saves edits to an existing update record using compare-and-swap on its CID. */
 export async function saveUpdate(input: {
-  repo: string;
+  repo: Did;
   rkey: string;
   expectedCid: string;
-  subjectUri: string;
+  subjectUri: AtUri;
   draft: UpdateDraft;
   /** Whether the stored description stays, as the form can't show it. */
   keptDescription: boolean;
@@ -200,7 +201,7 @@ export async function saveUpdate(input: {
       ...draft.newPhotos,
       ...toLinkUrls(draft.links),
     ];
-    const uri = `at://${repo}/${ATTACHMENT}/${rkey}`;
+    const uri: AtUri = `at://${repo}/${ATTACHMENT}/${rkey}`;
     const context = await getSdkContext(session);
     const writeOptions = getWriteOptions(session, repo);
     const changes: UpdateAttachmentInput = {
@@ -227,9 +228,9 @@ export async function saveUpdate(input: {
 
 /** Deletes an update record (`org.hypercerts.context.attachment`) from `repo`. */
 export async function deleteUpdate(input: {
-  repo: string;
+  repo: Did;
   rkey: string;
-  subjectUri: string;
+  subjectUri: AtUri;
 }): Promise<DeleteUpdateResult> {
   const checked = parseInput(DELETE_INPUT, input);
   if (!checked) return buildInvalidFailure("Invalid update reference.");
@@ -240,7 +241,7 @@ export async function deleteUpdate(input: {
     if (!access.ok) return access;
     const { session } = access;
 
-    const uri = `at://${repo}/${ATTACHMENT}/${checked.rkey}`;
+    const uri: AtUri = `at://${repo}/${ATTACHMENT}/${checked.rkey}`;
     const context = await getSdkContext(session);
     const writeOptions = getWriteOptions(session, repo);
     await deleteAttachment(context, { attachment: { uri } }, writeOptions);

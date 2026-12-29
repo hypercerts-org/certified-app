@@ -9,6 +9,7 @@ import { SignInAgain } from "@/components/accounts/sign-out-form";
 import { PageHeader } from "@/components/ui/page-title";
 import { getActorName } from "@/lib/format";
 import { getActorHref, getGroupSettingsHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import { decodeOrNull, getSignInHref, isDid, isHandle } from "@/lib/records/validate";
 import { getAccountEmail } from "@/server/auth/account-email";
 import { CERTIFIED_PDS_URL } from "@/server/auth/config";
@@ -47,7 +48,7 @@ function getCallResult<T>(
   );
 }
 
-function redirectSelfGroup(did: string, path: string): never {
+function redirectSelfGroup(did: Did, path: string): never {
   const suffix = path === "/settings" ? "" : path.slice("/settings".length);
   const target =
     suffix === "/profile" || suffix === "/appearance"
@@ -58,7 +59,7 @@ function redirectSelfGroup(did: string, path: string): never {
 
 type PersonalAccess =
   | { status: "ok"; user: User; session: OAuthSession; pdsDomain: string }
-  | { status: "self-group"; did: string }
+  | { status: "self-group"; did: Did }
   | { status: "signed-out" }
   | { status: "expired" }
   | { status: "unavailable" };
@@ -71,7 +72,7 @@ type PersonalAccess =
  */
 export const getPersonalSettingsLayoutAccess = cache(
   async (): Promise<
-    { status: "ok"; user: User } | { status: "self-group"; did: string } | { status: "signed-out" }
+    { status: "ok"; user: User } | { status: "self-group"; did: Did } | { status: "signed-out" }
   > => {
     const user = await getUser();
     if (!user) return { status: "signed-out" };
@@ -143,7 +144,7 @@ export async function requirePersonalPage(path = "/settings") {
  * PDS-reported email is display-only here; treat it as unverified for automated email
  * delivery unless `emailConfirmed === true` and the PDS is trusted (`CERTIFIED_PDS_URL`).
  */
-export const readPersonalAccountDetails = cache(async (session: OAuthSession, did: string) => {
+export const readPersonalAccountDetails = cache(async (session: OAuthSession, did: Did) => {
   const [resolvedHandle, sessionInfo] = await Promise.all([
     getHandle(did),
     getAccountEmail(session).catch(() => null),
@@ -162,14 +163,14 @@ export const readPersonalAccountDetails = cache(async (session: OAuthSession, di
 export async function resolveGroupParam(rawParam: string, subpath = ""): Promise<l.DidString> {
   const decoded = decodeOrNull(rawParam);
   if (!decoded) notFound();
-  if (isDid(decoded)) return decoded as l.DidString;
+  if (isDid(decoded)) return decoded;
   if (!isHandle(decoded)) notFound();
   // Resolving a handle calls DNS, the handle's domain and the DID's directory,
   // and a failed lookup isn't cached: only for a signed-in visitor.
   if (!(await getUser())) redirect(getSignInHref(`/${decoded}/settings${subpath}`));
   const resolved = await getDid(decoded);
   if (!resolved || !isDid(resolved)) notFound();
-  return resolved as l.DidString;
+  return resolved;
 }
 
 type GroupAccessDenied =
@@ -346,7 +347,7 @@ export function SettingsAccessFallback({
 }: {
   kind: "expired" | "unavailable" | "not-member";
   path: string;
-  groupDid?: string;
+  groupDid?: Did;
   inline?: boolean;
 }) {
   const body =

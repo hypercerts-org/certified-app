@@ -3,9 +3,9 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { getItemUris } from "@/lib/records/lists";
-import { isAtUri } from "@/lib/records/validate";
-import { createFallbackHandler } from "@/server/telemetry/soft-fail";
+import { isAtUri, isDid } from "@/lib/records/validate";
 import { tags } from "../cache";
 import {
   type ActivityCard,
@@ -31,10 +31,8 @@ import {
 } from "../views";
 import { getActorCardsByDid } from "./actors";
 import {
-  type AtUri,
   api,
   type BadgeAwardView,
-  type Did,
   fetchActivitiesByUris,
   fetchCollectionsByUris,
   fetchOrNull,
@@ -59,14 +57,14 @@ const LIST_KIND = new Map<string, string>([
 const toListTitle = (value: unknown) =>
   typeof value === "string" && value ? value : "Untitled list";
 
-export async function getLists(did: string): Promise<{ lists: ListCard[]; more: boolean }> {
+export async function getLists(did: Did): Promise<{ lists: ListCard[]; more: boolean }> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.projects(did));
 
   const { collections, cursor } = await api.call(
     org.hypercerts.collection.listCollections,
-    { authors: [did as Did], types: LIST_TYPES, limit: LIST_PAGE },
+    { authors: [did], types: LIST_TYPES, limit: LIST_PAGE },
     getRequestOptions(),
   );
   return {
@@ -90,10 +88,10 @@ export async function getLists(did: string): Promise<{ lists: ListCard[]; more: 
 }
 
 type EndorsementListMembership = {
-  uri: string;
+  uri: AtUri;
   rkey: string;
   title: string;
-  itemUris: string[];
+  itemUris: AtUri[];
 };
 
 /**
@@ -101,14 +99,14 @@ type EndorsementListMembership = {
  * URIs, so Workspace → Endorsements → Given can show which lists include each
  * endorsement.
  */
-export async function getEndorsementLists(did: string): Promise<EndorsementListMembership[]> {
+export async function getEndorsementLists(did: Did): Promise<EndorsementListMembership[]> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.projects(did));
 
   const { collections } = await api.call(
     org.hypercerts.collection.listCollections,
-    { authors: [did as Did], types: ["list:endorsements"], limit: LIST_PAGE },
+    { authors: [did], types: ["list:endorsements"], limit: LIST_PAGE },
     getRequestOptions(),
   );
   return collections.map((collection) => ({
@@ -124,20 +122,20 @@ export async function getEndorsementLists(did: string): Promise<EndorsementListM
 export type ListDetail = ListCard & {
   description: string | null;
   /** Its items' addresses, in the list's order. */
-  itemUris: string[];
+  itemUris: AtUri[];
 };
 
 /** How many of a list's items a page resolves. */
 const LIST_ITEMS_PAGE = 50;
 
 /** The list `rkey` of `did`, or null when there is none (or it isn't a list). */
-export async function getList(did: string, rkey: string): Promise<ListDetail | null> {
+export async function getList(did: Did, rkey: string): Promise<ListDetail | null> {
   "use cache";
-  const uri = `at://${did}/org.hypercerts.collection/${rkey}`;
+  const uri: AtUri = `at://${did}/org.hypercerts.collection/${rkey}`;
   cacheTag(tags.list(uri));
 
   const body = await fetchOrNull(org.hypercerts.collection.getCollection, {
-    params: { uri: uri as AtUri },
+    params: { uri: uri },
   });
   if (!body) {
     cacheLife("brief");
@@ -164,10 +162,10 @@ export async function getList(did: string, rkey: string): Promise<ListDetail | n
  * absent. Never cached: list actions wait on it before expiring cache tags.
  */
 export async function getIndexedList(
-  uri: string,
-): Promise<{ cid: string; itemUris: string[] } | null> {
+  uri: AtUri,
+): Promise<{ cid: string; itemUris: AtUri[] } | null> {
   const result = await api.xrpcSafe(org.hypercerts.collection.getCollection, {
-    params: { uri: uri as AtUri },
+    params: { uri: uri },
     ...getRequestOptions(),
   });
   if (!result.success) return null;
@@ -180,12 +178,12 @@ export async function getIndexedList(
  * with each list's item URIs, for the Add-to-list modal.
  */
 export async function getIndexedListsByType(
-  did: string,
+  did: Did,
   type: string,
-): Promise<{ uri: string; rkey: string; title: string; itemCount: number; itemUris: string[] }[]> {
+): Promise<{ uri: AtUri; rkey: string; title: string; itemCount: number; itemUris: AtUri[] }[]> {
   const { collections } = await api.call(
     org.hypercerts.collection.listCollections,
-    { authors: [did as Did], types: [type], limit: PEOPLE_PAGE },
+    { authors: [did], types: [type], limit: PEOPLE_PAGE },
     getRequestOptions(),
   );
   return collections.map((collection) => {
@@ -207,14 +205,14 @@ export async function getIndexedListsByType(
  * an endorsement list asks it before endorsing.
  */
 export async function getIndexedEndorsementsOf(
-  actor: string,
-  subjects: string[],
+  actor: Did,
+  subjects: Did[],
 ): Promise<Map<string, EndorsementRef>> {
   const endorsements = new Map<string, EndorsementRef>();
   if (subjects.length === 0) return endorsements;
   const page = await api.call(
     app.certified.badge.listBadgeAwards,
-    { authors: [actor as Did], subjects, badgeTypes: [ENDORSEMENT_BADGE_TYPE], limit: 100 },
+    { authors: [actor], subjects, badgeTypes: [ENDORSEMENT_BADGE_TYPE], limit: 100 },
     getRequestOptions(),
   );
   for (const award of page.badgeAwards) {
@@ -244,7 +242,7 @@ export async function getIndexedEndorsementsOf(
 /**
  * The list items `uris` name, in their order: up to a hundred records per call.
  */
-export async function getItemsByUris(uris: string[], listUri?: string): Promise<ListItem[]> {
+export async function getItemsByUris(uris: AtUri[], listUri?: AtUri): Promise<ListItem[]> {
   "use cache";
   cacheLife("public");
   if (listUri) cacheTag(tags.list(listUri));
@@ -272,7 +270,7 @@ export async function getItemsByUris(uris: string[], listUri?: string): Promise<
     ...splitIntoChunks([...new Set(awardUris.filter(isAtUri))]).map(async (batch) => {
       const { badgeAwards } = await api.call(
         app.certified.badge.listBadgeAwards,
-        { uris: batch as AtUri[], limit: 100 },
+        { uris: batch, limit: 100 },
         getRequestOptions(),
       );
       for (const award of badgeAwards) awards.set(award.uri, award);
@@ -283,20 +281,20 @@ export async function getItemsByUris(uris: string[], listUri?: string): Promise<
 
   // Every account and record the items name: listed accounts, project/activity
   // authors, and endorsement/badge issuers + recipients (resolved in one batch).
-  const dids = new Set<string>([
+  const dids = new Set<Did>([
     ...accountUris.map(getDidFromUri),
     ...[...projects.values()].map((project) => project.authorDid),
     ...[...activities.values()].map((activity) => activity.author.did),
     ...[...awards.values()].flatMap((award) => {
       const subject = getAwardSubject(award.record.subject);
-      return subject?.startsWith("did:") ? [award.author.did, subject] : [award.author.did];
+      return subject && isDid(subject) ? [award.author.did, subject] : [award.author.did];
     }),
   ]);
   const awardRecordSubjects = [
     ...new Set(
       [...awards.values()].flatMap((award) => {
         const subject = getAwardSubject(award.record.subject);
-        return subject?.startsWith("at://") ? [subject] : [];
+        return subject && !isDid(subject) ? [subject] : [];
       }),
     ),
   ];

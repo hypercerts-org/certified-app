@@ -17,6 +17,7 @@ import { Empty } from "@/components/ui/empty";
 import { IntentLink } from "@/components/ui/intent-link";
 import { formatCount, formatEndorsement, getActorName } from "@/lib/format";
 import { getActorHref, getWorkspaceHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import type { PeoplePage } from "@/server/hypercerts/queries";
 import type { ListCard, PersonRow } from "@/server/hypercerts/views";
 
@@ -69,7 +70,7 @@ export function ReceivedEndorsements({
   page,
   profile,
 }: {
-  repo: string;
+  repo: Did;
   page: PeoplePage;
   profile: string;
 }) {
@@ -144,7 +145,7 @@ export function GivenEndorsements({
   page,
   listsByAward,
 }: {
-  repo: string;
+  repo: Did;
   page: PeoplePage;
   listsByAward?: ReadonlyMap<string, ReadonlyArray<{ rkey: string; title: string }>>;
 }) {
@@ -298,6 +299,6 @@ export function EndorsementRowsSkeleton() {
 }
 
 /** Top-right action for Workspace → Endorsements (Endorse someone / Create endorsement list). */
-export function EndorsementsAction({ repo }: { repo: string }) {
+export function EndorsementsAction({ repo }: { repo: Did }) {
   return <EndorsementsHeaderAction repo={repo} />;
 }

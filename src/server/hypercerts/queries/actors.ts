@@ -4,6 +4,7 @@ import "server-only";
 import { l } from "@atproto/lex";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import type { Did } from "@/lib/records/identifiers";
 import { isDid as isDidParam } from "@/lib/records/validate";
 import { createFallbackHandler } from "@/server/telemetry/soft-fail";
 import { tags } from "../cache";
@@ -20,7 +21,6 @@ import {
 } from "../views";
 import {
   api,
-  type Did,
   fetchOrNull,
   getPlaceFromRecord,
   getRequestOptions,
@@ -84,7 +84,7 @@ export async function getActor(actor: string): Promise<ActorDetail | null> {
  * record each, in parallel. Throws when the API fails, so an outage is never
  * cached as "nothing".
  */
-export async function hasPublishedRecords(did: string): Promise<boolean> {
+export async function hasPublishedRecords(did: Did): Promise<boolean> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.actor(did));
@@ -98,7 +98,7 @@ export async function hasPublishedRecords(did: string): Promise<boolean> {
   ]) {
     cacheTag(tag(did));
   }
-  const one = { authors: [did as Did], limit: 1 };
+  const one = { authors: [did], limit: 1 };
   const hasRecords = await Promise.all([
     api
       .call(org.hypercerts.collection.listCollections, one, getRequestOptions())
@@ -141,9 +141,9 @@ export async function getActorPlace(identifier: string): Promise<Place | null> {
  * actions poll this via `waitForIndex` to confirm the index has caught up
  * before expiring tags; a cached answer could confirm nothing.
  */
-export async function getIndexedProfile(did: string): Promise<ProfileVersion | null> {
+export async function getIndexedProfile(did: Did): Promise<ProfileVersion | null> {
   const body = await fetchOrNull(app.certified.actor.getProfile, {
-    params: { actor: did as Did },
+    params: { actor: did },
   });
   return body ? toProfileVersion(body.profile) : null;
 }
@@ -153,9 +153,9 @@ export async function getIndexedProfile(did: string): Promise<ProfileVersion | n
  * or null when none is indexed. Organization saves poll this via
  * `waitForIndex`, as profile saves poll `getIndexedProfile`.
  */
-export async function getIndexedOrganizationCid(did: string): Promise<string | null> {
+export async function getIndexedOrganizationCid(did: Did): Promise<string | null> {
   const body = await fetchOrNull(app.certified.actor.getOrganization, {
-    params: { actor: did as Did },
+    params: { actor: did },
   });
   return body?.actor.organization?.cid ?? null;
 }
@@ -163,7 +163,7 @@ export async function getIndexedOrganizationCid(did: string): Promise<string | n
 /**
  * Record pages need the DID, even when opened by a verified handle.
  */
-export async function resolveSegmentDid(segment: string): Promise<string | null> {
+export async function resolveSegmentDid(segment: string): Promise<Did | null> {
   if (isDidParam(segment)) return segment;
   return (await getActor(segment))?.did ?? null;
 }
@@ -172,7 +172,7 @@ export async function resolveSegmentDid(segment: string): Promise<string | null>
  * Cards for these accounts, in their order (an account the API doesn't know
  * is left out): batched, one call per hundred, never one per account.
  */
-export async function getActorCards(dids: string[]): Promise<ActorCard[]> {
+export async function getActorCards(dids: Did[]): Promise<ActorCard[]> {
   "use cache";
   cacheLife("public");
   for (const did of dids) cacheTag(tags.actor(did));
@@ -185,7 +185,7 @@ export async function getActorCards(dids: string[]): Promise<ActorCard[]> {
 // Invalid DID strings are dropped before calling the API, and per-batch errors
 // soft-fail so a single bad record cannot break a ledger, timeline, or feed.
 export async function getActorCardsByDid(
-  dids: string[],
+  dids: Did[],
   resolveHandles = true,
 ): Promise<Map<string, ActorCard>> {
   const validDids = [...new Set(dids)].filter((did): did is Did => l.isDidString(did));
@@ -212,7 +212,7 @@ export async function getActorCardsByDid(
 }
 
 /** Which of `dids` (up to 100) are organizations that asked not to be listed. */
-export async function getUnlisted(dids: string[]): Promise<string[]> {
+export async function getUnlisted(dids: Did[]): Promise<Did[]> {
   "use cache";
   cacheLife("public");
   for (const did of dids) cacheTag(tags.actor(did));

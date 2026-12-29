@@ -6,9 +6,10 @@ import { Avatar, Button, Text } from "@hypercerts-org/ui-react";
 import { type ActorLike, ActorName, toAvatarProps } from "@/components/accounts/actor";
 import { X } from "@/components/icons";
 import { getActorName } from "@/lib/format";
+import type { Did } from "@/lib/records/identifiers";
 
 /** An identity you can act as: you, or an organization you belong to. */
-export type SwitchIdentity = ActorLike & { did: string };
+export type SwitchIdentity = ActorLike & { did: Did };
 
 /** Standard pop-up toast announced whenever the active "acting as" identity switches. */
 export function SwitchedToast({

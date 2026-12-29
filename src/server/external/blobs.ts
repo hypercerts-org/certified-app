@@ -6,6 +6,7 @@
 import "server-only";
 
 import { cacheLife } from "next/cache";
+import type { Did } from "@/lib/records/identifiers";
 import { getPdsUrl } from "@/server/external/identity";
 import { createSafeFetch } from "@/server/external/safe-fetch";
 import { createFallbackHandler } from "@/server/telemetry/soft-fail";
@@ -25,7 +26,7 @@ const fetchBlob = createSafeFetch({
 });
 
 /** A blob's text, cached for good: a blob never changes under its CID. */
-async function fetchBlobText(did: string, cid: string): Promise<string> {
+async function fetchBlobText(did: Did, cid: string): Promise<string> {
   "use cache: remote";
   cacheLife("max");
   const url = new URL("/xrpc/com.atproto.sync.getBlob", await getPdsUrl(did));
@@ -36,7 +37,7 @@ async function fetchBlobText(did: string, cid: string): Promise<string> {
 }
 
 /** A small blob's text, or null if it can't be read now (not cached: retried). */
-export async function getBlobText(did: string, cid: string): Promise<string | null> {
+export async function getBlobText(did: Did, cid: string): Promise<string | null> {
   return fetchBlobText(did, cid).catch(
     createFallbackHandler(null, "[blobs] read failed", { did, cid }),
   );

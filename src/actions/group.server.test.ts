@@ -6,7 +6,9 @@ import {
   WriteRejectedError,
   WriteResultMismatchError,
 } from "@hypercerts-org/sdk";
+import { buildMalformed } from "@test/malformed";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Did } from "@/lib/records/identifiers";
 
 const mocks = vi.hoisted(() => ({
   StoreUnavailableError: class StoreUnavailableError extends Error {},
@@ -17,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   proposeOwnershipTransfer: vi.fn(),
   cancelOwnershipTransfer: vi.fn(),
   fetchGroupAuditLog: vi.fn(),
-  readActingAs: vi.fn<() => Promise<string | null>>(),
+  readActingAs: vi.fn<() => Promise<Did | null>>(),
   setActingAs: vi.fn(),
   clearCachedMemberships: vi.fn(),
   clearCachedGroupMembers: vi.fn(),
@@ -106,9 +108,9 @@ import {
   removeMember,
 } from "./group";
 
-const USER = "did:plc:user11111111111111111111";
-const ORG = "did:plc:org111111111111111111111";
-const MEMBER = "did:plc:mem111111111111111111111";
+const USER = "did:plc:user11111111111111111111" as const;
+const ORG = "did:plc:org111111111111111111111" as const;
+const MEMBER = "did:plc:mem111111111111111111111" as const;
 const SESSION = { did: USER } as unknown as OAuthSession;
 const SDK_CONTEXT = { ctx: true };
 
@@ -579,23 +581,35 @@ describe("group member management", () => {
 
 describe("group input", () => {
   it.each<[string, () => Promise<unknown>]>([
-    ["addMember, group", () => addMember("not-a-did", { target: "@alice", role: "member" })],
+    [
+      "addMember, group",
+      () => addMember(buildMalformed("not-a-did"), { target: "@alice", role: "member" }),
+    ],
     ["addMember, role", () => addMember(ORG, { target: "@alice", role: "owner" as "admin" })],
-    ["removeMember, member", () => removeMember(ORG, "not-a-did")],
-    ["removeMember, group", () => removeMember("not-a-did", MEMBER)],
+    ["removeMember, member", () => removeMember(ORG, buildMalformed("not-a-did"))],
+    ["removeMember, group", () => removeMember(buildMalformed("not-a-did"), MEMBER)],
     [
       "changeMemberRole, role",
       () => changeMemberRole(ORG, { memberDid: MEMBER, role: "owner" as "admin" }),
     ],
     [
       "changeMemberRole, member",
-      () => changeMemberRole(ORG, { memberDid: "alice.example", role: "admin" }),
+      () => changeMemberRole(ORG, { memberDid: buildMalformed("alice.example"), role: "admin" }),
     ],
-    ["getGroupAuditLog", () => getGroupAuditLog("not-a-did")],
-    ["proposeGroupOwnershipTransfer", () => proposeGroupOwnershipTransfer(ORG, "not-a-did")],
-    ["acceptGroupOwnershipTransfer", () => acceptGroupOwnershipTransfer("not-a-did")],
-    ["cancelGroupOwnershipTransfer", () => cancelGroupOwnershipTransfer("not-a-did")],
-    ["deleteGroupAccount", () => deleteGroupAccount("not-a-did")],
+    ["getGroupAuditLog", () => getGroupAuditLog(buildMalformed("not-a-did"))],
+    [
+      "proposeGroupOwnershipTransfer",
+      () => proposeGroupOwnershipTransfer(ORG, buildMalformed("not-a-did")),
+    ],
+    [
+      "acceptGroupOwnershipTransfer",
+      () => acceptGroupOwnershipTransfer(buildMalformed("not-a-did")),
+    ],
+    [
+      "cancelGroupOwnershipTransfer",
+      () => cancelGroupOwnershipTransfer(buildMalformed("not-a-did")),
+    ],
+    ["deleteGroupAccount", () => deleteGroupAccount(buildMalformed("not-a-did"))],
   ])("%s: refuses malformed input before reading the session", async (_name, act) => {
     expect(await act()).toMatchObject({ ok: false });
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();

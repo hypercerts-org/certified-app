@@ -6,6 +6,7 @@
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
 import type { CommentItem } from "@/lib/records/comments";
 import type { FeedEngagement, NetworkFeedEntry } from "@/lib/records/feed-grouping";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import type { ReactionKind, Reactions } from "@/lib/records/reactions";
 import type { Organization } from "@/server/groups/organizations";
 import type {
@@ -37,12 +38,12 @@ export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> 
 }
 
 export type ReactionsBatchResponse = {
-  actor: string | null;
+  actor: Did | null;
   reactions: Record<string, Reactions>;
 };
 type ActorListPage = Page<ActorCard> & { total?: number };
 export type CommentsBatchResponse = {
-  actor: string | null;
+  actor: Did | null;
   counts: Record<string, number>;
 };
 export type PlaceHit = { id: string; name: string; lat: number; lng: number };
@@ -54,13 +55,15 @@ export const queryKeys = {
   feedbackEmail: ["me", "feedback-email"] as const,
   reactionsAll: ["reactions"] as const,
   reactionsBatchAll: ["reactions", "batch"] as const,
-  reactionsBatch: (subjects: readonly string[]) => ["reactions", "batch", ...subjects] as const,
-  reactionsList: (subject: string, kind: ReactionKind) =>
+  reactionsBatch: (subjects: readonly (AtUri | Did)[]) =>
+    ["reactions", "batch", ...subjects] as const,
+  reactionsList: (subject: AtUri, kind: ReactionKind) =>
     ["reactions", "list", kind, subject] as const,
-  projectFollowersList: (entity: string) => ["project-followers", "list", entity] as const,
+  projectFollowersList: (entity: Did | AtUri) => ["project-followers", "list", entity] as const,
   commentsAll: ["comments"] as const,
-  commentsBatch: (subjects: readonly string[]) => ["comments", "counts", ...subjects] as const,
-  commentThread: (subject: string) => ["comments", "thread", subject] as const,
+  commentsBatch: (subjects: readonly (AtUri | Did)[]) =>
+    ["comments", "counts", ...subjects] as const,
+  commentThread: (subject: AtUri) => ["comments", "thread", subject] as const,
   sidebarSearch: (query: string) => ["sidebar-search", query] as const,
   actorPicker: (query: string) => ["actor-picker", query] as const,
   placeSearch: (query: string) => ["place-search", query] as const,
@@ -68,7 +71,7 @@ export const queryKeys = {
   cursorPages: (baseUrl: string, initialCursor: string | null, revision: string | null) =>
     ["pages", baseUrl, initialCursor, revision] as const,
   networkFeed: (
-    viewerDid: string,
+    viewerDid: Did | null,
     excludedParam: string,
     organizationQualityParam: string,
     includeUnrated: boolean,
@@ -82,7 +85,7 @@ export const queryKeys = {
       includeUnrated,
       kindsParam,
     ] as const,
-  workspaceHistory: (did: string, scope: WorkspaceScope, scopeKey: string) =>
+  workspaceHistory: (did: Did, scope: WorkspaceScope, scopeKey: string) =>
     ["workspace-history", did, scope, scopeKey] as const,
   networkGraphKind: (kind: "participation") => ["network-graph", kind] as const,
 };
@@ -101,11 +104,7 @@ export function getNetworkGraphKindQueryOptions(kind: "participation", enabled: 
 }
 
 /** One initial page of a workspace's history for a switched scope tab. */
-export function getWorkspaceHistoryQueryOptions(
-  did: string,
-  scope: WorkspaceScope,
-  scopeKey: string,
-) {
+export function getWorkspaceHistoryQueryOptions(did: Did, scope: WorkspaceScope, scopeKey: string) {
   return queryOptions({
     queryKey: queryKeys.workspaceHistory(did, scope, scopeKey),
     queryFn: ({ signal }): Promise<Page<WorkspaceHistoryItem>> => {
@@ -147,7 +146,7 @@ export function getFeedbackEmailQueryOptions() {
 }
 
 /** Only seed complete batches for the active viewer. Older pages keep their normal fetch. */
-export function toFeedBatchData(entries: NetworkFeedEntry[], actor: string, updatedAt: number) {
+export function toFeedBatchData(entries: NetworkFeedEntry[], actor: Did, updatedAt: number) {
   const rows = new Map<string, FeedEngagement>();
   for (const { uri, engagement } of entries) {
     if (engagement?.viewerDid === actor) rows.set(uri, engagement);
@@ -158,7 +157,7 @@ export function toFeedBatchData(entries: NetworkFeedEntry[], actor: string, upda
 export type FeedBatchData = ReturnType<typeof toFeedBatchData>;
 
 export type EventPage<T> = Page<T> & {
-  seed?: { viewer: string; at: number; rows: [string, FeedEngagement][] };
+  seed?: { viewer: Did; at: number; rows: [string, FeedEngagement][] };
 };
 
 export function toEventBatchData(seed: EventPage<unknown>["seed"]): FeedBatchData | undefined {
@@ -185,7 +184,7 @@ async function fetchBatch<T extends ReactionsBatchResponse | CommentsBatchRespon
 }
 
 /** One batched `/api/reactions` fetch (likes and reposts) for up to 50 sorted subject AT-URIs. */
-export function getReactionsBatchQueryOptions(subjects: readonly string[], feed?: FeedBatchData) {
+export function getReactionsBatchQueryOptions(subjects: readonly AtUri[], feed?: FeedBatchData) {
   const reactions: Record<string, Reactions> = {};
   for (const subject of subjects) {
     const row = feed?.rows.get(subject);
@@ -228,7 +227,7 @@ function getCursorPagesQueryOptions<TPage extends { cursor: string | null }>(
 }
 
 /** Pages of the accounts that liked or reposted `subject`, via `/api/reactions?subject=&kind=`. */
-export function getReactorsListQueryOptions(subject: string, kind: ReactionKind) {
+export function getReactorsListQueryOptions(subject: AtUri, kind: ReactionKind) {
   return getCursorPagesQueryOptions<ActorListPage>(
     queryKeys.reactionsList(subject, kind),
     "/api/reactions",
@@ -240,7 +239,7 @@ export function getReactorsListQueryOptions(subject: string, kind: ReactionKind)
 }
 
 /** Paginated list of actors who follow a project AT-URI via `/api/follows?kind=project-followers`. */
-export function getProjectFollowersListQueryOptions(entity: string) {
+export function getProjectFollowersListQueryOptions(entity: AtUri) {
   return infiniteQueryOptions<ActorListPage, Error>({
     queryKey: queryKeys.projectFollowersList(entity),
     queryFn: async ({ pageParam, signal }) => {
@@ -259,11 +258,11 @@ export function getProjectFollowersListQueryOptions(entity: string) {
 
 /** Groups unseen subject AT-URIs into sorted immutable batches so prior pages stay cache hits. */
 export function splitNewSubjects(
-  subjects: readonly string[],
-  seen: ReadonlySet<string>,
+  subjects: readonly AtUri[],
+  seen: ReadonlySet<AtUri>,
   batchSize = 50,
-): string[][] {
-  const added: string[] = [];
+): AtUri[][] {
+  const added: AtUri[] = [];
   const local = new Set(seen);
   for (const uri of subjects) {
     if (!uri || local.has(uri)) continue;
@@ -272,7 +271,7 @@ export function splitNewSubjects(
   }
   if (added.length === 0) return [];
   added.sort();
-  const batches: string[][] = [];
+  const batches: AtUri[][] = [];
   for (let i = 0; i < added.length; i += batchSize) {
     batches.push(added.slice(i, i + batchSize));
   }
@@ -280,7 +279,7 @@ export function splitNewSubjects(
 }
 
 /** One batched `/api/comments?counts=1` fetch for up to 50 sorted subject AT-URIs. */
-export function getCommentsBatchQueryOptions(subjects: readonly string[], feed?: FeedBatchData) {
+export function getCommentsBatchQueryOptions(subjects: readonly AtUri[], feed?: FeedBatchData) {
   const counts: Record<string, number> = {};
   for (const subject of subjects) {
     const row = feed?.rows.get(subject);
@@ -301,7 +300,7 @@ export function getCommentsBatchQueryOptions(subjects: readonly string[], feed?:
 }
 
 /** Paginated comment thread for a single subject AT-URI via `/api/comments`. */
-export function getCommentThreadQueryOptions(subject: string) {
+export function getCommentThreadQueryOptions(subject: AtUri) {
   return getCursorPagesQueryOptions<Page<CommentItem>>(
     queryKeys.commentThread(subject),
     "/api/comments",

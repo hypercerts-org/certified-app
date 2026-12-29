@@ -5,6 +5,7 @@ import { toIdentityProps } from "@/components/accounts/actor";
 import { formatActivityMeta } from "@/components/records/records";
 import { IntentLink } from "@/components/ui/intent-link";
 import { getActivityHref, getActorHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import type { ActivityCard } from "@/server/hypercerts/views";
 
 // Presentational cards. They render the same on the server (first page) and on
@@ -20,13 +21,7 @@ export const getSkeletonKeys = (n: number) => Array.from({ length: n }, (_, i) =
  * to a project, so this is how a list of them reads everywhere. The whole
  * post leads to the activity.
  */
-export function ActivityPost({
-  activity,
-  ownerDid,
-}: {
-  activity: ActivityCard;
-  ownerDid?: string;
-}) {
+export function ActivityPost({ activity, ownerDid }: { activity: ActivityCard; ownerDid?: Did }) {
   const meta = formatActivityMeta(activity);
   const byOther = activity.author.did !== ownerDid;
   return (

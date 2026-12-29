@@ -15,6 +15,7 @@ import { getSkeletonKeys } from "@/components/records/cards";
 import { getPluralForm } from "@/lib/format";
 import { createRequiredRule, createTextRule } from "@/lib/forms/form-rules";
 import { checkProjectField } from "@/lib/forms/project-rules";
+import type { Did } from "@/lib/records/identifiers";
 import { LIST_KINDS, type ListKind } from "@/lib/records/lists";
 
 const getKindNoun = (kind: ListKind["label"]) =>
@@ -22,7 +23,7 @@ const getKindNoun = (kind: ListKind["label"]) =>
 
 export type AddToListTarget = {
   /** The acting account's DID whose lists are managed. */
-  repo: string;
+  repo: Did;
   kind: ListKind["label"];
   /** Account DID for `Accounts`, or record AT-URI for `Activities`/`Projects`. */
   target: string;

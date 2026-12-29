@@ -5,6 +5,7 @@ import {
   type WorkspaceTabSpec,
 } from "@/components/workspace/workspace-section-head";
 import { formatCount } from "@/lib/format";
+import type { Did } from "@/lib/records/identifiers";
 import { getAccountStats } from "@/server/hypercerts/queries";
 
 // Workspace → Followers: who follows the account, and whom it follows
@@ -16,7 +17,7 @@ const TABS: readonly WorkspaceTabSpec[] = [
   { label: "Following", path: "/following" },
 ];
 
-async function loadCounts(did: string) {
+async function loadCounts(did: Did) {
   const [counts] = await getAccountStats(did);
   return [
     counts.followers > 0 ? formatCount(counts.followers) : undefined,

@@ -1,5 +1,6 @@
 import type { ResolvingMetadata } from "next";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Did } from "@/lib/records/identifiers";
 import { TEST_ACCOUNTS } from "@/server/hypercerts/test-accounts";
 import type { ActorDetail } from "@/server/hypercerts/views";
 
@@ -19,9 +20,11 @@ const { isAccountIndexable, isRecordIndexable, buildProfileTabMetadata } = await
 
 const [testAccountDid] = [...TEST_ACCOUNTS];
 
+const SOMEONE: Did = "did:plc:someone";
+
 /** An account on the network with nothing on Certified, as getActor gives any DID. */
 const bare = {
-  did: "did:plc:someone",
+  did: SOMEONE,
   handle: null,
   hasProfile: false,
   isOrganization: false,

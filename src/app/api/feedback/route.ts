@@ -3,6 +3,7 @@
 
 import { unstable_rethrow } from "next/navigation";
 import { connection, type NextRequest } from "next/server";
+import type { Did } from "@/lib/records/identifiers";
 import { isEmail, toReturnPath } from "@/lib/records/validate";
 import { getAccountEmail } from "@/server/auth/account-email";
 import { getOAuthSession, getUser, SessionUnavailableError } from "@/server/auth/dal";
@@ -60,7 +61,7 @@ function formatFeedback(feedback: {
   message: string;
   email: string | null;
   page: string | null;
-  actorDid: string | null;
+  actorDid: Did | null;
 }): string {
   const lines = [
     `[${feedback.kind.toUpperCase()}]`,
@@ -173,7 +174,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let actorDid: string | null = null;
+  let actorDid: Did | null = null;
   try {
     actorDid = (await getUser())?.did ?? null;
   } catch (err) {

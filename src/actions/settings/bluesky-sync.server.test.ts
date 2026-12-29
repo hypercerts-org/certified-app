@@ -1,6 +1,7 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { useFixedClock } from "@test/clock";
+import { buildMalformed } from "@test/malformed";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReadRepository } from "@/server/hypercerts/write/repo-reads";
 
@@ -55,11 +56,11 @@ import {
   revalidateBlueskySync,
 } from "./bluesky-sync";
 
-const ALICE = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
-const GROUP = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
-const BOB = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
-const CAROL = "did:plc:cccccccccccccccccccccccc";
-const DAVE = "did:plc:dddddddddddddddddddddddd";
+const ALICE = "did:plc:ewvi7nxzyoun6zhxrhs64oiz" as const;
+const GROUP = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa" as const;
+const BOB = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb" as const;
+const CAROL = "did:plc:cccccccccccccccccccccccc" as const;
+const DAVE = "did:plc:dddddddddddddddddddddddd" as const;
 const SESSION = { did: ALICE } as unknown as OAuthSession;
 
 beforeEach(() => {
@@ -73,13 +74,19 @@ beforeEach(() => {
 });
 
 describe("sync input", () => {
-  const notAList = "did:plc:x" as unknown as string[];
+  const notAList = buildMalformed("did:plc:x");
 
   it.each<[string, () => Promise<unknown>]>([
-    ["compareSocialGraph", () => compareSocialGraph("alice.example")],
-    ["importBlueskyFollows, account", () => importBlueskyFollows("alice.example", [BOB])],
+    ["compareSocialGraph", () => compareSocialGraph(buildMalformed("alice.example"))],
+    [
+      "importBlueskyFollows, account",
+      () => importBlueskyFollows(buildMalformed("alice.example"), [BOB]),
+    ],
     ["importBlueskyFollows, subjects", () => importBlueskyFollows(GROUP, notAList)],
-    ["revalidateBlueskySync, account", () => revalidateBlueskySync("alice.example", [BOB])],
+    [
+      "revalidateBlueskySync, account",
+      () => revalidateBlueskySync(buildMalformed("alice.example"), [BOB]),
+    ],
     ["revalidateBlueskySync, subjects", () => revalidateBlueskySync(GROUP, notAList)],
     ["exportCertifiedFollowsToBluesky", () => exportCertifiedFollowsToBluesky(notAList)],
   ])("%s: refuses malformed input before reading the session", async (_name, act) => {

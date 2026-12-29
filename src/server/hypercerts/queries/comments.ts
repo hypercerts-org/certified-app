@@ -4,11 +4,11 @@ import "server-only";
 import { org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { COMMENT_CONTENT_TYPE, type CommentItem } from "@/lib/records/comments";
+import type { AtUri } from "@/lib/records/identifiers";
 import { logError } from "@/server/telemetry/log";
 import { tags } from "../cache";
 import { formatDate, getPlainText, getRkeyFromUri, type Page, toActorCard } from "../views";
 import {
-  type AtUri,
   api,
   getRequestOptions,
   getUniqueSubjects,
@@ -18,7 +18,7 @@ import {
 
 const COMMENTS_PAGE_SIZE = 20;
 
-async function fetchCommentCounts(unique: string[]): Promise<Record<string, number>> {
+async function fetchCommentCounts(unique: AtUri[]): Promise<Record<string, number>> {
   "use cache";
   cacheLife("public");
   for (const uri of unique) cacheTag(tags.context(uri));
@@ -28,7 +28,7 @@ async function fetchCommentCounts(unique: string[]): Promise<Record<string, numb
     splitIntoChunks(unique).map(async (batch) => {
       const body = await api.call(
         org.hypercerts.context.getCommentCounts,
-        { subjects: batch as AtUri[] },
+        { subjects: batch },
         getRequestOptions(),
       );
       for (const item of body.counts) {
@@ -44,7 +44,7 @@ async function fetchCommentCounts(unique: string[]): Promise<Record<string, numb
  * `org.hypercerts.context.getCommentCounts`. Errors throw out of `"use cache"`
  * (so outages are never cached) and degrade to empty counts here.
  */
-export async function getCommentCounts(subjects: string[]): Promise<Record<string, number>> {
+export async function getCommentCounts(subjects: AtUri[]): Promise<Record<string, number>> {
   const unique = getUniqueSubjects(subjects);
   if (unique.length === 0) return {};
   try {
@@ -60,7 +60,7 @@ export async function getCommentCounts(subjects: string[]): Promise<Record<strin
  * for `subject`, newest first.
  */
 export async function getComments(
-  subject: string,
+  subject: AtUri,
   cursor?: string,
   limit = COMMENTS_PAGE_SIZE,
 ): Promise<Page<CommentItem>> {
@@ -71,7 +71,7 @@ export async function getComments(
   const { attachments, cursor: nextCursor } = await api.call(
     org.hypercerts.context.listAttachments,
     {
-      subjects: [subject as AtUri],
+      subjects: [subject],
       contentTypes: [COMMENT_CONTENT_TYPE],
       sortDirection: "desc",
       limit,

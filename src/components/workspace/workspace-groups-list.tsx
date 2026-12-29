@@ -21,6 +21,7 @@ import { IntentLink } from "@/components/ui/intent-link";
 import { useActAs } from "@/hooks/use-act-as";
 import { getActorName, getPluralForm } from "@/lib/format";
 import { getActorHref, getWorkspaceHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import type { GroupMemberRow, Organization } from "@/server/groups/organizations";
 
 export type WorkspaceGroupEntry = {
@@ -33,7 +34,7 @@ function formatMemberCount(count: number | null): string {
   return `${count} ${getPluralForm(count, "member", "members")}`;
 }
 
-function useOpenWorkspace(did: string, name: string) {
+function useOpenWorkspace(did: Did, name: string) {
   const router = useRouter();
   const actAs = useActAs();
   const [opening, setOpening] = useState(false);

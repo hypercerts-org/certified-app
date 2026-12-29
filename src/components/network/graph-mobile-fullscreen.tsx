@@ -25,6 +25,7 @@ import type {
   GraphNode,
   GraphScopeMode,
 } from "@/lib/network/graph-model";
+import type { Did } from "@/lib/records/identifiers";
 
 type MobileSheet = "search" | "filters" | "accounts" | "details" | null;
 
@@ -55,13 +56,13 @@ export interface GraphMobileFullscreenProps {
     onChange: (next: string) => void;
     matches: readonly MobileSearchMatch[];
     quickJump: readonly { node: GraphNode; count: number }[];
-    onPickAccount: (did: string, outsideTrusted: boolean) => void;
+    onPickAccount: (did: Did, outsideTrusted: boolean) => void;
   };
   selection: {
     nodePeek: MobileNodePeek | null;
     edgePeek: MobileEdgePeek | null;
     onClear: () => void;
-    onFocusAccount: (did: string) => void;
+    onFocusAccount: (did: Did) => void;
   };
   panels: {
     trustedEvaluators: ReactNode;

@@ -2,6 +2,7 @@
 // writes change it.
 
 import type { NextRequest } from "next/server";
+import { getDidFromUri, getRkeyFromUri } from "@/lib/records/at-uri";
 import { isAtUri } from "@/lib/records/validate";
 import {
   createErrorResponse,
@@ -22,8 +23,7 @@ export async function GET(request: NextRequest) {
     return createErrorResponse("InvalidCursor", 400);
   }
   try {
-    const [, , did, , rkey] = uri.split("/");
-    const list = await getList(did, rkey);
+    const list = await getList(getDidFromUri(uri), getRkeyFromUri(uri));
     if (!list) return createErrorResponse("ListNotFound", 404);
     return Response.json(await getListItems(list, offset), { headers: PRIVATE_NO_STORE_HEADERS });
   } catch (err) {

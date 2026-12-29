@@ -15,6 +15,7 @@ import {
 import type { ActionFailure } from "@/actions/settings/types";
 import { useActionForm } from "@/components/forms/use-action-form";
 import { createRequiredRule } from "@/lib/forms/form-rules";
+import type { Did } from "@/lib/records/identifiers";
 import { isEmail } from "@/lib/records/validate";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 import { UnlockDialog } from "./unlock-session";
@@ -27,7 +28,7 @@ type Unlocked = <Result extends { ok: true } | ActionFailure>(
   again: () => void,
 ) => Promise<Result | { ok: false; message?: undefined }>;
 
-type StepProps = { groupDid?: string; unlocked: Unlocked; onCancel: () => void };
+type StepProps = { groupDid?: Did; unlocked: Unlocked; onCancel: () => void };
 
 /** Sign-in email row: personal (elevated session) or group (`groupDid`). */
 export function EmailRow({
@@ -42,7 +43,7 @@ export function EmailRow({
   initialConfirmed?: boolean;
   description?: string;
   extraAction?: ReactNode;
-  groupDid?: string;
+  groupDid?: Did;
   onLocked?: () => void;
 }) {
   const [email, setEmail] = useState(initialEmail ?? "");

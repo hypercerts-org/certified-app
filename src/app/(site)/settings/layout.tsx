@@ -12,6 +12,7 @@ import { SettingsHashRedirect } from "@/components/settings/settings-hash-redire
 import { SettingsHeader, SettingsHeaderSkeleton } from "@/components/settings/settings-header";
 import { ProfileTabs, ProfileTabsSkeleton } from "@/components/ui/route-tabs";
 import { getGroupSettingsHref, getWorkspaceHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import { getSignInHref } from "@/lib/records/validate";
 import { getActor } from "@/server/hypercerts/queries";
 import { logError } from "@/server/telemetry/log";
@@ -29,7 +30,7 @@ const PERSONAL_TABS = [
 ];
 
 /** v1 `/settings#…` links, sent straight to where each section lives now. */
-function getLegacyHashes(did: string): Record<string, string> {
+function getLegacyHashes(did: Did): Record<string, string> {
   return {
     profile: `${getWorkspaceHref(did)}/profile`,
     appearance: "/settings/appearance",
@@ -40,7 +41,7 @@ function getLegacyHashes(did: string): Record<string, string> {
   };
 }
 
-async function PersonalSettingsHeader({ did }: { did: string }) {
+async function PersonalSettingsHeader({ did }: { did: Did }) {
   const actor = await getActor(did).catch((err) => {
     unstable_rethrow(err);
     logError("[settings/layout] actor lookup failed", err, { did });

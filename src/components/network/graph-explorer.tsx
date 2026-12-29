@@ -52,10 +52,12 @@ import {
   type NetworkGraphData,
 } from "@/lib/network/graph-model";
 import { getNetworkGraphKindQueryOptions } from "@/lib/query-keys";
+import type { Did } from "@/lib/records/identifiers";
+import { isDid } from "@/lib/records/validate";
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-function shortenDid(did: string): string {
+function shortenDid(did: Did): string {
   return did.length > 22 ? `${did.slice(0, 12)}…${did.slice(-6)}` : did;
 }
 
@@ -85,15 +87,15 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   const hasTrusted = initialData.trustedDids.length > 0;
 
   const [scope, setScope] = useState<GraphScopeMode>(hasTrusted ? "trusted" : "everyone");
-  const [selectedTrustedDids, setSelectedTrustedDids] = useState<Set<string>>(
+  const [selectedTrustedDids, setSelectedTrustedDids] = useState<Set<Did>>(
     () => new Set(initialData.trustedDids),
   );
   const [trustedMenuOpen, setTrustedMenuOpen] = useState(false);
   const [kinds, setKinds] = useState<Set<GraphBadgeKind>>(() => new Set(DEFAULT_KINDS));
-  const [focusRootDid, setFocusRootDid] = useState<string | null>(null);
+  const [focusRootDid, setFocusRootDid] = useState<Did | null>(null);
   const [focusDepth, setFocusDepth] = useState<GraphFocusDepth>(1);
   const [focusDirection, setFocusDirection] = useState<GraphFocusDirection>("both");
-  const [selectedDid, setSelectedDid] = useState<string | null>(null);
+  const [selectedDid, setSelectedDid] = useState<Did | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<GraphEdge | null>(null);
   const [focusNonce, setFocusNonce] = useState(0);
   const [search, setSearch] = useState("");
@@ -266,8 +268,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     }
     const rawTrusted = params.get("trusted");
     if (rawTrusted && hasTrusted) {
-      const validSet = new Set(initialData.trustedDids);
-      const parsed = rawTrusted.split(",").filter((did) => validSet.has(did));
+      const parsed = initialData.trustedDids.filter((did) => rawTrusted.split(",").includes(did));
       if (parsed.length > 0) setSelectedTrustedDids(new Set(parsed));
     }
     const rawKinds = params.get("kinds");
@@ -287,10 +288,10 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     }
     const focus = params.get("focus");
     const select = params.get("select");
-    if (focus) {
+    if (focus && isDid(focus)) {
       setFocusRootDid(focus);
       setSelectedDid(focus);
-    } else if (select) {
+    } else if (select && isDid(select)) {
       setSelectedDid(select);
       setFocusNonce((node) => node + 1);
     }
@@ -361,7 +362,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
       );
   }, [data.trustedDids, data.edges, kinds, allNodesByDid]);
 
-  const toggleTrustedEvaluator = useCallback((did: string) => {
+  const toggleTrustedEvaluator = useCallback((did: Did) => {
     setScope("trusted");
     setSelectedTrustedDids((prev) => {
       const next = new Set(prev);
@@ -401,7 +402,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   );
 
   const focusAccount = useCallback(
-    (did: string, options?: { expandScope?: boolean; depth?: GraphFocusDepth }) => {
+    (did: Did, options?: { expandScope?: boolean; depth?: GraphFocusDepth }) => {
       if (options?.expandScope) setScope("everyone");
       setFocusRootDid(did);
       setFocusDepth(options?.depth ?? 1);
@@ -420,7 +421,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     setSelectedEdge(null);
   }, []);
 
-  const focusNode = useCallback((did: string) => {
+  const focusNode = useCallback((did: Did) => {
     setSelectedEdge(null);
     setSelectedDid(did);
     setFocusNonce((node) => node + 1);
@@ -492,7 +493,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
         : undefined;
     const outgoing = filtered.edges.filter((edge) => edge.issuerDid === selectedDid);
     const incoming = filtered.edges.filter((edge) => edge.subjectDid === selectedDid);
-    const mutualDids = new Set<string>();
+    const mutualDids = new Set<Did>();
     for (const edge of outgoing) {
       if (filtered.mutualPairs.has(getPairKey(edge.issuerDid, edge.subjectDid))) {
         mutualDids.add(edge.subjectDid);

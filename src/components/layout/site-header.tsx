@@ -15,6 +15,7 @@ import {
 import { type Account, DockAccountButton, TabletAccountMenu } from "@/components/layout/site-nav";
 import { MobileSearchButton } from "@/components/layout/site-search";
 import { Wordmark } from "@/components/layout/wordmark";
+import type { Did } from "@/lib/records/identifiers";
 import { getActingAs } from "@/server/auth/acting-as";
 import { getUser, SessionUnavailableError } from "@/server/auth/dal";
 import { getMemberships } from "@/server/groups/memberships";
@@ -159,7 +160,7 @@ export const getAccount = cache(async (): Promise<Account | null> => {
  * signed-out navigation rather than failing the page.
  */
 export const getNavigationIdentity = cache(
-  async (): Promise<{ did: string; actingAs: string; isGroup: boolean } | null> => {
+  async (): Promise<{ did: Did; actingAs: Did; isGroup: boolean } | null> => {
     try {
       const user = await getUser();
       if (!user) return null;

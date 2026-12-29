@@ -8,6 +8,7 @@ import { ArrowRight, ArrowUpRight, Evaluation, Focus, X } from "@/components/ico
 import { getBadgeHrefFromUri, getHopLabel, KIND_META } from "@/components/network/graph-meta";
 import { getActorHref } from "@/lib/navigation/routes";
 import type { GraphEdge, GraphFocusDirection, GraphNode } from "@/lib/network/graph-model";
+import type { Did } from "@/lib/records/identifiers";
 
 export interface SelectedNodeDetails {
   node: GraphNode;
@@ -27,7 +28,7 @@ export interface SelectedNodeDetails {
     | undefined;
   outgoing: readonly GraphEdge[];
   incoming: readonly GraphEdge[];
-  mutualDids: ReadonlySet<string>;
+  mutualDids: ReadonlySet<Did>;
 }
 
 function NeighborListGroup({
@@ -43,9 +44,9 @@ function NeighborListGroup({
   edges: readonly GraphEdge[];
   direction: "outgoing" | "incoming";
   headingTag?: "h3" | "h4";
-  mutualDids: ReadonlySet<string>;
+  mutualDids: ReadonlySet<Did>;
   nodeByDid: ReadonlyMap<string, GraphNode>;
-  onFocusNode: (did: string) => void;
+  onFocusNode: (did: Did) => void;
 }) {
   if (edges.length === 0) return null;
   const GroupHeading = headingTag;
@@ -114,15 +115,15 @@ export function GraphSelectionInspector({
 }: {
   selectedDetails: SelectedNodeDetails | null;
   activeEdge: GraphEdge | null;
-  focusRootDid: string | null;
+  focusRootDid: Did | null;
   focusDirection: GraphFocusDirection;
-  hopByDid: ReadonlyMap<string, number> | null;
+  hopByDid: ReadonlyMap<Did, number> | null;
   nodeByDid: ReadonlyMap<string, GraphNode>;
   inSheet?: boolean;
   onCloseNode: () => void;
   onCloseEdge: () => void;
-  onFocusAccount: (did: string) => void;
-  onFocusNode: (did: string) => void;
+  onFocusAccount: (did: Did) => void;
+  onFocusNode: (did: Did) => void;
 }) {
   const headingLevel = inSheet ? 3 : 2;
 

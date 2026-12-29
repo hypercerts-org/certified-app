@@ -5,6 +5,7 @@ import "server-only";
 import type { l } from "@atproto/lex";
 import { org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import type { AtUri } from "@/lib/records/identifiers";
 import { type RichText, toRichText } from "@/lib/records/rich-text";
 import { tags } from "../cache";
 import {
@@ -17,7 +18,6 @@ import {
 } from "../views";
 import {
   type ActivityView,
-  type AtUri,
   api,
   fetchOrNull,
   getRequestOptions,
@@ -26,7 +26,7 @@ import {
 } from "./client";
 
 export async function getProjectActivities(options: {
-  project: string;
+  project: AtUri;
   cursor?: string;
 }): Promise<Page<ActivityCard>> {
   "use cache";
@@ -36,7 +36,7 @@ export async function getProjectActivities(options: {
   const { items, cursor } = await api.call(
     org.hypercerts.collection.listCollectionItems,
     {
-      collection: options.project as AtUri,
+      collection: options.project,
       cursor: options.cursor,
       limit: 10,
     },
@@ -57,14 +57,14 @@ export async function getProjectActivities(options: {
 }
 
 /** Whether the index shows activity `uri` yet. Never cached: actions ask it after a write. */
-export async function isActivityIndexed(uri: string): Promise<boolean> {
+export async function isActivityIndexed(uri: AtUri): Promise<boolean> {
   return (await getIndexedActivityCid(uri)) !== null;
 }
 
 /** Uncached: the indexed CID of activity `uri`, or null when absent. */
-export async function getIndexedActivityCid(uri: string): Promise<string | null> {
+export async function getIndexedActivityCid(uri: AtUri): Promise<string | null> {
   const body = await fetchOrNull(org.hypercerts.claim.getActivity, {
-    params: { uri: uri as AtUri },
+    params: { uri: uri },
   });
   return body?.activity.cid ?? null;
 }
@@ -82,12 +82,12 @@ export type ActivityDetail = ActivityCard & {
  * without handles (handles need outside lookups, one account each). An
  * activity's page shows this first.
  */
-export async function getActivityRecord(uri: string): Promise<ActivityDetail | null> {
+export async function getActivityRecord(uri: AtUri): Promise<ActivityDetail | null> {
   "use cache";
   cacheTag(tags.activities(getDidFromUri(uri)));
 
   const body = await fetchOrNull(org.hypercerts.claim.getActivity, {
-    params: { uri: uri as AtUri },
+    params: { uri: uri },
   });
   if (!body) {
     cacheLife("brief");
@@ -107,7 +107,7 @@ export async function getActivityRecord(uri: string): Promise<ActivityDetail | n
 }
 
 /** An activity's contributors with their verified handles, for links. */
-export async function getActivityContributors(uri: string): Promise<Contributor[] | null> {
+export async function getActivityContributors(uri: AtUri): Promise<Contributor[] | null> {
   "use cache";
   cacheTag(tags.activities(getDidFromUri(uri)));
   const activity = await getActivityRecord(uri);

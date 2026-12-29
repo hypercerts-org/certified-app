@@ -20,6 +20,7 @@ import type { ProjectDraft } from "@/actions/project";
 import type { LocationChoice } from "@/lib/forms/location-choice";
 import { parseLinearDocument } from "@/lib/leaflet/guards";
 import type { LinearDocument } from "@/lib/leaflet/types";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { toEditableText, toRichText } from "@/lib/records/rich-text";
 import { isDid } from "@/lib/records/validate";
 import { getHandle } from "@/server/external/identity";
@@ -47,11 +48,11 @@ export type Kept = {
 };
 
 /** A stored record, as read for editing. */
-type Stored = { uri: string; cid: string; value: LexMap };
+type Stored = { uri: AtUri; cid: string; value: LexMap };
 
-type StrongRef = { uri: string; cid: string };
+type StrongRef = { uri: AtUri; cid: string };
 
-const getUri = (repo: string, collectionNsid: string, rkey: string) =>
+const getUri = (repo: Did, collectionNsid: string, rkey: string): AtUri =>
   `at://${repo}/${collectionNsid}/${rkey}`;
 const getType = (value: unknown) =>
   typeof value === "object" && value !== null ? (value as { $type?: unknown }).$type : undefined;
@@ -250,7 +251,7 @@ function toProjectFields(value: LexMap) {
 // The forms' starting values -------------------------------------------------
 
 /** A location record as the picker's chosen place, named as the index reads it. */
-async function getChosenPlace(uri: string | null): Promise<LocationChoice | null> {
+async function getChosenPlace(uri: AtUri | null): Promise<LocationChoice | null> {
   if (!uri) return null;
   const place = await getPlace(uri).catch((err) => {
     unstable_rethrow(err);
@@ -270,8 +271,13 @@ async function getChosenPlace(uri: string | null): Promise<LocationChoice | null
  * small worker pool and an overall time budget so a record with thousands of
  * contributor DIDs cannot trigger an unbounded fan-out of outbound lookups.
  */
-async function resolveContributorHandles(dids: string[]): Promise<Map<string, string | null>> {
-  const unique = [...new Set(dids.filter((did) => isDid(did)))].slice(0, MAX_CONTRIBUTOR_HANDLES);
+async function resolveContributorHandles(
+  identities: string[],
+): Promise<Map<string, string | null>> {
+  const unique = [...new Set(identities.filter((identity) => isDid(identity)))].slice(
+    0,
+    MAX_CONTRIBUTOR_HANDLES,
+  );
   const resolved = new Map<string, string | null>();
   if (unique.length === 0) return resolved;
 
@@ -304,10 +310,10 @@ export async function readActivityDraft(repo: ReadRepository, rkey: string) {
   const stored = await readActivity(repo, rkey);
   if (!stored) return null;
   const { fields, location, kept } = toActivityFields(stored.value);
-  const candidateDids = fields.contributors
+  const identities = fields.contributors
     .slice(0, MAX_CONTRIBUTOR_HANDLES)
     .map((row) => row.identity);
-  const handleByDid = await resolveContributorHandles(candidateDids);
+  const handleByDid = await resolveContributorHandles(identities);
   const contributors = fields.contributors.map((row) => {
     const handle = handleByDid.get(row.identity);
     return handle ? { ...row, identity: handle } : row;

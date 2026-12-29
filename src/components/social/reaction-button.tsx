@@ -30,6 +30,7 @@ import {
   queryKeys,
   type ReactionsBatchResponse,
 } from "@/lib/query-keys";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import type { ReactionEntry, ReactionKind, Reactions } from "@/lib/records/reactions";
 import { getSignInHref } from "@/lib/records/validate";
 
@@ -65,8 +66,8 @@ const UI = {
 /** Writes `entry` into every cached batch that holds `subject`, so other buttons on it agree. */
 function syncBatches(
   queryClient: QueryClient,
-  actor: string,
-  subject: string,
+  actor: Did,
+  subject: AtUri,
   kind: ReactionKind,
   entry: ReactionEntry,
 ) {
@@ -101,14 +102,14 @@ export function ReactionButton({
   onRetryLoad,
 }: {
   kind: ReactionKind;
-  subject: string;
+  subject: AtUri;
   /** Return path if a signed-out visitor clicks the button. */
   path?: string;
   /** Acting account DID, `null` when signed out, or `undefined` while still hydrating. */
-  actor: string | null | undefined;
+  actor: Did | null | undefined;
   initialCount: number;
   /** The acting account's own like or repost URI, or null. */
-  initialUri: string | null;
+  initialUri: AtUri | null;
   variant: "header" | "post";
   /** True when batch hydration failed, so clicking retries instead of staying stuck disabled. */
   loadFailed?: boolean;
@@ -125,7 +126,7 @@ export function ReactionButton({
   // server/batch props or actor switches automatically replace stale state.
   const [override, setOverride] = useState<{
     baseCount: number;
-    baseUri: string | null;
+    baseUri: AtUri | null;
     entry: ReactionEntry;
   } | null>(null);
   const committed: ReactionEntry =
@@ -133,10 +134,13 @@ export function ReactionButton({
       ? override.entry
       : { count: initialCount, uri: initialUri };
 
-  const [optimistic, setOptimistic] = useOptimistic(committed);
+  const [optimistic, setOptimistic] = useOptimistic({
+    count: committed.count,
+    on: committed.uri !== null,
+  });
   const [pending, startTransition] = useTransition();
 
-  const on = optimistic.uri !== null;
+  const { on } = optimistic;
   const hydrating = actor === undefined && !loadFailed;
 
   const toggle = () => {
@@ -155,9 +159,9 @@ export function ReactionButton({
     const baseCount = initialCount;
     const baseUri = initialUri;
     const adding = before.uri === null;
-    const next: ReactionEntry = {
+    const next = {
       count: Math.max(0, before.count + (adding ? 1 : -1)),
-      uri: adding ? "pending" : null,
+      on: adding,
     };
     const step = adding ? "add" : "remove";
     const lost = { ok: false, message: ui.lost[step] } as const;
@@ -170,7 +174,7 @@ export function ReactionButton({
             kind,
             repo: actor,
             subject,
-            uris: before.uri && before.uri !== "pending" ? [before.uri] : [],
+            uris: before.uri ? [before.uri] : [],
           }).catch(() => lost);
 
       if (!result.ok) {
@@ -267,8 +271,8 @@ export function ReactionButton({
 
 type ReactionScopeValue = {
   /** Resolves per-subject batch state so paginated batches don't appear hydrated early. */
-  stateOf: (subject: string) => {
-    actor: string | null | undefined;
+  stateOf: (subject: AtUri) => {
+    actor: Did | null | undefined;
     reactions: Reactions | undefined;
     loadFailed: boolean;
   };
@@ -289,7 +293,7 @@ export function ReactionScope({
   children,
   feed,
 }: {
-  subjects: string[];
+  subjects: AtUri[];
   children: ReactNode;
   feed?: FeedBatchData;
 }) {
@@ -298,7 +302,7 @@ export function ReactionScope({
     getReactionsBatchQueryOptions(batch, feed),
   );
   const stateOf = useCallback(
-    (subject: string) => {
+    (subject: AtUri) => {
       const result = resultOf(subject);
       if (!result) return { actor: undefined, reactions: undefined, loadFailed: false };
       if (result.data !== undefined) {
@@ -323,7 +327,7 @@ export function ReactionScope({
 }
 
 /** Compact Repost and Like buttons for a post inside a `<ReactionScope>` timeline or feed. */
-export function PostReactions({ subject }: { subject: string }) {
+export function PostReactions({ subject }: { subject: AtUri }) {
   const reactionScope = useContext(ReactionScopeContext);
   const state = reactionScope?.stateOf(subject);
   const button = (kind: ReactionKind) => (

@@ -1,7 +1,9 @@
 import { QueryClient } from "@tanstack/react-query";
 import { FIXED_NOW_ISO, FIXED_NOW_MS } from "@test/clock";
+import { buildMalformed } from "@test/malformed";
 import { describe, expect, it } from "vitest";
 import type { FeedEngagement, NetworkFeedEntry } from "@/lib/records/feed-grouping";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import {
   getCommentsBatchQueryOptions,
   getReactionsBatchQueryOptions,
@@ -11,14 +13,14 @@ import {
   toFeedBatchData,
 } from "./query-keys";
 
-const VIEWER = "did:plc:viewer";
-const OTHER = "did:plc:other";
-const SUBJ_A = "at://did:plc:author/org.hypercerts.collection/a";
-const SUBJ_B = "at://did:plc:author/org.hypercerts.collection/b";
-const SUBJ_C = "at://did:plc:author/org.hypercerts.collection/c";
+const VIEWER = "did:plc:viewer" as const;
+const OTHER = "did:plc:other" as const;
+const SUBJ_A = "at://did:plc:author/org.hypercerts.collection/a" as const;
+const SUBJ_B = "at://did:plc:author/org.hypercerts.collection/b" as const;
+const SUBJ_C = "at://did:plc:author/org.hypercerts.collection/c" as const;
 
 const ACTOR_CARD = {
-  did: "did:plc:author",
+  did: "did:plc:author" as const,
   handle: "author.certified.one",
   displayName: "Author",
   description: null,
@@ -26,7 +28,7 @@ const ACTOR_CARD = {
   isOrganization: false,
 };
 
-const engagement = (viewerDid: string, likes: number, comments: number): FeedEngagement => ({
+const engagement = (viewerDid: Did, likes: number, comments: number): FeedEngagement => ({
   viewerDid,
   reactions: {
     like: { count: likes, uri: null },
@@ -35,7 +37,7 @@ const engagement = (viewerDid: string, likes: number, comments: number): FeedEng
   comments,
 });
 
-const feedEntry = (uri: string, eng?: FeedEngagement): NetworkFeedEntry => ({
+const feedEntry = (uri: AtUri, eng?: FeedEngagement): NetworkFeedEntry => ({
   kind: "collection",
   uri,
   actor: ACTOR_CARD,
@@ -52,12 +54,12 @@ const feedEntry = (uri: string, eng?: FeedEngagement): NetworkFeedEntry => ({
 describe("splitNewSubjects", () => {
   it("deduplicates, drops seen and empty subjects, sorts, and chunks by batchSize", () => {
     const seen = new Set([SUBJ_B]);
-    const batches = splitNewSubjects([SUBJ_C, "", SUBJ_B, SUBJ_A, SUBJ_C], seen, 1);
+    const batches = splitNewSubjects([SUBJ_C, buildMalformed(""), SUBJ_B, SUBJ_A, SUBJ_C], seen, 1);
     expect(batches).toEqual([[SUBJ_A], [SUBJ_C]]);
   });
 
   it("returns an empty array when every subject was already seen", () => {
-    expect(splitNewSubjects([SUBJ_A, ""], new Set([SUBJ_A]))).toEqual([]);
+    expect(splitNewSubjects([SUBJ_A, buildMalformed("")], new Set([SUBJ_A]))).toEqual([]);
   });
 });
 

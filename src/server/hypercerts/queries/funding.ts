@@ -4,6 +4,7 @@ import "server-only";
 import { l } from "@atproto/lex";
 import { org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { callView } from "@/server/external/views-service";
 import { readPages } from "@/server/hypercerts/read-pages";
 import { createFallbackHandler } from "@/server/telemetry/soft-fail";
@@ -26,7 +27,7 @@ import {
   toReceipt,
 } from "../views";
 import { getActorCardsByDid } from "./actors";
-import { type AtUri, api, type Did, getRequestOptions, withHandles } from "./client";
+import { api, getRequestOptions, withHandles } from "./client";
 import { getRecordTitles } from "./record-titles";
 
 /**
@@ -34,7 +35,7 @@ import { getRecordTitles } from "./record-titles";
  * written by it, as the platform that processed the payments does (staging's
  * "Confirmed by"; the API filters by author, not by `via`).
  */
-export type ReceiptFilter = { to: string } | { from: string } | { for: string } | { by: string };
+export type ReceiptFilter = { to: Did } | { from: Did } | { for: AtUri } | { by: Did };
 
 export type ReceiptRow = Receipt & {
   fromActor: ActorCard | null;
@@ -56,7 +57,7 @@ const CONFIRMATION_BUDGET_MS = 12_000;
 
 /** Pages through counterparty confirmation receipts matching `params`. */
 export async function fetchCounterpartyConfirmations(
-  params: { to?: string[]; forUris?: AtUri[]; from?: string[]; authors: Did[] },
+  params: { to?: Did[]; forUris?: AtUri[]; from?: Did[]; authors: Did[] },
   filter: (receipt: Receipt) => boolean,
 ): Promise<{ receipts: Receipt[]; capped: boolean; unavailable: boolean }> {
   try {
@@ -85,8 +86,8 @@ export async function fetchCounterpartyConfirmations(
 }
 
 async function fetchSenderConfirmations(
-  filter: { to: string } | { for: string },
-  recipientDid: string,
+  filter: { to: Did } | { for: AtUri },
+  recipientDid: Did,
   recipientReceipts: readonly Receipt[],
 ): Promise<{ receipts: Receipt[]; capped: boolean; unavailable: boolean }> {
   const allSenderDids = [
@@ -97,7 +98,7 @@ async function fetchSenderConfirmations(
         receipt.from.kind === "account" &&
         receipt.from.did !== recipientDid &&
         !isTrustedFundingPlatform(receipt.from.did)
-          ? [receipt.from.did as Did]
+          ? [receipt.from.did]
           : [],
       ),
     ),
@@ -107,7 +108,7 @@ async function fetchSenderConfirmations(
   const sendersCapped = allSenderDids.length > MAX_CONFIRMATION_SENDERS;
   const senderDids = allSenderDids.slice(0, MAX_CONFIRMATION_SENDERS);
   const senderDidSet = new Set<string>(senderDids);
-  const target = "to" in filter ? { to: [filter.to] } : { forUris: [filter.for as AtUri] };
+  const target = "to" in filter ? { to: [filter.to] } : { forUris: [filter.for] };
 
   const result = await fetchCounterpartyConfirmations(
     { ...target, authors: senderDids },
@@ -127,9 +128,9 @@ function toReceiptParams(filter: ReceiptFilter) {
   if ("to" in filter) return { to: [filter.to], authors: getTrustedFundingAuthors(filter.to) };
   if ("from" in filter)
     return { from: [filter.from], authors: getTrustedFundingAuthors(filter.from) };
-  if ("by" in filter) return { authors: [filter.by as Did] };
+  if ("by" in filter) return { authors: [filter.by] };
   return {
-    forUris: [filter.for as AtUri],
+    forUris: [filter.for],
     authors: getTrustedFundingAuthors(getDidFromUri(filter.for)),
   };
 }
@@ -186,8 +187,8 @@ export async function getReceipts(
   }
 
   // Every account named, and every project or activity funded: batched.
-  const dids = new Set<string>();
-  const forUris: string[] = [];
+  const dids = new Set<Did>();
+  const forUris: AtUri[] = [];
   for (const { receipt } of receipts) {
     for (const page of [receipt.from, receipt.to]) if (page.kind === "account") dids.add(page.did);
     if (receipt.forUri) forUris.push(receipt.forUri);
@@ -316,6 +317,6 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
 }
 
 /** Reuse the summary for funding tab metadata even for unpriced receipts. */
-export async function hasFunding(filter: { to: string } | { from: string }): Promise<boolean> {
+export async function hasFunding(filter: { to: Did } | { from: Did }): Promise<boolean> {
   return (await getFundingSummary(filter)).hasReceipts;
 }

@@ -17,6 +17,7 @@ import { IntentLink } from "@/components/ui/intent-link";
 import { type ProjectsViewMode, WorkLanesToolbar } from "@/components/workspace/work-lanes-toolbar";
 import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 import { getProjectHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import type { ProjectOwner, ProjectRole, WorkspaceScope } from "@/server/hypercerts/queries";
 import type { ProjectCard } from "@/server/hypercerts/views";
 
@@ -62,11 +63,11 @@ function hasRoleInScope(
   return entry.personal || entry.group;
 }
 
-function getOwnerDisplayName(owner: ProjectOwner, selfDid?: string): string {
+function getOwnerDisplayName(owner: ProjectOwner, selfDid?: Did): string {
   return selfDid && owner.did === selfDid ? "You" : owner.name;
 }
 
-function getOwnerSortLabel(owner: ProjectOwner | null, selfDid?: string): string {
+function getOwnerSortLabel(owner: ProjectOwner | null, selfDid?: Did): string {
   return owner ? getOwnerDisplayName(owner, selfDid) : "";
 }
 
@@ -113,7 +114,7 @@ function SortIcon({
 }
 
 type WorkProjectsViewProps = {
-  did: string;
+  did: Did;
   lanes: ProjectLane[];
   hasGroups: boolean;
   truncatedNote: string | null;

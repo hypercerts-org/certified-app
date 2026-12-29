@@ -6,21 +6,18 @@
 import { isAtprotoDid } from "@atproto/did";
 import { l } from "@atproto/lex";
 import { getActorSegment } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import { decodeOrNull, isRkey } from "@/lib/records/validate";
 
-export type ParsedAtUri =
-  | {
-      kind: "profile" | "projects" | "badges-issued" | "following" | "funding" | "evaluations";
-      authority: string;
-      authorityKind: "did" | "handle";
-    }
-  | {
-      kind: "activity" | "collection" | "badge" | "receipt";
-      authority: string;
-      authorityKind: "did" | "handle";
-      collection: string;
-      rkey: string;
-    };
+/** Who the address names: an account by its DID, or by its handle in lower case. */
+type Authority =
+  { authorityKind: "did"; authority: Did } | { authorityKind: "handle"; authority: string };
+
+export type ParsedAtUri = Authority &
+  (
+    | { kind: "profile" | "projects" | "badges-issued" | "following" | "funding" | "evaluations" }
+    | { kind: "activity" | "collection" | "badge" | "receipt"; collection: string; rkey: string }
+  );
 
 const PROFILE_COLLECTIONS = new Set([
   "app.certified.actor.profile",
@@ -42,7 +39,7 @@ const COLLECTION_TABS = new Map<
   ["org.hypercerts.context.evaluation", "evaluations"],
 ]);
 
-function isPublicAtprotoDid(value: string): boolean {
+function isPublicAtprotoDid(value: string): value is Did {
   if (!isAtprotoDid(value)) return false;
   const lower = value.toLowerCase();
   return lower !== "did:web:localhost" && !lower.startsWith("did:web:localhost%3a");
@@ -70,45 +67,43 @@ export function parseAtUriPath(pathname: string): ParsedAtUri | null {
   if (parts.length > 3) return null;
 
   const [rawAuthority, collection, rkey] = parts;
-  const authorityKind: "did" | "handle" | null = isPublicAtprotoDid(rawAuthority)
-    ? "did"
+  const authority: Authority | null = isPublicAtprotoDid(rawAuthority)
+    ? { authorityKind: "did", authority: rawAuthority }
     : l.isHandleString(rawAuthority)
-      ? "handle"
+      ? { authorityKind: "handle", authority: rawAuthority.toLowerCase() }
       : null;
-  if (!authorityKind) return null;
-
-  const authority = authorityKind === "handle" ? rawAuthority.toLowerCase() : rawAuthority;
+  if (!authority) return null;
 
   if (!collection) {
-    return { kind: "profile", authority, authorityKind };
+    return { kind: "profile", ...authority };
   }
 
   if (PROFILE_COLLECTIONS.has(collection)) {
     if (rkey && !isRkey(rkey)) return null;
-    return { kind: "profile", authority, authorityKind };
+    return { kind: "profile", ...authority };
   }
 
   if (!rkey) {
     const tab = COLLECTION_TABS.get(collection);
-    return tab ? { kind: tab, authority, authorityKind } : null;
+    return tab ? { kind: tab, ...authority } : null;
   }
 
   if (!isRkey(rkey)) return null;
 
   if (collection === "org.hypercerts.claim.activity") {
-    return { kind: "activity", authority, authorityKind, collection, rkey };
+    return { kind: "activity", ...authority, collection, rkey };
   }
   if (collection === "org.hypercerts.collection") {
-    return { kind: "collection", authority, authorityKind, collection, rkey };
+    return { kind: "collection", ...authority, collection, rkey };
   }
   if (collection === "app.certified.badge.definition") {
-    return { kind: "badge", authority, authorityKind, collection, rkey };
+    return { kind: "badge", ...authority, collection, rkey };
   }
   if (collection === "org.hypercerts.funding.receipt") {
-    return { kind: "receipt", authority, authorityKind, collection, rkey };
+    return { kind: "receipt", ...authority, collection, rkey };
   }
   if (collection === "org.hypercerts.context.evaluation") {
-    return { kind: "evaluations", authority, authorityKind };
+    return { kind: "evaluations", ...authority };
   }
 
   return null;

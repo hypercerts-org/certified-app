@@ -1,6 +1,5 @@
 // /[actor]/workspace: the workspace's Overview.
 
-import type { l } from "@atproto/lex";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
@@ -12,6 +11,7 @@ import {
   OverviewSkeleton,
   WorkspaceOverview,
 } from "@/components/workspace/workspace-overview";
+import type { Did } from "@/lib/records/identifiers";
 import { getUser, SessionUnavailableError } from "@/server/auth/dal";
 import { getGroupMembers, getMemberships } from "@/server/groups/memberships";
 import { getOrganizations, withActorCards } from "@/server/groups/organizations";
@@ -24,7 +24,7 @@ export const metadata: Metadata = { title: "Workspace", robots: { index: false }
  * (memberships.ts). Memberships that can't be read are said to be so, not
  * shown as "none".
  */
-async function YourOrganizations({ did }: { did: string }) {
+async function YourOrganizations({ did }: { did: Did }) {
   let memberships: Awaited<ReturnType<typeof getMemberships>>;
   try {
     memberships = await getMemberships();
@@ -42,11 +42,11 @@ async function YourOrganizations({ did }: { did: string }) {
 }
 
 /** An organization's members from CGS (cached per session/Valkey). */
-async function GroupMembers({ did }: { did: string }) {
+async function GroupMembers({ did }: { did: Did }) {
   try {
     const user = await getUser();
     if (!user) return null;
-    const raw = await getGroupMembers(did as l.DidString);
+    const raw = await getGroupMembers(did);
     if (!raw) return null;
     if (raw === "expired") {
       return <GroupMembersSection groupDid={did} members="expired" />;
