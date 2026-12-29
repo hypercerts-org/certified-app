@@ -38,7 +38,7 @@
   --lp-dot-indigo: #4f5fc2;
 
   --lp-radius-panel: 22px;
-  --lp-radius-card: 16px;
+  --lp-radius-card: 12px;
   --lp-radius-tag: 6px;
   --lp-gutter: 8px;
   --lp-pad: clamp(22px, 4.4vw, 60px);
@@ -543,7 +543,7 @@
   justify-content: space-between;
   gap: 16px;
   padding: 0 10px 0 18px;
-  border-radius: 18px;
+  border-radius: var(--lp-radius-card);
   background: transparent;
   transition:
     background-color 360ms var(--lp-ease-soft),
@@ -768,7 +768,7 @@
 .lp-passport {
   position: relative;
   z-index: 2;
-  border-radius: 20px;
+  border-radius: var(--lp-radius-card);
   padding: 22px 24px 24px;
   background: linear-gradient(145deg, rgb(255 255 255 / 0.16) 0%, rgb(10 32 42 / 0.62) 100%);
   backdrop-filter: blur(18px);
@@ -889,7 +889,7 @@
 }
 
 .lp-passport__app {
-  border-radius: 14px;
+  border-radius: var(--lp-radius-card);
   padding: 13px 14px 12px;
   background: rgb(255 255 255 / 0.94);
   color: #121211;

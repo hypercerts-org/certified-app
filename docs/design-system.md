@@ -160,8 +160,7 @@ the cover and avatar palettes, which are tokens too.
 | Token                 | Value | Use                                                                |
 | --------------------- | ----- | ------------------------------------------------------------------ |
 | `--hc-radius-shell`   | 22px  | The app's white sheet                                              |
-| `--hc-radius-card`    | 16px  | Cards, panels, empty states                                        |
-| `--hc-radius-control` | 12px  | Buttons, fields, switcher tracks                                   |
+| `--hc-radius-control` | 12px  | Everything with a corner: cards, panels, popups, buttons, fields   |
 | `--radius-nested`     | 9px   | An option inside a switcher track (track minus padding and border) |
 | `--hc-radius-tag`     | 6px   | Tags                                                               |
 | `--hc-radius-chip`    | full  | Chips and pills standing on their own                              |

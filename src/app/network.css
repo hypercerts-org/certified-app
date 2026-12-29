@@ -748,7 +748,7 @@
   gap: var(--space-2) var(--space-3);
   padding: var(--space-2) var(--space-3);
   border: 1px solid color-mix(in srgb, var(--accent-mineral) 28%, var(--hc-line-hairline));
-  border-radius: var(--hc-radius-card);
+  border-radius: var(--hc-radius-control);
   background: var(--hc-surface-panel);
 }
 
@@ -1158,7 +1158,7 @@
 }
 
 .network-explorer[data-mobile-fullscreen="true"] .projects-map-control-group {
-  border-radius: var(--hc-radius-card);
+  border-radius: var(--hc-radius-control);
 }
 
 .network-explorer[data-mobile-fullscreen="true"]:has(.network-mobile-sheet)
@@ -1349,7 +1349,7 @@
   justify-content: space-between;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--hc-radius-card);
+  border-radius: var(--hc-radius-control);
 }
 
 /* Compact Apple Maps-style peek card for tapped node/connection */
@@ -1362,7 +1362,7 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-3);
-  border-radius: var(--hc-radius-shell);
+  border-radius: var(--hc-radius-control);
   animation: dock-popover-in var(--motion-base) var(--hc-motion-ease);
 }
 
@@ -1463,7 +1463,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border-radius: var(--hc-radius-shell);
+  border-radius: var(--hc-radius-control);
   animation: dock-popover-in var(--motion-base) var(--hc-motion-ease);
 }
 
