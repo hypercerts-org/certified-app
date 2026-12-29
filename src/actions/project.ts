@@ -131,15 +131,16 @@ export async function publishProject(
   repo: string,
   draft: ProjectDraft,
 ): Promise<PublishProjectResult> {
-  if (!parseInput(PUBLISH_INPUT, { repo, draft })) return buildFailure("invalid", PUBLISH_MESSAGES);
+  const checked = parseInput(PUBLISH_INPUT, { repo, draft });
+  if (!checked) return buildFailure("invalid", PUBLISH_MESSAGES);
 
   try {
-    const access = await authorizeWrite(repo, "member");
+    const access = await authorizeWrite(checked.repo, "member");
     if (!access.ok) return buildFailure(access.reason, PUBLISH_MESSAGES);
     const { session } = access;
 
     const context = await getSdkContext(session);
-    const writeOptions = getWriteOptions(session, repo);
+    const writeOptions = getWriteOptions(session, checked.repo);
     const newProject = toNewProject(draft);
     const created = await createProject(context, newProject, writeOptions);
 
@@ -177,10 +178,11 @@ export async function updateProject(
   draft: ProjectDraft,
   keptDescription: boolean,
 ): Promise<PublishProjectResult> {
-  if (!parseInput(UPDATE_INPUT, { uri, expectedCid, draft, keptDescription })) {
+  const checked = parseInput(UPDATE_INPUT, { uri, expectedCid, draft, keptDescription });
+  if (!checked) {
     return buildFailure("invalid", EDIT_MESSAGES);
   }
-  const repo = getDidFromUri(uri);
+  const repo = getDidFromUri(checked.uri);
 
   const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
   try {
@@ -231,10 +233,11 @@ export async function updateProject(
 
 /** Deletes the project at `uri` (`org.hypercerts.collection` with `type: "project"`). */
 export async function deleteProject(uri: string): Promise<DeleteProjectResult> {
-  if (!parseInput(DELETE_INPUT, { uri })) {
+  const checked = parseInput(DELETE_INPUT, { uri });
+  if (!checked) {
     return buildFailure("invalid", DELETE_MESSAGES);
   }
-  const repo = getDidFromUri(uri);
+  const repo = getDidFromUri(checked.uri);
 
   try {
     const access = await authorizeWrite(repo, "editor");

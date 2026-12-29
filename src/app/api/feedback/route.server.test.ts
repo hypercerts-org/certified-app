@@ -1,11 +1,12 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AccountEmailInfo } from "@/server/auth/account-email";
 import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 
 const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   getOAuthSession: vi.fn(),
-  callOAuthPds: vi.fn(),
+  getAccountEmail: vi.fn<() => Promise<AccountEmailInfo | null>>(),
   countInWindow: vi.fn(),
   logError: vi.fn(),
 }));
@@ -19,8 +20,8 @@ vi.mock("@/server/auth/dal", () => ({
   getOAuthSession: mocks.getOAuthSession,
   SessionUnavailableError: class SessionUnavailableError extends Error {},
 }));
-vi.mock("@/server/auth/elevated-session", () => ({
-  callOAuthPds: mocks.callOAuthPds,
+vi.mock("@/server/auth/account-email", () => ({
+  getAccountEmail: mocks.getAccountEmail,
 }));
 vi.mock("@/server/valkey", () => ({ countInWindow: mocks.countInWindow }));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
@@ -232,11 +233,14 @@ describe("GET /api/feedback", () => {
     });
   }
 
-  it("prefills email only when the PDS reports emailConfirmed === true", async () => {
+  it("prefills email only when the account email is confirmed", async () => {
     mocks.getOAuthSession.mockResolvedValueOnce({ did: userDid });
-    mocks.callOAuthPds.mockResolvedValueOnce(
-      Response.json({ email: "alice@example.org", emailConfirmed: true }),
-    );
+    mocks.getAccountEmail.mockResolvedValueOnce({
+      email: "alice@example.org",
+      confirmed: true,
+      trustedPds: true,
+      handle: "alice.certified.one",
+    });
 
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(200);
@@ -244,15 +248,18 @@ describe("GET /api/feedback", () => {
     expect(await res.json()).toEqual({ email: "alice@example.org" });
   });
 
-  it("does not prefill email when emailConfirmed is absent or false", async () => {
+  it("does not prefill email when unconfirmed or unavailable", async () => {
     mocks.getOAuthSession.mockResolvedValueOnce({ did: userDid });
-    mocks.callOAuthPds.mockResolvedValueOnce(Response.json({ email: "alice@example.org" }));
+    mocks.getAccountEmail.mockResolvedValueOnce({
+      email: "alice@example.org",
+      confirmed: false,
+      trustedPds: true,
+      handle: null,
+    });
     expect(await (await GET(makeGetRequest())).json()).toEqual({ email: null });
 
     mocks.getOAuthSession.mockResolvedValueOnce({ did: userDid });
-    mocks.callOAuthPds.mockResolvedValueOnce(
-      Response.json({ email: "alice@example.org", emailConfirmed: false }),
-    );
+    mocks.getAccountEmail.mockResolvedValueOnce(null);
     expect(await (await GET(makeGetRequest())).json()).toEqual({ email: null });
   });
 });

@@ -39,14 +39,15 @@ export async function uploadDocumentImage(
   repo: string,
   file: File,
 ): Promise<{ ok: true; blob: LeafletBlobRef } | ActionFailed> {
-  if (!parseInput(UPLOAD_INPUT, { repo, file })) return buildFailure("invalid", MESSAGES);
+  const checked = parseInput(UPLOAD_INPUT, { repo, file });
+  if (!checked) return buildFailure("invalid", MESSAGES);
   try {
-    const access = await authorizeWrite(repo, "member");
+    const access = await authorizeWrite(checked.repo, "member");
     if (!access.ok) return buildFailure(access.reason, MESSAGES);
     const { session } = access;
 
     const context = await getSdkContext(session);
-    const writeOptions = getWriteOptions(session, repo);
+    const writeOptions = getWriteOptions(session, checked.repo);
     const { ref, mimeType, size } = await uploadBlob(context, file, writeOptions);
     return { ok: true, blob: { $type: "blob", ref: { $link: ref.toString() }, mimeType, size } };
   } catch (err) {

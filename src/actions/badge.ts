@@ -140,23 +140,27 @@ export async function respondToBadge(
     response: "accepted" | "rejected";
   },
 ): Promise<RespondBadgeResult> {
-  if (!parseInput(RESPOND_INPUT, { repo, ...input }))
-    return buildFailure("invalid", MESSAGES.respond);
-  const { awardUri, badgeUri, response } = input;
+  const checked = parseInput(RESPOND_INPUT, { ...input, repo });
+  if (!checked) return buildFailure("invalid", MESSAGES.respond);
+  const { awardUri, badgeUri, response } = checked;
 
   try {
-    const access = await authorizeWrite(repo, "member");
+    const access = await authorizeWrite(checked.repo, "member");
     if (!access.ok) return buildFailure(access.reason, MESSAGES.respond);
     const { session } = access;
 
     const context = await getSdkContext(session);
-    const writeOptions = getWriteOptions(session, repo);
+    const writeOptions = getWriteOptions(session, checked.repo);
     await respondToBadgeAward(context, { award: { uri: awardUri }, response }, writeOptions);
-    const expired = [tags.badges(repo), tags.endorsements(repo), tags.feed(repo)];
+    const expired = [
+      tags.badges(checked.repo),
+      tags.endorsements(checked.repo),
+      tags.feed(checked.repo),
+    ];
     if (badgeUri) {
       expired.push(tags.badge(badgeUri));
       const owner = getDidFromUri(badgeUri);
-      if (owner !== repo) expired.push(tags.badges(owner));
+      if (owner !== checked.repo) expired.push(tags.badges(owner));
     }
     const indexed = await waitAndExpire(
       async () => (await getIndexedBadgeAwardResponse(awardUri)) === response,
@@ -173,10 +177,11 @@ export async function respondToBadge(
 
 /** Creates a new `app.certified.badge.definition` in `repo`. */
 export async function createBadge(repo: string, badge: NewBadge): Promise<CreateBadgeResult> {
-  if (!parseInput(CREATE_INPUT, { repo, badge })) return buildFailure("invalid", MESSAGES.create);
+  const checked = parseInput(CREATE_INPUT, { repo, badge });
+  if (!checked) return buildFailure("invalid", MESSAGES.create);
 
   try {
-    const access = await authorizeWrite(repo, "member");
+    const access = await authorizeWrite(checked.repo, "member");
     if (!access.ok) return buildFailure(access.reason, MESSAGES.create);
     const { session } = access;
 
@@ -191,7 +196,7 @@ export async function createBadge(repo: string, badge: NewBadge): Promise<Create
     }
 
     const context = await getSdkContext(session);
-    const writeOptions = getWriteOptions(session, repo);
+    const writeOptions = getWriteOptions(session, checked.repo);
     const newBadge: BadgeDefinitionInput = {
       title: badge.title.trim(),
       badgeType: badge.badgeType.trim(),
@@ -276,12 +281,13 @@ export async function awardBadgeToSubjects(
   repo: string,
   awards: NewAwards,
 ): Promise<BatchAwardBadgeResult> {
-  if (!parseInput(AWARD_INPUT, { repo, awards })) return buildFailure("invalid", MESSAGES.award);
+  const checked = parseInput(AWARD_INPUT, { repo, awards });
+  if (!checked) return buildFailure("invalid", MESSAGES.award);
   const { definitionUri, subjects, validUntil } = awards;
 
   const createdAwards: CreatedAward[] = [];
   try {
-    const access = await authorizeWrite(repo, "member");
+    const access = await authorizeWrite(checked.repo, "member");
     if (!access.ok) return buildFailure(access.reason, MESSAGES.award);
     const { session } = access;
 
@@ -307,7 +313,7 @@ export async function awardBadgeToSubjects(
     }
 
     const context = await getSdkContext(session);
-    const writeOptions = getWriteOptions(session, repo);
+    const writeOptions = getWriteOptions(session, checked.repo);
     for (const subject of targets.values()) {
       const newAward: AwardBadgeInput = {
         definition: { uri: definitionUri },

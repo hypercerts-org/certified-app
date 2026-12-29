@@ -22,14 +22,19 @@ export const atUri = l.custom(
   (value): value is string => isText(value) && isAtUri(value),
   "AT-URI",
 );
+const isRecordUri = (
+  value: unknown,
+  collection: string,
+): value is `at://${l.DidString}/${string}/${string}` =>
+  isText(value) &&
+  isAtUri(value) &&
+  isDid(getDidFromUri(value)) &&
+  getCollectionFromUri(value) === collection;
+
 /** The AT-URI of a `collection` record in an account's repository: what an edit or a delete is for. */
 export const createRecordUriSchema = (collection: string) =>
   l.custom(
-    (value): value is string =>
-      isText(value) &&
-      isAtUri(value) &&
-      isDid(getDidFromUri(value)) &&
-      getCollectionFromUri(value) === collection,
+    (value): value is `at://${l.DidString}/${string}/${string}` => isRecordUri(value, collection),
     `AT-URI of a ${collection} record`,
   );
 export const rkey = l.custom((value): value is string => isText(value) && isRkey(value), "rkey");
@@ -62,7 +67,10 @@ export const location = l.nullable(
   l.discriminatedUnion("kind", [
     l.object({
       kind: l.literal("saved"),
-      uri: createRecordUriSchema("app.certified.location"),
+      uri: l.custom(
+        (value): value is string => isRecordUri(value, "app.certified.location"),
+        "AT-URI of a app.certified.location record",
+      ),
       name: text,
       point: l.nullable(point),
     }),

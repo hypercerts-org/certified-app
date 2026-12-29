@@ -99,7 +99,7 @@ async function fetchPortfolio(actors: string[]) {
       }
       return { items: result.projects, cursor: result.cursor };
     },
-    { pages: 100 },
+    { pages: 100, onLimit: "return-truncated" },
   );
 
   const groups = new Set(actors.slice(1));

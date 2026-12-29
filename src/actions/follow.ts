@@ -21,6 +21,7 @@ import { tags } from "@/server/hypercerts/cache";
 import { getIndexedEntityFollow, getIndexedFollow } from "@/server/hypercerts/queries";
 import { type FollowRef, getCollectionFromUri, getDidFromUri } from "@/server/hypercerts/views";
 import { did, knownUris, parseInput, text } from "@/server/hypercerts/write/action-input";
+import { findIndexed } from "@/server/hypercerts/write/index-lookup";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import { getSdkContext, getWriteFailure, getWriteOptions } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
@@ -30,7 +31,6 @@ import {
   buildFailure,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
-import { logError } from "@/server/telemetry/log";
 
 type Action = "follow" | "unfollow";
 type Kind = "account" | "project";
@@ -133,14 +133,14 @@ export async function follow(input: { repo: string; subject: string }): Promise<
     if (!access.ok) return buildFailure(access.reason, problems, asOrganization);
     const { session } = access;
     const writeOptions = getWriteOptions(session, actor);
-    let existing: FollowRef | null;
-    try {
-      existing = await how.getFollow(actor, target);
-    } catch (err) {
-      logError("[follow] index check failed", err, { actor, target });
+    const existing = await findIndexed(
+      () => how.getFollow(actor, target),
+      "[follow] index check failed",
+      { actor, target },
+    );
+    if (existing.status === "unavailable")
       return buildFailure("unavailable", problems, asOrganization);
-    }
-    if (existing) return { ok: true, follow: existing, indexed: true };
+    if (existing.status === "found") return { ok: true, follow: existing.value, indexed: true };
     const context = await getSdkContext(session);
     const made = await how.create(context, target, writeOptions);
     const indexed = await waitAndExpire(
@@ -179,15 +179,18 @@ export async function unfollow(input: {
     const writeOptions = getWriteOptions(session, actor);
     const known = parseInput(knownUris, input.uris);
     if (!known) return buildFailure("invalid", problems);
-    let shown: FollowRef | null = null;
-    try {
-      shown = await how.getFollow(actor, target);
-    } catch (err) {
-      logError("[unfollow] index check failed", err, { actor, target });
+    const shown = await findIndexed(
+      () => how.getFollow(actor, target),
+      "[unfollow] index check failed",
+      { actor, target },
+    );
+    if (shown.status === "unavailable" && known.length === 0) {
       // Without a known follow there is nothing to delete, and "done" would be untrue.
-      if (known.length === 0) return buildFailure("unavailable", problems, asOrganization);
+      return buildFailure("unavailable", problems, asOrganization);
     }
-    const removed = [...new Set([...known, ...(shown ? [shown.uri] : [])])];
+    const removed = [
+      ...new Set([...known, ...(shown.status === "found" ? [shown.value.uri] : [])]),
+    ];
     const context = await getSdkContext(session);
     // One at a time: each is its own write, and a failure stops the rest.
     for (const uri of removed) await how.remove(context, uri, writeOptions);

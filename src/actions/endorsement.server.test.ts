@@ -1,6 +1,7 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ReadPagesTruncatedError } from "@/server/hypercerts/read-pages";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
@@ -182,6 +183,16 @@ describe("endorse", () => {
 });
 
 describe("unendorse", () => {
+  it("refuses a partial revocation when a scan stalls even with a known award", async () => {
+    mocks.getIndexedEndorsements.mockRejectedValueOnce(new ReadPagesTruncatedError("cursor", 2, 1));
+    const known = `at://${USER}/app.certified.badge.award/known1`;
+    expect(await unendorse({ repo: USER, subject: SUBJECT, uris: [known] })).toMatchObject({
+      ok: false,
+      reason: "unavailable",
+    });
+    expect(mocks.deleteBadgeAward).not.toHaveBeenCalled();
+  });
+
   it("deletes both client-known and indexed awards and expires endorsement tags", async () => {
     const knownUri = `at://${USER}/app.certified.badge.award/known1`;
     const indexedUri = `at://${USER}/app.certified.badge.award/indexed2`;

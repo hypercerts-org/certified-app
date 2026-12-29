@@ -4,6 +4,7 @@
 // memberships.ts).
 import "server-only";
 
+import type { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { getOAuthSession } from "@/server/auth/dal";
 import { canEdit, isMember } from "@/server/groups/cgs-members";
@@ -35,7 +36,7 @@ type WriteAccess =
  * limits its scans itself.
  */
 export async function authorizeWrite(
-  repo: string,
+  repo: l.DidString,
   gate: WriteGate,
   { rateLimited = true }: { rateLimited?: boolean } = {},
 ): Promise<WriteAccess> {

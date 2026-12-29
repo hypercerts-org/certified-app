@@ -6,6 +6,7 @@ import {
   toFeedBatchData,
 } from "@/lib/query-keys";
 import { groupNetworkFeed } from "@/lib/records/feed-grouping";
+import { signImageProxyUrl } from "@/server/external/image-proxy";
 import { tags } from "@/server/hypercerts/cache";
 
 const mocks = vi.hoisted(() => ({
@@ -89,6 +90,8 @@ const groupView = (fields: Record<string, unknown>) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.unstubAllEnvs();
+  vi.stubEnv("IMAGE_PROXY_SECRET", "views-service-test-secret-32byte");
   mocks.getHandle.mockImplementation(async (did) =>
     did === AUTHOR ? "author.certified.one" : null,
   );
@@ -426,12 +429,12 @@ describe("getNetworkFeed", () => {
       summary: "Planted 1000 native trees",
       meta: "1 Jun 2026 – 30 Jun 2026 · 2 locations",
       dateLabel: "1 Jul 2026",
-      imageUrl: "https://cdn.example/cert.jpg",
+      imageUrl: signImageProxyUrl("https://cdn.example/cert.jpg"),
       actor: {
         did: AUTHOR,
         handle: "author.certified.one",
         displayName: "Forest Org",
-        avatarUrl: "https://cdn.example/forest.jpg",
+        avatarUrl: signImageProxyUrl("https://cdn.example/forest.jpg"),
         isOrganization: true,
       },
     });
@@ -442,7 +445,7 @@ describe("getNetworkFeed", () => {
       summary: "Local seed collection",
       meta: "1 activity",
       dateLabel: "1 Jul 2026",
-      imageUrl: "https://cdn.example/collection.jpg",
+      imageUrl: signImageProxyUrl("https://cdn.example/collection.jpg"),
     });
     expect(page.items[2]).toMatchObject({
       kind: "project-with-cert",
@@ -450,13 +453,13 @@ describe("getNetworkFeed", () => {
       title: "Mangrove Restore",
       summary: "Coastal restoration",
       meta: "3 activities",
-      imageUrl: "https://cdn.example/mangrove.jpg",
+      imageUrl: signImageProxyUrl("https://cdn.example/mangrove.jpg"),
     });
     expect(page.items[3]).toMatchObject({
       kind: "update",
       title: "Month 1 report",
       summary: "90% survival rate",
-      imageUrl: "https://cdn.example/update.jpg",
+      imageUrl: signImageProxyUrl("https://cdn.example/update.jpg"),
       target: { title: "Tree Planting", href: `/${AUTHOR}/activity/act1` },
       dateLabel: "2 Jul 2026",
     });
@@ -744,7 +747,7 @@ describe("getNetworkFeed", () => {
       title: "Bare Activity",
       summary: "Basic summary",
       meta: null,
-      imageUrl: "https://cdn.example/bare.jpg",
+      imageUrl: signImageProxyUrl("https://cdn.example/bare.jpg"),
       actor: {
         did: AUTHOR,
         handle: null,
@@ -758,13 +761,13 @@ describe("getNetworkFeed", () => {
       title: "Bare Collection",
       summary: "Basic project",
       meta: null,
-      imageUrl: "https://cdn.example/bare-collection.jpg",
+      imageUrl: signImageProxyUrl("https://cdn.example/bare-collection.jpg"),
     });
     expect(page.items[2]).toMatchObject({
       kind: "update",
       title: "Bare Update",
       summary: "Basic update",
-      imageUrl: "https://cdn.example/bare-update.jpg",
+      imageUrl: signImageProxyUrl("https://cdn.example/bare-update.jpg"),
       target: { title: "Bare Activity", href: `/${AUTHOR}/activity/act1` },
     });
   });
@@ -828,10 +831,52 @@ describe("getNetworkFeed", () => {
 
     const page = await getNetworkFeed({ viewerDid: VIEWER });
     expect(page.items.map((entry) => entry.actor.avatarUrl)).toEqual([
-      "https://views.example/ready-avatar.jpg",
-      "https://cdn.example/legacy-avatar.jpg",
+      signImageProxyUrl("https://views.example/ready-avatar.jpg"),
+      signImageProxyUrl("https://cdn.example/legacy-avatar.jpg"),
       null,
       null,
+    ]);
+  });
+
+  it("passes Bluesky CDN URLs through directly and fails closed on third-party URLs when IMAGE_PROXY_SECRET is unset", async () => {
+    const bskyAvatar = `https://cdn.bsky.app/img/avatar/plain/${AUTHOR}/${IMG_CID}@jpeg`;
+    const bskyCard = `https://cdn.bsky.app/img/feed_thumbnail/plain/${AUTHOR}/${OTHER_CID}@jpeg`;
+    vi.stubEnv("IMAGE_PROXY_SECRET", "");
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        feed: [
+          itemView({
+            uri: CERT_URI,
+            kind: "cert",
+            actor: accountRef(AUTHOR),
+            sortAt: "2026-07-01T10:00:00.000Z",
+          }),
+          itemView({
+            uri: COLLECTION_URI,
+            kind: "collection",
+            actor: accountRef(SUBJECT),
+            sortAt: "2026-07-01T11:00:00.000Z",
+          }),
+        ],
+        actors: [
+          { did: AUTHOR, avatarUrl: bskyAvatar },
+          { did: SUBJECT, avatarUrl: "https://tracker.example/avatar.png" },
+        ],
+        records: [
+          { uri: CERT_URI, title: "CDN Cert", imageUrl: bskyCard },
+          {
+            uri: COLLECTION_URI,
+            title: "External Project",
+            imageUrl: "https://tracker.example/p.png",
+          },
+        ],
+      }),
+    );
+
+    const page = await getNetworkFeed({ viewerDid: VIEWER });
+    expect(page.items).toMatchObject([
+      { kind: "cert", imageUrl: bskyCard, actor: { avatarUrl: bskyAvatar } },
+      { kind: "collection", imageUrl: null, actor: { avatarUrl: null } },
     ]);
   });
 
@@ -912,10 +957,13 @@ describe("getNetworkFeed", () => {
 
     const page = await getNetworkFeed({ viewerDid: VIEWER });
     expect(page.items).toMatchObject([
-      { kind: "cert", imageUrl: "https://views.example/cert.jpg" },
-      { kind: "project-with-cert", imageUrl: "https://views.example/project.jpg" },
-      { kind: "update", imageUrl: "https://views.example/update.jpg" },
-      { kind: "cert", imageUrl: "https://views.example/basic.jpg" },
+      { kind: "cert", imageUrl: signImageProxyUrl("https://views.example/cert.jpg") },
+      {
+        kind: "project-with-cert",
+        imageUrl: signImageProxyUrl("https://views.example/project.jpg"),
+      },
+      { kind: "update", imageUrl: signImageProxyUrl("https://views.example/update.jpg") },
+      { kind: "cert", imageUrl: signImageProxyUrl("https://views.example/basic.jpg") },
     ]);
   });
 
@@ -1052,14 +1100,14 @@ describe("getNetworkFeed", () => {
           did: AUTHOR,
           handle: "author.certified.one",
           displayName: "Forest Org",
-          avatarUrl: "https://cdn.example/forest.jpg",
+          avatarUrl: signImageProxyUrl("https://cdn.example/forest.jpg"),
           isOrganization: true,
         }),
         subject: expect.objectContaining({
           did: SUBJECT,
           handle: "river.certified.one",
           displayName: "River Steward",
-          avatarUrl: "https://cdn.example/river.jpg",
+          avatarUrl: signImageProxyUrl("https://cdn.example/river.jpg"),
           isOrganization: true,
         }),
       }),
