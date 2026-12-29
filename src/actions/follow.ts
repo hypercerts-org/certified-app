@@ -17,7 +17,6 @@ import {
   unfollowEntity,
 } from "@hypercerts-org/sdk/social";
 import { isAtUri, isDid } from "@/lib/records/validate";
-import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedEntityFollow, getIndexedFollow } from "@/server/hypercerts/queries";
 import { collectionOf, didOf, type FollowRef } from "@/server/hypercerts/views";
@@ -29,14 +28,12 @@ import {
   type ActionFailed,
   type ActionFailure,
   failed,
-  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 
 type Action = "follow" | "unfollow";
 type Kind = "account" | "project";
-const FOLLOW_RATE_LIMIT = 60;
 
 /**
  * `follow`: the follow record after the action (null after an unfollow).
@@ -135,9 +132,6 @@ export async function follow(input: { repo: string; subject: string }): Promise<
     asOrg = access.asOrg;
     if (!access.ok) return failed(access.reason, problems, asOrg);
     const { session } = access;
-    if (!(await withinRateLimit(`write:follow:${session.did}`, FOLLOW_RATE_LIMIT))) {
-      return tooFast();
-    }
     const repo = writeTo(session, actor);
     let existing: FollowRef | null;
     try {
@@ -184,9 +178,6 @@ export async function unfollow(input: {
     const repo = writeTo(session, actor);
     const known = parseInput(knownUris, input.uris);
     if (!known) return failed("invalid", problems);
-    if (!(await withinRateLimit(`write:follow:${session.did}`, FOLLOW_RATE_LIMIT))) {
-      return tooFast();
-    }
     let shown: FollowRef | null = null;
     try {
       shown = await how.indexed(actor, target);

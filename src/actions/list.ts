@@ -155,8 +155,6 @@ function messagesFor(action: string): Record<ListFailure, string> {
   };
 }
 
-const MAX_LIST_ACTIONS_PER_MINUTE = 60;
-
 /**
  * Runs `work` with `input` as `schema` describes it, for a user who may write
  * to its repository; or answers why they couldn't `action`.
@@ -173,9 +171,6 @@ async function runListAction<Input extends { repo: l.DidString }, Result>(
   try {
     const access = await authorizeWrite(checked.repo, "member");
     if (!access.ok) return failed(access.reason, messages);
-    if (!(await withinRateLimit(`write:list:${access.session.did}`, MAX_LIST_ACTIONS_PER_MINUTE))) {
-      return tooFast();
-    }
     return await work(access.session, checked);
   } catch (err) {
     return failed(editFailureReason(err, action), messages);

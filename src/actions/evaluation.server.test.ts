@@ -41,7 +41,7 @@ vi.mock("@/server/hypercerts/write/index-wait", () => ({
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
 
-import { SIGN_IN_DOESNT_ALLOW, tooFast } from "@/server/hypercerts/write/write-messages";
+import { SIGN_IN_DOESNT_ALLOW } from "@/server/hypercerts/write/write-messages";
 import { deleteEvaluation } from "./evaluation";
 
 const USER = "did:plc:user11111111111111111111";
@@ -128,16 +128,5 @@ describe("deleteEvaluation", () => {
       reason: "forbidden",
       message: expect.stringContaining("admins and owners"),
     });
-  });
-
-  it("allows 30 deletes a minute, then refuses without writing", async () => {
-    mocks.countInWindow.mockResolvedValue(30);
-    expect(await deleteEvaluation({ uri: EVAL_URI })).toMatchObject({ ok: true });
-    expect(mocks.countInWindow).toHaveBeenCalledExactlyOnceWith(`write:evaluation:${USER}`, 60, 1);
-
-    mocks.deleteEvaluation.mockClear();
-    mocks.countInWindow.mockResolvedValue(31);
-    expect(await deleteEvaluation({ uri: EVAL_URI })).toEqual(tooFast());
-    expect(mocks.deleteEvaluation).not.toHaveBeenCalled();
   });
 });

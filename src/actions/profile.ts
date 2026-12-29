@@ -10,7 +10,6 @@ import { updateProfile } from "@hypercerts-org/sdk/actor";
 import { type UpdateOrganizationInput, updateOrganization } from "@hypercerts-org/sdk/organization";
 import { locationRef } from "@/lib/forms/location-choice";
 import { normalizeUrl } from "@/lib/safe-url";
-import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedOrganizationCid, getIndexedProfile } from "@/server/hypercerts/queries";
 import {
@@ -45,14 +44,12 @@ import {
   type ActionFailure,
   failed,
   invalidInput,
-  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 
 const MAX_ADDITIONAL_LOCATIONS = 50;
 const MAX_FOREIGN_ADDITIONAL_LOCATIONS = 20;
-const MAX_PROFILE_SAVES_PER_MINUTE = 30;
 
 // The settings tell people what to fix. These only refuse what the settings
 // wouldn't send; the SDK checks the records themselves. A save changes the
@@ -126,11 +123,6 @@ async function requireEditableRepo(
   const access = await authorizeWrite(repo, "editor");
   if (!access.ok) {
     return failed(access.reason, FAILURE_MESSAGES);
-  }
-  if (
-    !(await withinRateLimit(`write:profile:${access.session.did}`, MAX_PROFILE_SAVES_PER_MINUTE))
-  ) {
-    return tooFast();
   }
   return {
     ok: true,

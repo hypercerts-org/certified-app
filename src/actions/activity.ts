@@ -19,7 +19,6 @@ import { activityHref, workspaceHref } from "@/lib/navigation/routes";
 import { didOf, rkeyOf } from "@/lib/records/at-uri";
 import { isAtUri, isDid } from "@/lib/records/validate";
 import { getDid } from "@/server/external/identity";
-import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import {
   activityIndexed,
@@ -47,7 +46,7 @@ import {
   writeTo,
 } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
-import { recordMessages, tooFast } from "@/server/hypercerts/write/write-messages";
+import { failed, recordMessages } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 
@@ -56,7 +55,6 @@ import { logError } from "@/server/telemetry/log";
 const MAX_PRESERVED_LOCATIONS = 50;
 const MAX_PRESERVED_FOREIGN_CONTRIBUTOR_REFS = 20;
 const MAX_PRESERVED_OWN_CONTRIBUTOR_REFS = 200;
-const MAX_ACTIVITY_SAVES_PER_MINUTE = 30;
 
 export type ContributorDraft = { identity: string; role: string; share: string };
 
@@ -192,18 +190,15 @@ export async function updateActivity(
   kept: { description: boolean; workScope: boolean },
 ): Promise<SaveActivityResult> {
   if (!parseInput(UPDATE_INPUT, { uri, expectedCid, draft, kept })) {
-    return { ok: false, message: EDIT_MESSAGES.invalid };
+    return failed("invalid", EDIT_MESSAGES);
   }
   const repo = didOf(uri);
 
   const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
   try {
     const access = await authorizeWrite(repo, "editor");
-    if (!access.ok) return { ok: false, message: EDIT_MESSAGES[access.reason] };
+    if (!access.ok) return failed(access.reason, EDIT_MESSAGES);
     const { session } = access;
-    if (!(await withinRateLimit(`write:activity:${session.did}`, MAX_ACTIVITY_SAVES_PER_MINUTE))) {
-      return tooFast();
-    }
     const repository = await readRepositoryFor(session, repo as l.DidString);
 
     const rows = await contributorRows(draft);
@@ -277,24 +272,21 @@ export async function updateActivity(
         fields: { location: "That saved location could not be found. Pick another location." },
       };
     }
-    return { ok: false, message: EDIT_MESSAGES[editFailureReason(err, "update activity")] };
+    return failed(editFailureReason(err, "update activity"), EDIT_MESSAGES);
   }
 }
 
 /** Deletes the activity at `uri` (`org.hypercerts.claim.activity`). */
 export async function deleteActivity(uri: string): Promise<DeleteActivityResult> {
   if (!parseInput(DELETE_INPUT, { uri })) {
-    return { ok: false, message: DELETE_MESSAGES.invalid };
+    return failed("invalid", DELETE_MESSAGES);
   }
   const repo = didOf(uri);
 
   try {
     const access = await authorizeWrite(repo, "editor");
-    if (!access.ok) return { ok: false, message: DELETE_MESSAGES[access.reason] };
+    if (!access.ok) return failed(access.reason, DELETE_MESSAGES);
     const { session } = access;
-    if (!(await withinRateLimit(`write:activity:${session.did}`, MAX_ACTIVITY_SAVES_PER_MINUTE))) {
-      return tooFast();
-    }
 
     const containingProjects = await getProjectsWith(uri).catch((err) => {
       logError("[activity] lookup containing projects failed before delete", err, { uri });
@@ -322,7 +314,7 @@ export async function deleteActivity(uri: string): Promise<DeleteActivityResult>
     });
     return { ok: true, href: `${workspaceHref(repo)}/projects/activities`, indexed };
   } catch (err) {
-    return { ok: false, message: DELETE_MESSAGES[editFailureReason(err, "delete activity")] };
+    return failed(editFailureReason(err, "delete activity"), DELETE_MESSAGES);
   }
 }
 

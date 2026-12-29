@@ -1,7 +1,6 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { tooFast } from "@/server/hypercerts/write/write-messages";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
@@ -101,7 +100,7 @@ beforeEach(() => {
   mocks.waitForIndex.mockResolvedValue(true);
 });
 
-describe("update input and rate limit", () => {
+describe("update input", () => {
   it.each<[string, () => Promise<unknown>]>([
     ["publishUpdate, link", () => publish({ links: ["javascript:alert(1)"] })],
     ["publishUpdate, photo", () => publish({ newPhotos: ["photo.png" as unknown as File] })],
@@ -115,19 +114,6 @@ describe("update input and rate limit", () => {
   ])("%s: refuses malformed input before reading the session", async (_name, act) => {
     expect(await act()).toMatchObject({ ok: false, reason: "invalid" });
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
-  });
-
-  it("allows 30 update writes a minute per user, and writes nothing past that", async () => {
-    mocks.countInWindow.mockResolvedValue(30);
-    expect(await publish()).toMatchObject({ ok: true });
-    mocks.createAttachment.mockClear();
-
-    mocks.countInWindow.mockResolvedValue(31);
-    for (const act of [publish, save, remove]) expect(await act()).toEqual(tooFast());
-    expect(mocks.countInWindow.mock.calls).toEqual(Array(4).fill([`write:update:${USER}`, 60, 1]));
-    expect(mocks.createAttachment).not.toHaveBeenCalled();
-    expect(mocks.updateAttachment).not.toHaveBeenCalled();
-    expect(mocks.deleteAttachment).not.toHaveBeenCalled();
   });
 });
 

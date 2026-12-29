@@ -55,7 +55,6 @@ vi.mock("@/server/hypercerts/write/index-wait", () => ({
 vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
 
 import { MAX_COMMENT_LENGTH } from "@/lib/records/comments";
-import { tooFast } from "@/server/hypercerts/write/write-messages";
 import { deleteComment, postComment } from "./comment";
 
 const USER = "did:plc:user11111111111111111111";
@@ -212,23 +211,5 @@ describe("deleteComment", () => {
       reason: "forbidden",
       message: expect.stringContaining("admins and owners"),
     });
-  });
-});
-
-describe("rate limit", () => {
-  it.each([
-    ["postComment", () => post()],
-    ["deleteComment", () => deleteComment({ commentUri: COMMENT_URI, subject: SUBJECT })],
-  ])("lets %s write 30 times a minute, then refuses without writing", async (_, act) => {
-    mocks.countInWindow.mockResolvedValue(30);
-    expect(await act()).toMatchObject({ ok: true });
-    expect(mocks.countInWindow).toHaveBeenCalledExactlyOnceWith(`write:comment:${USER}`, 60, 1);
-
-    mocks.createAttachment.mockClear();
-    mocks.deleteAttachment.mockClear();
-    mocks.countInWindow.mockResolvedValue(31);
-    expect(await act()).toEqual(tooFast());
-    expect(mocks.createAttachment).not.toHaveBeenCalled();
-    expect(mocks.deleteAttachment).not.toHaveBeenCalled();
   });
 });

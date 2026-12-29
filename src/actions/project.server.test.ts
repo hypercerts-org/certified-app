@@ -5,7 +5,6 @@ import {
   WriteRejectedError,
 } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { tooFast } from "@/server/hypercerts/write/write-messages";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
@@ -111,11 +110,13 @@ describe("publishProject", () => {
     ]) {
       expect(await publishProject(USER, draft)).toEqual({
         ok: false,
+        reason: "invalid",
         message: "The project couldn't be published as entered.",
       });
     }
     expect(await updateProject(PROJ_URI, "", baseDraft(), false)).toEqual({
       ok: false,
+      reason: "invalid",
       message: "The changes couldn't be saved as entered.",
     });
     // A description that holds a bigger image couldn't be published.
@@ -133,6 +134,7 @@ describe("publishProject", () => {
     ]) {
       expect(await deleteProject(uri)).toEqual({
         ok: false,
+        reason: "invalid",
         message: "This project couldn't be deleted.",
       });
       expect(await updateProject(uri, "bafy1", baseDraft(), false)).toMatchObject({ ok: false });
@@ -144,6 +146,7 @@ describe("publishProject", () => {
     mocks.createProject.mockRejectedValueOnce(new TypeError("createProject: invalid input"));
     expect(await publishProject(USER, baseDraft({ shortDescription: " " }))).toEqual({
       ok: false,
+      reason: "invalid",
       message: "The project couldn't be published as entered.",
     });
     // Left out, not cleared: a new project has nothing to clear, and the SDK refuses null.
@@ -292,37 +295,5 @@ describe("updateProject, uploadDocumentImage, and deleteProject", () => {
       `likes:${PROJ_URI}`,
       `reposts:${PROJ_URI}`,
     ]);
-  });
-});
-
-describe("rate limits", () => {
-  it("allows 30 project writes a minute per user, and writes nothing past that", async () => {
-    mocks.countInWindow.mockResolvedValue(30);
-    expect(await publishProject(ORG, baseDraft())).toMatchObject({ ok: true });
-    mocks.createProject.mockClear();
-
-    mocks.countInWindow.mockResolvedValue(31);
-    expect(await publishProject(ORG, baseDraft())).toEqual(tooFast());
-    expect(await updateProject(PROJ_URI, "bafy1", baseDraft(), false)).toEqual(tooFast());
-    expect(await deleteProject(PROJ_URI)).toEqual(tooFast());
-    expect(mocks.countInWindow.mock.calls).toEqual(Array(4).fill([`write:project:${USER}`, 60, 1]));
-    expect(mocks.createProject).not.toHaveBeenCalled();
-    expect(mocks.sdkUpdateProject).not.toHaveBeenCalled();
-    expect(mocks.sdkDeleteProject).not.toHaveBeenCalled();
-  });
-
-  // Apart from saves: a description's images upload first, and mustn't use up its save.
-  it("counts image uploads on their own, 120 a minute per user", async () => {
-    const file = new File([new Uint8Array(4)], "a.png", { type: "image/png" });
-    mocks.uploadBlob.mockResolvedValueOnce({ $type: "blob" });
-
-    mocks.countInWindow.mockResolvedValueOnce(120);
-    expect(await uploadDocumentImage(ORG, file)).toMatchObject({ ok: true });
-    mocks.uploadBlob.mockClear();
-
-    mocks.countInWindow.mockResolvedValueOnce(121);
-    expect(await uploadDocumentImage(ORG, file)).toEqual(tooFast());
-    expect(mocks.countInWindow.mock.calls).toEqual(Array(2).fill([`write:image:${USER}`, 60, 1]));
-    expect(mocks.uploadBlob).not.toHaveBeenCalled();
   });
 });

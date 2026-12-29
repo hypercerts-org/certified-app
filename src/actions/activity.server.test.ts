@@ -5,7 +5,6 @@ import {
   WriteRejectedError,
 } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { tooFast } from "@/server/hypercerts/write/write-messages";
 import type { ActivityDraft } from "./activity";
 
 const mocks = vi.hoisted(() => ({
@@ -160,6 +159,7 @@ describe("updateActivity input", () => {
   ])("refuses %s before reading the session", async (_, uri, cid, draft, kept) => {
     expect(await updateActivity(uri, cid, draft, kept)).toEqual({
       ok: false,
+      reason: "invalid",
       message: "The changes couldn't be saved as entered.",
     });
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
@@ -355,6 +355,7 @@ describe("deleteActivity", () => {
   it("refuses another collection's URI before reading the session", async () => {
     expect(await deleteActivity(PROJ_URI)).toEqual({
       ok: false,
+      reason: "invalid",
       message: "This activity couldn't be deleted.",
     });
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
@@ -391,25 +392,5 @@ describe("deleteActivity", () => {
       message: expect.stringMatching(/couldn't confirm/i),
     });
     expect(mocks.sdkDeleteActivity).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("rate limit", () => {
-  it.each([
-    ["updateActivity", () => update(baseDraft())],
-    ["deleteActivity", () => deleteActivity(ACT_URI)],
-  ])("lets %s write 30 times a minute, then refuses before reading or writing", async (_, act) => {
-    mocks.countInWindow.mockResolvedValue(30);
-    expect(await act()).toMatchObject({ ok: true });
-    expect(mocks.countInWindow).toHaveBeenCalledExactlyOnceWith(`write:activity:${USER}`, 60, 1);
-
-    mocks.readRepositoryFor.mockClear();
-    mocks.sdkUpdateActivity.mockClear();
-    mocks.sdkDeleteActivity.mockClear();
-    mocks.countInWindow.mockResolvedValue(31);
-    expect(await act()).toEqual(tooFast());
-    expect(mocks.readRepositoryFor).not.toHaveBeenCalled();
-    expect(mocks.sdkUpdateActivity).not.toHaveBeenCalled();
-    expect(mocks.sdkDeleteActivity).not.toHaveBeenCalled();
   });
 });

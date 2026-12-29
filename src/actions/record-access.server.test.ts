@@ -1,6 +1,7 @@
 // Who may write records: every action in this folder that writes to a
-// repository, refusing whoever may not. Refusing is one line in each action
-// (`if (!access.ok) return …`), and nothing else notices when it is missing.
+// repository, refusing whoever may not, or writes too fast. Refusing is one
+// line in each action (`if (!access.ok) return …`), and nothing else notices
+// when it is missing.
 
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   isMember: vi.fn<(session: OAuthSession, repo: string) => Promise<boolean>>(),
   canEdit: vi.fn<(session: OAuthSession, repo: string) => Promise<boolean>>(),
+  countInWindow: vi.fn<(name: string, seconds: number, count: number) => Promise<number>>(),
   /** Every write the SDK is asked for, by its name. */
   sdkWrite: vi.fn<(name: string) => void>(),
 }));
@@ -90,7 +92,8 @@ vi.mock("@/server/groups/cgs-members", async (importOriginal) => ({
   canEdit: (session: OAuthSession, repo: string) => mocks.canEdit(session, repo),
 }));
 vi.mock("@/server/valkey", () => ({
-  countInWindow: async () => 1,
+  countInWindow: (name: string, seconds: number, count: number) =>
+    mocks.countInWindow(name, seconds, count),
   StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
@@ -148,7 +151,7 @@ vi.mock("@/server/hypercerts/write/repo-reads", async (importOriginal) => {
   };
 });
 
-import { recordMessages } from "@/server/hypercerts/write/write-messages";
+import { tooFast } from "@/server/hypercerts/write/write-messages";
 import * as activity from "./activity";
 import * as badge from "./badge";
 import * as comment from "./comment";
@@ -172,8 +175,6 @@ type Action = {
   needs: "member" | "editor";
   /** Calls it with valid input, for repository `repo`. */
   run: (repo: string) => Promise<{ ok: boolean }>;
-  /** What it says by reason, when its answer has no `reason`. */
-  messages?: Record<"signed-out" | "forbidden", string>;
   /** It answers from the index, so allowing it writes nothing. */
   onlyReads?: true;
 };
@@ -214,7 +215,6 @@ const updateDraft: update.UpdateDraft = {
 const ACTIONS: Record<string, Action> = {
   updateActivity: {
     needs: "editor",
-    messages: recordMessages("activity").edit,
     run: (repo) =>
       activity.updateActivity(
         uriIn(repo, "org.hypercerts.claim.activity"),
@@ -228,7 +228,6 @@ const ACTIONS: Record<string, Action> = {
   },
   deleteActivity: {
     needs: "editor",
-    messages: recordMessages("activity").delete,
     run: (repo) => activity.deleteActivity(uriIn(repo, "org.hypercerts.claim.activity")),
   },
   respondToBadge: {
@@ -357,23 +356,19 @@ const ACTIONS: Record<string, Action> = {
   },
   publishProject: {
     needs: "member",
-    messages: recordMessages("project").publish,
     run: (repo) => project.publishProject(repo, projectDraft),
   },
   updateProject: {
     needs: "editor",
-    messages: recordMessages("project").edit,
     run: (repo) =>
       project.updateProject(uriIn(repo, "org.hypercerts.collection"), "bafy1", projectDraft, false),
   },
   uploadDocumentImage: {
     needs: "member",
-    messages: recordMessages("project").publish,
     run: (repo) => project.uploadDocumentImage(repo, new File(["picture"], "a.png")),
   },
   deleteProject: {
     needs: "editor",
-    messages: recordMessages("project").delete,
     run: (repo) => project.deleteProject(uriIn(repo, "org.hypercerts.collection")),
   },
   addReaction: {
@@ -422,17 +417,14 @@ function actAs(role: "outsider" | "member" | "editor") {
 
 /** Checks that `action`, for ORG, answers `reason` and writes nothing. */
 async function expectRefused(action: Action, reason: "signed-out" | "forbidden") {
-  const { messages } = action;
-  expect(await action.run(ORG)).toMatchObject({
-    ok: false,
-    ...(messages ? { message: messages[reason] } : { reason }),
-  });
+  expect(await action.run(ORG)).toMatchObject({ ok: false, reason });
   expect(mocks.sdkWrite).not.toHaveBeenCalled();
 }
 
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.getOAuthSession.mockResolvedValue(SESSION);
+  mocks.countInWindow.mockResolvedValue(1);
 });
 
 describe("who may write records", () => {
@@ -476,6 +468,14 @@ describe("who may write records", () => {
       await expectRefused(action, "forbidden");
     },
   );
+
+  it.each(actions)("$name writes nothing past 120 writes a minute", async ({ run }) => {
+    actAs("editor");
+    mocks.countInWindow.mockResolvedValue(121);
+    expect(await run(ORG)).toEqual(tooFast());
+    expect(mocks.countInWindow).toHaveBeenCalledExactlyOnceWith(`write:${USER}`, 60, 1);
+    expect(mocks.sdkWrite).not.toHaveBeenCalled();
+  });
 
   // Without this, the refusals above would pass for an action that never writes.
   it.each(actions)(

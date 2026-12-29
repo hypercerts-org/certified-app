@@ -1,11 +1,16 @@
-// Whether the signed-in user may write to repository `repo`: the check every
-// write's Server Action makes before it writes. CGS is asked live (writes
-// never trust the memberships cached for display, see memberships.ts).
+// Whether the signed-in user may write to repository `repo`, and isn't writing
+// too fast: the check every write's Server Action makes before it writes. CGS
+// is asked live (writes never trust the memberships cached for display, see
+// memberships.ts).
 import "server-only";
 
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { getOAuthSession } from "@/server/auth/dal";
 import { canEdit, isMember } from "@/server/groups/cgs-members";
+import { withinRateLimit } from "@/server/http/rate-limit";
+
+/** What one user may write in a minute, of every kind and to every repository together. */
+const MAX_WRITES_PER_MINUTE = 120;
 
 /**
  * Who may write. "member": the account itself, or any member of the
@@ -21,12 +26,25 @@ type WriteGate = "member" | "editor";
  */
 type WriteAccess =
   | { ok: true; session: OAuthSession; asOrg: boolean }
-  | { ok: false; reason: "signed-out" | "forbidden"; asOrg: boolean };
+  | { ok: false; reason: "signed-out" | "too-fast" | "forbidden"; asOrg: boolean };
 
-export async function authorizeWrite(repo: string, gate: WriteGate): Promise<WriteAccess> {
+/**
+ * Checks that the signed-in user may write to `repo`, and counts the write.
+ * An action that writes many records at once also limits those itself.
+ * `rateLimited: false` is for the Bluesky sync, which calls once per follow and
+ * limits its scans itself.
+ */
+export async function authorizeWrite(
+  repo: string,
+  gate: WriteGate,
+  { rateLimited = true }: { rateLimited?: boolean } = {},
+): Promise<WriteAccess> {
   const session = await getOAuthSession();
   if (!session) return { ok: false, reason: "signed-out", asOrg: false };
   const asOrg = repo !== session.did;
+  if (rateLimited && !(await withinRateLimit(`write:${session.did}`, MAX_WRITES_PER_MINUTE))) {
+    return { ok: false, reason: "too-fast", asOrg };
+  }
   const allowed = gate === "member" ? await isMember(session, repo) : await canEdit(session, repo);
   return allowed ? { ok: true, session, asOrg } : { ok: false, reason: "forbidden", asOrg };
 }

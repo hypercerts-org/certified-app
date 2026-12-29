@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn(),
   isMember: vi.fn(),
   canEdit: vi.fn(),
+  countInWindow: vi.fn(),
 }));
 
 vi.mock("@/server/auth/dal", () => ({
@@ -13,6 +14,10 @@ vi.mock("@/server/auth/dal", () => ({
 vi.mock("@/server/groups/cgs-members", () => ({
   isMember: (...args: unknown[]) => mocks.isMember(...args),
   canEdit: (...args: unknown[]) => mocks.canEdit(...args),
+}));
+vi.mock("@/server/valkey", () => ({
+  countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
 
 import { authorizeWrite } from "./write-access";
@@ -24,6 +29,7 @@ const SESSION = { did: USER } as unknown as OAuthSession;
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getOAuthSession.mockResolvedValue(SESSION);
+  mocks.countInWindow.mockResolvedValue(1);
 });
 
 describe("authorizeWrite", () => {
@@ -74,5 +80,32 @@ describe("authorizeWrite", () => {
       session: SESSION,
       asOrg: false,
     });
+  });
+
+  it("allows 120 writes a minute, and refuses the next without asking CGS", async () => {
+    mocks.isMember.mockResolvedValue(true);
+
+    mocks.countInWindow.mockResolvedValue(120);
+    expect(await authorizeWrite(ORG, "member")).toMatchObject({ ok: true });
+    expect(mocks.countInWindow).toHaveBeenCalledExactlyOnceWith(`write:${USER}`, 60, 1);
+    mocks.isMember.mockClear();
+
+    mocks.countInWindow.mockResolvedValue(121);
+    expect(await authorizeWrite(ORG, "member")).toEqual({
+      ok: false,
+      reason: "too-fast",
+      asOrg: true,
+    });
+    expect(mocks.isMember).not.toHaveBeenCalled();
+  });
+
+  // The Bluesky import calls once per follow, so a long one would stop halfway.
+  it("doesn't count a write that isn't rate limited", async () => {
+    mocks.isMember.mockResolvedValue(true);
+    mocks.countInWindow.mockResolvedValue(121);
+    expect(await authorizeWrite(USER, "member", { rateLimited: false })).toMatchObject({
+      ok: true,
+    });
+    expect(mocks.countInWindow).not.toHaveBeenCalled();
   });
 });

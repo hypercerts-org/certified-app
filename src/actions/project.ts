@@ -18,7 +18,6 @@ import { type LocationChoice, locationRef } from "@/lib/forms/location-choice";
 import { lexiconLimits } from "@/lib/generated/lexicon-limits";
 import type { LeafletBlobRef } from "@/lib/leaflet/types";
 import { projectHref, workspaceHref } from "@/lib/navigation/routes";
-import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedProjectCid, projectIndexed } from "@/server/hypercerts/queries";
 import { didOf, rkeyOf } from "@/server/hypercerts/views";
@@ -43,7 +42,7 @@ import {
   writeTo,
 } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
-import { recordMessages, tooFast } from "@/server/hypercerts/write/write-messages";
+import { failed, recordMessages } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 
 const COLLECTION = org.hypercerts.collection.$type;
@@ -71,20 +70,10 @@ export type DeleteProjectResult =
   { ok: true; href: string; indexed: boolean } | { ok: false; message: string };
 
 const {
-  publish: MESSAGES,
+  publish: PUBLISH_MESSAGES,
   edit: EDIT_MESSAGES,
   delete: DELETE_MESSAGES,
 } = recordMessages("project");
-
-const fail = (reason: keyof typeof MESSAGES) => ({
-  ok: false as const,
-  message: MESSAGES[reason],
-});
-
-const MAX_PROJECT_SAVES_PER_MINUTE = 30;
-const MAX_IMAGE_UPLOADS_PER_MINUTE = 120;
-const underProjectLimit = (callerDid: string) =>
-  withinRateLimit(`write:project:${callerDid}`, MAX_PROJECT_SAVES_PER_MINUTE);
 
 // The form tells people what to fix. This only refuses what the form wouldn't
 // send; the SDK checks the record itself.
@@ -139,13 +128,12 @@ export async function publishProject(
   repo: string,
   draft: ProjectDraft,
 ): Promise<PublishProjectResult> {
-  if (!parseInput(PUBLISH_INPUT, { repo, draft })) return fail("invalid");
+  if (!parseInput(PUBLISH_INPUT, { repo, draft })) return failed("invalid", PUBLISH_MESSAGES);
 
   try {
     const access = await authorizeWrite(repo, "member");
-    if (!access.ok) return fail(access.reason);
+    if (!access.ok) return failed(access.reason, PUBLISH_MESSAGES);
     const { session } = access;
-    if (!(await underProjectLimit(session.did))) return tooFast();
 
     const created = await createProject(
       await sdkContext(session),
@@ -172,7 +160,7 @@ export async function publishProject(
     });
     return { ok: true, href: projectHref({ authorDid: repo, rkey }), indexed };
   } catch (err) {
-    return fail(writeFailure(err, "publish project"));
+    return failed(writeFailure(err, "publish project"), PUBLISH_MESSAGES);
   }
 }
 
@@ -188,16 +176,15 @@ export async function updateProject(
   keptDescription: boolean,
 ): Promise<PublishProjectResult> {
   if (!parseInput(UPDATE_INPUT, { uri, expectedCid, draft, keptDescription })) {
-    return { ok: false, message: EDIT_MESSAGES.invalid };
+    return failed("invalid", EDIT_MESSAGES);
   }
   const repo = didOf(uri);
 
   const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
   try {
     const access = await authorizeWrite(repo, "editor");
-    if (!access.ok) return { ok: false, message: EDIT_MESSAGES[access.reason] };
+    if (!access.ok) return failed(access.reason, EDIT_MESSAGES);
     const { session } = access;
-    if (!(await underProjectLimit(session.did))) return tooFast();
 
     const stored = await sdkUpdateProject(
       await sdkContext(session),
@@ -234,7 +221,7 @@ export async function updateProject(
         fields: { location: "That saved location could not be found. Pick another location." },
       };
     }
-    return { ok: false, message: EDIT_MESSAGES[editFailureReason(err, "update project")] };
+    return failed(editFailureReason(err, "update project"), EDIT_MESSAGES);
   }
 }
 
@@ -251,32 +238,27 @@ export async function uploadDocumentImage(
   }
   try {
     const access = await authorizeWrite(repo, "member");
-    if (!access.ok) return { ok: false, message: MESSAGES[access.reason] };
+    if (!access.ok) return failed(access.reason, PUBLISH_MESSAGES);
     const { session } = access;
-    // Apart from saves: a description's images upload first, and mustn't use up its save.
-    if (!(await withinRateLimit(`write:image:${session.did}`, MAX_IMAGE_UPLOADS_PER_MINUTE))) {
-      return tooFast();
-    }
 
     const uploaded = await uploadBlob(await sdkContext(session), file, writeTo(session, repo));
     return { ok: true, blob: lexToJson(uploaded) as unknown as LeafletBlobRef };
   } catch (err) {
-    return { ok: false, message: MESSAGES[writeFailure(err, "upload project image")] };
+    return failed(writeFailure(err, "upload project image"), PUBLISH_MESSAGES);
   }
 }
 
 /** Deletes the project at `uri` (`org.hypercerts.collection` with `type: "project"`). */
 export async function deleteProject(uri: string): Promise<DeleteProjectResult> {
   if (!parseInput(DELETE_INPUT, { uri })) {
-    return { ok: false, message: DELETE_MESSAGES.invalid };
+    return failed("invalid", DELETE_MESSAGES);
   }
   const repo = didOf(uri);
 
   try {
     const access = await authorizeWrite(repo, "editor");
-    if (!access.ok) return { ok: false, message: DELETE_MESSAGES[access.reason] };
+    if (!access.ok) return failed(access.reason, DELETE_MESSAGES);
     const { session } = access;
-    if (!(await underProjectLimit(session.did))) return tooFast();
 
     await sdkDeleteProject(await sdkContext(session), { project: { uri } }, writeTo(session, repo));
     const indexed = await waitAndExpire(
@@ -296,6 +278,6 @@ export async function deleteProject(uri: string): Promise<DeleteProjectResult> {
     });
     return { ok: true, href: `${workspaceHref(repo)}/projects`, indexed };
   } catch (err) {
-    return { ok: false, message: DELETE_MESSAGES[editFailureReason(err, "delete project")] };
+    return failed(editFailureReason(err, "delete project"), DELETE_MESSAGES);
   }
 }

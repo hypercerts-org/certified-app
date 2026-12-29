@@ -154,7 +154,7 @@ beforeEach(() => {
   }));
 });
 
-describe("list input and rate limit", () => {
+describe("list input", () => {
   const item = { kind: "Activities" as const, target: ACTIVITY_URI };
   const tooManyAwards = Array.from({ length: 201 }, (_, i) => ({ uri: awardUri(i) }));
 
@@ -191,37 +191,6 @@ describe("list input and rate limit", () => {
   ])("%s: refuses malformed input before reading the session", async (_name, act) => {
     expect(await act()).toMatchObject({ ok: false, reason: "invalid" });
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
-  });
-
-  it("allows 60 list actions a minute per user, and writes nothing past that", async () => {
-    const details = { kind: "Activities" as const, title: "Round 3", description: "" };
-    mocks.countInWindow.mockResolvedValue(60);
-    expect(await createList(ORG, details)).toMatchObject({ ok: true });
-    expect(mocks.countInWindow).toHaveBeenLastCalledWith(`write:list:${USER}`, 60, 1);
-    mocks.createCollection.mockClear();
-
-    mocks.countInWindow.mockResolvedValue(61);
-    for (const act of [
-      () => createList(ORG, details),
-      () => editList(USER, "list1", details),
-      () => addListItems(USER, "list1", [ACTIVITY_URI]),
-      () => removeListItems(USER, "list1", [ACTIVITY_URI]),
-      () => setListMembership(USER, "list1", item, true),
-      () => createListWithItem(USER, item, "Round 4"),
-      () => deleteList(USER, "list1"),
-    ]) {
-      expect(await act()).toEqual(tooFast());
-      expect(mocks.countInWindow).toHaveBeenLastCalledWith(`write:list:${USER}`, 60, 1);
-    }
-    for (const write of [
-      mocks.createCollection,
-      mocks.updateCollection,
-      mocks.addCollectionItems,
-      mocks.removeCollectionItems,
-      mocks.deleteCollection,
-    ]) {
-      expect(write).not.toHaveBeenCalled();
-    }
   });
 });
 
@@ -606,7 +575,7 @@ describe("removeAndDeleteEndorsements", () => {
     bulkDeletesCounted(6);
     expect(await removeAndDeleteEndorsements(USER, "list1", batch51)).toEqual(tooFast());
     expect(mocks.countInWindow.mock.calls).toEqual([
-      [`write:list:${USER}`, 60, 1],
+      [`write:${USER}`, 60, 1],
       [`write:list-bulk-delete:${USER}`, 60, 1],
     ]);
     expect(mocks.removeCollectionItems).not.toHaveBeenCalled();

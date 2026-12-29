@@ -50,7 +50,6 @@ vi.mock("@hypercerts-org/sdk/social", async (importOriginal) => ({
   unfollowEntity: (...args: unknown[]) => mocks.unfollowEntity(...args),
 }));
 
-import { tooFast } from "@/server/hypercerts/write/write-messages";
 import { follow, unfollow } from "./follow";
 
 const USER = "did:plc:user11111111111111111111";
@@ -259,24 +258,6 @@ describe("input", () => {
     ["more than five URIs", Array(6).fill(KNOWN)],
   ])("refuses to unfollow %s, deleting nothing", async (_, uris) => {
     expect(await unfollow({ ...input, uris })).toMatchObject({ ok: false, reason: "invalid" });
-    expect(mocks.unfollowAccount).not.toHaveBeenCalled();
-  });
-});
-
-describe("rate limit", () => {
-  it.each([
-    ["follow", () => follow({ repo: USER, subject: TARGET })],
-    ["unfollow", () => unfollow({ repo: USER, subject: TARGET, uris: [KNOWN] })],
-  ])("lets %s write 60 times a minute, then refuses without writing", async (_, act) => {
-    mocks.countInWindow.mockResolvedValue(60);
-    expect(await act()).toMatchObject({ ok: true });
-    expect(mocks.countInWindow).toHaveBeenCalledExactlyOnceWith(`write:follow:${USER}`, 60, 1);
-
-    mocks.followAccount.mockClear();
-    mocks.unfollowAccount.mockClear();
-    mocks.countInWindow.mockResolvedValue(61);
-    expect(await act()).toEqual(tooFast());
-    expect(mocks.followAccount).not.toHaveBeenCalled();
     expect(mocks.unfollowAccount).not.toHaveBeenCalled();
   });
 });

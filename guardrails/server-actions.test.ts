@@ -49,13 +49,17 @@ const PARSES = ["parseInput"];
  * that is only `groupDid`. Any other parameter still needs `parseInput`.
  */
 const PARSES_GROUP_DID = "runWithScope";
+/** `authorizeWrite` as `callsIn` records it when it counts the write. */
+const COUNTED_WRITE = "authorizeWrite, counted";
 /**
- * Calls that rate-limit. `allowGroupCreate` (src/server/groups/create-limit.ts)
+ * Calls that rate-limit. `authorizeWrite` counts every write, unless it is
+ * told not to (`rateLimited: false`). `allowGroupCreate` (src/server/groups/create-limit.ts)
  * and `establishElevatedSession` (src/server/auth/elevated-session.ts, via
  * `checkUnlockRateLimit`) enforce fail-closed `countInWindow` limits before
  * doing their work.
  */
 const RATE_LIMITS = [
+  COUNTED_WRITE,
   "withinRateLimit",
   "countInWindow",
   "allowGroupCreate",
@@ -109,12 +113,26 @@ function calleeName(node: Node): string | undefined {
   return callee.name ?? callee.property?.name;
 }
 
+/** Whether a call passes `{ rateLimited: false }`. */
+function turnsOffRateLimit(call: Node): boolean {
+  return (call.arguments as Node[]).some(
+    (argument) =>
+      argument.type === "ObjectExpression" &&
+      (argument.properties as Node[]).some(
+        (property) =>
+          (property.key as { name?: string } | undefined)?.name === "rateLimited" &&
+          (property.value as { value?: unknown }).value === false,
+      ),
+  );
+}
+
 function callsIn(node: unknown): Set<string> {
   const names = new Set<string>();
   walk(node, (inner) => {
     if (inner.type === "CallExpression") {
       const name = calleeName(inner);
       if (name) names.add(name);
+      if (name === "authorizeWrite" && !turnsOffRateLimit(inner)) names.add(COUNTED_WRITE);
     }
     return undefined;
   });
@@ -261,7 +279,7 @@ describe("server actions", { timeout: 30_000 }, () => {
           "unrateLimited",
           baseline.unrateLimited ?? [],
           now.unrateLimited,
-          "this Server Action has no rate limit. Call `withinRateLimit` (src/server/http/rate-limit.ts) or `countInWindow` (src/server/valkey.ts) before writing or calling external services.",
+          "this Server Action has no rate limit. Call `authorizeWrite` (src/server/hypercerts/write/write-access.ts), `withinRateLimit` (src/server/http/rate-limit.ts) or `countInWindow` (src/server/valkey.ts) before writing or calling external services.",
         ),
       ];
       for (const [file, count] of Object.entries(now.updatesWithWriteTo)) {

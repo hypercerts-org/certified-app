@@ -6,7 +6,6 @@ import {
   WriteRejectedError,
 } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { tooFast } from "@/server/hypercerts/write/write-messages";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
@@ -485,25 +484,5 @@ describe("saveOrganizationFields", () => {
       reason: "invalid",
       message: "That saved location could not be found. Pick another location.",
     });
-  });
-});
-
-describe("rate limit", () => {
-  it("allows 30 profile and organization saves a minute per user, and writes nothing past that", async () => {
-    const profile = { repo: GROUP as DidString, expectedCid: null, patch: { displayName: "Ada" } };
-    const details = { repo: GROUP as DidString, expectedCid: null, patch: { legalName: "Ada" } };
-    mocks.updateProfile.mockResolvedValueOnce({ cid: "bafynew" });
-    mocks.readProfileDetails.mockResolvedValueOnce({ cid: "bafynew" });
-
-    mocks.countInWindow.mockResolvedValue(30);
-    expect(await saveProfileFields(profile)).toMatchObject({ ok: true });
-    mocks.updateProfile.mockClear();
-
-    mocks.countInWindow.mockResolvedValue(31);
-    expect(await saveProfileFields(profile)).toEqual(tooFast());
-    expect(await saveOrganizationFields(details)).toEqual(tooFast());
-    expect(mocks.countInWindow.mock.calls).toEqual(Array(3).fill([`write:profile:${USER}`, 60, 1]));
-    expect(mocks.updateProfile).not.toHaveBeenCalled();
-    expect(mocks.updateOrganization).not.toHaveBeenCalled();
   });
 });

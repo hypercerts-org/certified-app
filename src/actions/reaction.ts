@@ -8,7 +8,6 @@
 import { l } from "@atproto/lex";
 import { like, repost, unlike, unrepost } from "@hypercerts-org/sdk/social";
 import { isReactionKind, type ReactionKind } from "@/lib/records/reactions";
-import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedActorReaction } from "@/server/hypercerts/queries";
 import { atUri, did, knownUris, parseInput } from "@/server/hypercerts/write/action-input";
@@ -19,13 +18,11 @@ import {
   type ActionFailed,
   type ActionFailure,
   failed,
-  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 
 type Step = "add" | "remove";
-const REACTION_RATE_LIMIT = 120;
 export type AddReactionResult = { ok: true; uri: string; indexed: boolean } | ActionFailed;
 export type RemoveReactionResult = { ok: true; uri: null; indexed: boolean } | ActionFailed;
 
@@ -108,9 +105,6 @@ export async function addReaction(input: {
     asOrg = access.asOrg;
     if (!access.ok) return failed(access.reason, MESSAGES[kind].add, asOrg);
     const { session } = access;
-    if (!(await withinRateLimit(`write:reaction:${session.did}`, REACTION_RATE_LIMIT))) {
-      return tooFast();
-    }
 
     const existing = await checkIndexedReaction(kind, repo, subject);
     if (!existing.ok) return failed("unavailable", MESSAGES[kind].add, asOrg);
@@ -159,9 +153,6 @@ export async function removeReaction(input: {
     asOrg = access.asOrg;
     if (!access.ok) return failed(access.reason, MESSAGES[kind].remove, asOrg);
     const { session } = access;
-    if (!(await withinRateLimit(`write:reaction:${session.did}`, REACTION_RATE_LIMIT))) {
-      return tooFast();
-    }
 
     const shown = await checkIndexedReaction(kind, repo, subject);
     // Without a known reaction there is nothing to delete, and "done" would be untrue.

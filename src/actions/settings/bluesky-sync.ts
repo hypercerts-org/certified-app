@@ -84,7 +84,7 @@ export async function compareSocialGraph(
   const repoAccount = parseInput(validDid, repoDid);
   if (!repoAccount) return { ok: false, message: "Invalid account." };
   try {
-    const access = await authorizeWrite(repoDid, "member");
+    const access = await authorizeWrite(repoDid, "member", { rateLimited: false });
     if (!access.ok) {
       const message =
         access.reason === "signed-out"
@@ -178,7 +178,7 @@ export async function importBlueskyFollows(
   }
 
   try {
-    const access = await authorizeWrite(repoDid, "member");
+    const access = await authorizeWrite(repoDid, "member", { rateLimited: false });
     if (!access.ok) {
       const message =
         access.reason === "signed-out"
@@ -242,7 +242,7 @@ export async function revalidateBlueskySync(
   importedDids: string[],
 ): Promise<void> {
   if (!parseInput(validDid, repoDid) || !parseInput(SUBJECT_LIST, importedDids)) return;
-  const access = await authorizeWrite(repoDid, "member");
+  const access = await authorizeWrite(repoDid, "member", { rateLimited: false });
   if (!access.ok) return;
   updateTag(tags.follows(repoDid));
   updateTag(tags.feed(repoDid));

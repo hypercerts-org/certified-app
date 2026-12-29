@@ -13,7 +13,6 @@ import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app } from "@hypercerts-org/lexicon";
 import { awardBadge, deleteBadgeAward } from "@hypercerts-org/sdk/badge";
 import { isAtUri } from "@/lib/records/validate";
-import { withinRateLimit } from "@/server/http/rate-limit";
 import {
   badgeAwardIndexed,
   getIndexedEndorsement,
@@ -36,13 +35,11 @@ import {
   type ActionFailure,
   failed,
   invalidInput,
-  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 
 type Action = "endorse" | "unendorse";
-const ENDORSEMENT_RATE_LIMIT = 60;
 
 /**
  * `endorsement`: the award record after the action (null after revoking).
@@ -137,9 +134,6 @@ export async function endorse(input: { repo: string; subject: string }): Promise
     if (!access.ok) return failed(access.reason, MESSAGES.endorse, asOrg);
     if (actor === target) return failed("invalid", MESSAGES.endorse);
     const { session } = access;
-    if (!(await withinRateLimit(`write:endorsement:${session.did}`, ENDORSEMENT_RATE_LIMIT))) {
-      return tooFast();
-    }
     let existing: EndorsementRef | null;
     try {
       existing = await getIndexedEndorsement(actor, target);
@@ -184,9 +178,6 @@ export async function unendorse(input: {
     const known = parseInput(knownUris, input.uris);
     if (!known || known.some((uri) => !awardRkey(uri, actor))) {
       return failed("invalid", MESSAGES.unendorse);
-    }
-    if (!(await withinRateLimit(`write:endorsement:${session.did}`, ENDORSEMENT_RATE_LIMIT))) {
-      return tooFast();
     }
     let shown: EndorsementRef[] = [];
     try {
@@ -246,9 +237,6 @@ export async function endorseFromWorkspace(
     asOrg = access.asOrg;
     if (!access.ok) return failed(access.reason, MESSAGES.endorse, asOrg);
     const { session } = access;
-    if (!(await withinRateLimit(`write:endorsement:${session.did}`, ENDORSEMENT_RATE_LIMIT))) {
-      return tooFast();
-    }
     const target = await resolveAccountDid(input.target);
     if (!target) {
       return invalidInput(
@@ -297,9 +285,6 @@ export async function revokeEndorsement(
     asOrg = access.asOrg;
     if (!access.ok) return failed(access.reason, MESSAGES.unendorse, asOrg);
     const { session } = access;
-    if (!(await withinRateLimit(`write:endorsement:${session.did}`, ENDORSEMENT_RATE_LIMIT))) {
-      return tooFast();
-    }
     const repository = await readRepositoryFor(session, checked.repo);
     const definition = await awardedBadgeUri(repository, rkey);
     await deleteBadgeAward(

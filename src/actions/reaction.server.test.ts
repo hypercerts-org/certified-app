@@ -47,7 +47,7 @@ vi.mock("@/server/hypercerts/write/index-wait", () => ({
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
 
-import { SIGN_IN_DOESNT_ALLOW, tooFast } from "@/server/hypercerts/write/write-messages";
+import { SIGN_IN_DOESNT_ALLOW } from "@/server/hypercerts/write/write-messages";
 import { addReaction, removeReaction } from "./reaction";
 
 const USER = "did:plc:user11111111111111111111";
@@ -244,26 +244,5 @@ describe("input", () => {
       reason: "invalid",
     });
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
-  });
-});
-
-describe("rate limit", () => {
-  it.each([
-    ["addReaction", () => addReaction({ kind: "like", repo: USER, subject: SUBJECT })],
-    [
-      "removeReaction",
-      () => removeReaction({ kind: "repost", repo: USER, subject: SUBJECT, uris: [REPOST_URI] }),
-    ],
-  ])("lets %s write 120 times a minute, then refuses without writing", async (_, act) => {
-    mocks.countInWindow.mockResolvedValue(120);
-    expect(await act()).toMatchObject({ ok: true });
-    expect(mocks.countInWindow).toHaveBeenCalledExactlyOnceWith(`write:reaction:${USER}`, 60, 1);
-
-    mocks.like.mockClear();
-    mocks.unrepost.mockClear();
-    mocks.countInWindow.mockResolvedValue(121);
-    expect(await act()).toEqual(tooFast());
-    expect(mocks.like).not.toHaveBeenCalled();
-    expect(mocks.unrepost).not.toHaveBeenCalled();
   });
 });

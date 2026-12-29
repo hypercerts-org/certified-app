@@ -59,7 +59,6 @@ vi.mock("@/server/hypercerts/write/repo-reads", async (importOriginal) => ({
   readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
 }));
 
-import { tooFast } from "@/server/hypercerts/write/write-messages";
 import { endorse, endorseFromWorkspace, revokeEndorsement, unendorse } from "./endorsement";
 
 const USER = "did:plc:user11111111111111111111";
@@ -385,29 +384,6 @@ describe("input", () => {
     ["a URI that isn't text", [1 as never]],
   ])("refuses to unendorse %s, deleting nothing", async (_, uris) => {
     expect(await unendorse({ repo: USER, subject: SUBJECT, uris })).toEqual(cantRevoke);
-    expect(mocks.deleteBadgeAward).not.toHaveBeenCalled();
-  });
-});
-
-describe("rate limit", () => {
-  it.each([
-    ["endorse", () => endorse({ repo: USER, subject: SUBJECT })],
-    ["unendorse", () => unendorse({ repo: USER, subject: SUBJECT, uris: [AWARD_URI] })],
-    ["endorseFromWorkspace", () => endorseFromWorkspace(USER, { target: "@alice.bsky.social" })],
-    [
-      "revokeEndorsement",
-      () => revokeEndorsement(USER, { awardUri: AWARD_URI, subjectDid: SUBJECT }),
-    ],
-  ])("lets %s write 60 times a minute, then refuses without writing", async (_, act) => {
-    mocks.countInWindow.mockResolvedValue(60);
-    expect(await act()).toMatchObject({ ok: true });
-    expect(mocks.countInWindow).toHaveBeenCalledExactlyOnceWith(`write:endorsement:${USER}`, 60, 1);
-
-    mocks.awardBadge.mockClear();
-    mocks.deleteBadgeAward.mockClear();
-    mocks.countInWindow.mockResolvedValue(61);
-    expect(await act()).toEqual(tooFast());
-    expect(mocks.awardBadge).not.toHaveBeenCalled();
     expect(mocks.deleteBadgeAward).not.toHaveBeenCalled();
   });
 });

@@ -369,21 +369,6 @@ describe("awardBadgeToSubjects", () => {
 });
 
 describe("rate limits", () => {
-  it.each([
-    ["respondToBadge", () => respondToBadge(USER, { awardUri: AWARD_URI, response: "accepted" })],
-    ["createBadge", () => createBadge(USER, badge())],
-    ["awardBadgeToSubjects", () => award([SUBJECT])],
-  ])("lets %s run 30 times a minute, then refuses without writing", async (_, act) => {
-    mocks.countInWindow.mockResolvedValue(30);
-    expect(await act()).toMatchObject({ ok: true });
-    expect(mocks.countInWindow).toHaveBeenNthCalledWith(1, `write:badge:${USER}`, 60, 1);
-
-    for (const write of WRITES) write.mockClear();
-    mocks.countInWindow.mockResolvedValue(31);
-    expect(await act()).toEqual(tooFast());
-    for (const write of WRITES) expect(write).not.toHaveBeenCalled();
-  });
-
   // A batch writes a record per recipient, which one call must not hide.
   it("counts each recipient against 400 awards a minute, before writing any", async () => {
     mocks.resolveAwardSubject.mockImplementation(async (did: string) => ({ did }));

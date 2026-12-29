@@ -42,8 +42,6 @@ import {
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 
-const BADGE_RATE_LIMIT = 30;
-
 export type RespondBadgeResult =
   { ok: true; response: "accepted" | "rejected"; indexed: boolean } | ActionFailed;
 
@@ -143,9 +141,6 @@ export async function respondToBadge(
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return failed(access.reason, MESSAGES.respond);
     const { session } = access;
-    if (!(await withinRateLimit(`write:badge:${session.did}`, BADGE_RATE_LIMIT))) {
-      return tooFast();
-    }
 
     await respondToBadgeAward(
       await sdkContext(session),
@@ -179,9 +174,6 @@ export async function createBadge(repo: string, badge: NewBadge): Promise<Create
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return failed(access.reason, MESSAGES.create);
     const { session } = access;
-    if (!(await withinRateLimit(`write:badge:${session.did}`, BADGE_RATE_LIMIT))) {
-      return tooFast();
-    }
 
     const allowedIssuers = new Set<string>();
     for (const entry of badge.allowedIssuers ?? []) {
@@ -288,9 +280,6 @@ export async function awardBadgeToSubjects(
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return failed(access.reason, MESSAGES.award);
     const { session } = access;
-    if (!(await withinRateLimit(`write:badge:${session.did}`, BADGE_RATE_LIMIT))) {
-      return tooFast();
-    }
 
     const recipients = await resolveRecipients(subjects);
     const unresolved = subjects.filter((_, i) => !recipients[i]);
