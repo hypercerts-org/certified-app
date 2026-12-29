@@ -1,6 +1,5 @@
 // GET /api/image: signed server-side image proxy for non-CDN https:// record
-// images so visitors' IPs, User-Agent, and visit timing never reach third-party
-// record authors.
+// images. The upstream sees the proxy's request on a cache miss.
 
 import { connection, type NextRequest } from "next/server";
 import { detectImageMime } from "@/lib/images/image-mime";
@@ -27,6 +26,16 @@ const imageProxyFetch = createSafeFetch({
   timeout: IMAGE_PROXY_TIMEOUT_MS,
 });
 
+// The fetch wrapper enforces its cap both on headers and while streaming.
+// It currently reports both with the same plain Error, without a code.
+function upstreamError(label: string, err: unknown) {
+  if (err instanceof Error && err.message === "Response too large") {
+    return new Response(null, { status: 413, headers: PRIVATE_NO_STORE_HEADERS });
+  }
+  logError(label, err);
+  return new Response(null, { status: 502, headers: PRIVATE_NO_STORE_HEADERS });
+}
+
 export async function GET(request: NextRequest) {
   await connection();
 
@@ -39,7 +48,10 @@ export async function GET(request: NextRequest) {
 
   const ip = clientIp(request.headers);
   if (!(await withinRateLimit(`rl:image-proxy:${ip}`, MAX_REQUESTS_PER_MINUTE))) {
-    return new Response(null, { status: 429, headers: PRIVATE_NO_STORE_HEADERS });
+    return new Response(null, {
+      status: 429,
+      headers: { ...PRIVATE_NO_STORE_HEADERS, "Retry-After": "60" },
+    });
   }
 
   let upstream: Response;
@@ -48,8 +60,7 @@ export async function GET(request: NextRequest) {
       headers: { Accept: IMAGE_ACCEPT_HEADER },
     });
   } catch (err) {
-    logError("[api/image] upstream fetch failed", err);
-    return new Response(null, { status: 502, headers: PRIVATE_NO_STORE_HEADERS });
+    return upstreamError("[api/image] upstream fetch failed", err);
   }
 
   if (!upstream.ok) {
@@ -63,18 +74,12 @@ export async function GET(request: NextRequest) {
     await cancelBody(upstream);
     return new Response(null, { status: 415, headers: PRIVATE_NO_STORE_HEADERS });
   }
-  const declared = Number(rawLength ?? "0");
-  if (Number.isFinite(declared) && declared > IMAGE_PROXY_MAX_BYTES) {
-    await cancelBody(upstream);
-    return new Response(null, { status: 413, headers: PRIVATE_NO_STORE_HEADERS });
-  }
 
   let buffer: ArrayBuffer | null;
   try {
     buffer = await readBoundedBytes(upstream, IMAGE_PROXY_MAX_BYTES);
   } catch (err) {
-    logError("[api/image] upstream body read failed", err);
-    return new Response(null, { status: 502, headers: PRIVATE_NO_STORE_HEADERS });
+    return upstreamError("[api/image] upstream body read failed", err);
   }
   if (!buffer) {
     return new Response(null, { status: 413, headers: PRIVATE_NO_STORE_HEADERS });

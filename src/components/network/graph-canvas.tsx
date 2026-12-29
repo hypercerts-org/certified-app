@@ -20,7 +20,7 @@ import {
   settleSimulation,
   stepSimulation,
 } from "@/lib/network/graph-model";
-import { safeUrl } from "@/lib/safe-url";
+import { createAvatarCache } from "./graph-avatars";
 
 const KIND_VAR: Record<GraphBadgeKind, string> = {
   endorsement: "--accent-indigo",
@@ -167,16 +167,9 @@ export function GraphCanvas({
   const targetTransformRef = useRef<{ x: number; y: number; k: number } | null>(null);
   const hoveredDidRef = useRef<string | null>(null);
   const hoveredEdgeRef = useRef<string | null>(null);
-  const avatarsRef = useRef<Map<string, HTMLImageElement | "loading" | "error">>(new Map());
-  const mountedRef = useRef(true);
   const redrawRef = useRef<() => void>(() => {});
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
+  const avatars = useMemo(() => createAvatarCache(() => redrawRef.current()), []);
+  useEffect(() => () => avatars.clear(), [avatars]);
 
   const nodeByDid = useMemo(() => new Map(graph.nodes.map((n) => [n.did, n])), [graph.nodes]);
 
@@ -281,30 +274,6 @@ export function GraphCanvas({
     };
     redrawRef.current();
   }, [selectedDid, focusNonce, focusRootDid]);
-
-  // Load profile images lazily as nodes appear (no crossOrigin header because
-  // we only draw onto Canvas 2D and never read back pixels, avoiding CDN CORS rejections).
-  useEffect(() => {
-    const cache = avatarsRef.current;
-    for (const node of graph.nodes.slice(0, 500)) {
-      const safeAvatar = node.avatarUrl?.startsWith("/api/image?")
-        ? node.avatarUrl
-        : safeUrl(node.avatarUrl, true);
-      if (!safeAvatar || cache.has(node.did)) continue;
-      cache.set(node.did, "loading");
-      const img = new Image();
-      img.decoding = "async";
-      img.referrerPolicy = "no-referrer";
-      img.onload = () => {
-        cache.set(node.did, img);
-        if (mountedRef.current) redrawRef.current();
-      };
-      img.onerror = () => {
-        cache.set(node.did, "error");
-      };
-      img.src = safeAvatar;
-    }
-  }, [graph.nodes]);
 
   // Keep selection props in refs so clicking a node/edge repaints cleanly
   // without tearing down observers or clearing the canvas buffer.
@@ -601,15 +570,12 @@ export function GraphCanvas({
         ctx.fillStyle = bgColor;
         ctx.fill();
 
-        const avatar = avatarsRef.current.get(sn.did);
-        if (
-          avatar &&
-          avatar !== "loading" &&
-          avatar !== "error" &&
-          avatar.complete &&
-          avatar.naturalWidth > 0 &&
-          avatar.naturalHeight > 0
-        ) {
+        const x = sn.x * k + tx;
+        const y = sn.y * k + ty;
+        const r = sn.radius * k;
+        const visible = x >= -r && y >= -r && x <= rect.width + r && y <= rect.height + r;
+        const avatar = visible && meta?.avatarUrl ? avatars.get(meta.avatarUrl) : null;
+        if (avatar) {
           ctx.save();
           traceShape(Math.max(1, sn.radius - 0.75));
           ctx.clip();
@@ -840,7 +806,7 @@ export function GraphCanvas({
       document.fonts?.removeEventListener("loadingdone", refreshTheme);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [graph, focusRootDid, focusLayout, nodeByDid, neighborsByDid]);
+  }, [graph, focusRootDid, focusLayout, nodeByDid, neighborsByDid, avatars]);
 
   // Pointer interactions: pan, zoom, node drag, node & edge selection.
   useEffect(() => {

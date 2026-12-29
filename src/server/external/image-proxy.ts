@@ -1,7 +1,7 @@
 // CDN allowlist and HMAC signing for the server-side image proxy (/api/image).
 // Non-CDN https:// record images are routed through /api/image with an HMAC
-// signature so visitors' IPs, User-Agent, and visit timing never reach
-// third-party hosts, while Bluesky CDN blob URLs pass through directly.
+// signature to hide visitor IPs and User-Agent. Cache misses expose fetch
+// timing. Bluesky CDN blob URLs pass through directly.
 
 import "server-only";
 
@@ -24,7 +24,7 @@ function proxySecret(): string | null {
 
 function validExternalImageUrl(raw: unknown): string | null {
   const url = safeUrl(raw, true);
-  if (!url || url.length > MAX_IMAGE_URL_LENGTH) return null;
+  if (!url || url.length > MAX_IMAGE_URL_LENGTH || !url.isWellFormed()) return null;
   try {
     const parsed = new URL(url);
     if (parsed.protocol !== "https:") return null;

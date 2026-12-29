@@ -310,11 +310,11 @@ export async function readActivityDraft(repo: ReadRepository, rkey: string) {
     const handle = handleByDid.get(row.identity);
     return handle ? { ...row, identity: handle } : row;
   });
-  const picture = storedImageUrl(repo.did, stored.value.image, "card");
+  const { image } = stored.value;
   const initial: ActivityDraft = {
     ...fields,
     contributors,
-    image: picture ? { kept: picture } : null,
+    image: image == null ? null : { kept: storedImageUrl(repo.did, image, "card") },
     location: await chosenPlace(location),
   };
   return { uri: stored.uri, cid: stored.cid, initial, kept };
@@ -328,12 +328,11 @@ export async function readProjectDraft(repo: ReadRepository, rkey: string) {
   const stored = await readProject(repo, rkey);
   if (!stored) return null;
   const { fields, location, keptDescription, keptDescriptionPreview } = projectFields(stored.value);
-  const avatar = storedImageUrl(repo.did, stored.value.avatar, "avatar");
-  const picture = storedImageUrl(repo.did, stored.value.banner, "banner");
+  const { avatar, banner } = stored.value;
   const initial: ProjectDraft = {
     ...fields,
-    avatar: avatar ? { kept: avatar } : null,
-    banner: picture ? { kept: picture } : null,
+    avatar: avatar == null ? null : { kept: storedImageUrl(repo.did, avatar, "avatar") },
+    banner: banner == null ? null : { kept: storedImageUrl(repo.did, banner, "banner") },
     location: await chosenPlace(location),
   };
   return { uri: stored.uri, cid: stored.cid, initial, keptDescription, keptDescriptionPreview };

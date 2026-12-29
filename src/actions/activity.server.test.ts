@@ -5,6 +5,7 @@ import {
   WriteRejectedError,
 } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readActivityDraft } from "@/server/hypercerts/write/record-drafts";
 import { tooFast } from "@/server/hypercerts/write/write-messages";
 import type { ActivityDraft } from "./activity";
 
@@ -53,7 +54,8 @@ vi.mock("@/server/hypercerts/queries", () => ({
   getIndexedActivityCid: (...args: unknown[]) => mocks.getIndexedActivityCid(...args),
   getProjectsWith: (...args: unknown[]) => mocks.getProjectsWith(...args),
 }));
-vi.mock("@/server/hypercerts/write/repo-reads", () => ({
+vi.mock("@/server/hypercerts/write/repo-reads", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/hypercerts/write/repo-reads")>()),
   readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
 }));
 vi.mock("@/server/external/identity", () => ({
@@ -190,6 +192,23 @@ describe("updateActivity input", () => {
 });
 
 describe("updateActivity field preservation and reference caps", () => {
+  it("preserves a stored image without a preview until explicitly removed", async () => {
+    vi.stubEnv("IMAGE_PROXY_SECRET", "");
+    const image = { $type: "org.hypercerts.defs#uri", uri: "https://example.org/stored.jpg" };
+    const repo = storedActivity({ image });
+    mocks.readRepositoryFor.mockResolvedValue(repo);
+    const edit = await readActivityDraft(
+      { ...repo, did: ORG, listRecords: async () => ({ records: [] }) },
+      "act1",
+    );
+    if (!edit) throw new Error("Missing activity");
+    expect((await update({ ...edit.initial, title: "New" }, edit.kept)).ok).toBe(true);
+    expect(patch().image).toBeUndefined();
+    mocks.sdkUpdateActivity.mockClear();
+    expect((await update({ ...edit.initial, image: null }, edit.kept)).ok).toBe(true);
+    expect(patch().image).toBeNull();
+  });
+
   // The CID the form read guards the write: without it, a save would overwrite
   // a change made somewhere else since.
   it("writes the form's values over the version the form read, and clears emptied fields", async () => {

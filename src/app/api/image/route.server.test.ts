@@ -1,14 +1,9 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  IMAGE_PROXY_MAX_BYTES,
-  IMAGE_PROXY_TIMEOUT_MS,
-  signImageProxyUrl,
-} from "@/server/external/image-proxy";
+import { IMAGE_PROXY_MAX_BYTES, signImageProxyUrl } from "@/server/external/image-proxy";
 import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 
 const mocks = vi.hoisted(() => ({
-  createSafeFetchCalls: [] as unknown[],
   safeFetch: vi.fn(),
   countInWindow: vi.fn(),
   logError: vi.fn(),
@@ -19,16 +14,6 @@ vi.mock("next/server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("next/server")>();
   return { ...actual, connection: async () => {} };
 });
-vi.mock("@/server/external/safe-fetch", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/server/external/safe-fetch")>();
-  return {
-    ...actual,
-    createSafeFetch: (opts: unknown) => {
-      mocks.createSafeFetchCalls.push(opts);
-      return mocks.safeFetch;
-    },
-  };
-});
 vi.mock("@/server/valkey", () => ({
   countInWindow: mocks.countInWindow,
   StoreUnavailableError: mocks.StoreUnavailableError,
@@ -38,7 +23,7 @@ vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 const { GET } = await import("./route");
 
 const SECRET = "route-test-image-proxy-secret-32b";
-const TARGET = "https://images.example.org/photo.jpg";
+const TARGET = "https://images.certified.app/photo.jpg";
 
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
 const JPEG_BYTES = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
@@ -57,18 +42,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.unstubAllEnvs();
   vi.stubEnv("IMAGE_PROXY_SECRET", SECRET);
+  // Keep the actual safe-fetch wrapper, including its response size checks.
+  vi.stubGlobal("fetch", mocks.safeFetch);
   mocks.countInWindow.mockResolvedValue(1);
 });
 
 describe("GET /api/image", () => {
-  it("configures safeFetch with implicit redirect checking, 5 MiB max size, and 8s timeout", () => {
-    expect(mocks.createSafeFetchCalls).toContainEqual({
-      allowImplicitRedirect: true,
-      responseMaxSize: IMAGE_PROXY_MAX_BYTES,
-      timeout: IMAGE_PROXY_TIMEOUT_MS,
-    });
-  });
-
   it.each([
     ["JPEG", JPEG_BYTES, "image/jpeg"],
     ["PNG", PNG_BYTES, "image/png"],
@@ -99,9 +78,11 @@ describe("GET /api/image", () => {
       expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
 
       // Upstream request must never forward visitor cookies or User-Agent.
-      expect(mocks.safeFetch).toHaveBeenCalledExactlyOnceWith(TARGET, {
-        headers: { Accept: "image/jpeg,image/png,image/webp,image/gif" },
-      });
+      const request: Request = mocks.safeFetch.mock.calls[0][0];
+      expect(request.url).toBe(TARGET);
+      expect(request.headers.get("accept")).toBe("image/jpeg,image/png,image/webp,image/gif");
+      expect(request.headers.has("cookie")).toBe(false);
+      expect(request.headers.has("user-agent")).toBe(false);
     },
   );
 
@@ -187,6 +168,7 @@ describe("GET /api/image", () => {
 
     const limited = await GET(signedRequest(TARGET, { "x-real-ip": "203.0.113.9" }));
     expect(limited.status).toBe(429);
+    expect(limited.headers.get("retry-after")).toBe("60");
     expect(limited.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
     expect(mocks.countInWindow).toHaveBeenCalledWith("rl:image-proxy:203.0.113.9", 60, 1);
     expect(mocks.safeFetch).not.toHaveBeenCalled();

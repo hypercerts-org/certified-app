@@ -89,6 +89,7 @@ describe("signImageProxyUrl & verifyImageProxySignature", () => {
       undefined,
       "",
       "http://images.example.org/pic.jpg",
+      "https://images.example.org/\uD800.jpg",
       "javascript:alert(1)",
       "data:image/png;base64,iVBORw0KGgo=",
       withCredentials("https://images.example.org/pic.jpg", "user", "pass"),
