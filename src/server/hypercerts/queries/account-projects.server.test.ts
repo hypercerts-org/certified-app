@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { projectHref } from "@/lib/navigation/routes";
 import { getBlobText } from "@/server/external/blobs";
 import { getPlaceLabel, searchPlaces } from "@/server/external/geocode";
+import { signImageProxyUrl } from "@/server/external/image-proxy";
 import { callView } from "@/server/external/views-service";
 import { tags } from "../cache";
 import { isTrustedFundingPlatform, trustedFundingAuthors } from "../views";
@@ -17,6 +18,8 @@ vi.mock("@/server/external/blobs", () => ({ getBlobText: vi.fn() }));
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.unstubAllEnvs();
+  vi.stubEnv("IMAGE_PROXY_SECRET", "account-projects-test-secret-32b");
 });
 
 const ME = "did:web:me.test";
@@ -89,7 +92,7 @@ describe("getAccountProjects", () => {
       project: {
         point: { lat: -1, lng: 36 },
         location: "Nairobi, Kenya",
-        coverUrl: "https://cdn.test/banner.jpg",
+        coverUrl: signImageProxyUrl("https://cdn.test/banner.jpg"),
       },
       timeframe: { label: "1 Mar 2020 – 10 Oct 2022" },
     });

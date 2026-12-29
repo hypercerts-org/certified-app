@@ -6,7 +6,7 @@ import { humanize, nameOf } from "@/lib/format";
 import { blobImageUrl } from "@/lib/images/blob-image";
 import { actorHref, workspaceHref } from "@/lib/navigation/routes";
 import { isListType } from "@/lib/records/lists";
-import { safeUrl } from "@/lib/safe-url";
+import { signImageProxyUrl } from "@/server/external/image-proxy";
 import { projection, readAction } from "@/server/external/views-response";
 import { callFeed, FeedServiceError, toActorsByDid } from "@/server/external/views-service";
 import { tags } from "../cache";
@@ -135,7 +135,7 @@ async function history(
       imageUrl:
         icon && context
           ? blobImageUrl(didOf(context), icon, "thumbnail")
-          : (cards.get(imageKey)?.avatarUrl ?? safeUrl(records.get(imageKey)?.imageUrl, true)),
+          : (cards.get(imageKey)?.avatarUrl ?? signImageProxyUrl(records.get(imageKey)?.imageUrl)),
       snippet: text?.replace(/\s+/g, " ").trim().slice(0, 140) || null,
     };
   });

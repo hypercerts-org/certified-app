@@ -12,10 +12,12 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { ChevronLeft, ChevronRight, ExternalLink, X } from "@/components/icons";
 
 export type Picture = {
-  /** The full size, shown in the viewer and opened by "Original". */
+  /** The full size, shown in the viewer. */
   src: string;
   /** The small one, in the grid. */
   thumbnail: string;
+  /** Outbound link opened by "Original" (defaults to `src`). */
+  original?: string;
 };
 
 /** How far the arrows move: smoothly, unless the reader asked for less motion. */
@@ -96,9 +98,9 @@ function PictureViewer({
             {current && (
               <a
                 className="picture-original"
-                href={current.src}
+                href={current.original ?? current.src}
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="ugc nofollow noopener noreferrer"
               >
                 <ExternalLink size={16} aria-hidden />
                 Original

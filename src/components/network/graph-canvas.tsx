@@ -287,7 +287,9 @@ export function GraphCanvas({
   useEffect(() => {
     const cache = avatarsRef.current;
     for (const node of graph.nodes.slice(0, 500)) {
-      const safeAvatar = safeUrl(node.avatarUrl, true);
+      const safeAvatar = node.avatarUrl?.startsWith("/api/image?")
+        ? node.avatarUrl
+        : safeUrl(node.avatarUrl, true);
       if (!safeAvatar || cache.has(node.did)) continue;
       cache.set(node.did, "loading");
       const img = new Image();

@@ -6,7 +6,7 @@
 import "server-only";
 
 import { isDid, isHandle } from "@/lib/records/validate";
-import { safeUrl } from "@/lib/safe-url";
+import { signImageProxyUrl } from "@/server/external/image-proxy";
 import { chunks } from "@/server/hypercerts/queries/client";
 import { logError } from "@/server/telemetry/log";
 
@@ -35,7 +35,7 @@ function profileOf(raw: unknown): BlueskyProfile | null {
     did: view.did,
     handle: handle !== "handle.invalid" && isHandle(handle) ? handle : null,
     displayName: displayName || null,
-    avatarUrl: safeUrl(view.avatar, true),
+    avatarUrl: signImageProxyUrl(view.avatar),
   };
 }
 

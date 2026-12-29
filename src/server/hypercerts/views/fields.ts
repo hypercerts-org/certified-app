@@ -5,7 +5,7 @@ import "server-only";
 
 import { app, com, org, pub } from "@hypercerts-org/api";
 import { blobCid, blobImageUrl, type ImageSize } from "@/lib/images/blob-image";
-import { safeUrl } from "@/lib/safe-url";
+import { signImageProxyUrl } from "@/server/external/image-proxy";
 
 export type Page<T> = {
   items: T[];
@@ -70,9 +70,9 @@ export function plainText(description: Description): string | null {
 
 export function imageUrl(did: string, image: RecordImage, size: ImageSize): string | null {
   if (!image) return null;
-  // An image given as a URL loads from wherever the author says, so only
-  // over https. (Blobs go through the CDN below.)
-  if (org.hypercerts.defs.uri.$isTypeOf(image)) return safeUrl(image.uri, true);
+  // External https URLs go through the signed image proxy so visitors never
+  // contact third-party hosts directly; allowlisted CDN URLs pass through.
+  if (org.hypercerts.defs.uri.$isTypeOf(image)) return signImageProxyUrl(image.uri);
   if (
     !org.hypercerts.defs.smallImage.$isTypeOf(image) &&
     !org.hypercerts.defs.largeImage.$isTypeOf(image)
