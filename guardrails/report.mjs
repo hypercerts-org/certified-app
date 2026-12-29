@@ -92,6 +92,8 @@ const FLATTEN = {
       count,
     ]),
   ],
+  "guardrails/css.json": (data) =>
+    Object.entries(data).map(([file, count]) => [`lines of CSS in ${file}`, count]),
   "guardrails/security.json": (data) =>
     Object.entries(data).flatMap(([metric, files]) =>
       Object.entries(files ?? {}).map(([file, count]) => [`${metric} in ${file}`, count]),
