@@ -331,7 +331,8 @@ export function TimelinePosts({
 }) {
   const { items, ...pages } = useCursorPages(
     initial,
-    (cursor) => `/api/record-timeline?${new URLSearchParams({ uri, cursor })}`,
+    (cursor) =>
+      `/api/record-timeline?${new URLSearchParams({ uri, cursor, viewer: initial.seed?.viewer ?? "" })}`,
     (item) => item.key,
     revision,
     "visit",
@@ -373,7 +374,7 @@ export function TimelinePosts({
           : [],
   );
   return (
-    <EventList likes={likeSubjects} comments={commentSubjects} seed={initial.seed} pages={pages}>
+    <EventList likes={likeSubjects} comments={commentSubjects} pages={pages}>
       {canPostUpdate && (
         <div className="timeline-toolbar">
           <PostUpdateButton repo={owner.did} subjectUri={uri} />

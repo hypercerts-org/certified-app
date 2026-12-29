@@ -12,17 +12,21 @@ import type { AtUri } from "@/lib/records/identifiers";
 export function EventList({
   likes,
   comments = likes,
-  seed,
   pages,
   children,
 }: {
   likes: AtUri[];
   comments?: AtUri[];
-  seed: EventPage<unknown>["seed"];
-  pages: { hasMore: boolean; loading: boolean; error: string | null; loadMore: () => void };
+  pages: {
+    pages: EventPage<unknown>[];
+    hasMore: boolean;
+    loading: boolean;
+    error: string | null;
+    loadMore: () => void;
+  };
   children: ReactNode;
 }) {
-  const feed = toEventBatchData(seed);
+  const feed = toEventBatchData(...pages.pages.map((page) => page.seed));
   return (
     <ReactionScope subjects={likes} feed={feed}>
       <CommentScope subjects={comments} feed={feed}>

@@ -39,7 +39,7 @@ Before deploying Certified, verify that `GET /xrpc/org.hypercerts.view.describeV
 
 `HYPERCERTS_FEED_URL` selects the Views service. Deploy `certified-workspace`, `certified-profile` and `certified-timeline` there first. Each page requires one ordered Views response. Certified resolves membership and edit rights on each visit and sends the full workspace scope (up to 1,000 groups plus the person). Old profile and workspace merge cursors and changed membership sets require a reload (HTTP 409) so old tabs never append incompatible event kinds.
 
-Public profiles and project or activity timelines request engagement for the acting account on the initial page. The viewer is part of the server cache key. Later profile pages are public, while `/api/record-timeline` and `/api/workspace-history` are private and uncached. Missing engagement and later pages use the existing browser batches.
+Public profiles and project or activity timelines request engagement for the acting account on every page. Both server and browser cache keys include the viewer. Later pages are private and uncached over HTTP. Missing engagement uses browser batches.
 
 The workspace checks access before reading public actions. Its first activity page is cached on the server by the complete account scope and link mode, revalidated after 15 seconds and expired after one minute. Writes invalidate it via author tags, including likes and reposts. Cursor pages and scopes exceeding the cache tag budget bypass this cache. Account statistics have a separate cache so the two sections can load independently.
 

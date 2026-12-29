@@ -5,6 +5,7 @@ import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 const mocks = vi.hoisted(() => ({
   getTimelinePage: vi.fn(),
   canEditAccount: vi.fn(),
+  getActingAs: vi.fn(),
   logError: vi.fn(),
 }));
 
@@ -14,6 +15,7 @@ vi.mock("@/server/hypercerts/queries/event-pages", () => ({
 vi.mock("@/server/hypercerts/queries", () => import("@/server/hypercerts/queries/timeline-access"));
 vi.mock("@/server/groups/memberships", () => ({ canEditAccount: mocks.canEditAccount }));
 vi.mock("@/server/auth/dal", () => ({ SessionUnavailableError: class extends Error {} }));
+vi.mock("@/server/auth/acting-as", () => ({ getActingAs: mocks.getActingAs }));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
 const { GET } = await import("./route");
@@ -64,7 +66,13 @@ describe("GET /api/record-timeline", () => {
     });
 
     mocks.canEditAccount.mockResolvedValue(false);
+    mocks.getActingAs.mockResolvedValue("did:web:group.test");
     const second = await request(root, "views_next");
+    expect(mocks.getTimelinePage).toHaveBeenLastCalledWith(
+      root,
+      "views_next",
+      "did:web:group.test",
+    );
     expect(second.status).toBe(200);
     expect(await second.json()).toMatchObject({
       items: [{ editable: false }, { editable: false }, { editable: false }],

@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { getCollectionFromUri } from "@/lib/records/at-uri";
 import { isAtUri } from "@/lib/records/validate";
 import { createErrorResponse, PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
-import { createFeedErrorResponse, isViewsCursor } from "@/server/http/feed-page";
+import { createFeedErrorResponse, getFeedViewer, isViewsCursor } from "@/server/http/feed-page";
 import { getTimelineForVisit } from "@/server/hypercerts/queries";
 
 export async function GET(request: NextRequest) {
@@ -20,7 +20,9 @@ export async function GET(request: NextRequest) {
   if (!isViewsCursor(cursor))
     return createErrorResponse("InvalidCursor", 400, PRIVATE_NO_STORE_HEADERS);
   try {
-    return Response.json(await getTimelineForVisit(uri, cursor), {
+    const viewer = await getFeedViewer(params);
+    if (viewer instanceof Response) return viewer;
+    return Response.json(await getTimelineForVisit(uri, cursor, viewer), {
       headers: PRIVATE_NO_STORE_HEADERS,
     });
   } catch (err) {

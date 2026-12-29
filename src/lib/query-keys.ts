@@ -160,13 +160,22 @@ export type EventPage<T> = Page<T> & {
   seed?: { viewer: Did; at: number; rows: [string, FeedEngagement][] };
 };
 
-export function toEventBatchData(seed: EventPage<unknown>["seed"]): FeedBatchData | undefined {
-  if (!seed) return undefined;
-  return {
-    actor: seed.viewer,
-    updatedAt: seed.at,
-    rows: new Map(seed.rows.filter(([, row]) => row.viewerDid === seed.viewer)),
-  };
+export function toEventBatchData(
+  ...seeds: EventPage<unknown>["seed"][]
+): FeedBatchData | undefined {
+  const first = seeds[0];
+  if (!first) return undefined;
+  const rows = new Map<string, FeedEngagement>();
+  let updatedAt = first.at;
+  for (const seed of seeds) {
+    if (seed?.viewer !== first.viewer) continue;
+    // Loading more must never make older counts appear fresh.
+    updatedAt = Math.min(updatedAt, seed.at);
+    for (const [uri, row] of seed.rows) {
+      if (row.viewerDid === first.viewer && !rows.has(uri)) rows.set(uri, row);
+    }
+  }
+  return { actor: first.viewer, rows, updatedAt };
 }
 
 // Another tab can switch accounts or sign out between pages. Check the cookie-derived
