@@ -2,11 +2,71 @@ import { describe, expect, it, vi } from "vitest";
 import type { AtUri, Did } from "@/lib/records/identifiers";
 import { getItemsByUris } from "./lists";
 import { getIndexedEndorsements, getIndexedEndorsementsOf } from "./social";
-import { buildBadgeAwardView, CID } from "./test-views";
+import { buildActorView, buildBadgeAwardView, buildCollectionView, CID } from "./test-views";
 
+const getHandle = vi.hoisted(() => vi.fn(async () => null));
+vi.mock("@/server/external/identity", () => ({ getHandle }));
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 
 describe("list queries", () => {
+  it("reuses authors and record titles across a mixed list, looking up only missing accounts", async () => {
+    const did = "did:web:author.test";
+    const other = "did:web:other.test";
+    const project = `at://${did}/org.hypercerts.collection/one` as const;
+    const award = buildBadgeAwardView(`at://${did}/app.certified.badge.award/a`, {
+      subject: did,
+      badgeUri: `at://${did}/app.certified.badge.definition/d`,
+    });
+    const authors = { profile: { displayName: "Author" } };
+    const lookups: string[][] = [];
+    const titles: string[][] = [];
+    getHandle.mockClear();
+    vi.stubGlobal("fetch", async (url: URL) => {
+      if (url.pathname.endsWith(".listCollections")) {
+        titles.push(url.searchParams.getAll("uris"));
+        return Response.json({
+          collections: [buildCollectionView(project, { title: "Local" }, authors)],
+        });
+      }
+      if (url.pathname.endsWith(".getActors")) {
+        lookups.push(url.searchParams.getAll("actors"));
+        return Response.json({ actors: [buildActorView(other, authors)] });
+      }
+      return Response.json({
+        badgeAwards: [
+          {
+            ...award,
+            record: {
+              ...award.record,
+              subject: { $type: "com.atproto.repo.strongRef", uri: project, cid: CID },
+            },
+          },
+        ],
+      });
+    });
+    const items = await getItemsByUris([
+      award.uri,
+      project,
+      `at://${did}/app.certified.actor.profile/self`,
+      `at://${other}/app.certified.actor.profile/self`,
+      project,
+    ]);
+    expect(items.map((item) => item.kind)).toEqual([
+      "badge",
+      "project",
+      "account",
+      "account",
+      "project",
+    ]);
+    expect(items[0]).toMatchObject({
+      recipient: { kind: "record", title: "Local" },
+      badge: { issuer: { displayName: "Author" } },
+    });
+    expect(lookups).toEqual([[other]]);
+    expect(titles).toEqual([[project]]);
+    expect(getHandle).toHaveBeenCalledTimes(2);
+  });
+
   it("batches award URIs and preserves list order, duplicates and gaps despite API sort order", async () => {
     const did = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa" as const;
     const [a, b, gone] = ["a", "b", "gone"].map(

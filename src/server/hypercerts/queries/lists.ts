@@ -3,12 +3,13 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import { getActivityHref, getProjectHref } from "@/lib/navigation/routes";
 import type { AtUri, Did } from "@/lib/records/identifiers";
 import { getItemUris } from "@/lib/records/lists";
-import { isAtUri, isDid } from "@/lib/records/validate";
+import { isDid } from "@/lib/records/validate";
 import { tags } from "../cache";
 import {
-  type ActivityCard,
+  type ActorCard,
   formatDate,
   getAwardSubject,
   getCollectionFromUri,
@@ -20,7 +21,6 @@ import {
   type ListCard,
   type ListItem,
   type Page,
-  type ProjectCard,
   toActivityCard,
   toActorCard,
   toBadgeCard,
@@ -29,14 +29,14 @@ import {
 import { getActorCardsByDid } from "./actors";
 import {
   api,
-  type BadgeAwardView,
   fetchActivitiesByUris,
+  fetchByUris,
   fetchCollectionsByUris,
   fetchOrNull,
   getRequestOptions,
   LIST_TYPES,
   PEOPLE_PAGE,
-  splitIntoChunks,
+  withHandles,
 } from "./client";
 import { getRecordTitles } from "./record-titles";
 
@@ -217,49 +217,58 @@ export async function getItemsByUris(uris: AtUri[], listUri?: AtUri): Promise<Li
   for (const uri of awardUris) entityTags.add(tags.endorsements(getDidFromUri(uri)));
   for (const tag of entityTags) cacheTag(tag);
 
-  const projects = new Map<string, ProjectCard>();
-  const activities = new Map<string, ActivityCard>();
-  const awards = new Map<string, BadgeAwardView>();
-  const [collectionViews, activityViews] = await Promise.all([
+  const [collectionViews, activityViews, awardViews] = await Promise.all([
     fetchCollectionsByUris(projectUris),
     fetchActivitiesByUris(activityUris),
-    ...splitIntoChunks([...new Set(awardUris.filter(isAtUri))]).map(async (batch) => {
+    fetchByUris(awardUris, async (batch) => {
       const { badgeAwards } = await api.call(
         app.certified.badge.listBadgeAwards,
         { uris: batch, limit: 100 },
         getRequestOptions(),
       );
-      for (const award of badgeAwards) awards.set(award.uri, award);
+      return badgeAwards;
     }),
   ]);
-  for (const view of collectionViews) projects.set(view.uri, toProjectCard(view));
-  for (const view of activityViews) activities.set(view.uri, toActivityCard(view));
+  const awards = new Map(awardViews.map((award) => [award.uri, award]));
+  const embedded = new Map<Did, ActorCard>();
+  const dids = new Set(accountUris.map(getDidFromUri));
+  for (const { author } of [...collectionViews, ...activityViews, ...awardViews]) {
+    if (author.profile || author.organization) embedded.set(author.did, toActorCard(author));
+    else dids.add(author.did);
+  }
+  const projects = new Map(collectionViews.map((view) => [view.uri, toProjectCard(view)]));
+  const activities = new Map(activityViews.map((view) => [view.uri, toActivityCard(view)]));
 
-  // Every account and record the items name: listed accounts, project/activity
-  // authors, and endorsement/badge issuers + recipients (resolved in one batch).
-  const dids = new Set<Did>([
-    ...accountUris.map(getDidFromUri),
-    ...[...projects.values()].map((project) => project.authorDid),
-    ...[...activities.values()].map((activity) => activity.author.did),
-    ...[...awards.values()].flatMap((award) => {
-      const subject = getAwardSubject(award.record.subject);
-      return subject && isDid(subject) ? [award.author.did, subject] : [award.author.did];
-    }),
-  ]);
-  const awardRecordSubjects = [
-    ...new Set(
-      [...awards.values()].flatMap((award) => {
-        const subject = getAwardSubject(award.record.subject);
-        return subject && !isDid(subject) ? [subject] : [];
-      }),
+  const missingTitles = new Set<AtUri>();
+  for (const award of awardViews) {
+    const subject = getAwardSubject(award.record.subject);
+    if (!subject) continue;
+    if (isDid(subject)) dids.add(subject);
+    else if (!projects.has(subject) && !activities.has(subject)) missingTitles.add(subject);
+  }
+  const [missingActors, subjectRecords] = await Promise.all([
+    getActorCardsByDid(
+      [...dids].filter((did) => !embedded.has(did)),
+      false,
     ),
-  ];
-  const [actors, subjectRecords] = await Promise.all([
-    getActorCardsByDid([...dids]),
-    awardRecordSubjects.length > 0
-      ? getRecordTitles(awardRecordSubjects)
-      : Promise.resolve(new Map<string, { title: string; href: string }>()),
+    getRecordTitles([...missingTitles]),
   ]);
+  const named = await withHandles([...embedded.values(), ...missingActors.values()]);
+  const actors = new Map<string, ActorCard>(named.map((actor) => [actor.did, actor]));
+  projects.forEach((project) => {
+    subjectRecords.set(project.uri, {
+      title: project.title,
+      href: getProjectHref(project),
+      imageUrl: project.coverUrl,
+    });
+  });
+  activities.forEach((activity) => {
+    subjectRecords.set(activity.uri, {
+      title: activity.title,
+      href: getActivityHref(activity.uri),
+      imageUrl: activity.imageUrl,
+    });
+  });
   const now = Date.now();
 
   return uris.map((uri): ListItem => {
