@@ -25,6 +25,10 @@ provenance accents intact and never touching toolkit component internals).
 `src/app/looks.unit.test.ts` enforces token completeness, Certified preview parity,
 and WCAG AA contrast in both light and dark modes.
 
+The CSS only shrinks: `guardrails/css.test.ts` fails when a stylesheet grows
+or a new one is added. Use a toolkit component first, then a class that is
+already here.
+
 ## Review a UI change
 
 Copy these checks into the PR. Track shared component work in [Toolkit gaps](toolkit-gaps.md).
