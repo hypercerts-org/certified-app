@@ -42,7 +42,7 @@ vi.mock("@/server/external/identity", () => ({
   resolveHandleFresh: async (did: string) => HANDLES[did] ?? null,
   getSitemapHandle: async (did: string) => HANDLES[did] ?? null,
 }));
-vi.mock("@/server/external/views-service", () => ({
+vi.mock("./trusted-evaluators", () => ({
   TRUSTED_EVALUATORS_URI: "at://did:plc:issuer111111111111111111/org.hypercerts.collection/trusted",
   readTrustedEvaluatorDidsFromPds: async () => [ISSUER],
 }));

@@ -17,7 +17,7 @@ import {
   getNetworkFeed,
   getTrustedEvaluatorDids,
   getTrustedEvaluators,
-} from "@/server/external/views-service";
+} from "@/server/hypercerts/queries";
 import type { Page } from "@/server/hypercerts/views";
 import { logError } from "@/server/telemetry/log";
 

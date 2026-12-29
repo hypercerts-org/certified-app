@@ -19,14 +19,10 @@ vi.mock("@/server/auth/dal", () => ({
   SessionUnavailableError: class SessionUnavailableError extends Error {},
 }));
 vi.mock("@/server/auth/acting-as", () => ({ getActingAs: mocks.getActingAs }));
-vi.mock("@/server/external/views-service", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/server/external/views-service")>();
-  return {
-    ...actual,
-    getTrustedEvaluatorDids: mocks.getTrustedEvaluatorDids,
-    getNetworkFeed: mocks.getNetworkFeed,
-  };
-});
+vi.mock("@/server/hypercerts/queries", () => ({
+  getTrustedEvaluatorDids: mocks.getTrustedEvaluatorDids,
+  getNetworkFeed: mocks.getNetworkFeed,
+}));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
 const { FeedServiceError } = await import("@/server/external/views-service");

@@ -15,9 +15,9 @@
     },
     "list-types": {
       "src/actions/list.ts": 5,
-      "src/server/external/views-service.ts": 1,
       "src/server/hypercerts/queries/client.ts": 4,
       "src/server/hypercerts/queries/lists.ts": 5,
+      "src/server/hypercerts/queries/trusted-evaluators.ts": 1,
       "src/server/hypercerts/write/list-lines.ts": 1
     },
     "number-format": {

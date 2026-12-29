@@ -27,6 +27,5 @@
   "src/lib/leaflet/from-tiptap.ts ⇄ src/lib/leaflet/to-tiptap.ts": 1,
   "src/lib/network/graph-model.ts": 1,
   "src/server/auth/elevated-session.ts": 1,
-  "src/server/hypercerts/queries/lists.ts ⇄ src/server/hypercerts/queries/projects.ts": 1,
-  "src/server/hypercerts/queries/network-graph.ts": 1
+  "src/server/hypercerts/queries/lists.ts ⇄ src/server/hypercerts/queries/projects.ts": 1
 }

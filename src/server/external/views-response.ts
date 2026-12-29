@@ -1,10 +1,13 @@
-// Read the Views response envelope and validate optional viewer reaction URIs.
+// Reads what the Feed / Views service answers: the envelope, its accounts, its
+// rows and the counts it includes.
 import "server-only";
 
 import { l } from "@atproto/lex";
 import type { FeedEngagement } from "@/lib/records/feed-grouping";
 import type { Did } from "@/lib/records/identifiers";
-import { isAtUri } from "@/lib/records/validate";
+import { isAtUri, isDid, isHandle } from "@/lib/records/validate";
+import { signImageProxyUrl } from "@/server/external/image-proxy";
+import type { ActorCard } from "@/server/hypercerts/views";
 
 // These answers aren't typed here yet, so they are read a field at a time.
 export function toRecordOrNull(value: unknown): Record<string, unknown> | null {
@@ -13,8 +16,12 @@ export function toRecordOrNull(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-export function toNonEmptyString(value: unknown): string | null {
+function toNonEmptyString(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
+}
+
+export function toTrimmedString(value: unknown): string | null {
+  return toNonEmptyString(value)?.trim() || null;
 }
 
 const uriField = l.string({ format: "at-uri" });
@@ -212,4 +219,29 @@ function toEngagementByUri(rows: unknown[], viewerDid?: Did) {
     });
   }
   return result;
+}
+
+function toFeedActor(raw: Record<string, unknown>): ActorCard | null {
+  const did = toTrimmedString(raw.did);
+  if (!did || !isDid(did)) return null;
+  const rawHandle = toTrimmedString(raw.handle);
+  const handle =
+    rawHandle && rawHandle !== "handle.invalid" && isHandle(rawHandle) ? rawHandle : null;
+  // `avatarUrl` is the display URL. A string `avatar` is the older service's
+  // shape; the current source-ref object is ignored.
+  const avatarUrl =
+    signImageProxyUrl(toTrimmedString(raw.avatarUrl)) ??
+    signImageProxyUrl(toTrimmedString(raw.avatar));
+  const displayName = toTrimmedString(raw.displayName) || (handle ? `@${handle}` : did);
+  const isOrganization = raw.isOrganization === true;
+  return { did, handle, displayName, description: null, avatarUrl, isOrganization };
+}
+
+export function toActorsByDid(rawActors: unknown[]): Map<string, ActorCard> {
+  const actors = new Map<string, ActorCard>();
+  for (const raw of rawActors) {
+    const actor = toFeedActor(toRecordOrNull(raw) ?? {});
+    if (actor && !actors.has(actor.did)) actors.set(actor.did, actor);
+  }
+  return actors;
 }

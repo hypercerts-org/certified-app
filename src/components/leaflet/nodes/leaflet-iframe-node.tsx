@@ -4,6 +4,7 @@
 
 import { mergeAttributes, Node } from "@tiptap/core";
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
+import { VideoEmbed } from "@/components/ui/video-embed";
 import { isAllowedEmbedHost } from "@/lib/leaflet/embed-url";
 import { toSafeUrl } from "@/lib/safe-url";
 
@@ -67,14 +68,7 @@ function LeafletIframeNodeView({ node, selected }: NodeViewProps) {
 
   return (
     <NodeViewWrapper as="div" className={className} style={{ aspectRatio: ratio }}>
-      <iframe
-        src={url}
-        title="Embedded video"
-        loading="lazy"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-        allowFullScreen
-        referrerPolicy="origin"
-      />
+      <VideoEmbed url={url} title="Embedded video" />
     </NodeViewWrapper>
   );
 }

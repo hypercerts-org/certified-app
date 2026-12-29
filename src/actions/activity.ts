@@ -343,7 +343,7 @@ async function resolveContributorRows(draft: ActivityDraft) {
       identity: await resolveContributorIdentity(row.identity.trim()),
     })),
   );
-  const rows = [];
+  const rows: ContributorDraft[] = [];
   for (const [i, { row, identity }] of resolved.entries()) {
     if (!identity) {
       return {

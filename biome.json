@@ -32,12 +32,30 @@
     "enabled": true,
     "rules": {
       "preset": "recommended",
+      "complexity": {
+        "noExcessiveCognitiveComplexity": {
+          "level": "off",
+          "options": {
+            "maxAllowedComplexity": 20
+          }
+        }
+      },
+      "correctness": {
+        "noUnusedImports": "error"
+      },
       "nursery": {
         "noFloatingPromises": "error",
         "noMisusedPromises": "error",
         "noUnsafeMemberAccess": "error",
         "noUnsafeReturn": "error",
         "useAwaitThenable": "error"
+      },
+      "security": {
+        "useIframeSandbox": "error"
+      },
+      "suspicious": {
+        "noEvolvingTypes": "error",
+        "noImportCycles": "error"
       }
     },
     "domains": {

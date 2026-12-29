@@ -17,10 +17,6 @@ import { getItemUris } from "@/lib/records/lists";
 import { isDid } from "@/lib/records/validate";
 import { getBlueskyProfiles } from "@/server/external/bluesky";
 import { resolveHandleFresh } from "@/server/external/identity";
-import {
-  readTrustedEvaluatorDidsFromPds,
-  TRUSTED_EVALUATORS_URI,
-} from "@/server/external/views-service";
 import { readPages } from "@/server/hypercerts/read-pages";
 import { logError } from "@/server/telemetry/log";
 import { createFallbackHandler } from "@/server/telemetry/soft-fail";
@@ -32,7 +28,14 @@ import {
   isAllowedBadgeIssuer,
   toActorCard,
 } from "../views";
-import { api, fetchOrNull, getRequestOptions, splitIntoChunks } from "./client";
+import {
+  api,
+  type BadgeAwardView,
+  fetchOrNull,
+  getRequestOptions,
+  splitIntoChunks,
+} from "./client";
+import { readTrustedEvaluatorDidsFromPds, TRUSTED_EVALUATORS_URI } from "./trusted-evaluators";
 
 /** As sent in a URL: anyone can award longer ones, and enough make `getActors` refuse. */
 const MAX_DID_LENGTH = lexiconLimits["app.certified.defs#did"].did.maxLength;
@@ -118,11 +121,21 @@ async function resolveHandlesBounded(
   return handles;
 }
 
+/** The awards that still count, up to the cap for each issuer; `takenByIssuer` keeps the tally across pages. */
+function applyIssuerCap(awards: BadgeAwardView[], takenByIssuer: Map<string, number>) {
+  return awards.filter(({ author, responseStatus }) => {
+    const taken = takenByIssuer.get(author.did) ?? 0;
+    if (responseStatus === "rejected" || taken >= MAX_AWARDS_PER_ISSUER) return false;
+    takenByIssuer.set(author.did, taken + 1);
+    return true;
+  });
+}
+
 async function fetchPriorityAwards(kind: GraphBadgeKind, authors: readonly Did[]) {
   const batches = splitIntoChunks([...new Set(authors)], 100);
   const pages = await Promise.all(
     batches.map(async (batch) => {
-      const retainedByIssuer = new Map<string, number>();
+      const takenByIssuer = new Map<string, number>();
       return readPages(
         async (cursor) => {
           const page = await api.call(
@@ -136,17 +149,7 @@ async function fetchPriorityAwards(kind: GraphBadgeKind, authors: readonly Did[]
             },
             getRequestOptions(),
           );
-          const kept = [];
-          for (const award of page.badgeAwards) {
-            if (award.responseStatus === "rejected") continue;
-            const issuer = award.author?.did;
-            if (typeof issuer !== "string") continue;
-            const seen = retainedByIssuer.get(issuer) ?? 0;
-            if (seen >= MAX_AWARDS_PER_ISSUER) continue;
-            retainedByIssuer.set(issuer, seen + 1);
-            kept.push(award);
-          }
-          return { items: kept, cursor: page.cursor };
+          return { items: applyIssuerCap(page.badgeAwards, takenByIssuer), cursor: page.cursor };
         },
         { pages: MAX_PRIORITY_PAGES_PER_BATCH, onLimit: "return-truncated" },
       );
@@ -156,7 +159,7 @@ async function fetchPriorityAwards(kind: GraphBadgeKind, authors: readonly Did[]
 }
 
 async function fetchKindAwards(kind: GraphBadgeKind, priorityAuthors: readonly Did[] = []) {
-  const retainedByIssuer = new Map<string, number>();
+  const takenByIssuer = new Map<string, number>();
   const [priority, scan] = await Promise.all([
     fetchPriorityAwards(kind, priorityAuthors),
     readPages(
@@ -173,17 +176,7 @@ async function fetchKindAwards(kind: GraphBadgeKind, priorityAuthors: readonly D
         );
         // Apply per-issuer cap while paging (F32) so one flooding issuer cannot
         // exhaust the retained item budget and displace older legitimate awards.
-        const kept = [];
-        for (const award of page.badgeAwards) {
-          if (award.responseStatus === "rejected") continue;
-          const issuer = award.author?.did;
-          if (typeof issuer !== "string") continue;
-          const seen = retainedByIssuer.get(issuer) ?? 0;
-          if (seen >= MAX_AWARDS_PER_ISSUER) continue;
-          retainedByIssuer.set(issuer, seen + 1);
-          kept.push(award);
-        }
-        return { items: kept, cursor: page.cursor };
+        return { items: applyIssuerCap(page.badgeAwards, takenByIssuer), cursor: page.cursor };
       },
       {
         pages: MAX_SCAN_PAGES_BY_KIND[kind],

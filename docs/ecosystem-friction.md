@@ -30,7 +30,7 @@ These need no upstream change.
 
 - Handle resolution: `network-graph.ts` and `actions/settings/account.ts` still resolve handles themselves. Most of this goes when the API returns handles (see below).
 - Follow, like and endorse toggles: the same index check, create, union and delete sequence in `actions/follow.ts`, `actions/reaction.ts` and `actions/endorsement.ts`. A shared helper added more code than it removed (#361, closed); a batch delete in the SDK would remove most of it.
-- The list-type table (`actions/list.ts`, `queries/client.ts`, `queries/lists.ts`, `views-service.ts`).
+- The list-type table (`actions/list.ts`, `queries/client.ts`, `queries/lists.ts`, `queries/trusted-evaluators.ts`).
 - Plurals: `getPluralForm` in `lib/format.ts` replaced the local helpers and most inline `n === 1 ? ... : ...`; about fifteen remain (`guardrails/shared-helpers.json`, family `plurals`).
 
 **Simplify in the app**
@@ -42,7 +42,7 @@ These need no upstream change.
 
 **After checking production**
 
-- **Response validation.** The API leaves records that fail their Lexicon out of every response, `queries/client.ts` checks each answer again, and `views/*` read them by type. A new record can be served for a moment before the API has checked it; if it is invalid, the call that returns it fails until then. `views-service.ts` still parses by hand (`toNonEmptyString`/`toRecordOrNull`): check what the Views service guarantees, then type it too.
+- **Response validation.** The API leaves records that fail their Lexicon out of every response, `queries/client.ts` checks each answer again, and `views/*` read them by type. A new record can be served for a moment before the API has checked it; if it is invalid, the call that returns it fails until then. `queries/network-feed.ts` still parses by hand (`toNonEmptyString`/`toRecordOrNull`): check what the Views service guarantees, then type it too.
 - **`rpc:` scopes.** groups.certified.app runs group-service 0.8.1, which accepts `did#certified_group_service` as `aud`, so sign-in could move from `transition:generic` to `rpc:` scopes. That changes what users consent to. It also needs the fragment form of `aud`, which PDSes with the older `getServiceAuth` lexicon refuse; the remaining `cgs.ts` calls send the bare DID until then, while membership operations use the SDK group helpers (and SDK organization writes) which send `<CGS_DID>#certified_group_service` as `aud`.
 
 ## Upstream

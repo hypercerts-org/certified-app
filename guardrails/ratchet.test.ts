@@ -3,11 +3,14 @@
 // entry in ratchet.json, and when it drops below, the entry must come down
 // too, so an improvement can't be undone unnoticed. See guardrails/README.md.
 
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 import { describe, it } from "vitest";
 import {
   expectNone,
   type Node,
   RAISE_HINT,
+  ROOT,
   readBaseline,
   type Source,
   sourceFiles,
@@ -106,6 +109,39 @@ function countUntypedValues(source: Source): number {
   });
   return countNodes(source, (node) => node.type === "TSUnknownKeyword" && !allowed.has(node));
 }
+
+let lintCounts: Map<string, number> | undefined;
+
+/**
+ * How often a file breaks a Biome rule that is off in biome.json because old
+ * code still breaks it. Once its baseline is empty, turn the rule on there.
+ */
+function countLint(rule: string, source: Source): number {
+  lintCounts ??= readLintCounts();
+  return lintCounts.get(`lint/${rule} ${source.file}`) ?? 0;
+}
+
+function readLintCounts() {
+  const rules = [NESTED_TERNARY, COMPLEXITY].map((rule) => `--only=${rule}`);
+  const run = spawnSync(
+    join(ROOT, "node_modules/.bin/biome"),
+    ["lint", ...rules, "--reporter=json", "--max-diagnostics=none", "src"],
+    { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+  );
+  if (!run.stdout) throw new Error(`biome failed: ${run.stderr || run.error}`);
+  const { diagnostics } = JSON.parse(run.stdout) as {
+    diagnostics: { category: string; location: { path: string } }[];
+  };
+  const counts = new Map<string, number>();
+  for (const { category, location } of diagnostics) {
+    const key = `${category} ${location.path}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return counts;
+}
+
+const NESTED_TERNARY = "style/noNestedTernary";
+const COMPLEXITY = "complexity/noExcessiveCognitiveComplexity";
 
 const METRICS: Record<string, Metric> = {
   lines: {
@@ -227,6 +263,18 @@ const METRICS: Record<string, Metric> = {
     advice:
       "`unknown` is for a caught error (`err`, `cause`) and for the value a type guard or a `parse…` function checks. Say what the value is everywhere else: the type from the API, the SDK or the lexicon package, whose schemas also check one (`contributorIdentity.$matches(value)`).",
     count: countUntypedValues,
+  },
+  nestedTernaries: {
+    cap: 0,
+    advice:
+      "A `?:` inside another is hard to follow. Return early from a small function, or look the answer up in a table.",
+    count: (source) => countLint(NESTED_TERNARY, source),
+  },
+  complexFunctions: {
+    cap: 0,
+    advice:
+      "A function this tangled (Biome's cognitive complexity, over 20) does several jobs. Move one out under a name that says what it does, or return early instead of nesting. `pnpm exec biome lint --only=complexity/noExcessiveCognitiveComplexity <file>` shows which one.",
+    count: (source) => countLint(COMPLEXITY, source),
   },
   defensiveParsing: {
     cap: 0,

@@ -12,16 +12,13 @@ import {
 import { isDid, isOpaqueCursor } from "@/lib/records/validate";
 import { getActingAs } from "@/server/auth/acting-as";
 import { getUser } from "@/server/auth/dal";
-import {
-  FeedServiceError,
-  getNetworkFeed,
-  getTrustedEvaluatorDids,
-} from "@/server/external/views-service";
+import { FeedServiceError } from "@/server/external/views-service";
 import {
   createErrorResponse,
   createUnavailableResponse,
   PRIVATE_NO_STORE_HEADERS,
 } from "@/server/http/api-response";
+import { getNetworkFeed, getTrustedEvaluatorDids } from "@/server/hypercerts/queries";
 
 const VALID_KINDS = new Set<string>(FEED_EVENT_KINDS);
 const VALID_ORGANIZATION_TIERS = new Set<string>(ORGANIZATION_QUALITY_TIERS);
