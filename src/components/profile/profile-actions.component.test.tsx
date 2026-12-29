@@ -167,6 +167,23 @@ describe("FollowControl (OptimisticToggleButton)", () => {
 });
 
 describe("VisitorActions EndorseControl", () => {
+  it("keeps Follow usable when the endorsement state could not be determined", async () => {
+    await act(async () => {
+      renderWithQuery(
+        <VisitorActions
+          did={SUBJECT}
+          path="/alice.example"
+          title="Alice"
+          actor={ACTOR}
+          follow={null}
+          endorsement={Promise.resolve("unavailable" as const)}
+        />,
+      );
+    });
+    expect(await screen.findByRole("button", { name: "Endorse unavailable" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Follow" })).toBeEnabled();
+  });
+
   it("holds confirmed Endorsed state when indexed: true with stale rendered prop and rolls back on revoke rejection", async () => {
     mockEndorse.mockResolvedValue({ ok: true, endorsement: ENDORSE_REF, indexed: true });
     mockUnendorse.mockRejectedValue(new Error("timeout"));

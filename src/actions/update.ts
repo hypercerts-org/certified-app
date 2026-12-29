@@ -106,7 +106,7 @@ function updateTags(subjectUri: string, repo: string) {
 }
 
 /** Authorizes an update write and enforces the per-session update rate limit. */
-async function authorizeUpdate(repo: string, role: "member" | "editor", messages = MESSAGES) {
+async function authorizeUpdate(repo: l.DidString, role: "member" | "editor", messages = MESSAGES) {
   const access = await authorizeWrite(repo, role);
   if (!access.ok) return failed(access.reason, messages);
   if (!(await withinRateLimit(`write:update:${access.session.did}`, UPDATE_RATE_LIMIT))) {

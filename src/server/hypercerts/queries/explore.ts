@@ -224,7 +224,7 @@ const FEATURED_PAGES = 5;
 
 /** The projects the featured badge was awarded to (not rejected), each once. */
 async function featuredProjectUris(): Promise<string[]> {
-  const { items: awards } = await readPages(
+  const awards = await readPages(
     async (cursor) => {
       const page = await api.call(
         app.certified.badge.listBadgeAwards,
@@ -239,7 +239,7 @@ async function featuredProjectUris(): Promise<string[]> {
       );
       return { items: page.badgeAwards, cursor: page.cursor };
     },
-    { pages: FEATURED_PAGES },
+    { pages: FEATURED_PAGES, onLimit: "throw" },
   );
   const uris = new Set<string>();
   for (const award of awards) {

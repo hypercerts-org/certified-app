@@ -1,7 +1,11 @@
 // The parts of an AT-URI (`at://<did>/<collection>/<rkey>`). Plain string
 // work, safe on the server and in the browser; `server/hypercerts/views` re-exports them.
 
+import type { l } from "@atproto/lex";
+
 /** The repository's DID (the URI itself when it has no path). */
+export function didOf(uri: `at://${l.DidString}/${string}`): l.DidString;
+export function didOf(uri: string): string;
 export function didOf(uri: string): string {
   return uri.split("/")[2] ?? uri;
 }

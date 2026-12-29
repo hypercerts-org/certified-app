@@ -139,10 +139,11 @@ export async function publishProject(
   repo: string,
   draft: ProjectDraft,
 ): Promise<PublishProjectResult> {
-  if (!parseInput(PUBLISH_INPUT, { repo, draft })) return fail("invalid");
+  const checked = parseInput(PUBLISH_INPUT, { repo, draft });
+  if (!checked) return fail("invalid");
 
   try {
-    const access = await authorizeWrite(repo, "member");
+    const access = await authorizeWrite(checked.repo, "member");
     if (!access.ok) return fail(access.reason);
     const { session } = access;
     if (!(await underProjectLimit(session.did))) return tooFast();
@@ -150,7 +151,7 @@ export async function publishProject(
     const created = await createProject(
       await sdkContext(session),
       toProjectInput<undefined>(draft, undefined),
-      writeTo(session, repo),
+      writeTo(session, checked.repo),
     );
 
     // The account's projects and activities (its first activity is new too),
@@ -187,10 +188,11 @@ export async function updateProject(
   draft: ProjectDraft,
   keptDescription: boolean,
 ): Promise<PublishProjectResult> {
-  if (!parseInput(UPDATE_INPUT, { uri, expectedCid, draft, keptDescription })) {
+  const checked = parseInput(UPDATE_INPUT, { uri, expectedCid, draft, keptDescription });
+  if (!checked) {
     return { ok: false, message: EDIT_MESSAGES.invalid };
   }
-  const repo = didOf(uri);
+  const repo = didOf(checked.uri);
 
   const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
   try {
@@ -246,11 +248,12 @@ export async function uploadDocumentImage(
   repo: string,
   file: File,
 ): Promise<{ ok: true; blob: LeafletBlobRef } | { ok: false; message: string }> {
-  if (!parseInput(UPLOAD_INPUT, { repo, file })) {
+  const checked = parseInput(UPLOAD_INPUT, { repo, file });
+  if (!checked) {
     return { ok: false, message: "Embedded images must be 1 MB or smaller." };
   }
   try {
-    const access = await authorizeWrite(repo, "member");
+    const access = await authorizeWrite(checked.repo, "member");
     if (!access.ok) return { ok: false, message: MESSAGES[access.reason] };
     const { session } = access;
     // Apart from saves: a description's images upload first, and mustn't use up its save.
@@ -258,7 +261,11 @@ export async function uploadDocumentImage(
       return tooFast();
     }
 
-    const uploaded = await uploadBlob(await sdkContext(session), file, writeTo(session, repo));
+    const uploaded = await uploadBlob(
+      await sdkContext(session),
+      file,
+      writeTo(session, checked.repo),
+    );
     return { ok: true, blob: lexToJson(uploaded) as unknown as LeafletBlobRef };
   } catch (err) {
     return { ok: false, message: MESSAGES[writeFailure(err, "upload project image")] };
@@ -267,10 +274,11 @@ export async function uploadDocumentImage(
 
 /** Deletes the project at `uri` (`org.hypercerts.collection` with `type: "project"`). */
 export async function deleteProject(uri: string): Promise<DeleteProjectResult> {
-  if (!parseInput(DELETE_INPUT, { uri })) {
+  const checked = parseInput(DELETE_INPUT, { uri });
+  if (!checked) {
     return { ok: false, message: DELETE_MESSAGES.invalid };
   }
-  const repo = didOf(uri);
+  const repo = didOf(checked.uri);
 
   try {
     const access = await authorizeWrite(repo, "editor");
