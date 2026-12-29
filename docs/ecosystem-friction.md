@@ -17,8 +17,8 @@ Investigate TECH-943 in parallel. Production reproduction is unconfirmed. The gr
 ### Views and feed adoption
 
 - [ ] **Use typed Views calls** for feeds, statistics, funding and portfolios ([TECH-880](https://linear.app/hypercerts/issue/TECH-880)). Replace manual transport and duplicated schemas in `views-service.ts`, `views-response.ts` and `queries/`. Keep request bounds, response identity checks and handling for unknown row types. `upstream: feed-typed-client`
-- [ ] **Render network groups once.** Views already filters by kind and organization quality. Decide whether consecutive endorsements across hours should merge. Preserve exact counts when only ten subjects are shown and test page boundaries. Remove synthetic entries in `queries/network-feed.ts` and redundant regrouping in `feed-grouping.ts`; reassess extra page loads in `network-feed.tsx`. `upstream: feed-grouping`
 - [x] **Pass the acting account on later pages** of `api/profile-feed` and `api/record-timeline`, as on first render. Resolve it server-side. See the route tests and `query-keys.unit.test.ts` for account changes and partial data. Keep `use-subject-batches.ts` for data Views omits. `upstream: feed-counts`
+- [x] **Render network groups once.** Keep hourly totals separate across pages and use the existing scroll sentinel for sparse pages (`network-feed.server.test.ts`, `network-feed.component.test.tsx`).
 - [ ] Retire the `includeEngagement` compatibility retry in `callFeed` after confirming support in every target environment.
 - [ ] **Network graph (separate migration, [TECH-903](https://linear.app/hypercerts/issue/TECH-903)).** Replace award scans in `queries/network-graph.ts` once Views covers the graph's filters and totals. Compare against the same snapshot. `upstream: api-portfolio-network`
 

@@ -99,10 +99,40 @@ beforeEach(() => {
 });
 
 describe("NetworkFeed", () => {
+  it("pages past empty results and keeps only one copy of each hourly endorsement group", async () => {
+    stubImmediateIntersectionObserver();
+    const group = {
+      kind: "endorsementGroup",
+      key: "hour1",
+      actor: makeActor(1),
+      subjects: [makeActor(2)],
+      total: 27,
+      dateLabel: null,
+      createdAt: null,
+    } as const;
+    vi.stubGlobal("fetch", async (url: string) =>
+      Response.json(
+        url.includes("second")
+          ? { items: [group], cursor: "third" }
+          : { items: [group, { ...group, key: "hour2", total: 3 }], cursor: null },
+      ),
+    );
+    await act(async () => {
+      renderWithQuery(
+        <NetworkFeed
+          viewer={Promise.resolve({ viewerDid: VIEWER_DID, asGroup: false })}
+          evaluators={Promise.resolve([])}
+          firstPage={Promise.resolve({ items: [], cursor: "second" })}
+        />,
+      );
+    });
+    expect(await screen.findByText(/2 others/)).toBeInTheDocument();
+    expect(screen.getAllByText(/26 others/)).toHaveLength(1);
+  });
+
   it("stops automatic IntersectionObserver retries on pagination error and recovers on manual retry", async () => {
     const observer = stubImmediateIntersectionObserver();
 
-    // 8 items satisfies MIN_VISIBLE_ITEMS so only LoadMoreSentinel triggers page 2.
     const page1: Page<NetworkFeedEntry> = {
       items: Array.from({ length: 8 }, (_, idx) => makeProjectEntry(idx + 1)),
       cursor: "cursor-page-2",

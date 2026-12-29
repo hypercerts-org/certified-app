@@ -1,4 +1,4 @@
-// Shared types, filter presets, and render-time endorsement grouping for the
+// Shared types, filter presets, and hourly endorsement groups for the
 // network feed (`/feed`), backed by the Hypercerts Feed / Views service
 // (`src/server/hypercerts/queries/network-feed.ts`). Plain data only — safe in both Server and
 // Client Components.
@@ -79,7 +79,7 @@ type NetworkFeedEntryBase = {
   createdAt: string | null;
 };
 
-export type NetworkFeedEntry =
+export type NetworkFeedRecord =
   | (NetworkFeedEntryBase & {
       kind: "cert" | "collection" | "project-with-cert";
       href: string;
@@ -108,20 +108,16 @@ export type NetworkFeedEntry =
   | (NetworkFeedEntryBase & {
       kind: "endorsement";
       subject: ActorCard;
-      /** Exact total subjects in the source groupView, when `subjects` was capped. */
-      groupCount?: number;
-      /** Stable identity of the source groupView so its count is summed once. */
-      groupKey?: string;
     })
   | (NetworkFeedEntryBase & {
       kind: "unknown";
       rawKind: string;
     });
 
-export type GroupedFeedItem =
-  | { type: "entry"; key: string; entry: NetworkFeedEntry }
+export type NetworkFeedEntry =
+  | NetworkFeedRecord
   | {
-      type: "endorsementGroup";
+      kind: "endorsementGroup";
       key: string;
       actor: ActorCard;
       dateLabel: string | null;
@@ -129,73 +125,3 @@ export type GroupedFeedItem =
       subjects: ActorCard[];
       total: number;
     };
-
-// upstream: feed-grouping
-/**
- * Collapses consecutive `endorsement` entries by the same actor into one
- * grouped item ("X endorsed A, B and 3 others"), preserving chronological order
- * and deduplicating repeated subject DIDs within a run.
- */
-export function groupNetworkFeed(entries: readonly NetworkFeedEntry[]): GroupedFeedItem[] {
-  const grouped: GroupedFeedItem[] = [];
-  let groupKeys = new Set<string>();
-
-  // One groupKey contributes its exact count once; plain entries count once per
-  // new subject, keeping total equal to subjects.length without group metadata.
-  function contribution(
-    entry: Extract<NetworkFeedEntry, { kind: "endorsement" }>,
-    subjects: readonly ActorCard[],
-  ): number {
-    if (entry.groupKey !== undefined && entry.groupCount !== undefined) {
-      if (groupKeys.has(entry.groupKey)) return 0;
-      groupKeys.add(entry.groupKey);
-      return entry.groupCount;
-    }
-    return subjects.some((s) => s.did === entry.subject.did) ? 0 : 1;
-  }
-
-  for (const entry of entries) {
-    if (entry.kind !== "endorsement") {
-      grouped.push({ type: "entry", key: entry.uri, entry });
-      groupKeys = new Set();
-      continue;
-    }
-
-    const last = grouped[grouped.length - 1];
-    if (last?.type === "endorsementGroup" && last.actor.did === entry.actor.did) {
-      last.total += contribution(entry, last.subjects);
-      if (!last.subjects.some((s) => s.did === entry.subject.did)) {
-        last.subjects.push(entry.subject);
-      }
-      continue;
-    }
-
-    if (
-      last?.type === "entry" &&
-      last.entry.kind === "endorsement" &&
-      last.entry.actor.did === entry.actor.did
-    ) {
-      const subjects = [last.entry.subject];
-      groupKeys = new Set();
-      let total = contribution(last.entry, []);
-      total += contribution(entry, subjects);
-      if (!subjects.some((s) => s.did === entry.subject.did)) {
-        subjects.push(entry.subject);
-      }
-      grouped[grouped.length - 1] = {
-        type: "endorsementGroup",
-        key: last.key,
-        actor: last.entry.actor,
-        dateLabel: last.entry.dateLabel,
-        createdAt: last.entry.createdAt,
-        subjects,
-        total,
-      };
-      continue;
-    }
-
-    grouped.push({ type: "entry", key: entry.uri, entry });
-    groupKeys = new Set();
-  }
-  return grouped;
-}

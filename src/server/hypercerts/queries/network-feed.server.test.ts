@@ -5,7 +5,6 @@ import {
   getReactionsBatchQueryOptions,
   toFeedBatchData,
 } from "@/lib/query-keys";
-import { groupNetworkFeed } from "@/lib/records/feed-grouping";
 import { signImageProxyUrl } from "@/server/external/image-proxy";
 
 const mocks = vi.hoisted(() => ({
@@ -439,7 +438,7 @@ describe("getNetworkFeed", () => {
     });
   });
 
-  it("maps endorsement groupView rows into one entry per listed subject with the shared actor", async () => {
+  it("keeps the hourly total when subjects are capped, duplicate or missing", async () => {
     vi.stubGlobal("fetch", async () =>
       Response.json({
         feed: [
@@ -448,7 +447,12 @@ describe("getNetworkFeed", () => {
             count: 27,
             anchor: "actor",
             actors: [{ ref: accountRef(AUTHOR) }],
-            subjects: [{ ref: accountRef(SUBJECT) }, { ref: accountRef(SUBJECT_TWO) }],
+            subjects: [
+              { ref: accountRef(SUBJECT) },
+              { ref: accountRef(SUBJECT_TWO) },
+              { ref: accountRef(SUBJECT) },
+              { ref: accountRef(VIEWER) },
+            ],
             from: "2026-07-03T10:00:00.000Z",
             sortAt: "2026-07-03T10:45:00.000Z",
           }),
@@ -472,44 +476,17 @@ describe("getNetworkFeed", () => {
     );
 
     const page = await getNetworkFeed({ viewerDid: VIEWER });
-    expect(page.items).toHaveLength(2);
-    expect(page.items.map((entry) => entry.kind)).toEqual(["endorsement", "endorsement"]);
-    expect(
-      page.items.map((entry) => (entry.kind === "endorsement" ? entry.subject.did : null)),
-    ).toEqual([SUBJECT, SUBJECT_TWO]);
-    for (const entry of page.items) {
-      expect(entry).toMatchObject({
-        kind: "endorsement",
-        groupCount: 27,
-        actor: { did: AUTHOR, displayName: "Forest Org" },
-        createdAt: "2026-07-03T10:45:00.000Z",
-        dateLabel: "3 Jul 2026",
-      });
-    }
-    expect(page.items[0].kind === "endorsement" && page.items[0].subject).toMatchObject({
-      did: SUBJECT,
-      handle: "river.certified.one",
-      displayName: "River Steward",
-    });
-    expect(page.items[1].kind === "endorsement" && page.items[1].subject).toMatchObject({
-      did: SUBJECT_TWO,
-      handle: null,
-      displayName: SUBJECT_TWO,
-      avatarUrl: null,
-      isOrganization: false,
-    });
-    expect(new Set(page.items.map((entry) => entry.uri)).size).toBe(2);
-    const firstKey = page.items[0].kind === "endorsement" ? page.items[0].groupKey : null;
-    const secondKey = page.items[1].kind === "endorsement" ? page.items[1].groupKey : null;
-    expect(firstKey).toBeTruthy();
-    expect(secondKey).toBe(firstKey);
-    const grouped = groupNetworkFeed(page.items);
-    expect(grouped).toHaveLength(1);
-    expect(grouped[0]).toMatchObject({ type: "endorsementGroup", total: 27 });
-    expect(grouped[0].type === "endorsementGroup" && grouped[0].subjects).toHaveLength(2);
+    expect(page.items).toMatchObject([
+      {
+        kind: "endorsementGroup",
+        total: 27,
+        actor: { did: AUTHOR },
+        subjects: [{ did: SUBJECT, handle: "river.certified.one" }, { did: SUBJECT_TWO }],
+      },
+    ]);
   });
 
-  it("skips endorsement groups without listed subjects, logging one bounded count per page", async () => {
+  it("keeps separate hours and exact counts without hydrated subjects", async () => {
     vi.stubGlobal("fetch", async () =>
       Response.json({
         feed: [
@@ -527,8 +504,8 @@ describe("getNetworkFeed", () => {
             anchor: "actor",
             actors: [{ ref: accountRef(AUTHOR) }],
             subjects: [],
-            from: "2026-07-03T10:00:00.000Z",
-            sortAt: "2026-07-03T10:46:00.000Z",
+            from: "2026-07-03T09:00:00.000Z",
+            sortAt: "2026-07-03T09:46:00.000Z",
           }),
         ],
         actors: [{ did: AUTHOR, handle: "author.certified.one", displayName: "Forest Org" }],
@@ -537,11 +514,13 @@ describe("getNetworkFeed", () => {
     );
 
     const page = await getNetworkFeed({ viewerDid: VIEWER });
-    expect(page.items).toEqual([]);
-    expect(mocks.logError).toHaveBeenCalledTimes(1);
-    expect(mocks.logError).toHaveBeenCalledWith(expect.any(String), expect.any(Error), {
-      count: 2,
-    });
+    expect(page.items).toMatchObject([
+      { total: 27, subjects: [] },
+      { total: 4, subjects: [] },
+    ]);
+    expect(new Set(page.items.map((row) => row.kind === "endorsementGroup" && row.key)).size).toBe(
+      2,
+    );
   });
 
   it("drops the handle.invalid sentinel when hydrating actors", async () => {

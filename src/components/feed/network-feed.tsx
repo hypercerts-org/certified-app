@@ -15,7 +15,7 @@ import {
   Text,
 } from "@hypercerts-org/ui-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, use, useCallback, useMemo, useState } from "react";
 import { toAvatarProps } from "@/components/accounts/actor";
 import {
   Media,
@@ -43,8 +43,6 @@ import {
   FEED_KIND_GROUPS,
   type FeedEventKind,
   type FeedKindGroupId,
-  type GroupedFeedItem,
-  groupNetworkFeed,
   type NetworkFeedEntry,
 } from "@/lib/records/feed-grouping";
 import type { Did } from "@/lib/records/identifiers";
@@ -54,10 +52,6 @@ import type { ActorCard, Page } from "@/server/hypercerts/views";
 export type FeedViewer = { viewerDid: Did; asGroup: boolean };
 
 const VISIBLE_FEED_KINDS = new Set<string>(DEFAULT_FEED_KINDS);
-
-/** Minimum visible grouped rows before auto-loading another page (absorbs endorsement bursts). */
-const MIN_VISIBLE_ITEMS = 8;
-const MAX_AUTO_LOADS = 6;
 
 const ORGANIZATION_QUALITY_PARAM = [...DEFAULT_ORGANIZATION_QUALITY.allowed].sort().join(",");
 
@@ -79,8 +73,8 @@ function toEventKinds(selectedGroups: ReadonlySet<FeedKindGroupId>): FeedEventKi
   return [...kinds];
 }
 
-function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
-  if (item.type === "endorsementGroup") {
+function NetworkFeedPost({ item }: { item: NetworkFeedEntry }) {
+  if (item.kind === "endorsementGroup") {
     const shown = item.subjects.slice(0, 2);
     return (
       <Post
@@ -92,17 +86,24 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
             <Names
               items={shown.map((subject) => <Name key={subject.did} actor={subject} />)}
               count={item.total}
+              others={shown.length ? "others" : "accounts"}
             />
           </>
         }
         body={
-          <AvatarStack avatars={item.subjects.map(toAvatarProps)} total={item.total} ring="panel" />
+          shown.length > 0 && (
+            <AvatarStack
+              avatars={item.subjects.map(toAvatarProps)}
+              total={item.total}
+              ring="panel"
+            />
+          )
         }
       />
     );
   }
 
-  const { entry } = item;
+  const entry = item;
   switch (entry.kind) {
     case "collection":
     case "project-with-cert": {
@@ -491,54 +492,27 @@ function FeedList({
     const entries: NetworkFeedEntry[] = [];
     for (const page of query.data?.pages ?? []) {
       for (const entry of page.items) {
-        if (!VISIBLE_FEED_KINDS.has(entry.kind) || seen.has(entry.uri)) continue;
-        seen.add(entry.uri);
+        if (entry.kind !== "endorsementGroup" && !VISIBLE_FEED_KINDS.has(entry.kind)) continue;
+        const key = entry.kind === "endorsementGroup" ? entry.key : entry.uri;
+        if (seen.has(key)) continue;
+        seen.add(key);
         entries.push(entry);
       }
     }
     return entries;
   }, [query.data]);
 
-  const grouped = useMemo(() => groupNetworkFeed(entries), [entries]);
   const feed = useMemo(
     () => (viewerDid ? toFeedBatchData(entries, viewerDid, query.dataUpdatedAt) : undefined),
     [entries, viewerDid, query.dataUpdatedAt],
   );
 
-  // Auto-load additional pages when endorsement bursts collapse a page into
-  // too few visible cards, capped at MAX_AUTO_LOADS per filter combination.
-  const autoLoadsRef = useRef({ key: "", count: 0 });
   const filterKey = `${viewerDid}|${excludedParam}|${kindsParam}`;
-  useEffect(() => {
-    if (autoLoadsRef.current.key !== filterKey) {
-      autoLoadsRef.current = { key: filterKey, count: 0 };
-    }
-    if (
-      query.isPending ||
-      query.isFetchingNextPage ||
-      query.isFetchNextPageError ||
-      !query.hasNextPage
-    ) {
-      return;
-    }
-    if (grouped.length >= MIN_VISIBLE_ITEMS || autoLoadsRef.current.count >= MAX_AUTO_LOADS) return;
-    autoLoadsRef.current.count += 1;
-    void query.fetchNextPage();
-  }, [
-    filterKey,
-    grouped.length,
-    query.isPending,
-    query.isFetchingNextPage,
-    query.isFetchNextPageError,
-    query.hasNextPage,
-    query.fetchNextPage,
-  ]);
-
   const syncHref = currentViewer?.asGroup
     ? `${getGroupSettingsHref(currentViewer.viewerDid)}#social-graph`
     : "/settings#social-graph";
 
-  if (!currentViewer || (query.isError && grouped.length === 0)) {
+  if (!currentViewer || (query.isError && !query.data)) {
     return (
       <Empty
         icon={AlertCircle}
@@ -555,7 +529,7 @@ function FeedList({
     );
   }
   if (query.isPending) return <ProfileFeedSkeleton />;
-  if (grouped.length === 0) {
+  if (entries.length === 0 && !query.hasNextPage) {
     return !isDefault ? (
       <Empty
         icon={Inbox}
@@ -585,18 +559,17 @@ function FeedList({
       />
     );
   }
-  const commentSubjects = grouped.flatMap((item) =>
-    item.type === "entry" &&
-    (item.entry.kind === "cert" ||
-      item.entry.kind === "collection" ||
-      item.entry.kind === "project-with-cert" ||
-      item.entry.kind === "update")
-      ? [item.entry.uri]
+  const commentSubjects = entries.flatMap((item) =>
+    item.kind === "cert" ||
+    item.kind === "collection" ||
+    item.kind === "project-with-cert" ||
+    item.kind === "update"
+      ? [item.uri]
       : [],
   );
-  const reactionSubjects = grouped.flatMap((item) =>
-    item.type === "entry" && item.entry.kind !== "endorsement" && item.entry.kind !== "unknown"
-      ? [item.entry.uri]
+  const reactionSubjects = entries.flatMap((item) =>
+    item.kind !== "endorsementGroup" && item.kind !== "endorsement" && item.kind !== "unknown"
+      ? [item.uri]
       : [],
   );
   const nextPage = {
@@ -610,8 +583,11 @@ function FeedList({
       <CommentScope subjects={commentSubjects} feed={feed}>
         <div className="stack">
           <ul className="post-feed">
-            {grouped.map((item) => (
-              <NetworkFeedPost key={item.key} item={item} />
+            {entries.map((item) => (
+              <NetworkFeedPost
+                key={item.kind === "endorsementGroup" ? item.key : item.uri}
+                item={item}
+              />
             ))}
           </ul>
           {query.isFetchNextPageError ? (
