@@ -38,11 +38,11 @@ export const createRecordUriSchema = (collection: string) =>
 export const rkey = l.custom((value): value is string => isText(value) && isRkey(value), "rkey");
 /** The CID an edit form read, sent back to guard the write: any non-empty string. */
 export const cid = l.custom((value): value is string => isText(value) && value !== "", "CID");
-/** A description field's value (`@/lib/forms/description-draft`). */
-export const description = l.custom(
-  (value): value is DescriptionDraft => !getDescriptionProblem(value),
-  "description",
-);
+/** A description as a form holds it (`@/lib/forms/description-draft`), or the stored one kept. */
+export const descriptionDraft = l.union([
+  l.custom((value): value is DescriptionDraft => !getDescriptionProblem(value), "description"),
+  l.object({ kept: l.nullable(text) }),
+]);
 /** An image field's value (`@/lib/forms/image-choice`). */
 export const image = l.custom(isImageChoice, "image");
 /** A day as YYYY-MM-DD, or empty. */

@@ -14,6 +14,7 @@ import {
   updateAttachment,
 } from "@hypercerts-org/sdk/context";
 import type { DescriptionDraft } from "@/lib/forms/description-draft";
+import type { Kept } from "@/lib/forms/kept";
 import type { AtUri, Did } from "@/lib/records/identifiers";
 import { normalizeUrl } from "@/lib/safe-url";
 import { tags } from "@/server/hypercerts/cache";
@@ -21,7 +22,7 @@ import { getIndexedAttachmentCid, isAttachmentIndexed } from "@/server/hypercert
 import {
   atUri,
   cid,
-  description,
+  descriptionDraft,
   did,
   newImage,
   parseInput,
@@ -48,11 +49,11 @@ import { trackServerEvent } from "@/server/telemetry/analytics";
 
 const ATTACHMENT = org.hypercerts.context.attachment.$type;
 
-/** The form's values. */
+/** The form's values. A description the form can't show is kept as stored (editing). */
 export type UpdateDraft = {
   title: string;
   shortDescription: string;
-  description: DescriptionDraft;
+  description: DescriptionDraft | Kept<null>;
   links: string[];
   /** Photos already on the update (editing) that stay. */
   keptImages: StoredUpdateImage[];
@@ -65,7 +66,7 @@ export type UpdateDraft = {
 const DRAFT = l.object({
   title: text,
   shortDescription: text,
-  description,
+  description: descriptionDraft,
   links: l.array(webAddress),
   keptImages: l.array(l.object({ cid, thumbnailUrl: text })),
   newPhotos: l.array(newImage),
@@ -77,7 +78,6 @@ const SAVE_INPUT = l.object({
   expectedCid: cid,
   subjectUri: atUri,
   draft: DRAFT,
-  keptDescription: l.boolean(),
 });
 const DELETE_INPUT = l.object({ repo: did, rkey, subjectUri: atUri });
 
@@ -170,19 +170,17 @@ function getKeptFiles(repo: Did, content: unknown, keptImages: Set<string>) {
   });
 }
 
-/** Saves edits to an existing update record using compare-and-swap on its CID. */
+/** Saves `draft` over an update, if it is still the version the form read (`expectedCid`). */
 export async function saveUpdate(input: {
   repo: Did;
   rkey: string;
   expectedCid: string;
   subjectUri: AtUri;
   draft: UpdateDraft;
-  /** Whether the stored description stays, as the form can't show it. */
-  keptDescription: boolean;
 }): Promise<SaveUpdateResult> {
   const checked = parseInput(SAVE_INPUT, input);
   if (!checked) return buildFailure("invalid", MESSAGES);
-  const { repo, rkey, expectedCid, subjectUri, draft, keptDescription } = checked;
+  const { repo, rkey, expectedCid, subjectUri, draft } = checked;
 
   try {
     const access = await authorizeUpdate(repo, "editor");
@@ -208,7 +206,7 @@ export async function saveUpdate(input: {
       attachment: { uri, cid: expectedCid },
       title: draft.title.trim(),
       shortDescription: draft.shortDescription.trim() || null,
-      description: keptDescription ? undefined : toDescription(draft.description),
+      description: toDescription(draft.description),
       content: content.length > 0 ? content : null,
     };
     const stored = await updateAttachment(context, changes, writeOptions);
@@ -234,14 +232,14 @@ export async function deleteUpdate(input: {
 }): Promise<DeleteUpdateResult> {
   const checked = parseInput(DELETE_INPUT, input);
   if (!checked) return buildInvalidFailure("Invalid update reference.");
-  const { repo, subjectUri } = checked;
+  const { repo, rkey, subjectUri } = checked;
 
   try {
     const access = await authorizeUpdate(repo, "editor");
     if (!access.ok) return access;
     const { session } = access;
 
-    const uri: AtUri = `at://${repo}/${ATTACHMENT}/${checked.rkey}`;
+    const uri: AtUri = `at://${repo}/${ATTACHMENT}/${rkey}`;
     const context = await getSdkContext(session);
     const writeOptions = getWriteOptions(session, repo);
     await deleteAttachment(context, { attachment: { uri } }, writeOptions);

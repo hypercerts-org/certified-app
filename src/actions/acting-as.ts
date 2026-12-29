@@ -22,8 +22,9 @@ export type SwitchResult = { ok: true; previous: Did } | { ok: false };
  * Server Action, it returns the page re-rendered as the new identity in the
  * same round trip.
  */
-export async function switchActingAs(did: Did): Promise<SwitchResult> {
-  if (!parseInput(validDid, did)) return { ok: false };
+export async function switchActingAs(account: Did): Promise<SwitchResult> {
+  const did = parseInput(validDid, account);
+  if (!did) return { ok: false };
   try {
     const user = await getUser();
     if (!user) return { ok: false };

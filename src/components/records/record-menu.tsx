@@ -76,7 +76,7 @@ export function RecordMenu({
     setDeleting(true);
     try {
       const action = what === "project" ? deleteProject : deleteActivity;
-      const result = await action(uri).catch(() => ({
+      const result = await action({ uri }).catch(() => ({
         ok: false as const,
         message: `We couldn't confirm whether the ${what} was deleted. Reload to check.`,
       }));

@@ -15,7 +15,7 @@ import {
 } from "@hypercerts-org/sdk/project";
 import type { DescriptionDraft } from "@/lib/forms/description-draft";
 import type { ImageChoice } from "@/lib/forms/image-choice";
-import { isKept } from "@/lib/forms/kept";
+import { isKept, type Kept } from "@/lib/forms/kept";
 import { isNewLocation, type LocationDraft, toLocationInput } from "@/lib/forms/location-choice";
 import { getProjectHref, getWorkspaceHref } from "@/lib/navigation/routes";
 import type { AtUri, Did } from "@/lib/records/identifiers";
@@ -25,7 +25,7 @@ import { getDidFromUri, getRkeyFromUri } from "@/server/hypercerts/views";
 import {
   cid,
   createRecordUriSchema,
-  description,
+  descriptionDraft,
   did,
   image,
   locationDraft,
@@ -48,21 +48,23 @@ import { trackServerEvent } from "@/server/telemetry/analytics";
 
 const COLLECTION = org.hypercerts.collection.$type;
 
-/** The form's values. The project's activities aren't among them: a save keeps them as stored. */
+/**
+ * The form's values: a field marked as kept stays as stored (editing). The
+ * project's activities aren't among them, so a save keeps those too.
+ */
 export type ProjectDraft = {
   title: string;
   shortDescription: string;
-  description: DescriptionDraft;
-  /** A new square project avatar, the current one kept (editing), or none. */
+  description: DescriptionDraft | Kept<string | null>;
+  /** A square picture. */
   avatar: ImageChoice;
-  /** A new picture, the current one kept (editing), or none. */
   banner: ImageChoice;
-  /** Where the work happens: a place chosen here, the current one kept (editing), or none. */
+  /** Where the work happens. */
   location: LocationDraft;
 };
 
 /** `fields`: messages for the fields at fault, by the form's field names. */
-export type PublishProjectResult =
+export type SaveProjectResult =
   | { ok: true; href: string; indexed: boolean }
   | { ok: false; message: string; fields?: Record<string, string> };
 
@@ -80,7 +82,7 @@ const {
 const DRAFT = l.object({
   title: text,
   shortDescription: text,
-  description,
+  description: descriptionDraft,
   avatar: image,
   banner: image,
   location: locationDraft,
@@ -90,40 +92,32 @@ const UPDATE_INPUT = l.object({
   uri: createRecordUriSchema(COLLECTION),
   expectedCid: cid,
   draft: DRAFT,
-  keptDescription: l.boolean(),
 });
 const DELETE_INPUT = l.object({ uri: createRecordUriSchema(COLLECTION) });
-
-/** `draft` as the SDK creates it: an empty field is left out. */
-function toNewProject(draft: ProjectDraft): ProjectInput {
-  return {
-    title: draft.title.trim(),
-    shortDescription: draft.shortDescription.trim() || undefined,
-    description: toDescription(draft.description) ?? undefined,
-    avatar: draft.avatar instanceof Blob ? draft.avatar : undefined,
-    banner: draft.banner instanceof Blob ? draft.banner : undefined,
-    location:
-      draft.location && !isKept(draft.location) ? toLocationInput(draft.location) : undefined,
-  };
-}
 
 /**
  * `draft` as the SDK updates a project with it: an empty field is cleared
  * (null), and one that stays as stored is left out (undefined).
  */
-function toProjectChanges(
-  draft: ProjectDraft,
-  keptDescription: boolean,
-): Omit<UpdateProjectInput, "project"> {
+const toProjectChanges = (draft: ProjectDraft) => ({
+  title: draft.title.trim(),
+  shortDescription: draft.shortDescription.trim() || null,
+  description: toDescription(draft.description),
+  avatar: isKept(draft.avatar) ? undefined : draft.avatar,
+  banner: isKept(draft.banner) ? undefined : draft.banner,
+  location: isKept(draft.location) ? undefined : draft.location && toLocationInput(draft.location),
+});
+
+/** `draft` as the SDK creates a project from it: with nothing to clear, an empty field is left out. */
+function toNewProject(draft: ProjectDraft): ProjectInput {
+  const { title, ...optional } = toProjectChanges(draft);
   return {
-    title: draft.title.trim(),
-    shortDescription: draft.shortDescription.trim() || null,
-    description: keptDescription ? undefined : toDescription(draft.description),
-    avatar: isKept(draft.avatar) ? undefined : draft.avatar,
-    banner: isKept(draft.banner) ? undefined : draft.banner,
-    location: isKept(draft.location)
-      ? undefined
-      : draft.location && toLocationInput(draft.location),
+    title,
+    shortDescription: optional.shortDescription ?? undefined,
+    description: optional.description ?? undefined,
+    avatar: optional.avatar ?? undefined,
+    banner: optional.banner ?? undefined,
+    location: optional.location ?? undefined,
   };
 }
 
@@ -132,20 +126,21 @@ function toProjectChanges(
  * to show it, and expires the pages it changes. The SDK also makes the project's
  * first activity from it. Never retried automatically.
  */
-export async function publishProject(
-  repo: Did,
-  draft: ProjectDraft,
-): Promise<PublishProjectResult> {
-  const checked = parseInput(PUBLISH_INPUT, { repo, draft });
+export async function publishProject(input: {
+  repo: Did;
+  draft: ProjectDraft;
+}): Promise<SaveProjectResult> {
+  const checked = parseInput(PUBLISH_INPUT, input);
   if (!checked) return buildFailure("invalid", PUBLISH_MESSAGES);
+  const { repo, draft } = checked;
 
   try {
-    const access = await authorizeWrite(checked.repo, "member");
+    const access = await authorizeWrite(repo, "member");
     if (!access.ok) return buildFailure(access.reason, PUBLISH_MESSAGES);
     const { session } = access;
 
     const context = await getSdkContext(session);
-    const writeOptions = getWriteOptions(session, checked.repo);
+    const writeOptions = getWriteOptions(session, repo);
     const newProject = toNewProject(draft);
     const created = await createProject(context, newProject, writeOptions);
 
@@ -173,22 +168,19 @@ export async function publishProject(
 }
 
 /**
- * Updates the project at `uri` (`org.hypercerts.collection` with `type: "project"`)
- * with compare-and-swap on `expectedCid`, preserving untouched
- * fields and the project's items (its activities among them). Never retried automatically.
+ * Saves `draft` over the project at `uri`, if it is still the version the form
+ * read (`expectedCid`). Fields the form doesn't edit stay, and so do the
+ * project's items (its activities among them). Never retried automatically.
  */
-export async function updateProject(
-  uri: AtUri,
-  expectedCid: string,
-  draft: ProjectDraft,
-  keptDescription: boolean,
-): Promise<PublishProjectResult> {
-  const checked = parseInput(UPDATE_INPUT, { uri, expectedCid, draft, keptDescription });
-  if (!checked) {
-    return buildFailure("invalid", EDIT_MESSAGES);
-  }
-  const repo = getDidFromUri(checked.uri);
-
+export async function updateProject(input: {
+  uri: AtUri;
+  expectedCid: string;
+  draft: ProjectDraft;
+}): Promise<SaveProjectResult> {
+  const checked = parseInput(UPDATE_INPUT, input);
+  if (!checked) return buildFailure("invalid", EDIT_MESSAGES);
+  const { uri, expectedCid, draft } = checked;
+  const repo = getDidFromUri(uri);
   const createsLocation = isNewLocation(draft.location);
   const savedLocationUri = draft.location && "uri" in draft.location ? draft.location.uri : null;
   try {
@@ -200,7 +192,7 @@ export async function updateProject(
     const editOptions = await getEditOptions(session, repo, { createsRecord: createsLocation });
     const changes: UpdateProjectInput = {
       project: { uri, cid: expectedCid },
-      ...toProjectChanges(draft, keptDescription),
+      ...toProjectChanges(draft),
     };
     const stored = await sdkUpdateProject(context, changes, editOptions);
 
@@ -238,12 +230,11 @@ export async function updateProject(
 }
 
 /** Deletes the project at `uri` (`org.hypercerts.collection` with `type: "project"`). */
-export async function deleteProject(uri: AtUri): Promise<DeleteProjectResult> {
-  const checked = parseInput(DELETE_INPUT, { uri });
-  if (!checked) {
-    return buildFailure("invalid", DELETE_MESSAGES);
-  }
-  const repo = getDidFromUri(checked.uri);
+export async function deleteProject(input: { uri: AtUri }): Promise<DeleteProjectResult> {
+  const checked = parseInput(DELETE_INPUT, input);
+  if (!checked) return buildFailure("invalid", DELETE_MESSAGES);
+  const { uri } = checked;
+  const repo = getDidFromUri(uri);
 
   try {
     const access = await authorizeWrite(repo, "editor");

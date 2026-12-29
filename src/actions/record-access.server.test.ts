@@ -220,19 +220,15 @@ const ACTIONS: Record<string, Action> = {
   updateActivity: {
     needs: "editor",
     run: (repo) =>
-      activity.updateActivity(
-        uriIn(repo, "org.hypercerts.claim.activity"),
-        "bafy1",
-        activityDraft,
-        {
-          description: false,
-          workScope: false,
-        },
-      ),
+      activity.updateActivity({
+        uri: uriIn(repo, "org.hypercerts.claim.activity"),
+        expectedCid: "bafy1",
+        draft: activityDraft,
+      }),
   },
   deleteActivity: {
     needs: "editor",
-    run: (repo) => activity.deleteActivity(uriIn(repo, "org.hypercerts.claim.activity")),
+    run: (repo) => activity.deleteActivity({ uri: uriIn(repo, "org.hypercerts.claim.activity") }),
   },
   respondToBadge: {
     needs: "member",
@@ -360,12 +356,16 @@ const ACTIONS: Record<string, Action> = {
   },
   publishProject: {
     needs: "member",
-    run: (repo) => project.publishProject(repo, projectDraft),
+    run: (repo) => project.publishProject({ repo, draft: projectDraft }),
   },
   updateProject: {
     needs: "editor",
     run: (repo) =>
-      project.updateProject(uriIn(repo, "org.hypercerts.collection"), "bafy1", projectDraft, false),
+      project.updateProject({
+        uri: uriIn(repo, "org.hypercerts.collection"),
+        expectedCid: "bafy1",
+        draft: projectDraft,
+      }),
   },
   uploadDocumentImage: {
     needs: "member",
@@ -373,7 +373,7 @@ const ACTIONS: Record<string, Action> = {
   },
   deleteProject: {
     needs: "editor",
-    run: (repo) => project.deleteProject(uriIn(repo, "org.hypercerts.collection")),
+    run: (repo) => project.deleteProject({ uri: uriIn(repo, "org.hypercerts.collection") }),
   },
   addReaction: {
     needs: "member",
@@ -402,7 +402,6 @@ const ACTIONS: Record<string, Action> = {
         expectedCid: "bafy1",
         subjectUri: SUBJECT,
         draft: updateDraft,
-        keptDescription: false,
       }),
   },
   deleteUpdate: {

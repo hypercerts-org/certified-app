@@ -11,12 +11,11 @@ const mocks = {
   toast: vi.fn<(message: string) => void>(),
   updateActivity:
     vi.fn<
-      (
-        uri: string,
-        cid: string,
-        draft: ActivityDraft,
-        kept: { description: boolean; workScope: boolean },
-      ) => Promise<SaveActivityResult>
+      (input: {
+        uri: string;
+        expectedCid: string;
+        draft: ActivityDraft;
+      }) => Promise<SaveActivityResult>
     >(),
 };
 
@@ -29,12 +28,8 @@ vi.mock("sonner", () => ({
 }));
 
 vi.mock("@/actions/activity", () => ({
-  updateActivity: (
-    uri: string,
-    cid: string,
-    draft: ActivityDraft,
-    kept: { description: boolean; workScope: boolean },
-  ) => mocks.updateActivity(uri, cid, draft, kept),
+  updateActivity: (input: { uri: string; expectedCid: string; draft: ActivityDraft }) =>
+    mocks.updateActivity(input),
 }));
 
 vi.mock("@/components/accounts/actor-picker", () => ({
@@ -70,7 +65,7 @@ const REPO = "did:plc:activityowner11111111111";
 const ACTIVITY: StoredActivity = {
   uri: `at://${REPO}/org.hypercerts.claim.activity/3lactivity1`,
   cid: "bafyreiactivitycid1",
-  kept: { description: false, workScope: false, contributors: 0, locations: 0 },
+  kept: { contributors: 0, locations: 0 },
   initial: {
     title: "Riverbank Clean-up",
     shortDescription: "Cleared 400kg of plastic from the estuary.",

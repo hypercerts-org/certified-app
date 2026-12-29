@@ -180,35 +180,36 @@ export async function respondToBadge(
 export async function createBadge(repo: Did, badge: NewBadge): Promise<CreateBadgeResult> {
   const checked = parseInput(CREATE_INPUT, { repo, badge });
   if (!checked) return buildFailure("invalid", MESSAGES.create);
+  const { title, badgeType, description, icon, allowedIssuers } = checked.badge;
 
   try {
     const access = await authorizeWrite(checked.repo, "member");
     if (!access.ok) return buildFailure(access.reason, MESSAGES.create);
     const { session } = access;
 
-    const allowedIssuers = new Set<string>();
-    for (const entry of badge.allowedIssuers ?? []) {
+    const issuers = new Set<string>();
+    for (const entry of allowedIssuers ?? []) {
       const issuer = await resolveAccountDid(entry);
       if (!issuer) {
         const message = `Couldn't find account "${entry}". Enter a username, profile link, or Permanent ID.`;
         return { ...buildInvalidFailure(message), fields: { issuers: message } };
       }
-      allowedIssuers.add(issuer);
+      issuers.add(issuer);
     }
 
     const context = await getSdkContext(session);
     const writeOptions = getWriteOptions(session, checked.repo);
     const newBadge: BadgeDefinitionInput = {
-      title: badge.title.trim(),
-      badgeType: badge.badgeType.trim(),
-      description: badge.description.trim() || undefined,
-      icon: badge.icon ?? undefined,
-      allowedIssuers: badge.allowedIssuers ? [...allowedIssuers] : undefined,
+      title: title.trim(),
+      badgeType: badgeType.trim(),
+      description: description.trim() || undefined,
+      icon: icon ?? undefined,
+      allowedIssuers: allowedIssuers ? [...issuers] : undefined,
     };
     const created = await createBadgeDefinition(context, newBadge, writeOptions);
     const indexed = await waitAndExpire(
       () => isBadgeDefinitionIndexed(created.uri),
-      [tags.badges(repo), tags.feed(repo)],
+      [tags.badges(checked.repo), tags.feed(checked.repo)],
     );
     await trackServerEvent("Create badge", {
       props: { scope: access.asOrganization ? "organization" : "personal" },
@@ -284,7 +285,7 @@ export async function awardBadgeToSubjects(
 ): Promise<BatchAwardBadgeResult> {
   const checked = parseInput(AWARD_INPUT, { repo, awards });
   if (!checked) return buildFailure("invalid", MESSAGES.award);
-  const { definitionUri, subjects, validUntil } = awards;
+  const { definitionUri, subjects, note, url, validUntil } = checked.awards;
 
   const createdAwards: CreatedAward[] = [];
   try {
@@ -319,15 +320,15 @@ export async function awardBadgeToSubjects(
       const newAward: AwardBadgeInput = {
         definition: { uri: definitionUri },
         subject,
-        note: awards.note.trim() || undefined,
-        url: normalizeUrl(awards.url) ?? undefined,
+        note: note.trim() || undefined,
+        url: normalizeUrl(url) ?? undefined,
         validUntil: validUntil ? `${validUntil}T23:59:59Z` : undefined,
       };
       const created = await awardBadge(context, newAward, writeOptions);
       createdAwards.push({ uri: created.uri, subject });
     }
 
-    const indexed = await expireAwards(repo, definitionUri, createdAwards);
+    const indexed = await expireAwards(checked.repo, definitionUri, createdAwards);
     await trackServerEvent("Award badge", {
       props: {
         count: createdAwards.length,
@@ -343,7 +344,7 @@ export async function awardBadgeToSubjects(
   } catch (err) {
     if (createdAwards.length > 0) {
       // Some were written: pages must show them, or a retry duplicates them.
-      await expireAwards(repo, definitionUri, createdAwards);
+      await expireAwards(checked.repo, definitionUri, createdAwards);
       return buildFailure("unknown", {
         ...MESSAGES.award,
         unknown: `Awarded ${createdAwards.length} before an error interrupted the batch. Reload to check which recipients received the badge before trying again.`,

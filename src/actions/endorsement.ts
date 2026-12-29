@@ -254,14 +254,14 @@ export async function endorseFromWorkspace(
 ): Promise<EndorseResult> {
   const checked = parseInput(WORKSPACE_ENDORSE_INPUT, { repo, input });
   if (!checked) return buildFailure("invalid", MESSAGES.endorse);
-  const note = input.note?.trim();
+  const note = checked.input.note?.trim();
   let asOrganization = false;
   try {
     const access = await authorizeWrite(checked.repo, "member");
     asOrganization = access.asOrganization;
     if (!access.ok) return buildFailure(access.reason, MESSAGES.endorse, asOrganization);
     const { session } = access;
-    const target = await resolveAccountDid(input.target);
+    const target = await resolveAccountDid(checked.input.target);
     if (!target) {
       return buildInvalidFailure(
         "Couldn't find that account. Enter a username, DID, or Certified profile link.",
@@ -298,7 +298,8 @@ export async function revokeEndorsement(
 ): Promise<UnendorseResult> {
   const checked = parseInput(REVOKE_INPUT, { repo, input });
   if (!checked) return buildFailure("invalid", MESSAGES.unendorse);
-  const rkey = getAwardRkey(input.awardUri, checked.repo);
+  const { awardUri, subjectDid } = checked.input;
+  const rkey = getAwardRkey(awardUri, checked.repo);
   if (!rkey) return buildFailure("invalid", MESSAGES.unendorse);
 
   let asOrganization = false;
@@ -311,10 +312,10 @@ export async function revokeEndorsement(
     const definition = await readAwardedBadgeUri(repository, rkey);
     const context = await getSdkContext(session);
     const writeOptions = getWriteOptions(session, checked.repo);
-    await deleteBadgeAward(context, { award: { uri: input.awardUri } }, writeOptions);
+    await deleteBadgeAward(context, { award: { uri: awardUri } }, writeOptions);
     const indexed = await waitAndExpire(
-      async () => !(await isBadgeAwardIndexed(input.awardUri)),
-      getEndorsementTags(repo, [input.subjectDid], [definition]),
+      async () => !(await isBadgeAwardIndexed(awardUri)),
+      getEndorsementTags(checked.repo, [subjectDid], [definition]),
     );
     await trackServerEvent("Unendorse", {
       props: { scope: asOrganization ? "organization" : "personal" },

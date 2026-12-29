@@ -147,10 +147,11 @@ async function runGroupAction<T>(
  * its initial organization & profile records via `@hypercerts-org/sdk/organization`.
  */
 export async function createGroup(input: NewOrganization): Promise<CreateGroupResult> {
-  if (!parseInput(NEW_ORGANIZATION, input)) {
+  const checked = parseInput(NEW_ORGANIZATION, input);
+  if (!checked) {
     return { ok: false, message: "Check the organization's details, then try again." };
   }
-  const { handle, email, organizationType, foundedDate, urls } = input;
+  const { handle, email, organizationType, foundedDate, urls } = checked;
 
   try {
     const session = await getOAuthSession();
@@ -210,11 +211,11 @@ export async function createGroup(input: NewOrganization): Promise<CreateGroupRe
                 : undefined,
           },
           profileIfMissing: {
-            displayName: input.displayName.trim() || undefined,
-            description: input.description.trim() || undefined,
-            website: normalizeUrl(input.website) ?? undefined,
-            avatar: input.avatar ?? undefined,
-            banner: input.banner ?? undefined,
+            displayName: checked.displayName.trim() || undefined,
+            description: checked.description.trim() || undefined,
+            website: normalizeUrl(checked.website) ?? undefined,
+            avatar: checked.avatar ?? undefined,
+            banner: checked.banner ?? undefined,
           },
         },
         { repo: groupDid },
@@ -273,9 +274,9 @@ export async function addMember(
   groupDid: Did,
   input: { target: string; role: "member" | "admin" },
 ): Promise<MemberActionResult> {
-  if (!parseInput(l.object({ target: text, role: ROLE }), input)) {
-    return { ok: false, message: "Check the member username and role." };
-  }
+  const checked = parseInput(l.object({ target: text, role: ROLE }), input);
+  if (!checked) return { ok: false, message: "Check the member username and role." };
+  const { target, role } = checked;
   let resolvedMember: Did | null = null;
   return runGroupAction(
     groupDid,
@@ -286,7 +287,7 @@ export async function addMember(
       Forbidden: "Only admins and owners can add members.",
     },
     async (session, group) => {
-      const memberDid = await resolveAccountDid(input.target);
+      const memberDid = await resolveAccountDid(target);
       if (!memberDid || !isDid(memberDid)) {
         return {
           ok: false,
@@ -301,10 +302,10 @@ export async function addMember(
       await addGroupMember(context, {
         repo: group,
         memberDid,
-        role: input.role,
+        role,
       });
       await invalidateGroupCaches(group, [memberDid]);
-      await trackServerEvent("Add member", { props: { role: input.role } });
+      await trackServerEvent("Add member", { props: { role } });
       return { ok: true };
     },
     () => (resolvedMember ? [resolvedMember] : []),
@@ -354,8 +355,8 @@ export async function changeMemberRole(
       const { memberDid, role } = checked;
       const context = await getSdkContext(session);
       await setGroupMemberRole(context, { repo: group, memberDid, role });
-      await invalidateGroupCaches(group, [checked.memberDid]);
-      await trackServerEvent("Change member role", { props: { role: checked.role } });
+      await invalidateGroupCaches(group, [memberDid]);
+      await trackServerEvent("Change member role", { props: { role } });
       return { ok: true };
     },
     () => [checked.memberDid],

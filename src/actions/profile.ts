@@ -153,8 +153,9 @@ const toListOrNull = <T>(list: readonly T[] | undefined) => (list?.length === 0 
 export async function saveProfileFields(
   input: ProfileSave,
 ): Promise<ProfileActionResult<ProfileDetails>> {
-  if (!parseInput(PROFILE_SAVE, input)) return buildInvalidFailure(FAILURE_MESSAGES.invalid);
-  const { repo, expectedCid, patch } = input;
+  const checked = parseInput(PROFILE_SAVE, input);
+  if (!checked) return buildInvalidFailure(FAILURE_MESSAGES.invalid);
+  const { repo, expectedCid, patch } = checked;
 
   try {
     const access = await requireEditableRepo(repo);
@@ -221,8 +222,9 @@ async function getChangedAdditionalLocations(
 export async function saveOrganizationFields(
   input: OrganizationSave,
 ): Promise<ProfileActionResult<OrganizationDetails>> {
-  if (!parseInput(ORGANIZATION_SAVE, input)) return buildInvalidFailure(FAILURE_MESSAGES.invalid);
-  const { repo, expectedCid, patch } = input;
+  const checked = parseInput(ORGANIZATION_SAVE, input);
+  if (!checked) return buildInvalidFailure(FAILURE_MESSAGES.invalid);
+  const { repo, expectedCid, patch } = checked;
   const { addLocation, removeLocationUri, ...fields } = patch;
   const picked = [patch.location, addLocation];
   const createsLocation = picked.some(isNewLocation);

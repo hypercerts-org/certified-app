@@ -4,10 +4,14 @@ import "server-only";
 import { jsonToLex } from "@atproto/lex";
 import type { LeafletDocument } from "@hypercerts-org/sdk/project";
 import type { DescriptionDraft } from "@/lib/forms/description-draft";
+import { isKept, type Kept } from "@/lib/forms/kept";
 import { isEmptyLinearDocument, parseLinearDocument } from "@/lib/leaflet/guards";
 
-/** `description` as text or a document, or null when it is empty. */
-export function toDescription(description: DescriptionDraft): string | LeafletDocument | null {
+/** `description` as text or a document: null when it is empty, undefined when it stays as stored. */
+export function toDescription(
+  description: DescriptionDraft | Kept<string | null>,
+): string | LeafletDocument | null | undefined {
+  if (isKept(description)) return undefined;
   if (typeof description === "string") return description.trim() || null;
   if (isEmptyLinearDocument(description)) return null;
   // upstream: sdk-leaflet-json

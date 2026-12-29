@@ -14,6 +14,7 @@ import {
 } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app, org } from "@hypercerts-org/lexicon";
+import type { Kept } from "@/lib/forms/kept";
 import { getBlobCid, getBlobImageUrl, type ImageSize } from "@/lib/images/blob-image";
 import { parseLinearDocument } from "@/lib/leaflet/guards";
 import type { LinearDocument } from "@/lib/leaflet/types";
@@ -279,9 +280,8 @@ export type StoredUpdate = {
   cid: string;
   title: string;
   shortDescription: string;
-  description: string | LinearDocument;
-  /** True when the record stores an external ref or unsupported rich format rather than inline text/Leaflet doc. */
-  descriptionReadOnly: boolean;
+  /** Kept when it is an external reference or a rich format the form can't edit. */
+  description: string | LinearDocument | Kept<null>;
   images: StoredUpdateImage[];
   links: string[];
   subjectUri?: AtUri;
@@ -325,8 +325,8 @@ export async function readUpdateDraft(
     plainDescription.readOnly && record.description && typeof record.description === "object"
       ? parseLinearDocument(lexToJson(record.description))
       : null;
-  const description: string | LinearDocument = leafletDoc ?? plainDescription.text;
-  const descriptionReadOnly = leafletDoc ? false : plainDescription.readOnly;
+  const description =
+    leafletDoc ?? (plainDescription.readOnly ? { kept: null } : plainDescription.text);
   const images: StoredUpdateImage[] = [];
   const links: string[] = [];
   if (Array.isArray(record.content)) {
@@ -350,7 +350,6 @@ export async function readUpdateDraft(
     title: typeof record.title === "string" ? record.title : "",
     shortDescription: typeof record.shortDescription === "string" ? record.shortDescription : "",
     description,
-    descriptionReadOnly,
     images,
     links,
     ...(firstSubject ? { subjectUri: firstSubject } : {}),
