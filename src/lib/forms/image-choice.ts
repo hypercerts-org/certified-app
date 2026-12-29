@@ -2,22 +2,19 @@
 // file, the record's current picture kept as it is, or none. Editing starts
 // from the current picture; a new record starts from none.
 
-/** Keep the stored picture even when its preview URL is unavailable. */
-export type KeptImage = { kept: string | null };
+import { isKept, type Kept } from "@/lib/forms/kept";
 
-/** A File in the browser, which may reach the server as a plain Blob. */
-export type ImageChoice = Blob | KeptImage | null;
-
-export const isKept = (value: unknown): value is KeptImage =>
-  typeof value === "object" &&
-  value !== null &&
-  !(value instanceof Blob) &&
-  "kept" in value &&
-  (value.kept === null || typeof value.kept === "string");
+/**
+ * A File in the browser, which may reach the server as a plain Blob; or the
+ * stored picture kept, by its preview URL (null when there is none to show).
+ */
+export type ImageChoice = Blob | Kept<string | null> | null;
 
 /** Whether `value` has the shape of an ImageChoice (it comes from the browser). */
 export const isImageChoice = (value: unknown): value is ImageChoice =>
-  value === null || value instanceof Blob || isKept(value);
+  value === null ||
+  value instanceof Blob ||
+  (isKept(value) && (value.kept === null || typeof value.kept === "string"));
 
 /** What is wrong with a newly chosen picture under `limits`, or undefined (a kept one is fine). */
 export function getImageProblem(

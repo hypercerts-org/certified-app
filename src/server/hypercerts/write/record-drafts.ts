@@ -17,7 +17,7 @@ import type { ContributorInput } from "@hypercerts-org/sdk/activity";
 import { unstable_rethrow } from "next/navigation";
 import type { ActivityDraft } from "@/actions/activity";
 import type { ProjectDraft } from "@/actions/project";
-import type { LocationChoice } from "@/lib/forms/location-choice";
+import type { LocationDraft } from "@/lib/forms/location-choice";
 import { parseLinearDocument } from "@/lib/leaflet/guards";
 import type { LinearDocument } from "@/lib/leaflet/types";
 import type { AtUri, Did } from "@/lib/records/identifiers";
@@ -250,20 +250,15 @@ function toProjectFields(value: LexMap) {
 
 // The forms' starting values -------------------------------------------------
 
-/** A location record as the picker's chosen place, named as the index reads it. */
-async function getChosenPlace(uri: AtUri | null): Promise<LocationChoice | null> {
+/** The record's location as its form starts: kept, and named as the index reads it. */
+async function getKeptPlace(uri: AtUri | null): Promise<LocationDraft> {
   if (!uri) return null;
   const place = await getPlace(uri).catch((err) => {
     unstable_rethrow(err);
     logError("[drafts] saved place lookup failed", err, { uri });
     return null;
   });
-  return {
-    kind: "saved",
-    uri,
-    name: place?.name ?? "A saved location",
-    point: place?.point ?? null,
-  };
+  return { kept: { uri, name: place?.name ?? "A saved location" } };
 }
 
 /**
@@ -323,7 +318,7 @@ export async function readActivityDraft(repo: ReadRepository, rkey: string) {
     ...fields,
     contributors,
     image: image == null ? null : { kept: getStoredImageUrl(repo.did, image, "card") },
-    location: await getChosenPlace(location),
+    location: await getKeptPlace(location),
   };
   return { uri: stored.uri, cid: stored.cid, initial, kept };
 }
@@ -343,7 +338,7 @@ export async function readProjectDraft(repo: ReadRepository, rkey: string) {
     ...fields,
     avatar: avatar == null ? null : { kept: getStoredImageUrl(repo.did, avatar, "avatar") },
     banner: banner == null ? null : { kept: getStoredImageUrl(repo.did, banner, "banner") },
-    location: await getChosenPlace(location),
+    location: await getKeptPlace(location),
   };
   return { uri: stored.uri, cid: stored.cid, initial, keptDescription, keptDescriptionPreview };
 }

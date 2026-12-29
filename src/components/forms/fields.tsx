@@ -28,7 +28,8 @@ import { ActorPicker } from "@/components/accounts/actor-picker";
 import { useFieldContext } from "@/components/forms/form-context";
 import { Crop, X } from "@/components/icons";
 import { useObjectUrl } from "@/hooks/use-object-url";
-import { type ImageChoice, isKept } from "@/lib/forms/image-choice";
+import type { ImageChoice } from "@/lib/forms/image-choice";
+import { isKept } from "@/lib/forms/kept";
 import {
   IMAGE_CROP_PRESETS,
   type ImageCropPresetId,

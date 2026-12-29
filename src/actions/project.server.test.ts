@@ -234,7 +234,7 @@ describe("updateProject and deleteProject", () => {
         title: "Watershed restoration",
         shortDescription: null,
       }),
-      { repo: ORG, swapCommit: "bafycommit" },
+      { repo: ORG },
     );
     const patchArg = mocks.sdkUpdateProject.mock.calls[0]?.[1] as Record<string, unknown>;
     // Kept as stored, while the avatar taken away is cleared.
@@ -249,6 +249,27 @@ describe("updateProject and deleteProject", () => {
       `feed:${ORG}`,
       "explore",
     ]);
+  });
+
+  // Sending a kept place would make the SDK look it up again, and refuse any edit once that place
+  // is gone; and it may be another account's, which couldn't be chosen here.
+  it("leaves out a kept place, whoever published it", async () => {
+    const kept = { uri: "at://did:plc:other/app.certified.location/gone", name: "Gone" };
+    const res = await updateProject(PROJ_URI, "bafy1", baseDraft({ location: { kept } }), false);
+    expect(res.ok).toBe(true);
+    expect(mocks.sdkUpdateProject.mock.calls[0][1].location).toBeUndefined();
+    expect(mocks.fetchLatestCommit).not.toHaveBeenCalled();
+  });
+
+  // Only then: another member's write would otherwise refuse an edit it has nothing to do with.
+  it("requires the organization's latest commit when the edit adds a new place", async () => {
+    const location = { kind: "new" as const, name: "Mt Elgon", point: { lat: 1.1, lng: 34.5 } };
+    await updateProject(PROJ_URI, "bafy1", baseDraft({ location }), false);
+    expect(mocks.sdkUpdateProject.mock.calls[0][2]).toEqual({
+      repo: ORG,
+      swapCommit: "bafycommit",
+    });
+    expect(mocks.updateTag.mock.calls.flat()).toContain(`locations:${ORG}`);
   });
 
   it("asks for another place when the saved one picked is gone", async () => {

@@ -60,7 +60,7 @@ const createDegreesSchema = (max: number) =>
     `number of degrees up to ${max}`,
   );
 const point = l.object({ lat: createDegreesSchema(90), lng: createDegreesSchema(180) });
-/** A location field's value (`@/lib/forms/location-choice`). */
+/** A place chosen for a record (`@/lib/forms/location-choice`), or none. */
 export const location = l.nullable(
   l.discriminatedUnion("kind", [
     l.object({
@@ -75,6 +75,11 @@ export const location = l.nullable(
     l.object({ kind: l.literal("new"), name: text, point }),
   ]),
 );
+/** An edit form's location. A kept one isn't written, so its address may be any the record holds. */
+export const locationDraft = l.union([
+  location,
+  l.object({ kept: l.object({ uri: text, name: text }) }),
+]);
 /** The records an undo deletes as well as the indexed one: those the browser knows of, up to five. */
 export const knownUris = l.array(atUri, { maxLength: 5 });
 

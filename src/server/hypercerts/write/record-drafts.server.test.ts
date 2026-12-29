@@ -71,11 +71,7 @@ describe("readActivityDraft", () => {
       startDate: "2026-03-01",
       endDate: "",
       contributors: [{ identity: "alice.example.com", role: "", share: "2" }],
-      location: {
-        kind: "saved",
-        uri: `at://${DID}/app.certified.location/1`,
-        name: "Kitale, Kenya",
-      },
+      location: { kept: { uri: `at://${DID}/app.certified.location/1`, name: "Kitale, Kenya" } },
     });
     expect(editing?.kept).toEqual({
       description: false,

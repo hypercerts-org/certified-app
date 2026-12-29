@@ -14,8 +14,9 @@ import {
   type UpdateProjectInput,
 } from "@hypercerts-org/sdk/project";
 import type { DescriptionDraft } from "@/lib/forms/description-draft";
-import { type ImageChoice, isKept } from "@/lib/forms/image-choice";
-import { type LocationChoice, toLocationInput } from "@/lib/forms/location-choice";
+import type { ImageChoice } from "@/lib/forms/image-choice";
+import { isKept } from "@/lib/forms/kept";
+import { isNewLocation, type LocationDraft, toLocationInput } from "@/lib/forms/location-choice";
 import { getProjectHref, getWorkspaceHref } from "@/lib/navigation/routes";
 import type { AtUri, Did } from "@/lib/records/identifiers";
 import { tags } from "@/server/hypercerts/cache";
@@ -27,7 +28,7 @@ import {
   description,
   did,
   image,
-  location,
+  locationDraft,
   parseInput,
   text,
 } from "@/server/hypercerts/write/action-input";
@@ -56,8 +57,8 @@ export type ProjectDraft = {
   avatar: ImageChoice;
   /** A new picture, the current one kept (editing), or none. */
   banner: ImageChoice;
-  /** Where the work happens: one of the account's places, or a new one; or none. */
-  location: LocationChoice | null;
+  /** Where the work happens: a place chosen here, the current one kept (editing), or none. */
+  location: LocationDraft;
 };
 
 /** `fields`: messages for the fields at fault, by the form's field names. */
@@ -82,7 +83,7 @@ const DRAFT = l.object({
   description,
   avatar: image,
   banner: image,
-  location,
+  location: locationDraft,
 });
 const PUBLISH_INPUT = l.object({ repo: did, draft: DRAFT });
 const UPDATE_INPUT = l.object({
@@ -101,7 +102,8 @@ function toNewProject(draft: ProjectDraft): ProjectInput {
     description: toDescription(draft.description) ?? undefined,
     avatar: draft.avatar instanceof Blob ? draft.avatar : undefined,
     banner: draft.banner instanceof Blob ? draft.banner : undefined,
-    location: draft.location ? toLocationInput(draft.location) : undefined,
+    location:
+      draft.location && !isKept(draft.location) ? toLocationInput(draft.location) : undefined,
   };
 }
 
@@ -119,7 +121,9 @@ function toProjectChanges(
     description: keptDescription ? undefined : toDescription(draft.description),
     avatar: isKept(draft.avatar) ? undefined : draft.avatar,
     banner: isKept(draft.banner) ? undefined : draft.banner,
-    location: draft.location ? toLocationInput(draft.location) : null,
+    location: isKept(draft.location)
+      ? undefined
+      : draft.location && toLocationInput(draft.location),
   };
 }
 
@@ -156,7 +160,7 @@ export async function publishProject(
         tags.activities(repo),
         tags.feed(repo),
         tags.explore(),
-        ...(draft.location?.kind === "new" ? [tags.locations(repo)] : []),
+        ...(isNewLocation(draft.location) ? [tags.locations(repo)] : []),
       ],
     );
     await trackServerEvent("Create project", {
@@ -185,14 +189,15 @@ export async function updateProject(
   }
   const repo = getDidFromUri(checked.uri);
 
-  const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
+  const createsLocation = isNewLocation(draft.location);
+  const savedLocationUri = draft.location && "uri" in draft.location ? draft.location.uri : null;
   try {
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return buildFailure(access.reason, EDIT_MESSAGES);
     const { session } = access;
 
     const context = await getSdkContext(session);
-    const editOptions = await getEditOptions(session, repo);
+    const editOptions = await getEditOptions(session, repo, { createsRecord: createsLocation });
     const changes: UpdateProjectInput = {
       project: { uri, cid: expectedCid },
       ...toProjectChanges(draft, keptDescription),
@@ -206,7 +211,7 @@ export async function updateProject(
         tags.project(stored.uri),
         tags.feed(repo),
         tags.explore(),
-        ...(draft.location?.kind === "new" ? [tags.locations(repo)] : []),
+        ...(createsLocation ? [tags.locations(repo)] : []),
       ],
     );
     await trackServerEvent("Edit project", {

@@ -237,7 +237,7 @@ describe("updateActivity field preservation and reference caps", () => {
         endDate: "2026-03-10T00:00:00Z",
         image,
       },
-      { repo: ORG, swapCommit: "bafycommit" },
+      { repo: ORG },
     );
   });
 
@@ -271,9 +271,7 @@ describe("updateActivity field preservation and reference caps", () => {
         ],
       }),
     );
-    const res = await update(
-      baseDraft({ location: { kind: "saved", uri: OWN_LOC, name: "Kept", point: null } }),
-    );
+    const res = await update(baseDraft({ location: { kept: { uri: OWN_LOC, name: "Kept" } } }));
     expect(res.ok).toBe(true);
     expect(patch().locations).toBeUndefined();
   });
@@ -318,6 +316,11 @@ describe("updateActivity field preservation and reference caps", () => {
     // The new row and place, then every linked one that was stored.
     expect(patch().contributors).toHaveLength(21);
     expect(patch().locations).toHaveLength(51);
+    // The place is a record of its own, so the edit needs the repository's latest commit.
+    expect(mocks.sdkUpdateActivity.mock.calls[0][2]).toEqual({
+      repo: ORG,
+      swapCommit: "bafycommit",
+    });
     expect(mocks.updateTag.mock.calls.flat()).toContain(`locations:${ORG}`);
   });
 

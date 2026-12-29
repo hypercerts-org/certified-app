@@ -304,7 +304,7 @@ describe("saveOrganizationFields", () => {
   // A group's edit that adds a location is one CGS applyWrites, which checks no
   // record's CID: only the repository's latest commit stops it from overwriting
   // a change that lands between the SDK's read and the write.
-  it("makes a group's edit conditional on the group repository's latest commit", async () => {
+  it("makes a group's edit that adds a location conditional on the repository's latest commit", async () => {
     mocks.updateOrganization.mockResolvedValueOnce({
       uri: `at://${GROUP}/app.certified.actor.organization/self`,
       cid: "bafyorg",
@@ -314,13 +314,13 @@ describe("saveOrganizationFields", () => {
     await saveOrganizationFields({
       repo: GROUP,
       expectedCid: "bafyprev",
-      patch: { legalName: "Updated" },
+      patch: { location: { kind: "new", name: "Stockholm", point: { lat: 59.33, lng: 18.07 } } },
     });
 
     expect(mocks.fetchLatestCommit).toHaveBeenCalledExactlyOnceWith(GROUP);
     expect(mocks.updateOrganization).toHaveBeenCalledWith(
       { ctx: true },
-      { organization: { cid: "bafyprev" }, legalName: "Updated" },
+      expect.objectContaining({ organization: { cid: "bafyprev" } }),
       { repo: GROUP, swapCommit: "bafycommit" },
     );
   });

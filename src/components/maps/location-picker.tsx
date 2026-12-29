@@ -25,7 +25,13 @@ import { useId, useRef, useState } from "react";
 import { Location, Pencil, X } from "@/components/icons";
 import { LocationMap } from "@/components/maps/location-map";
 import { useSettled } from "@/hooks/use-settled";
-import { LOCATION_NAME_MAX, type LocationChoice, type Point } from "@/lib/forms/location-choice";
+import { isKept } from "@/lib/forms/kept";
+import {
+  LOCATION_NAME_MAX,
+  type LocationChoice,
+  type LocationDraft,
+  type Point,
+} from "@/lib/forms/location-choice";
 import {
   getPlaceNameQueryOptions,
   getPlaceSearchQueryOptions,
@@ -46,7 +52,7 @@ export function LocationField({
   note,
 }: {
   label: string;
-  value: LocationChoice | null;
+  value: LocationDraft;
   onChange: (next: LocationChoice | null) => void;
   /** The account's published places, for "My locations". */
   saved: SavedPlace[];
@@ -62,7 +68,7 @@ export function LocationField({
         <div className="location-field-chosen">
           <p className="location-name">
             <Location size={16} aria-hidden />
-            <span dir="auto">{value.name}</span>
+            <span dir="auto">{isKept(value) ? value.kept.name : value.name}</span>
           </p>
           <div className="location-field-actions">
             <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
@@ -109,17 +115,18 @@ export function LocationPicker({
   onPick,
 }: {
   saved: SavedPlace[];
-  initial: LocationChoice | null;
+  initial: LocationDraft;
   onClose: () => void;
   onPick: (choice: LocationChoice) => void;
 }) {
   const formId = useId();
+  const current = isKept(initial) ? { kind: "saved" as const, uri: initial.kept.uri } : initial;
   const [mode, setMode] = useState<"saved" | "new">(
-    saved.length > 0 && initial?.kind !== "new" ? "saved" : "new",
+    saved.length > 0 && current?.kind !== "new" ? "saved" : "new",
   );
-  const [savedUri, setSavedUri] = useState(initial?.kind === "saved" ? initial.uri : "");
-  const [point, setPoint] = useState<Point | null>(initial?.kind === "new" ? initial.point : null);
-  const [name, setName] = useState(initial?.kind === "new" ? initial.name : "");
+  const [savedUri, setSavedUri] = useState<string>(current?.kind === "saved" ? current.uri : "");
+  const [point, setPoint] = useState<Point | null>(current?.kind === "new" ? current.point : null);
+  const [name, setName] = useState(current?.kind === "new" ? current.name : "");
   const chosenSaved = saved.find((place) => place.uri === savedUri);
 
   const ready = mode === "saved" ? Boolean(chosenSaved) : Boolean(point && name.trim());

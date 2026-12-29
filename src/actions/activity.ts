@@ -14,8 +14,9 @@ import {
 } from "@hypercerts-org/sdk/activity";
 import { updateTag } from "next/cache";
 import { isHandleLike } from "@/lib/forms/activity-rules";
-import { type ImageChoice, isKept } from "@/lib/forms/image-choice";
-import { type LocationChoice, toLocationInput } from "@/lib/forms/location-choice";
+import type { ImageChoice } from "@/lib/forms/image-choice";
+import { isKept } from "@/lib/forms/kept";
+import { isNewLocation, type LocationDraft, toLocationInput } from "@/lib/forms/location-choice";
 import { getActivityHref, getWorkspaceHref } from "@/lib/navigation/routes";
 import { getDidFromUri, getRkeyFromUri } from "@/lib/records/at-uri";
 import type { AtUri, Did } from "@/lib/records/identifiers";
@@ -32,7 +33,7 @@ import {
   createRecordUriSchema,
   day,
   image as imageInput,
-  location,
+  locationDraft,
   parseInput,
   text,
 } from "@/server/hypercerts/write/action-input";
@@ -74,8 +75,8 @@ export type ActivityDraft = {
   contributors: ContributorDraft[];
   /** A new picture, the current one kept (editing), or none. */
   image: ImageChoice;
-  /** Where the work happened: one of the account's places, or a new one; or none. */
-  location: LocationChoice | null;
+  /** Where the work happened: a place chosen here, the current one kept, or none. */
+  location: LocationDraft;
 };
 
 /** `fields`: messages for the fields at fault, by the form's field names. */
@@ -101,7 +102,7 @@ const DRAFT = l.object({
   workScope: text,
   contributors: l.array(l.object({ identity: text, role: text, share: text }), { maxLength: 100 }),
   image: imageInput,
-  location,
+  location: locationDraft,
 });
 const UPDATE_INPUT = l.object({
   uri: createRecordUriSchema(activitySchema.$type),
@@ -163,7 +164,8 @@ function getChangedContributors(
  * The activity's locations with `chosen` in place of the first, which is the
  * one the form shows: undefined when it is the same, null when none are left.
  */
-function getChangedLocations(repo: Did, stored: LexMap, chosen: LocationChoice | null) {
+function getChangedLocations(repo: Did, stored: LexMap, chosen: LocationDraft) {
+  if (isKept(chosen)) return undefined;
   const [first, ...others] = getStoredLocationUris(stored);
   const chosenUri = chosen?.kind === "saved" ? chosen.uri : undefined;
   if (chosen?.kind !== "new" && chosenUri === first) return undefined;
@@ -204,7 +206,8 @@ export async function updateActivity(
   }
   const repo = getDidFromUri(checked.uri);
 
-  const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
+  const createsLocation = isNewLocation(draft.location);
+  const savedLocationUri = draft.location && "uri" in draft.location ? draft.location.uri : null;
   try {
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return buildFailure(access.reason, EDIT_MESSAGES);
@@ -239,7 +242,7 @@ export async function updateActivity(
     }
 
     const context = await getSdkContext(session);
-    const editOptions = await getEditOptions(session, repo);
+    const editOptions = await getEditOptions(session, repo, { createsRecord: createsLocation });
     const changes: UpdateActivityInput = {
       activity: { uri, cid: expectedCid },
       title: draft.title.trim(),
@@ -267,7 +270,7 @@ export async function updateActivity(
     updateTag(tags.activities(repo));
     updateTag(tags.feed(repo));
     updateTag(tags.explore());
-    if (draft.location?.kind === "new") updateTag(tags.locations(repo));
+    if (createsLocation) updateTag(tags.locations(repo));
     for (const project of containingProjects) updateTag(tags.project(project.uri));
     await trackServerEvent("Edit activity", {
       props: { scope: access.asOrganization ? "organization" : "personal" },

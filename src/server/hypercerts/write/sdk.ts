@@ -92,19 +92,21 @@ export function getWriteOptions(
 // upstream: sdk-swapcommit
 /**
  * `getWriteOptions` for saving an edit form. An organization's edit that also creates a
- * record (a new location) is one CGS `applyWrites`, which checks no record's
- * CID: the SDK refuses a stale form, but a change landing between its read and
- * the write would be overwritten. So the write also requires the repository's
- * latest commit, read here, before the SDK reads the record. Any member's write
- * in between refuses it as a conflict; saving again works. On the user's own
- * repository the SDK reads the commit itself.
+ * record (`createsRecord`: a new location) is one CGS `applyWrites`, which checks no
+ * record's CID: the SDK refuses a stale form, but a change landing between its
+ * read and the write would be overwritten. So that write also requires the
+ * repository's latest commit, read here, before the SDK reads the record. Any
+ * member's write in between refuses it as a conflict; saving again works. Every
+ * other edit checks the record's own CID, so other writes don't get in its way.
+ * On the user's own repository the SDK reads the commit itself.
  */
 export async function getEditOptions(
   session: OAuthSession,
   actor: l.DidString,
+  { createsRecord }: { createsRecord: boolean },
 ): Promise<WriteOptions | undefined> {
   const target = getWriteOptions(session, actor);
-  if (!target?.repo) return target;
+  if (!target?.repo || !createsRecord) return target;
   return { ...target, swapCommit: await fetchLatestCommit(target.repo) };
 }
 
