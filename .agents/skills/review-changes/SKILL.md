@@ -288,7 +288,8 @@ Before judging a Next.js API, read its guide in
   `CopyableId`, `IdentityRow`, `IdentityLink`, `AvatarStack`, `Combobox`,
   `Skeleton` exist). Don't replace a good-looking local piece with a worse
   toolkit one; if the toolkit lacks something or needs a CSS bridge, update
-  `docs/toolkit-gaps.md` in the same change.
+  `docs/toolkit-gaps.md` in the same change. What has no toolkit component
+  is styled with Tailwind classes, not new CSS (`docs/design-system.md`).
 - D2. Headings: `PageTitle` for each app page's one `h1`; `Heading`
   `size="heading"` for every heading below it, a section's or a box's;
   labels are `Eyebrow`. (Marketing landing `/welcome` and legal prose pages

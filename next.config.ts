@@ -26,6 +26,8 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/**/opengraph-image*": ["./node_modules/@resvg/resvg-wasm/index_bg.wasm"],
   },
+  // Generates the Tailwind classes that src/app/globals.css asks for.
+  turbopack: { rules: { "*.css": { loaders: ["@tailwindcss/turbopack"] } } },
   cacheComponents: true,
   // Bots that get the page's metadata in <head>, not streamed after it:
   // Next's default list and the AI retrieval bots above.

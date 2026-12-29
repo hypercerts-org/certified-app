@@ -1,6 +1,6 @@
 # Toolkit gaps
 
-This tracks what Certified still builds around [Hypercerts UI](https://github.com/hypercerts-org/hypercerts-design). Reviewed with `@hypercerts-org/ui-react@0.3.5` on 29 December 2026. Check the installed version first.
+This tracks what Certified still builds around [Hypercerts UI](https://github.com/hypercerts-org/hypercerts-design). Reviewed with `@hypercerts-org/ui-react@0.3.5`, now on `0.3.6`, on 29 December 2026. Check the installed version first.
 
 **Close a row in the adoption PR:** change `[ ]` to `[x]`, link the PR or test and remove the replaced CSS or component. If a toolkit release lands first, add its version and leave the row open. Split partial migrations by caller. Test keyboard operation, narrow screens and both themes using the [design review checklist](design-system.md#review-a-ui-change).
 
@@ -9,7 +9,8 @@ Keep toolkit overrides in the “Toolkit bridges” section of `src/app/globals.
 ## Icons
 
 - [x] Compare the 164 named icons with [design #33](https://github.com/hypercerts-org/hypercerts-design/pull/33). All names match.
-- [ ] Verify the installed release exports `@hypercerts-org/ui-react/icons` (`0.3.5` does not). Compare aliases, types, accessible names, stroke behavior and [visual checks](icons.md) before switching.
+- [x] The installed release exports `@hypercerts-org/ui-react/icons` (since `0.3.6`).
+- [ ] Compare aliases, types, accessible names, stroke behavior and [visual checks](icons.md) before switching.
 - [ ] Migrate imports and remove duplicate geometry and registry code in `src/components/icons/`. Update the authoring guide and keep consumer rendering tests.
 
 ## Use existing components first

@@ -57,7 +57,7 @@ export function SettingsGroup({
           {action && <div className="settings-group-action">{action}</div>}
         </div>
       )}
-      <div className="settings-rows">{children}</div>
+      <div className="flex flex-col">{children}</div>
     </section>
   );
 }
@@ -136,7 +136,7 @@ export function SettingsAction({
 /** Row-shaped loading placeholders matching `SettingsRow` geometry. */
 export function SettingsRowsSkeleton({ rows = 4 }: { rows?: number }) {
   return (
-    <div className="settings-rows" aria-hidden>
+    <div className="flex flex-col" aria-hidden>
       {getSkeletonKeys(rows).map((slot) => (
         <div key={slot} className="settings-row">
           <div className="settings-row-label">
