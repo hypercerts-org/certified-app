@@ -7,6 +7,8 @@
 //   instead of checking `typeof` by hand, directly or through its own helpers.
 //   An action that takes no parameters has no input to parse, and one whose
 //   only parameter is `groupDid` has it parsed by `runWithScope`.
+// - It rate-limits: it calls one of RATE_LIMITS below, directly or through
+//   helpers defined in its own file.
 // - It saves an edit form through `editTo`, not `writeTo`: an organization's
 //   edit that also creates a record is one CGS `applyWrites`, which only
 //   `editTo`'s `swapCommit` protects against a concurrent change.
@@ -16,6 +18,7 @@
 // in server-actions.json.
 
 import { describe, it } from "vitest";
+import { calleeName, callsIn, reachability, topLevelBindings } from "./bindings";
 import {
   expectNone,
   type Node,
@@ -47,85 +50,19 @@ const PARSES = ["parseInput"];
  * that is only `groupDid`. Any other parameter still needs `parseInput`.
  */
 const PARSES_GROUP_DID = "runWithScope";
-
-type TopLevelFunction = { name: string; body: unknown; exported: boolean; params: string[] };
-
-/** A parameter's name, or "" for a pattern (`{ a }`, `x = 1`). */
-const paramName = (param: unknown) => {
-  const node = param as Node & { name?: string };
-  return node.type === "Identifier" ? (node.name ?? "") : "";
-};
-
-/** Top-level functions of a file, declared or assigned, with whether each is exported. */
-function topLevelFunctions(source: Source): TopLevelFunction[] {
-  const found: TopLevelFunction[] = [];
-  for (const statement of source.program.body) {
-    const exported = statement.type === "ExportNamedDeclaration";
-    const node = exported && statement.declaration ? statement.declaration : statement;
-    if (node.type === "FunctionDeclaration" && node.id) {
-      found.push({
-        name: node.id.name,
-        body: node.body,
-        exported,
-        params: node.params.map(paramName),
-      });
-    }
-    if (node.type !== "VariableDeclaration") continue;
-    for (const declaration of node.declarations) {
-      const init = declaration.init;
-      if (
-        declaration.id.type === "Identifier" &&
-        (init?.type === "ArrowFunctionExpression" || init?.type === "FunctionExpression")
-      ) {
-        found.push({
-          name: declaration.id.name,
-          body: init.body,
-          exported,
-          params: init.params.map(paramName),
-        });
-      }
-    }
-  }
-  return found;
-}
-
-function calleeName(node: Node): string | undefined {
-  const callee = node.callee as Node & { name?: string; property?: { name?: string } };
-  return callee.name ?? callee.property?.name;
-}
-
-function callsIn(node: unknown): Set<string> {
-  const names = new Set<string>();
-  walk(node, (inner) => {
-    if (inner.type === "CallExpression") {
-      const name = calleeName(inner);
-      if (name) names.add(name);
-    }
-    return undefined;
-  });
-  return names;
-}
-
 /**
- * Which functions of `source` reach one of `targets`: directly, or through
- * helpers defined in the same file. Helpers elsewhere count only when they
- * are themselves in `targets`, so a call into unrelated code can't pass.
+ * Calls that rate-limit. `allowGroupCreate` (src/server/groups/create-limit.ts)
+ * and `establishElevatedSession` (src/server/auth/elevated-session.ts, via
+ * `checkUnlockRateLimit`) enforce fail-closed `countInWindow` limits before
+ * doing their work.
  */
-function reachability(source: Source, targets: string[]): (name: string) => boolean {
-  const graph = new Map<string, Set<string>>();
-  for (const { name, body } of topLevelFunctions(source)) graph.set(name, callsIn(body));
-  const memo = new Map<string, boolean>();
-  const reaches = (name: string, seen: Set<string>): boolean => {
-    if (targets.includes(name)) return true;
-    if (memo.has(name)) return memo.get(name) as boolean;
-    if (seen.has(name)) return false;
-    seen.add(name);
-    const result = [...(graph.get(name) ?? [])].some((call) => reaches(call, seen));
-    memo.set(name, result);
-    return result;
-  };
-  return (name) => reaches(name, new Set());
-}
+const RATE_LIMITS = [
+  "withinRateLimit",
+  "countInWindow",
+  "allowGroupCreate",
+  "establishElevatedSession",
+  "checkUnlockRateLimit",
+];
 
 const isServerActionFile = (source: Source) =>
   source.program.body.some(
@@ -155,25 +92,37 @@ function sdkUpdates(source: Source): Set<string> {
 type Baseline = {
   unauthenticated: string[];
   unparsedInput: string[];
+  unrateLimited: string[];
   updatesWithWriteTo: Record<string, number>;
 };
 
 const BASELINE_FILE = "server-actions.json";
 
 function current(): Baseline {
-  const result: Baseline = { unauthenticated: [], unparsedInput: [], updatesWithWriteTo: {} };
+  const result: Baseline = {
+    unauthenticated: [],
+    unparsedInput: [],
+    unrateLimited: [],
+    updatesWithWriteTo: {},
+  };
   for (const source of sourceFiles().filter(isServerActionFile)) {
-    const authenticates = reachability(source, AUTHENTICATES);
-    const parses = reachability(source, PARSES);
-    for (const { name, body, exported, params } of topLevelFunctions(source)) {
-      if (!exported) continue;
-      const calls = [...callsIn(body)];
-      if (!calls.some((call) => authenticates(call)))
-        result.unauthenticated.push(`${source.file}#${name}`);
-      const onlyGroupDid = params.length === 1 && params[0] === "groupDid";
-      const parsed =
-        calls.some((call) => parses(call)) || (onlyGroupDid && calls.includes(PARSES_GROUP_DID));
-      if (params.length > 0 && !parsed) result.unparsedInput.push(`${source.file}#${name}`);
+    const bindings = topLevelBindings(source);
+    const authenticates = reachability(bindings, AUTHENTICATES);
+    const parses = reachability(bindings, PARSES);
+    const rateLimits = reachability(bindings, RATE_LIMITS);
+    for (const { body, exports, params } of bindings) {
+      if (!params) continue;
+      for (const name of exports) {
+        const calls = [...callsIn(body)];
+        if (!calls.some((call) => authenticates(call)))
+          result.unauthenticated.push(`${source.file}#${name}`);
+        const onlyGroupDid = params.length === 1 && params[0] === "groupDid";
+        const parsed =
+          calls.some((call) => parses(call)) || (onlyGroupDid && calls.includes(PARSES_GROUP_DID));
+        if (params.length > 0 && !parsed) result.unparsedInput.push(`${source.file}#${name}`);
+        if (!calls.some((call) => rateLimits(call)))
+          result.unrateLimited.push(`${source.file}#${name}`);
+      }
     }
     const updates = sdkUpdates(source);
     let withWriteTo = 0;
@@ -188,6 +137,7 @@ function current(): Baseline {
   }
   result.unauthenticated.sort();
   result.unparsedInput.sort();
+  result.unrateLimited.sort();
   return result;
 }
 
@@ -209,46 +159,56 @@ describe("server actions", { timeout: 30_000 }, () => {
     writeBaseline(BASELINE_FILE, current());
   });
 
-  it.skipIf(UPDATING)("authenticate, parse their input and save edits with editTo", () => {
-    const baseline = readBaseline<Baseline>(BASELINE_FILE, {
-      unauthenticated: [],
-      unparsedInput: [],
-      updatesWithWriteTo: {},
-    });
-    const now = current();
-    const problems = [
-      ...compareLists(
-        "unauthenticated",
-        baseline.unauthenticated,
-        now.unauthenticated,
-        "this Server Action never authenticates. Call `authorizeWrite` (src/server/hypercerts/write/write-access.ts) or `getOAuthSession` (src/server/auth/dal.ts) before doing anything.",
-      ),
-      ...compareLists(
-        "unparsedInput",
-        baseline.unparsedInput,
-        now.unparsedInput,
-        "this Server Action checks its input by hand. Describe it with `parseInput` and the field parsers in src/server/hypercerts/write/action-input.ts.",
-      ),
-    ];
-    for (const [file, count] of Object.entries(now.updatesWithWriteTo)) {
-      const limit = baseline.updatesWithWriteTo[file] ?? 0;
-      if (count > limit) {
-        problems.push(
-          `${file}: ${count} SDK update call(s) with \`writeTo\` (allowed ${limit}). Save an edit with \`editTo\` (src/server/hypercerts/write/sdk.ts), which guards an organization's multi-record write with \`swapCommit\`. ${RAISE_HINT}`,
-        );
-      } else if (count < limit) {
-        problems.push(
-          `${file}: SDK update calls with \`writeTo\` went down from ${limit} to ${count}. Lock the improvement in: run \`pnpm guardrails:update\`.`,
-        );
+  it.skipIf(UPDATING)(
+    "authenticate, parse their input, rate-limit and save edits with editTo",
+    () => {
+      const baseline = readBaseline<Baseline>(BASELINE_FILE, {
+        unauthenticated: [],
+        unparsedInput: [],
+        unrateLimited: [],
+        updatesWithWriteTo: {},
+      });
+      const now = current();
+      const problems = [
+        ...compareLists(
+          "unauthenticated",
+          baseline.unauthenticated,
+          now.unauthenticated,
+          "this Server Action never authenticates. Call `authorizeWrite` (src/server/hypercerts/write/write-access.ts) or `getOAuthSession` (src/server/auth/dal.ts) before doing anything.",
+        ),
+        ...compareLists(
+          "unparsedInput",
+          baseline.unparsedInput,
+          now.unparsedInput,
+          "this Server Action checks its input by hand. Describe it with `parseInput` and the field parsers in src/server/hypercerts/write/action-input.ts.",
+        ),
+        ...compareLists(
+          "unrateLimited",
+          baseline.unrateLimited ?? [],
+          now.unrateLimited,
+          "this Server Action has no rate limit. Call `withinRateLimit` (src/server/http/rate-limit.ts) or `countInWindow` (src/server/valkey.ts) before writing or calling external services.",
+        ),
+      ];
+      for (const [file, count] of Object.entries(now.updatesWithWriteTo)) {
+        const limit = baseline.updatesWithWriteTo[file] ?? 0;
+        if (count > limit) {
+          problems.push(
+            `${file}: ${count} SDK update call(s) with \`writeTo\` (allowed ${limit}). Save an edit with \`editTo\` (src/server/hypercerts/write/sdk.ts), which guards an organization's multi-record write with \`swapCommit\`. ${RAISE_HINT}`,
+          );
+        } else if (count < limit) {
+          problems.push(
+            `${file}: SDK update calls with \`writeTo\` went down from ${limit} to ${count}. Lock the improvement in: run \`pnpm guardrails:update\`.`,
+          );
+        }
       }
-    }
-    for (const file of Object.keys(baseline.updatesWithWriteTo)) {
-      if (!(file in now.updatesWithWriteTo)) {
-        problems.push(
-          `${file} no longer updates with \`writeTo\`. Lock the improvement in: run \`pnpm guardrails:update\`.`,
-        );
+      for (const file of Object.keys(baseline.updatesWithWriteTo)) {
+        if (!(file in now.updatesWithWriteTo)) {
+          problems.push(
+            `${file} no longer updates with \`writeTo\`. Lock the improvement in: run \`pnpm guardrails:update\`.`,
+          );
+        }
       }
-    }
-    expectNone("Server Actions", problems);
-  });
+      expectNone("Server Actions", problems);
+    },
+  );
 });

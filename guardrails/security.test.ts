@@ -14,13 +14,18 @@
 //   would cache degraded results for every visitor. Deliberate exceptions are
 //   ratchet-locked in security.json. An error swallowed in a function the
 //   cached one calls goes unseen.
+// - Third-party GitHub Actions in `.github/workflows/*.yml` are pinned to full
+//   40-character commit SHAs (`@[0-9a-f]{40}`), never mutable tags or branches.
 
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it } from "vitest";
 import {
   expectNone,
   lineAt,
   type Node,
   RAISE_HINT,
+  ROOT,
   readBaseline,
   type Source,
   sourceFiles,
@@ -227,7 +232,40 @@ function current(): Baseline {
   return { cacheSwallowedErrors };
 }
 
+const WORKFLOWS_DIR = ".github/workflows";
+const USES_LINE = /^\s*(?:-\s+)?uses:\s*([^\s#]+)/;
+const PINNED_ACTION = /^[^/]+\/[^@]+@[0-9a-f]{40}$/;
+
+function findUnpinnedWorkflowActions(): string[] {
+  const dir = join(ROOT, WORKFLOWS_DIR);
+  const files = readdirSync(dir)
+    .filter((name) => /\.ya?ml$/.test(name))
+    .sort();
+  const problems: string[] = [];
+  for (const name of files) {
+    const relPath = `${WORKFLOWS_DIR}/${name}`;
+    const lines = readFileSync(join(dir, name), "utf8").split("\n");
+    for (const [index, line] of lines.entries()) {
+      if (/^\s*#/.test(line)) continue;
+      const match = USES_LINE.exec(line);
+      if (!match) continue;
+      const ref = match[1].replace(/^['"]|['"]$/g, "");
+      if (ref.startsWith("./")) continue;
+      if (!PINNED_ACTION.test(ref)) {
+        problems.push(
+          `${relPath}:${index + 1} uses \`${ref}\` without a full 40-character commit SHA. ` +
+            `Pin third-party actions to \`owner/repo@<40-char-sha> # vX\` so a mutable tag cannot be hijacked.`,
+        );
+      }
+    }
+  }
+  return problems;
+}
+
 describe("security", { timeout: 30_000 }, () => {
+  it.skipIf(UPDATING)("pins every third-party GitHub Action to a 40-char commit SHA", () => {
+    expectNone("Unpinned GitHub Actions", findUnpinnedWorkflowActions());
+  });
   it.skipIf(UPDATING)("sets method on every interactive <form>", () => {
     const problems: string[] = [];
     for (const source of sourceFiles()) {

@@ -7,17 +7,23 @@
 // the machine that runs it, which matters because the workflow has a token
 // that can comment.
 //
-//   GITHUB_TOKEN=… GITHUB_REPOSITORY=owner/name node guardrails/report.mjs <base> <head>
+//   GITHUB_TOKEN=… GITHUB_REPOSITORY=owner/name node guardrails/report.mjs [--fail-on-weaken] <base> <head>
 //
 // prints the report; with PR_NUMBER set as well, it posts it as one comment on
 // the pull request, updated on every push. <base> and <head> are commits or
-// branches that GitHub has.
+// branches that GitHub has. With `--fail-on-weaken` (or `GUARDRAILS_STRICT=1`),
+// it exits non-zero when baselines are raised, rule files change, or checks are
+// weakened, or the comparison is incomplete. Only an explicit review of this
+// revision can allow an exception.
 
-const [base, head] = process.argv.slice(2);
+const EXCEPTION_LABEL = "allow-guardrail-exception";
+const rawArgs = process.argv.slice(2);
+const failOnWeaken = rawArgs.includes("--fail-on-weaken") || process.env.GUARDRAILS_STRICT === "1";
+const [base, head] = rawArgs.filter((arg) => arg !== "--fail-on-weaken");
 const { GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER } = process.env;
 if (!base || !head || !GITHUB_TOKEN || !GITHUB_REPOSITORY) {
   console.error(
-    "Usage: GITHUB_TOKEN=… GITHUB_REPOSITORY=owner/name node guardrails/report.mjs <base> <head>",
+    "Usage: GITHUB_TOKEN=… GITHUB_REPOSITORY=owner/name node guardrails/report.mjs [--fail-on-weaken] <base> <head>",
   );
   process.exit(2);
 }
@@ -76,6 +82,7 @@ const FLATTEN = {
       `input not parsed with parseInput: ${action}`,
       1,
     ]),
+    ...(data.unrateLimited ?? []).map((action) => [`unrate-limited ${action}`, 1]),
     ...Object.entries(data.updatesWithWriteTo ?? {}).map(([file, count]) => [
       `updates with writeTo in ${file}`,
       count,
@@ -106,30 +113,38 @@ for (const [path, flatten] of Object.entries(FLATTEN)) {
 // Changes to the checks themselves, from the diff against the merge base.
 const RULE_FILES =
   /^(guardrails\/.*\.(ts|mjs)|biome\.json|knip\.json|tsconfig\.json|\.github\/(workflows\/|CODEOWNERS))/;
-const { files = [] } = await (
+const { files } = await (
   await github(`/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`)
 ).json();
+if (!Array.isArray(files)) throw new Error("Missing GitHub comparison file list");
 const changedRules = files
-  .map((changed) => changed.filename)
+  .flatMap((changed) => [changed.filename, changed.previous_filename].filter(Boolean))
   .filter((path) => RULE_FILES.test(path));
 const weakened = [];
+const assertionChanges = [];
 const unread = [];
 for (const { filename, patch } of files) {
   if (!/\.tsx?$/.test(filename)) continue;
-  if (patch === undefined) {
+  if (typeof patch !== "string") {
     unread.push(filename);
     continue;
   }
+  // Counts cannot distinguish a lost test from a move or a table-driven rewrite.
+  let removed = 0;
   for (const line of patch.split("\n")) {
-    if (
-      line.startsWith("+") &&
-      /\b(it|test|describe)\.(skip|only|todo)\b|\bbiome-ignore\b/.test(line)
-    ) {
+    // Match test declarations and suppression comments, not fixture strings
+    // containing those words. The test harness checks the full src/ syntax tree.
+    const skippedOrFocused = /^\+\s*(it|test|describe)\.(skip|only|todo)\b/.test(line);
+    const suppression = /^\+\s*\{?\/[/*]\s*biome-ignore\b/.test(line);
+    if (skippedOrFocused || suppression) {
       weakened.push(`${filename}: adds \`${line.slice(1).trim().slice(0, 100)}\``);
-    } else if (line.startsWith("-") && /\bexpect\(/.test(line) && /\.test\.tsx?$/.test(filename)) {
-      weakened.push(`${filename}: removes an assertion: \`${line.slice(1).trim().slice(0, 100)}\``);
+    }
+    if (/\.test\.tsx?$/.test(filename) && /^[+-]/.test(line)) {
+      const count = line.match(/\bexpect(?:\.soft)?\s*\(/g)?.length ?? 0;
+      removed += line.startsWith("-") ? count : -count;
     }
   }
+  if (removed > 0) assertionChanges.push(`${filename}: ${removed} fewer calls to \`expect\``);
 }
 // GitHub's compare lists at most 300 files and leaves out very large patches.
 if (files.length >= 300) unread.push("(files past the first 300)");
@@ -141,13 +156,24 @@ function list(items) {
     ? `<details><summary>${items.length} items</summary>\n\n${lines}\n\n</details>`
     : lines;
 }
-const sections = [
-  MARKER,
-  "## Guardrails",
-  raised.length || weakened.length || changedRules.length
-    ? "This pull request changes what the guardrails accept. A reviewer should check each item below is deliberate."
-    : "No baseline raised and no check weakened.",
-];
+const needsReview =
+  raised.length > 0 || weakened.length > 0 || changedRules.length > 0 || unread.length > 0;
+const reviewer = process.env.EXCEPTION_REVIEWER;
+let allowException = false;
+if (needsReview && PR_NUMBER && reviewer) {
+  const { permission } = await (
+    await github(`/collaborators/${encodeURIComponent(reviewer)}/permission`)
+  ).json();
+  allowException = ["admin", "write"].includes(permission);
+}
+const summaryLine = !needsReview
+  ? "No guardrail exception required."
+  : failOnWeaken && allowException
+    ? `@${reviewer} allowed an exception for \`${head}\`. The next push requires a new review.`
+    : failOnWeaken
+      ? `Review required. Fix the findings or have another reviewer with write access check all changes, including unread diffs, then apply (or reapply) \`${EXCEPTION_LABEL}\`.`
+      : "A reviewer should check each item below.";
+const sections = [MARKER, "## Guardrails", summaryLine];
 if (raised.length) {
   sections.push(
     `### Exceptions added (${raised.length})`,
@@ -155,7 +181,14 @@ if (raised.length) {
     list(raised),
   );
 }
-if (weakened.length) sections.push(`### Checks weakened (${weakened.length})`, list(weakened));
+if (weakened.length)
+  sections.push(`### Potentially weakened checks (${weakened.length})`, list(weakened));
+if (assertionChanges.length)
+  sections.push(
+    "### Assertion counts (advisory)",
+    "Check that the same behavior is still covered.",
+    list(assertionChanges),
+  );
 if (unread.length) {
   sections.push(
     "### Not checked for weakened checks",
@@ -189,4 +222,11 @@ if (!PR_NUMBER) {
     body: JSON.stringify({ body }),
   });
   console.log(existing ? "Updated the guardrails report." : "Posted the guardrails report.");
+}
+
+if (failOnWeaken && needsReview && !allowException) {
+  console.error(
+    `Guardrails review required: baselines raised (${raised.length}), potential weakenings (${weakened.length}), rule files changed (${changedRules.length}), unread diffs (${unread.length}).`,
+  );
+  process.exit(1);
 }
