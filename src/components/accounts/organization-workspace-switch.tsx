@@ -13,6 +13,7 @@ import { IntentLink } from "@/components/ui/intent-link";
 import { useActAs } from "@/hooks/use-act-as";
 import { getActorName } from "@/lib/format";
 import { getActorHref, getWorkspaceHref, WORKSPACE_PATH } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import { decodePathname } from "@/lib/records/validate";
 
 function useSwitchToOrganization(
@@ -22,7 +23,7 @@ function useSwitchToOrganization(
     onUndone,
   }: {
     onSwitched?: () => void;
-    onUndone: (previousDid: string) => void;
+    onUndone: (previousDid: Did) => void;
   },
 ) {
   const actAs = useActAs();
@@ -30,7 +31,7 @@ function useSwitchToOrganization(
   const [switching, setSwitching] = useState(false);
   const label = getActorName(organization);
 
-  const undo = (previousDid: string) =>
+  const undo = (previousDid: Did) =>
     startTransition(async () => {
       // Fresh toast ID so Sonner doesn't merge into the dismissed custom `jsx` card.
       const undoId = toast.loading("Switching back…");

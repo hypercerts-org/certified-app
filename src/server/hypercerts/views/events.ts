@@ -4,6 +4,7 @@ import { jsonToLex, l, type Schema } from "@atproto/lex";
 import { org, pub } from "@hypercerts-org/api";
 import { getActivityHref, getBadgeHref, getProjectHref } from "@/lib/navigation/routes";
 import { getCollectionFromUri, getDidFromUri, getRkeyFromUri } from "@/lib/records/at-uri";
+import type { AtUri } from "@/lib/records/identifiers";
 import { projection } from "@/server/external/views-response";
 import type { FeedLink } from "./feed";
 
@@ -57,10 +58,7 @@ export function toEventRecord(raw: unknown) {
 }
 export type EventRecord = NonNullable<ReturnType<typeof toEventRecord>>;
 
-export function getEventLink(
-  uri: string | undefined,
-  record?: { title?: string },
-): FeedLink | null {
+export function getEventLink(uri: AtUri | undefined, record?: { title?: string }): FeedLink | null {
   if (!uri) return null;
   const title = record?.title?.trim();
   const rkey = getRkeyFromUri(uri);

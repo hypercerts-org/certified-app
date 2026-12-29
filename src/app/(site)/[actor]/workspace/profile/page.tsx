@@ -112,7 +112,7 @@ async function ProfileEditor({ params }: { params: Promise<{ actor: string }> })
   return (
     <ProfileSettingsLoader
       session={session}
-      repo={did as l.DidString}
+      repo={did}
       isGroup={isGroup}
       handlePromise={Promise.resolve(actor?.handle ?? null)}
     />

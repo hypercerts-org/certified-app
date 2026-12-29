@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { confirmPasswordReset, requestPasswordReset } from "@/actions/settings/account";
 import { useActionForm } from "@/components/forms/use-action-form";
 import { createRequiredRule } from "@/lib/forms/form-rules";
+import type { Did } from "@/lib/records/identifiers";
 import { isEmail } from "@/lib/records/validate";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 
@@ -45,7 +46,7 @@ export function PasswordResetRow({
 }: {
   /** The account's sign-in email, when known; asked for otherwise. */
   email?: string | null;
-  groupDid?: string;
+  groupDid?: Did;
   description?: string;
 }) {
   const [step, setStep] = useState<"idle" | "asking" | "reset" | "done">("idle");
@@ -98,7 +99,7 @@ export function PasswordResetRow({
   );
 }
 
-type StepProps = { words: typeof PERSONAL; groupDid?: string; onCancel: () => void };
+type StepProps = { words: typeof PERSONAL; groupDid?: Did; onCancel: () => void };
 
 /** Sends the code: to the known address, or the one filled in. */
 function SendCode({

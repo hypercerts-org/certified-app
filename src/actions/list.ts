@@ -18,6 +18,7 @@ import {
   updateCollection,
 } from "@hypercerts-org/sdk/collection";
 import { getWorkspaceHref } from "@/lib/navigation/routes";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import {
   getItemUris,
   isListType,
@@ -128,7 +129,7 @@ type RemoveAndDeleteEndorsementsResult =
 export type DeleteListResult = { ok: true; href: string; indexed: boolean } | ListActionFailed;
 
 export type ListMembershipRow = {
-  uri: string;
+  uri: AtUri;
   rkey: string;
   title: string;
   itemCount: number;
@@ -141,7 +142,7 @@ export type ToggleListItemResult =
 export type CreateListWithItemResult =
   { ok: true; list: ListMembershipRow; indexed: boolean } | ListActionFailed;
 
-function getListUri(repo: string, rkey: string) {
+function getListUri(repo: Did, rkey: string): AtUri {
   return `at://${repo}/${COLLECTION}/${rkey}`;
 }
 
@@ -182,7 +183,7 @@ async function runListAction<Input extends { repo: l.DidString }, Result>(
 const trackListEvent = (
   event: "Create list" | "Edit list" | "Delete list",
   session: OAuthSession,
-  repo: string,
+  repo: Did,
   props: Record<string, string> = {},
 ) =>
   trackServerEvent(event, {
@@ -191,10 +192,10 @@ const trackListEvent = (
 
 type StoredList = {
   repo: l.DidString;
-  uri: string;
+  uri: AtUri;
   cid: string;
   type: string;
-  itemUris: string[];
+  itemUris: AtUri[];
 };
 
 /** List `rkey` as its repository has it now, or why it can't be changed: gone, or not of `type`. */
@@ -221,7 +222,7 @@ async function getListToEdit(
 }
 
 /** Waits for the index to show list `uri` at `cid`, then expires it, the account's lists and its feed. */
-const waitAndExpireList = (uri: string, cid: string, repo: string) =>
+const waitAndExpireList = (uri: AtUri, cid: string, repo: Did) =>
   waitAndExpire(
     async () => (await getIndexedList(uri))?.cid === cid,
     [tags.list(uri), tags.projects(repo), tags.feed(repo)],
@@ -231,7 +232,7 @@ async function writeNewList(
   session: OAuthSession,
   repo: l.DidString,
   kind: ListKind["label"],
-  details: { title: string; description?: string; items?: { uri: string }[] },
+  details: { title: string; description?: string; items?: { uri: AtUri }[] },
 ) {
   const context = await getSdkContext(session);
   const writeOptions = getWriteOptions(session, repo);
@@ -242,7 +243,7 @@ async function writeNewList(
   return { uri, rkey: getRkeyFromUri(uri), indexed };
 }
 
-async function addToList(session: OAuthSession, { uri, cid, repo }: StoredList, uris: string[]) {
+async function addToList(session: OAuthSession, { uri, cid, repo }: StoredList, uris: AtUri[]) {
   const context = await getSdkContext(session);
   const writeOptions = getWriteOptions(session, repo);
   const { added, skipped, ...stored } = await addCollectionItems(
@@ -258,7 +259,7 @@ async function addToList(session: OAuthSession, { uri, cid, repo }: StoredList, 
 async function removeFromList(
   session: OAuthSession,
   { uri, cid, repo }: StoredList,
-  uris: string[],
+  uris: AtUri[],
 ) {
   const context = await getSdkContext(session);
   const writeOptions = getWriteOptions(session, repo);
@@ -275,7 +276,7 @@ async function removeFromList(
 
 /** Creates a new typed list (`org.hypercerts.collection`) using the Hypercerts SDK. */
 export async function createList(
-  repo: string,
+  repo: Did,
   details: { kind: ListKind["label"]; title: string; description: string },
 ): Promise<CreateListResult> {
   return runListAction(
@@ -294,7 +295,7 @@ export async function createList(
 
 /** Updates a list's title and description. */
 export async function editList(
-  repo: string,
+  repo: Did,
   rkey: string,
   details: { title: string; description: string },
 ): Promise<EditListResult> {
@@ -332,7 +333,7 @@ const MAX_LIST_ENDORSEMENTS_PER_MINUTE = 2 * MAX_ADDED_LIST_ITEMS;
  * unless it already is.
  */
 export async function addListItems(
-  repo: string,
+  repo: Did,
   rkey: string,
   lines: string[],
 ): Promise<AddListItemsResult> {
@@ -382,9 +383,9 @@ export async function addListItems(
 
 /** Removes selected item URIs from a list. */
 export async function removeListItems(
-  repo: string,
+  repo: Did,
   rkey: string,
-  uris: string[],
+  uris: AtUri[],
 ): Promise<RemoveListItemsResult> {
   return runListAction(
     "remove items",
@@ -403,9 +404,9 @@ export async function removeListItems(
  * selected `app.certified.badge.award` records owned by `repo`.
  */
 export async function removeAndDeleteEndorsements(
-  repo: string,
+  repo: Did,
   rkey: string,
-  items: Array<{ uri: string; subjectDid?: string }>,
+  items: Array<{ uri: AtUri; subjectDid?: Did }>,
 ): Promise<RemoveAndDeleteEndorsementsResult> {
   const action = "remove and delete items";
   return runListAction(
@@ -430,7 +431,7 @@ export async function removeAndDeleteEndorsements(
           getDidFromUri(uri) === list.repo &&
           getCollectionFromUri(uri) === AWARD_COLLECTION,
       );
-      const badges: (string | null)[] = [];
+      const badges: (AtUri | null)[] = [];
       try {
         const context = await getSdkContext(session);
         const writeOptions = getWriteOptions(session, list.repo);
@@ -467,7 +468,7 @@ export async function removeAndDeleteEndorsements(
 }
 
 /** Deletes a list record from `repo`. The items themselves are untouched. */
-export async function deleteList(repo: string, rkey: string): Promise<DeleteListResult> {
+export async function deleteList(repo: Did, rkey: string): Promise<DeleteListResult> {
   return runListAction("delete the list", LIST, { repo, rkey }, async (session, { repo, rkey }) => {
     const repository = await getReadRepository(session, repo);
     const current = await repository.getRecord(COLLECTION, rkey);
@@ -491,13 +492,13 @@ export async function deleteList(repo: string, rkey: string): Promise<DeleteList
 }
 
 /** Whether a list's `itemUri` is `item`: for an account, one of its profile records. */
-const isItem = ({ kind, target }: ItemToList, itemUri: string) =>
+const isItem = ({ kind, target }: ItemToList, itemUri: AtUri) =>
   kind === "Accounts" ? getDidFromUri(itemUri) === target : itemUri === target;
 
 const NOT_LISTABLE = "This item couldn't be found, or doesn't belong in this list.";
 
 /** Reads `repo`'s lists that can hold `item`, and whether each already does. */
-export async function getListsForItem(repo: string, item: ItemToList): Promise<ListsForItemResult> {
+export async function getListsForItem(repo: Did, item: ItemToList): Promise<ListsForItemResult> {
   return runListAction("load lists", FIND_ITEM, { repo, item }, async (_, { repo, item }) => {
     const lists = await getIndexedListsByType(repo, COLLECTION_TYPES[item.kind]);
     return {
@@ -515,7 +516,7 @@ export async function getListsForItem(repo: string, item: ItemToList): Promise<L
 
 /** Puts `item` on list `rkey` of `repo` (`include`), or takes it off. */
 export async function setListMembership(
-  repo: string,
+  repo: Did,
   rkey: string,
   item: ItemToList,
   include: boolean,
@@ -549,7 +550,7 @@ export async function setListMembership(
 
 /** Creates a new list in `repo` with `item` on it, in one write. */
 export async function createListWithItem(
-  repo: string,
+  repo: Did,
   item: ItemToList,
   title: string,
 ): Promise<CreateListWithItemResult> {

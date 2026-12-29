@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Did } from "@/lib/records/identifiers";
 
 const mocks = vi.hoisted(() => ({
   logError: vi.fn(),
@@ -13,7 +14,7 @@ import {
   searchBlueskyActors,
 } from "./bluesky";
 
-const DID = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
+const DID = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa" as const;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -41,7 +42,10 @@ describe("bluesky", () => {
   });
 
   it("asks for profiles in batches of 25", async () => {
-    const dids = Array.from({ length: 30 }, (_, i) => `did:plc:${String(i).padStart(24, "a")}`);
+    const dids = Array.from(
+      { length: 30 },
+      (_, i): Did => `did:plc:${String(i).padStart(24, "a")}`,
+    );
     const fetchMock = vi.fn(async (url: string) =>
       Response.json({
         profiles: new URL(url).searchParams.getAll("actors").map((did) => ({ did })),
@@ -73,7 +77,7 @@ describe("bluesky", () => {
   });
 
   it("gives the sitemap verified handles, and throws rather than answer nothing", async () => {
-    const other = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
+    const other = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb" as const;
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>

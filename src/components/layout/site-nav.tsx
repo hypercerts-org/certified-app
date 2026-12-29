@@ -50,6 +50,7 @@ import {
   WORKSPACE_PATH,
 } from "@/lib/navigation/routes";
 import { getMyOrganizationsQueryOptions } from "@/lib/query-keys";
+import type { Did } from "@/lib/records/identifiers";
 import { decodePathname } from "@/lib/records/validate";
 
 /** The signed-in account, as the header shows it. */
@@ -110,7 +111,7 @@ function useSwitchActingAs(account: Account) {
   // arrives, seconds later on a slow page, and until then the page shows and
   // acts as the old one. So the switch is announced once `account`, rendered
   // with that page, has it.
-  const [pending, setPending] = useState<{ did: string; announce: () => void } | null>(null);
+  const [pending, setPending] = useState<{ did: Did; announce: () => void } | null>(null);
   const shown = getCurrentIdentity(account).did;
   useEffect(() => {
     if (!pending || pending.did !== shown) return;
@@ -121,7 +122,7 @@ function useSwitchActingAs(account: Account) {
   const livePathname = () => decodePathname(window.location.pathname);
 
   // To the same section of the other workspace (Members ↔ Groups).
-  const toWorkspace = (did: string) => {
+  const toWorkspace = (did: Did) => {
     const section = getWorkspaceSection(livePathname());
     const isPersonal = did === account.did;
     const nextSection =
@@ -134,7 +135,7 @@ function useSwitchActingAs(account: Account) {
   };
 
   // To the target account's settings, keeping /appearance when switching back to personal.
-  const toSettings = (did: string) => {
+  const toSettings = (did: Did) => {
     const section = getSettingsSection(livePathname());
     if (did === account.did) {
       const nextSection = section === "/appearance" ? section : "";

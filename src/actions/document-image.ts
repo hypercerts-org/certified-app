@@ -7,6 +7,7 @@ import { l } from "@atproto/lex";
 import { uploadBlob } from "@hypercerts-org/sdk/blob";
 import { lexiconLimits } from "@/lib/generated/lexicon-limits";
 import type { LeafletBlobRef } from "@/lib/leaflet/types";
+import type { Did } from "@/lib/records/identifiers";
 import { did, parseInput } from "@/server/hypercerts/write/action-input";
 import { getSdkContext, getWriteFailure, getWriteOptions } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
@@ -36,7 +37,7 @@ const MESSAGES: Record<ActionFailure, string> = {
 
 /** Uploads `file` to account `repo`, for a description to show. */
 export async function uploadDocumentImage(
-  repo: string,
+  repo: Did,
   file: File,
 ): Promise<{ ok: true; blob: LeafletBlobRef } | ActionFailed> {
   const checked = parseInput(UPLOAD_INPUT, { repo, file });

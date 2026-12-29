@@ -1,5 +1,6 @@
 import { FIXED_NOW_MS } from "@test/clock";
 import { describe, expect, it } from "vitest";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import {
   createSimulation,
   filterNetworkGraph,
@@ -10,7 +11,7 @@ import {
   settleSimulation,
 } from "./graph-model";
 
-const node = (did: string, name: string): GraphNode => ({
+const node = (did: Did, name: string): GraphNode => ({
   did,
   handle: `${name.toLowerCase()}.certified.one`,
   displayName: name,
@@ -19,9 +20,9 @@ const node = (did: string, name: string): GraphNode => ({
 });
 
 const edge = (
-  uri: string,
-  issuerDid: string,
-  subjectDid: string,
+  uri: AtUri,
+  issuerDid: Did,
+  subjectDid: Did,
   kind: GraphEdge["kind"] = "endorsement",
 ): GraphEdge => ({
   uri,
@@ -45,13 +46,13 @@ const FIXTURE: NetworkGraphData = {
     node("did:plc:untrusted", "Untrusted"),
   ],
   edges: [
-    edge("at://1", "did:plc:trust", "did:plc:alice", "endorsement"),
-    edge("at://2", "did:plc:alice", "did:plc:trust", "endorsement"),
-    edge("at://3", "did:plc:alice", "did:plc:bob", "award"),
+    edge("at://did:plc:edge/1", "did:plc:trust", "did:plc:alice", "endorsement"),
+    edge("at://did:plc:edge/2", "did:plc:alice", "did:plc:trust", "endorsement"),
+    edge("at://did:plc:edge/3", "did:plc:alice", "did:plc:bob", "award"),
     // Incoming-only edge into a trusted evaluator must NOT make the sender trusted-reachable.
-    edge("at://5", "did:plc:untrusted", "did:plc:trust", "endorsement"),
+    edge("at://did:plc:edge/5", "did:plc:untrusted", "did:plc:trust", "endorsement"),
     // Disconnected component unreachable from Trusted evaluator
-    edge("at://4", "did:plc:isolated", "did:plc:outside", "endorsement"),
+    edge("at://did:plc:edge/4", "did:plc:isolated", "did:plc:outside", "endorsement"),
   ],
   trustedDids: ["did:plc:trust"],
   loadedKinds: ["endorsement", "award", "recognition"],
@@ -98,10 +99,10 @@ describe("filterNetworkGraph", () => {
     const parallel: NetworkGraphData = {
       nodes: [node("did:plc:a", "A"), node("did:plc:b", "B")],
       edges: [
-        edge("at://p1", "did:plc:a", "did:plc:b", "endorsement"),
-        edge("at://p2", "did:plc:a", "did:plc:b", "award"),
-        edge("at://p3", "did:plc:b", "did:plc:a", "endorsement"),
-        edge("at://self", "did:plc:a", "did:plc:a", "endorsement"),
+        edge("at://did:plc:edge/p1", "did:plc:a", "did:plc:b", "endorsement"),
+        edge("at://did:plc:edge/p2", "did:plc:a", "did:plc:b", "award"),
+        edge("at://did:plc:edge/p3", "did:plc:b", "did:plc:a", "endorsement"),
+        edge("at://did:plc:edge/self", "did:plc:a", "did:plc:a", "endorsement"),
       ],
       trustedDids: [],
       loadedKinds: ["endorsement", "award"],
@@ -147,9 +148,9 @@ describe("filterNetworkGraph", () => {
     const edges: GraphEdge[] = [];
     for (let h = 0; h < 2; h++) {
       for (let i = 0; i < 140; i++) {
-        const did = `did:plc:h${h}leaf${i}`;
+        const did = `did:plc:h${h}leaf${i}` as const;
         leaves.push(node(did, `H${h}L${i}`));
-        edges.push(edge(`at://${h}/${i}`, hubs[h].did, did, "endorsement"));
+        edges.push(edge(`at://did:plc:edge/${h}/${i}`, hubs[h].did, did, "endorsement"));
       }
     }
     const large: NetworkGraphData = {
@@ -198,14 +199,14 @@ describe("getNeighborhood", () => {
     ],
     edges: [
       // Both incoming and outgoing count as 1st-degree direct connections.
-      edge("at://c1", "did:plc:in1", "did:plc:root", "endorsement"),
-      edge("at://c2", "did:plc:root", "did:plc:out1", "endorsement"),
+      edge("at://did:plc:edge/c1", "did:plc:in1", "did:plc:root", "endorsement"),
+      edge("at://did:plc:edge/c2", "did:plc:root", "did:plc:out1", "endorsement"),
       // Interconnection between two 1st-degree peers should stay visible at depth 1.
-      edge("at://c3", "did:plc:in1", "did:plc:out1", "award"),
+      edge("at://did:plc:edge/c3", "did:plc:in1", "did:plc:out1", "award"),
       // 2nd, 3rd, and 4th degree chain.
-      edge("at://c4", "did:plc:out1", "did:plc:deg2", "endorsement"),
-      edge("at://c5", "did:plc:deg3", "did:plc:deg2", "endorsement"),
-      edge("at://c6", "did:plc:deg3", "did:plc:deg4", "endorsement"),
+      edge("at://did:plc:edge/c4", "did:plc:out1", "did:plc:deg2", "endorsement"),
+      edge("at://did:plc:edge/c5", "did:plc:deg3", "did:plc:deg2", "endorsement"),
+      edge("at://did:plc:edge/c6", "did:plc:deg3", "did:plc:deg4", "endorsement"),
     ],
     trustedDids: [],
     loadedKinds: ["endorsement", "award", "recognition"],
@@ -268,7 +269,7 @@ describe("getNeighborhood", () => {
     const inc = getNeighborhood(base, "did:plc:root", 2, "incoming");
     expect(inc?.countsByDegree).toEqual({ 1: 1, 2: 0, 3: 0 });
     expect(inc?.graph.nodes.map((n) => n.did).sort()).toEqual(["did:plc:in1", "did:plc:root"]);
-    expect(inc?.graph.edges.map((e) => e.uri)).toEqual(["at://c1"]);
+    expect(inc?.graph.edges.map((e) => e.uri)).toEqual(["at://did:plc:edge/c1"]);
   });
 
   it("drops back-edges in directed mode and supports fallbackNode or null when root is absent", () => {
@@ -277,7 +278,7 @@ describe("getNeighborhood", () => {
       edges: [
         ...CHAIN.edges,
         // Back-edge from out1 -> root should NOT appear in outgoing-only view.
-        edge("at://back", "did:plc:out1", "did:plc:root", "endorsement"),
+        edge("at://did:plc:edge/back", "did:plc:out1", "did:plc:root", "endorsement"),
       ],
     };
     const base = filterNetworkGraph(cyclic, {
@@ -285,8 +286,11 @@ describe("getNeighborhood", () => {
       kinds: new Set(["endorsement", "award"]),
     });
     const out = getNeighborhood(base, "did:plc:root", 2, "outgoing");
-    expect(out?.graph.edges.map((e) => e.uri)).not.toContain("at://back");
-    expect(out?.graph.edges.map((e) => e.uri).sort()).toEqual(["at://c2", "at://c4"]);
+    expect(out?.graph.edges.map((e) => e.uri)).not.toContain("at://did:plc:edge/back");
+    expect(out?.graph.edges.map((e) => e.uri).sort()).toEqual([
+      "at://did:plc:edge/c2",
+      "at://did:plc:edge/c4",
+    ]);
 
     // Missing root returns null without fallbackNode, and a single-node graph with fallbackNode.
     expect(getNeighborhood(base, "did:plc:ghost", 1)).toBeNull();

@@ -4,6 +4,7 @@ import "server-only";
 
 import type { org } from "@hypercerts-org/api";
 import { getCollectionFromUri, getRkeyFromUri } from "@/lib/records/at-uri";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { getItemUris } from "@/lib/records/lists";
 import { type RichText, toRichText } from "@/lib/records/rich-text";
 import type { ActivityCard } from "./activities";
@@ -14,13 +15,13 @@ import { type Place, toPlace } from "./places";
 export type CollectionView = org.hypercerts.collection.getCollection.CollectionView;
 
 export type ProjectCard = {
-  uri: string;
+  uri: AtUri;
   rkey: string;
-  authorDid: string;
+  authorDid: Did;
   title: string;
   summary: string | null;
   /** The addresses of its activities (a project can also hold features and other collections). */
-  activityUris: string[];
+  activityUris: AtUri[];
   /** Cover image: the project's banner when present, else its avatar. */
   coverUrl: string | null;
   /** The project's square avatar thumbnail, when present. */
@@ -39,7 +40,7 @@ export interface ProjectDetail extends ProjectCard {
   /** Its long description, as rich text (rich-text). */
   description: RichText | null;
   /** Its location record (app.certified.location), to look up; null without one. */
-  locationUri: string | null;
+  locationUri: AtUri | null;
   /** The project's banner, at the banner size; null without one. */
   bannerUrl: string | null;
   author: ActorCard;
@@ -93,12 +94,12 @@ export function getProjectTimeframe(
 const MAX_PROJECT_ITEMS = 1_000;
 
 type ProjectProjection = {
-  uri: string;
-  did: string;
+  uri: AtUri;
+  did: Did;
   location?: never;
   record: Partial<
     Pick<CollectionView["record"], "avatar" | "banner" | "title" | "shortDescription">
-  > & { createdAt?: string; activityUris?: string[] };
+  > & { createdAt?: string; activityUris?: AtUri[] };
 };
 export function toProjectCard(collection: CollectionView | ProjectProjection): ProjectCard {
   const { did, record } = collection;

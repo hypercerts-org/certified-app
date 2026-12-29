@@ -2,6 +2,7 @@
 // and validators in `src/lib/`. Uses a pure seeded Mulberry32 PRNG (no
 // Math.random, no clocks, no mocks) so failures are 100% reproducible.
 
+import { buildMalformed } from "@test/malformed";
 import { createRng } from "@test/rng";
 import { describe, expect, it } from "vitest";
 import { type Block, getLead, type ListItem, toRichText, toSpans } from "./records/rich-text";
@@ -365,7 +366,7 @@ describe("untrusted input fuzzing: rich-text & Leaflet documents", () => {
   });
 
   it("toRichText and getLead never throw on adversarial shapes, deep nesting, or huge block arrays", () => {
-    const ownerDid = "did:plc:owner1111111111111111111";
+    const ownerDid = "did:plc:owner1111111111111111111" as const;
 
     // Arbitrary unknown primitives, objects, prototype keys
     for (const input of ADVERSARIAL_UNKNOWNS) {
@@ -494,7 +495,10 @@ describe("untrusted input fuzzing: rich-text & Leaflet documents", () => {
           ]),
         },
       }));
-      const parsed = toRichText({ blocks }, rng.pick([ownerDid, "not-a-did", undefined]));
+      const parsed = toRichText(
+        { blocks },
+        rng.pick([ownerDid, buildMalformed("not-a-did"), undefined]),
+      );
       assertValidRichText(parsed);
       const short = rng.string(FUZZ_ALPHABET, 30);
       const lead = getLead(short, parsed);

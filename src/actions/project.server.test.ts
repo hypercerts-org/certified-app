@@ -61,9 +61,9 @@ vi.mock("@hypercerts-org/sdk/project", async (importOriginal) => ({
 
 import { deleteProject, type ProjectDraft, publishProject, updateProject } from "./project";
 
-const USER = "did:plc:user11111111111111111111";
-const ORG = "did:plc:org111111111111111111111";
-const PROJ_URI = `at://${ORG}/org.hypercerts.collection/proj1`;
+const USER = "did:plc:user11111111111111111111" as const;
+const ORG = "did:plc:org111111111111111111111" as const;
+const PROJ_URI = `at://${ORG}/org.hypercerts.collection/proj1` as const;
 const FAKE_SESSION = { did: USER, fetchHandler: vi.fn() } as unknown as OAuthSession;
 
 const baseDraft = (overrides: Partial<ProjectDraft> = {}): ProjectDraft => ({
@@ -115,7 +115,7 @@ describe("publishProject", () => {
       `at://${ORG}/org.hypercerts.claim.activity/a1`,
       "at://alice.example.com/org.hypercerts.collection/proj1",
       `at://${ORG}/org.hypercerts.collection/..`,
-    ]) {
+    ] as const) {
       expect(await deleteProject(uri)).toEqual({
         ok: false,
         reason: "invalid",
@@ -252,7 +252,7 @@ describe("updateProject and deleteProject", () => {
   });
 
   it("asks for another place when the saved one picked is gone", async () => {
-    const gone = `at://${ORG}/app.certified.location/gone`;
+    const gone = `at://${ORG}/app.certified.location/gone` as const;
     mocks.sdkUpdateProject.mockRejectedValueOnce(
       new RecordResolutionError("not found", { target: gone, reason: "not_found" }),
     );

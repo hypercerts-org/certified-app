@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { getIndexedEndorsementsOf, getItemsByUris } from "./lists";
 import { buildBadgeAwardView, CID } from "./test-views";
 
@@ -6,9 +7,9 @@ vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 
 describe("list queries", () => {
   it("batches award URIs and preserves list order, duplicates and gaps despite API sort order", async () => {
-    const did = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
+    const did = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa" as const;
     const [a, b, gone] = ["a", "b", "gone"].map(
-      (key) => `at://${did}/app.certified.badge.award/${key}`,
+      (key): AtUri => `at://${did}/app.certified.badge.award/${key}`,
     );
     const batches: string[][] = [];
     vi.stubGlobal("fetch", async (url: URL) => {
@@ -44,10 +45,10 @@ describe("list queries", () => {
   });
 
   it("treats unauthorized badge awards as missing rather than misclassifying them as endorsements (#341)", async () => {
-    const issuer = "did:plc:attacker1111111111111111";
-    const allowed = "did:plc:trusted11111111111111111";
-    const forged = `at://${issuer}/app.certified.badge.award/forged`;
-    const closed = `at://${issuer}/app.certified.badge.award/closed`;
+    const issuer = "did:plc:attacker1111111111111111" as const;
+    const allowed = "did:plc:trusted11111111111111111" as const;
+    const forged = `at://${issuer}/app.certified.badge.award/forged` as const;
+    const closed = `at://${issuer}/app.certified.badge.award/closed` as const;
     vi.stubGlobal("fetch", async (url: URL) => {
       if (url.pathname.endsWith(".getActors")) return Response.json({ actors: [] });
       return Response.json({
@@ -74,8 +75,8 @@ describe("list queries", () => {
   });
 
   it("finds an actor's plain endorsements across many accounts in one batch request", async () => {
-    const actor = "did:plc:actor111111111111111111111";
-    const [a, b, c] = ["a", "b", "c"].map((key) => `did:plc:${key.repeat(24)}`);
+    const actor = "did:plc:actor111111111111111111111" as const;
+    const [a, b, c] = ["a", "b", "c"].map((key): Did => `did:plc:${key.repeat(24)}`);
     const award = (key: string, subject: string, title: string) =>
       buildBadgeAwardView(`at://${actor}/app.certified.badge.award/${key}`, {
         subject,
@@ -105,8 +106,8 @@ describe("list queries", () => {
   });
 
   it("falls back to per-subject lookups only for unresolved subjects when the batch page is truncated", async () => {
-    const actor = "did:plc:actor111111111111111111111";
-    const [a, b, c] = ["a", "b", "c"].map((key) => `did:plc:${key.repeat(24)}`);
+    const actor = "did:plc:actor111111111111111111111" as const;
+    const [a, b, c] = ["a", "b", "c"].map((key): Did => `did:plc:${key.repeat(24)}`);
     const award = (key: string, subject: string, title: string) =>
       buildBadgeAwardView(`at://${actor}/app.certified.badge.award/${key}`, {
         subject,

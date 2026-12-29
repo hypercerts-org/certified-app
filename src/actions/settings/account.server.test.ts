@@ -1,4 +1,5 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
+import { buildMalformed } from "@test/malformed";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -55,8 +56,8 @@ import {
   updateOwnHandle,
 } from "./account";
 
-const ALICE = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
-const GROUP = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
+const ALICE = "did:plc:ewvi7nxzyoun6zhxrhs64oiz" as const;
+const GROUP = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa" as const;
 const SESSION = { did: ALICE } as unknown as OAuthSession;
 const SESSION_ID = "session-hash-1";
 const PERSONAL = { kind: "personal", callerDid: ALICE, sessionId: SESSION_ID };
@@ -81,18 +82,21 @@ describe("account input", () => {
   it.each<[string, () => Promise<unknown>]>([
     ["updateOwnHandle", () => updateOwnHandle("not a handle")],
     ["updateGroupAccountHandle, handle", () => updateGroupAccountHandle(GROUP, "not a handle")],
-    ["updateGroupAccountHandle, group", () => updateGroupAccountHandle("x", "team.example")],
+    [
+      "updateGroupAccountHandle, group",
+      () => updateGroupAccountHandle(buildMalformed("x"), "team.example"),
+    ],
     ["unlockAccountSession, no password", () => unlockAccountSession({ password: "" })],
     [
       "unlockAccountSession, long code",
       () => unlockAccountSession({ password: "secret", authFactorToken: "1".repeat(257) }),
     ],
-    ["lockAccountSession, group", () => lockAccountSession("x")],
-    ["getGroupAccountStatus", () => getGroupAccountStatus("x")],
-    ["getGroupAccountEmail", () => getGroupAccountEmail("x")],
-    ["requestEmailUpdate, group", () => requestEmailUpdate("x")],
+    ["lockAccountSession, group", () => lockAccountSession(buildMalformed("x"))],
+    ["getGroupAccountStatus", () => getGroupAccountStatus(buildMalformed("x"))],
+    ["getGroupAccountEmail", () => getGroupAccountEmail(buildMalformed("x"))],
+    ["requestEmailUpdate, group", () => requestEmailUpdate(buildMalformed("x"))],
     ["updateAccountEmail", () => updateAccountEmail({ email: "not-an-email" })],
-    ["requestEmailConfirmation, group", () => requestEmailConfirmation("x")],
+    ["requestEmailConfirmation, group", () => requestEmailConfirmation(buildMalformed("x"))],
     [
       "confirmAccountEmail, no code",
       () => confirmAccountEmail({ email: "new@example.org", token: " " }),
@@ -279,8 +283,12 @@ describe("group account settings", () => {
   });
 
   it("refuses empty groupDid instead of falling back to personal scope", async () => {
-    expect(await updateGroupAccountHandle("", "team.certified.one")).toMatchObject({ ok: false });
-    expect(await updateAccountEmail({ email: "team@example.org" }, "")).toMatchObject({
+    expect(await updateGroupAccountHandle(buildMalformed(""), "team.certified.one")).toMatchObject({
+      ok: false,
+    });
+    expect(
+      await updateAccountEmail({ email: "team@example.org" }, buildMalformed("")),
+    ).toMatchObject({
       ok: false,
     });
     expect(mocks.callElevatedPds).not.toHaveBeenCalled();

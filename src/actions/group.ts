@@ -13,6 +13,7 @@ import { followAccount } from "@hypercerts-org/sdk/social";
 import { updateTag } from "next/cache";
 import { MAX_ORGANIZATION_LINKS, MAX_ORGANIZATION_TYPES } from "@/lib/forms/profile-rules";
 import { getWorkspaceHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import {
   isDid,
   isEmail,
@@ -85,7 +86,7 @@ type GroupActionFailure = { ok: false; message: string };
 export type CreateGroupResult =
   | {
       ok: true;
-      groupDid: string;
+      groupDid: Did;
       handle: string;
       accountPassword: string | null;
       href: string;
@@ -100,7 +101,7 @@ export type AuditLogResult =
 export type OwnershipTransferResult =
   { ok: true; transfer: OwnershipTransferStatus } | GroupActionFailure;
 
-async function invalidateGroupCaches(groupDid: string, memberDids: string[]) {
+async function invalidateGroupCaches(groupDid: Did, memberDids: Did[]) {
   const unique = [...new Set(memberDids)];
   await Promise.all([
     ...unique.map((did) =>
@@ -117,12 +118,12 @@ async function invalidateGroupCaches(groupDid: string, memberDids: string[]) {
 }
 
 async function runGroupAction<T>(
-  groupDid: string,
+  groupDid: Did,
   invalidMessage: string,
   fallbackError: string,
   knownErrors: Record<string, string>,
   work: (session: OAuthSession, group: l.DidString) => Promise<T | GroupActionFailure>,
-  affectedMembers?: () => string[],
+  affectedMembers?: () => Did[],
 ): Promise<T | GroupActionFailure> {
   const group = parseInput(did, groupDid);
   if (!group) return { ok: false, message: invalidMessage };
@@ -269,13 +270,13 @@ export async function createGroup(input: NewOrganization): Promise<CreateGroupRe
 
 /** Adds an account (by handle, DID, or Certified profile link) to a group on CGS. */
 export async function addMember(
-  groupDid: string,
+  groupDid: Did,
   input: { target: string; role: "member" | "admin" },
 ): Promise<MemberActionResult> {
   if (!parseInput(l.object({ target: text, role: ROLE }), input)) {
     return { ok: false, message: "Check the member username and role." };
   }
-  let resolvedMember: string | null = null;
+  let resolvedMember: Did | null = null;
   return runGroupAction(
     groupDid,
     "Check the member username and role.",
@@ -311,10 +312,7 @@ export async function addMember(
 }
 
 /** Removes `memberDid` from group `groupDid` on CGS (admin or owner). */
-export async function removeMember(
-  groupDid: string,
-  memberDid: string,
-): Promise<MemberActionResult> {
+export async function removeMember(groupDid: Did, memberDid: Did): Promise<MemberActionResult> {
   const member = parseInput(did, memberDid);
   if (!member) return { ok: false, message: "Invalid member or group." };
   return runGroupAction(
@@ -339,8 +337,8 @@ export async function removeMember(
 
 /** Changes `memberDid`'s role between member and admin on CGS (owner only). */
 export async function changeMemberRole(
-  groupDid: string,
-  input: { memberDid: string; role: "member" | "admin" },
+  groupDid: Did,
+  input: { memberDid: Did; role: "member" | "admin" },
 ): Promise<MemberActionResult> {
   const checked = parseInput(l.object({ memberDid: did, role: ROLE }), input);
   if (!checked) return { ok: false, message: "Invalid member or role." };
@@ -365,7 +363,7 @@ export async function changeMemberRole(
 }
 
 /** Queries a page of a group's CGS audit log (admin or owner), resolving actor handles. */
-export async function getGroupAuditLog(groupDid: string, cursor?: string): Promise<AuditLogResult> {
+export async function getGroupAuditLog(groupDid: Did, cursor?: string): Promise<AuditLogResult> {
   return runGroupAction(
     groupDid,
     "Invalid group.",
@@ -383,8 +381,8 @@ export async function getGroupAuditLog(groupDid: string, cursor?: string): Promi
 
 /** Proposes transferring group ownership to an existing non-owner member (owner only). */
 export async function proposeGroupOwnershipTransfer(
-  groupDid: string,
-  newOwnerDid: string,
+  groupDid: Did,
+  newOwnerDid: Did,
 ): Promise<OwnershipTransferResult> {
   const newOwner = parseInput(did, newOwnerDid);
   if (!newOwner) return { ok: false, message: "Choose a valid member." };
@@ -416,8 +414,8 @@ export async function proposeGroupOwnershipTransfer(
 }
 
 /** Accepts a pending ownership transfer, promoting the caller to owner and previous owner to admin. */
-export async function acceptGroupOwnershipTransfer(groupDid: string): Promise<MemberActionResult> {
-  let affectedMemberDids: string[] = [];
+export async function acceptGroupOwnershipTransfer(groupDid: Did): Promise<MemberActionResult> {
+  let affectedMemberDids: Did[] = [];
   return runGroupAction(
     groupDid,
     "Invalid group.",
@@ -442,7 +440,7 @@ export async function acceptGroupOwnershipTransfer(groupDid: string): Promise<Me
 }
 
 /** Cancels (owner) or declines (proposed recipient) a pending ownership transfer. */
-export async function cancelGroupOwnershipTransfer(groupDid: string): Promise<MemberActionResult> {
+export async function cancelGroupOwnershipTransfer(groupDid: Did): Promise<MemberActionResult> {
   return runGroupAction(
     groupDid,
     "Invalid group.",
@@ -461,8 +459,8 @@ export async function cancelGroupOwnershipTransfer(groupDid: string): Promise<Me
  * owner only). Clears the acting-as cookie if active and invalidates membership
  * caches for every former member.
  */
-export async function deleteGroupAccount(groupDid: string): Promise<MemberActionResult> {
-  let affectedMemberDids: string[] = [];
+export async function deleteGroupAccount(groupDid: Did): Promise<MemberActionResult> {
+  let affectedMemberDids: Did[] = [];
   return runGroupAction(
     groupDid,
     "Invalid group.",

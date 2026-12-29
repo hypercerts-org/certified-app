@@ -17,6 +17,7 @@ import { app, org } from "@hypercerts-org/lexicon";
 import { getBlobCid, getBlobImageUrl, type ImageSize } from "@/lib/images/blob-image";
 import { parseLinearDocument } from "@/lib/leaflet/guards";
 import type { LinearDocument } from "@/lib/leaflet/types";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { isAtUri, isDid, isRkey } from "@/lib/records/validate";
 import { fetchPublicUrl, getPdsUrl } from "@/server/external/identity";
 import { signImageProxyUrl } from "@/server/external/image-proxy";
@@ -30,7 +31,7 @@ const badgeDefinition = app.certified.badge.definition;
 const attachment = org.hypercerts.context.attachment;
 const descriptionString = org.hypercerts.defs.descriptionString;
 
-export type StoredRecordRef = { uri: string; cid: string };
+export type StoredRecordRef = { uri: AtUri; cid: string };
 
 /**
  * Authoritative read handle for a repository's PDS (the API's index may lag
@@ -42,11 +43,11 @@ export type ReadRepository = {
   listRecords(
     collection: l.NsidString,
     options?: { limit?: number; cursor?: string; signal?: AbortSignal },
-  ): Promise<{ records: { uri: string; cid: string; value: LexMap }[]; cursor?: string }>;
+  ): Promise<{ records: { uri: AtUri; cid: string; value: LexMap }[]; cursor?: string }>;
 };
 
 /** Whether `uri` is a valid AT-URI belonging to `repo`'s `collection` with a valid rkey. */
-function isInRepoCollection(uri: string, repo: string, collection: string): boolean {
+function isInRepoCollection(uri: AtUri, repo: Did, collection: string): boolean {
   const prefix = `at://${repo}/${collection}/`;
   if (!uri.startsWith(prefix) || !isAtUri(uri)) return false;
   return isRkey(uri.slice(prefix.length));
@@ -60,7 +61,7 @@ async function getRecordFrom(
 ) {
   try {
     const { body } = await client.getRecord(collection, rkey, { repo });
-    const expectedUri = `at://${repo}/${collection}/${rkey}`;
+    const expectedUri: AtUri = `at://${repo}/${collection}/${rkey}`;
     if (body.uri && body.uri !== expectedUri) {
       throw new Error("The PDS returned a record for a different URI");
     }
@@ -80,11 +81,11 @@ async function getRecordFrom(
 export async function readAwardedBadgeUri(
   repo: ReadRepository,
   rkey: string,
-): Promise<string | null> {
+): Promise<AtUri | null> {
   try {
     const award = await repo.getRecord(app.certified.badge.award.$type, rkey);
     const badge = (award?.value as { badge?: { uri?: unknown } } | undefined)?.badge;
-    return typeof badge?.uri === "string" ? badge.uri : null;
+    return typeof badge?.uri === "string" && l.isAtUriString(badge.uri) ? badge.uri : null;
   } catch (err) {
     logError("[repo-reads] award read failed", err, { repo: repo.did, rkey });
     return null;
@@ -108,7 +109,7 @@ async function getRecordsFrom(
 }
 
 /** Unauthenticated PDS client for reading `did`'s public records (SSRF-safe). */
-async function getPdsClient(did: string): Promise<Client> {
+async function getPdsClient(did: Did): Promise<Client> {
   return new Client({ service: await getPdsUrl(did), fetch: fetchPublicUrl });
 }
 
@@ -162,8 +163,8 @@ export type OrganizationDetails = {
   /** ISO date `YYYY-MM-DD`, or empty string when unset. */
   foundedDate: string;
   urls: OrganizationUrlItem[];
-  locationUri: string | null;
-  additionalLocationUris: string[];
+  locationUri: AtUri | null;
+  additionalLocationUris: AtUri[];
   longDescription: string;
   /** True when the record stores a Leaflet document or external ref rather than inline text. */
   longDescriptionReadOnly: boolean;
@@ -208,7 +209,7 @@ function toLongDescription(value: unknown): { text: string; readOnly: boolean } 
  * so any object with an image counts, whatever type it names.
  */
 export function getStoredImageUrl(
-  did: string,
+  did: Did,
   field: LexValue | undefined,
   size: ImageSize,
 ): string | null {
@@ -243,7 +244,8 @@ export async function readOrganizationDetails(repo: ReadRepository): Promise<Org
   const additionalLocationUris = Array.isArray(record?.additionalLocations)
     ? record.additionalLocations
         .map((item) => (item && typeof item === "object" ? (item as { uri?: unknown }).uri : null))
-        .filter((uri): uri is string => typeof uri === "string" && uri.length > 0)
+        .filter((uri) => typeof uri === "string")
+        .filter((uri) => l.isAtUriString(uri))
     : [];
   return {
     exists: current !== null,
@@ -254,7 +256,8 @@ export async function readOrganizationDetails(repo: ReadRepository): Promise<Org
     organizationType: toStrings(record?.organizationType),
     foundedDate,
     urls: toOrganizationUrls(record?.urls),
-    locationUri: typeof location?.uri === "string" ? location.uri : null,
+    locationUri:
+      typeof location?.uri === "string" && l.isAtUriString(location.uri) ? location.uri : null,
     additionalLocationUris,
     longDescription: longDescription.text,
     longDescriptionReadOnly: longDescription.readOnly,
@@ -281,11 +284,11 @@ export type StoredUpdate = {
   descriptionReadOnly: boolean;
   images: StoredUpdateImage[];
   links: string[];
-  subjectUri?: string;
+  subjectUri?: AtUri;
 };
 
 export function classifyAttachmentContentEntry(
-  did: string,
+  did: Did,
   entry: unknown,
 ):
   | { kind: "image"; cid: string; thumbnailUrl: string }
@@ -338,7 +341,7 @@ export async function readUpdateDraft(
   }
   const firstSubject = Array.isArray(record.subjects)
     ? record.subjects.find(
-        (s): s is { uri: string } =>
+        (s): s is { uri: AtUri } =>
           !!s && typeof s === "object" && typeof (s as { uri?: unknown }).uri === "string",
       )?.uri
     : undefined;
@@ -367,8 +370,8 @@ const MAX_DEFINITION_PAGES = 10;
  * `app.certified.badge.definition` with `badgeType === "endorsement"`, title
  * `"Endorsement"`, and that allows `repo.did` to issue it.
  */
-export async function findEndorsementDefinition(repo: ReadRepository): Promise<string | null> {
-  const matches: { uri: string; createdAt: string }[] = [];
+export async function findEndorsementDefinition(repo: ReadRepository): Promise<AtUri | null> {
+  const matches: { uri: AtUri; createdAt: string }[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < MAX_DEFINITION_PAGES; page++) {
     const batch = await repo.listRecords(badgeDefinition.$type, { limit: 100, cursor });
@@ -401,7 +404,7 @@ export async function findEndorsementDefinition(repo: ReadRepository): Promise<s
 
 /** The public record at `at://<did>/<collection>/<rkey>`, with its value, from its PDS (SSRF-safe). */
 export async function readPublicRecord(
-  uri: string,
+  uri: AtUri,
   options?: { strict?: boolean },
 ): Promise<(StoredRecordRef & { value: unknown }) | null> {
   if (!isAtUri(uri)) return null;
@@ -412,12 +415,7 @@ export async function readPublicRecord(
   if (!isDid(did) || !l.isNsidString(collectionNsid) || !isRkey(rkey)) return null;
   try {
     const pds = await getPdsClient(did);
-    const record = await getRecordFrom(
-      pds,
-      did as l.DidString,
-      collectionNsid as l.NsidString,
-      rkey,
-    );
+    const record = await getRecordFrom(pds, did, collectionNsid as l.NsidString, rkey);
     return record ? { uri, cid: record.cid, value: record.value } : null;
   } catch (err) {
     if (options?.strict) throw err;

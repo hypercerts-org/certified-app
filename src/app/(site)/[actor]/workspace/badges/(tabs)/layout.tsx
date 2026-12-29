@@ -6,6 +6,7 @@ import {
   WorkspaceTabbedLayout,
   type WorkspaceTabSpec,
 } from "@/components/workspace/workspace-section-head";
+import type { Did } from "@/lib/records/identifiers";
 import { getAccountStats } from "@/server/hypercerts/queries";
 
 // Workspace → Badges: those others awarded the account (Received), and the
@@ -17,7 +18,7 @@ const TABS: readonly WorkspaceTabSpec[] = [
   { label: "Awarded", path: "/awarded" },
 ];
 
-async function loadCounts(did: string) {
+async function loadCounts(did: Did) {
   const [{ badgesAccepted, badgesUnanswered, badgesRejected, badgesAwarded }] =
     await getAccountStats(did);
   return [badgesAccepted + badgesUnanswered + badgesRejected, badgesAwarded].map((n) =>

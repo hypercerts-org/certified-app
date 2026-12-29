@@ -12,6 +12,7 @@ import {
   unlockAccountSession,
   updateGroupAccountHandle,
 } from "@/actions/settings/account";
+import type { Did } from "@/lib/records/identifiers";
 import { EmailRow } from "./email-row";
 import { HandleRow } from "./handle-row";
 import { SettingsAction, SettingsRow } from "./settings-frame";
@@ -27,7 +28,7 @@ export function GroupAccountManager({
   currentHandle,
   pdsDomain,
 }: {
-  groupDid: string;
+  groupDid: Did;
   currentHandle: string | null;
   pdsDomain: string;
 }) {

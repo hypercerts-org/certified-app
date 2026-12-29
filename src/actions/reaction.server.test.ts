@@ -1,6 +1,8 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
+import { buildMalformed } from "@test/malformed";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Did } from "@/lib/records/identifiers";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
@@ -50,11 +52,11 @@ vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
 import { SIGN_IN_DOESNT_ALLOW } from "@/server/hypercerts/write/write-messages";
 import { addReaction, removeReaction } from "./reaction";
 
-const USER = "did:plc:user11111111111111111111";
-const ORG = "did:plc:org222222222222222222222";
-const SUBJECT = "at://did:plc:author333333333333333333/org.hypercerts.claim.activity/3k2b";
-const LIKE_URI = `at://${USER}/app.certified.feed.like/3k2c`;
-const REPOST_URI = `at://${USER}/app.certified.feed.repost/3k2c`;
+const USER = "did:plc:user11111111111111111111" as const;
+const ORG = "did:plc:org222222222222222222222" as const;
+const SUBJECT = "at://did:plc:author333333333333333333/org.hypercerts.claim.activity/3k2b" as const;
+const LIKE_URI = `at://${USER}/app.certified.feed.like/3k2c` as const;
+const REPOST_URI = `at://${USER}/app.certified.feed.repost/3k2c` as const;
 const FAKE_SESSION = { did: USER } as unknown as OAuthSession;
 
 beforeEach(() => {
@@ -143,7 +145,7 @@ describe("addReaction", () => {
 
 describe("removeReaction", () => {
   it("deletes both client-known and indexed like URIs via unlike", async () => {
-    const indexedUri = `at://${USER}/app.certified.feed.like/3k2d`;
+    const indexedUri = `at://${USER}/app.certified.feed.like/3k2d` as const;
     mocks.getIndexedActorReaction.mockResolvedValueOnce({ uri: indexedUri, cid: "bafy3" });
 
     const res = await removeReaction({
@@ -207,7 +209,7 @@ describe("removeReaction", () => {
     mocks.unlike.mockRejectedValue(
       new WriteRejectedError("no", [], { status: 403, code: "Forbidden" }),
     );
-    const undo = (repo: string) =>
+    const undo = (repo: Did) =>
       removeReaction({ kind: "like", repo, subject: SUBJECT, uris: [LIKE_URI] });
     expect(await undo(USER)).toEqual({
       ok: false,
@@ -223,12 +225,12 @@ describe("removeReaction", () => {
 });
 
 describe("input", () => {
-  const input = { kind: "repost" as const, repo: USER, subject: SUBJECT, uris: [] as string[] };
+  const input = { kind: "repost" as const, repo: USER, subject: SUBJECT, uris: [] };
 
   it.each([
     ["an unknown kind", { ...input, kind: "boost" as "like" }],
-    ["a repo that isn't a DID", { ...input, repo: "not-a-did" }],
-    ["a subject that isn't an AT-URI", { ...input, subject: "not-a-uri" }],
+    ["a repo that isn't a DID", { ...input, repo: buildMalformed("not-a-did") }],
+    ["a subject that isn't an AT-URI", { ...input, subject: buildMalformed("not-a-uri") }],
   ])("refuses %s before reading the session", async (_, malformed) => {
     expect(await addReaction(malformed)).toMatchObject({ ok: false, reason: "invalid" });
     expect(await removeReaction(malformed)).toMatchObject({ ok: false, reason: "invalid" });

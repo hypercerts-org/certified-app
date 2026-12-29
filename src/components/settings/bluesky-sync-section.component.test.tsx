@@ -2,6 +2,7 @@ import { renderWithQuery } from "@test/render";
 import { act, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SocialGraphComparison, SocialGraphSyncBatchResult } from "@/actions/settings/types";
+import type { Did } from "@/lib/records/identifiers";
 import type { ActorCard } from "@/server/hypercerts/views";
 import { BlueskySyncSection } from "./bluesky-sync-section";
 
@@ -12,17 +13,13 @@ type SyncResult = SocialGraphSyncBatchResult | { ok: false; message: string; unk
 const mocks = {
   toast: vi.fn<(message: string) => void>(),
   toastError: vi.fn<(message: string) => void>(),
-  compareSocialGraph: vi.fn<(repoDid: string) => Promise<CompareResult>>(),
+  compareSocialGraph: vi.fn<(repoDid: Did) => Promise<CompareResult>>(),
   importBlueskyFollows:
     vi.fn<
-      (
-        repoDid: string,
-        dids: string[],
-        options?: { skipRevalidate?: boolean },
-      ) => Promise<SyncResult>
+      (repoDid: Did, dids: Did[], options?: { skipRevalidate?: boolean }) => Promise<SyncResult>
     >(),
-  exportCertifiedFollowsToBluesky: vi.fn<(dids: string[]) => Promise<SyncResult>>(),
-  revalidateBlueskySync: vi.fn<(repoDid: string, dids: string[]) => Promise<void>>(),
+  exportCertifiedFollowsToBluesky: vi.fn<(dids: Did[]) => Promise<SyncResult>>(),
+  revalidateBlueskySync: vi.fn<(repoDid: Did, dids: Did[]) => Promise<void>>(),
 };
 
 vi.mock("sonner", () => ({
@@ -32,18 +29,17 @@ vi.mock("sonner", () => ({
 }));
 
 vi.mock("@/actions/settings/bluesky-sync", () => ({
-  compareSocialGraph: (repoDid: string) => mocks.compareSocialGraph(repoDid),
-  importBlueskyFollows: (repoDid: string, dids: string[], options?: { skipRevalidate?: boolean }) =>
+  compareSocialGraph: (repoDid: Did) => mocks.compareSocialGraph(repoDid),
+  importBlueskyFollows: (repoDid: Did, dids: Did[], options?: { skipRevalidate?: boolean }) =>
     mocks.importBlueskyFollows(repoDid, dids, options),
-  exportCertifiedFollowsToBluesky: (dids: string[]) => mocks.exportCertifiedFollowsToBluesky(dids),
-  revalidateBlueskySync: (repoDid: string, dids: string[]) =>
-    mocks.revalidateBlueskySync(repoDid, dids),
+  exportCertifiedFollowsToBluesky: (dids: Did[]) => mocks.exportCertifiedFollowsToBluesky(dids),
+  revalidateBlueskySync: (repoDid: Did, dids: Did[]) => mocks.revalidateBlueskySync(repoDid, dids),
 }));
 
 const REPO_A = "did:plc:repoaaaaaaaaaaaaaaaaaaaa";
 const REPO_B = "did:plc:repobbbbbbbbbbbbbbbbbbbb";
 
-function actor(did: string, handle: string, displayName: string): ActorCard {
+function actor(did: Did, handle: string, displayName: string): ActorCard {
   return {
     did,
     handle,

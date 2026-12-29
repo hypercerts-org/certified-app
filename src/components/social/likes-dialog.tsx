@@ -21,6 +21,7 @@ import { IntentLink } from "@/components/ui/intent-link";
 import { formatCount, getActorName, getPluralForm } from "@/lib/format";
 import { getActorHref } from "@/lib/navigation/routes";
 import { getProjectFollowersListQueryOptions, getReactorsListQueryOptions } from "@/lib/query-keys";
+import type { AtUri } from "@/lib/records/identifiers";
 import type { ReactionKind } from "@/lib/records/reactions";
 import type { ActorCard } from "@/server/hypercerts/views";
 
@@ -40,7 +41,7 @@ function ReactionActorsDialog({
   kind: ReactionKind | "followers";
   open: boolean;
   onClose: () => void;
-  subject: string;
+  subject: AtUri;
   initialCount?: number;
 }) {
   const queryOptions =
@@ -174,13 +175,13 @@ export function ReactorsDialog({
   kind: ReactionKind;
   open: boolean;
   onClose: () => void;
-  subject: string;
+  subject: AtUri;
 }) {
   return <ReactionActorsDialog kind={kind} open={open} onClose={onClose} subject={subject} />;
 }
 
 /** Clickable follower count on a project header that opens the Followers dialog. */
-export function ProjectFollowersButton({ uri, count }: { uri: string; count: number }) {
+export function ProjectFollowersButton({ uri, count }: { uri: AtUri; count: number }) {
   const [open, setOpen] = useState(false);
   return (
     <>

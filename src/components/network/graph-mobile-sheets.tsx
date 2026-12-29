@@ -12,6 +12,7 @@ import {
   SearchOptionContent,
 } from "@/components/network/graph-mobile-peek";
 import type { GraphNode, GraphScopeMode } from "@/lib/network/graph-model";
+import type { Did } from "@/lib/records/identifiers";
 
 /** Top-anchored frosted search sheet so the input stays above the mobile virtual keyboard. */
 export function GraphMobileSearchSheet({
@@ -28,7 +29,7 @@ export function GraphMobileSearchSheet({
   onSearchChange: (next: string) => void;
   searchMatches: readonly MobileSearchMatch[];
   quickJumpAccounts: readonly { node: GraphNode; count: number }[];
-  onPickAccount: (did: string, outsideTrusted: boolean) => void;
+  onPickAccount: (did: Did, outsideTrusted: boolean) => void;
   onClose: () => void;
 }) {
   const trimmed = search.trim();

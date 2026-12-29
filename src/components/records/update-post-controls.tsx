@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import * as updateActions from "@/actions/update";
 import { Pencil, Plus, Trash } from "@/components/icons";
 import { getEditUpdateHref, getNewUpdateHref } from "@/lib/navigation/routes";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 
 /** Button that links to the dedicated "Post an update" page for a project or activity. */
 export function PostUpdateButton({
@@ -26,8 +27,8 @@ export function PostUpdateButton({
   subjectUri,
   variant = "secondary",
 }: {
-  repo: string;
-  subjectUri: string;
+  repo: Did;
+  subjectUri: AtUri;
   variant?: "primary" | "secondary";
 }) {
   return (
@@ -45,9 +46,9 @@ export function UpdateOwnerMenu({
   subjectUri,
   title,
 }: {
-  repo: string;
+  repo: Did;
   rkey: string;
-  subjectUri: string;
+  subjectUri: AtUri;
   title: string;
 }) {
   const router = useRouter();

@@ -10,6 +10,7 @@ import {
   Users,
 } from "@/components/icons";
 import { getGroupSettingsHref, getWorkspaceHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 
 export type WorkspaceNavItem = {
   readonly label: string;
@@ -24,7 +25,7 @@ export type WorkspaceNavItem = {
 
 /** The Settings item for the active workspace (personal `/settings` or group settings). */
 export function getWorkspaceSettingsItem(options: {
-  did?: string;
+  did?: Did;
   isGroup?: boolean;
 }): WorkspaceNavItem {
   const { did, isGroup = false } = options;
@@ -44,7 +45,7 @@ export function getWorkspaceSettingsItem(options: {
  * - Group:      Overview, Projects, Members, Recognition, Profile, Settings
  */
 export function getWorkspaceNavItems(options: {
-  did?: string;
+  did?: Did;
   isGroup?: boolean;
   includeSettings?: boolean;
 }): readonly WorkspaceNavItem[] {

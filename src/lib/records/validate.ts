@@ -1,6 +1,8 @@
 // Input validation for public query parameters. Route handlers
 // accept only bounded, well-formed values; nothing is passed upstream raw.
+
 import { l } from "@atproto/lex";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 
 // Handles and record keys in the Lexicon string formats.
 export const isHandle = l.isHandleString;
@@ -11,12 +13,12 @@ export const isRkey = l.isRecordKeyString;
  * Protocol resolves). Every caller names an account it resolves, follows,
  * writes to or stores, so the restriction lives here.
  */
-export function isDid(value: string): value is l.DidString {
+export function isDid(value: string): value is Did {
   return l.isDidString(value) && /^did:(plc|web):/.test(value);
 }
 
 /** A record's AT-URI with a DID authority of any method: `at://<did>/<collection>/<rkey>`. */
-export function isAtUri(value: string): boolean {
+export function isAtUri(value: string): value is AtUri {
   const [did, collection, rkey, ...rest] = value.startsWith("at://")
     ? value.slice(5).split("/")
     : [];
@@ -66,7 +68,7 @@ const MAX_SUBJECTS = 50;
  * The distinct AT-URIs in `subjects` (repeated, comma-separated, or both):
  * at most 50, sorted. Anything else in it is dropped.
  */
-export function parseSubjectsParam(params: URLSearchParams): string[] {
+export function parseSubjectsParam(params: URLSearchParams): AtUri[] {
   const raw = params.getAll("subjects").flatMap((value) => value.split(","));
   return [...new Set(raw.map((s) => s.trim()))]
     .filter((s) => isAtUri(s))

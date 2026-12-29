@@ -2,6 +2,7 @@
 // (`org.hypercerts.context.attachment` with `contentType: "comment"`).
 
 import { hasMoreGraphemes } from "@/lib/forms/form-rules";
+import type { AtUri } from "@/lib/records/identifiers";
 import type { ActorCard } from "@/server/hypercerts/views";
 
 export const COMMENT_CONTENT_TYPE = "comment";
@@ -13,7 +14,7 @@ const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const encoder = new TextEncoder();
 
 export type CommentItem = {
-  uri: string;
+  uri: AtUri;
   cid: string;
   rkey: string;
   text: string;

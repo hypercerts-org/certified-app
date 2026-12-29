@@ -20,6 +20,7 @@ import {
   settleSimulation,
   stepSimulation,
 } from "@/lib/network/graph-model";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { createAvatarCache } from "./graph-avatars";
 
 const KIND_VAR: Record<GraphBadgeKind, string> = {
@@ -44,7 +45,7 @@ function readCssColor(element: HTMLElement, varName: string, fallback: string): 
 function getNodeInitials(
   displayName: string | undefined,
   handle: string | null | undefined,
-  did: string,
+  did: Did,
 ): string {
   const name = displayName?.trim() ?? "";
   if (name && !name.startsWith("did:")) {
@@ -140,20 +141,20 @@ export function GraphCanvas({
   onSelectEdge,
 }: {
   graph: FilteredGraph;
-  selectedDid: string | null;
-  selectedEdgeUri: string | null;
+  selectedDid: Did | null;
+  selectedEdgeUri: AtUri | null;
   /** When set, centers the graph around this account with concentric degree rings. */
-  focusRootDid?: string | null;
+  focusRootDid?: Did | null;
   /** Hop distance from `focusRootDid` (0 = focused account, 1 = direct, 2 = 2nd, 3 = 3rd). */
-  hopByDid?: ReadonlyMap<string, number> | null;
+  hopByDid?: ReadonlyMap<Did, number> | null;
   /** Incremented whenever the user picks a node from search/leaderboard to animate camera to it. */
   focusNonce: number;
   fullscreen: boolean;
   hideFullscreenButton?: boolean;
   fullscreenButtonRef?: RefObject<HTMLButtonElement | null>;
   onToggleFullscreen: () => void;
-  onSelectNode: (did: string | null) => void;
-  onFocusNode?: (did: string) => void;
+  onSelectNode: (did: Did | null) => void;
+  onFocusNode?: (did: Did) => void;
   onSelectEdge: (edge: GraphEdge | null) => void;
 }) {
   const stageRef = useRef<HTMLDivElement>(null);

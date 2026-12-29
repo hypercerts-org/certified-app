@@ -6,7 +6,8 @@ import { cache } from "react";
 import { SignInAgain } from "@/components/accounts/sign-out-form";
 import type { SwitchIdentity } from "@/components/accounts/switched-toast";
 import { getWorkspaceHref } from "@/lib/navigation/routes";
-import { getSignInHref, isDid } from "@/lib/records/validate";
+import type { Did } from "@/lib/records/identifiers";
+import { decodeOrNull, getSignInHref, isDid } from "@/lib/records/validate";
 import { getActingAs } from "@/server/auth/acting-as";
 import { getUser, SessionUnavailableError } from "@/server/auth/dal";
 import { getMemberships } from "@/server/groups/memberships";
@@ -29,7 +30,7 @@ import { createFallbackHandler } from "@/server/telemetry/soft-fail";
 
 type Access = "granted" | "signed-out" | "expired" | "not-member" | "unavailable";
 
-const getWorkspaceAccess = cache(async (did: string): Promise<Access> => {
+const getWorkspaceAccess = cache(async (did: Did): Promise<Access> => {
   const user = await getUser();
   if (!user) return "signed-out";
   if (did === user.did) return "granted";
@@ -46,14 +47,9 @@ const getWorkspaceAccess = cache(async (did: string): Promise<Access> => {
   }
 });
 
-function parseDidParam(param: string): string {
-  let did: string;
-  try {
-    did = decodeURIComponent(param);
-  } catch {
-    notFound();
-  }
-  if (!isDid(did)) notFound();
+function parseDidParam(param: string): Did {
+  const did = decodeOrNull(param);
+  if (!did || !isDid(did)) notFound();
   return did;
 }
 
@@ -61,13 +57,13 @@ function parseDidParam(param: string): string {
  * The workspace's account, from the URL, once access is granted; otherwise
  * null, and the page renders nothing (the layout says why).
  */
-export async function getWorkspaceDid(params: Promise<{ actor: string }>): Promise<string | null> {
+export async function getWorkspaceDid(params: Promise<{ actor: string }>): Promise<Did | null> {
   const did = parseDidParam((await params).actor);
   return (await getWorkspaceAccess(did)) === "granted" ? did : null;
 }
 
 /** Whether the workspace is the signed-in account's own (not an organization's). */
-export async function isOwnWorkspace(did: string): Promise<boolean> {
+export async function isOwnWorkspace(did: Did): Promise<boolean> {
   return (await getUser())?.did === did;
 }
 
@@ -75,14 +71,14 @@ export type OrganizationActingAsState =
   | { status: "signed-out" }
   | { status: "not-a-group" }
   | { status: "switch-required"; organization: SwitchIdentity }
-  | { status: "ok"; callerDid: string };
+  | { status: "ok"; callerDid: Did };
 
 /**
  * Checks whether the signed-in viewer is currently acting on behalf of
  * organization `did`, so organization-only workspace pages (Members, Activity
  * log) require switching into the organization before showing its roster.
  */
-export async function requireActingAsOrganization(did: string): Promise<OrganizationActingAsState> {
+export async function requireActingAsOrganization(did: Did): Promise<OrganizationActingAsState> {
   const user = await getUser();
   if (!user) return { status: "signed-out" };
   if (did === user.did) return { status: "not-a-group" };

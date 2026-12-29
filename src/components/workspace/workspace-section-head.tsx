@@ -11,6 +11,7 @@ import {
 import { getWorkspaceDid } from "@/components/workspace/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace/workspace-nav";
 import { getWorkspaceHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 
 const RECOGNITION_TABS = [
   { label: "Endorsements", path: "/endorsements", nested: true },
@@ -89,11 +90,11 @@ async function SubTabsWithCounts({
   specs,
   loadCounts,
 }: {
-  did: string;
+  did: Did;
   base: string;
   label: string;
   specs: readonly WorkspaceTabSpec[];
-  loadCounts: (did: string) => Promise<(string | undefined)[]>;
+  loadCounts: (did: Did) => Promise<(string | undefined)[]>;
 }) {
   const counts = await loadCounts(did);
   return <ProfileTabs label={label} variant="segmented" tabs={buildTabs(base, specs, counts)} />;
@@ -110,7 +111,7 @@ async function WorkspaceSubTabs({
   section: string;
   label: string;
   specs: readonly WorkspaceTabSpec[];
-  loadCounts: (did: string) => Promise<(string | undefined)[]>;
+  loadCounts: (did: Did) => Promise<(string | undefined)[]>;
 }) {
   const did = await getWorkspaceDid(params);
   if (!did) return null;
@@ -135,7 +136,7 @@ async function WorkspaceAction({
   renderAction,
 }: {
   params: Promise<{ actor: string }>;
-  renderAction: (did: string) => ReactNode;
+  renderAction: (did: Did) => ReactNode;
 }) {
   const did = await getWorkspaceDid(params);
   if (!did) return null;
@@ -164,9 +165,9 @@ export function WorkspaceTabbedLayout({
   section: string;
   tabs: readonly WorkspaceTabSpec[];
   params: Promise<{ actor: string }>;
-  loadCounts: (did: string) => Promise<(string | undefined)[]>;
-  renderAction?: (did: string) => ReactNode;
-  renderPhoneAction?: false | ((did: string) => ReactNode);
+  loadCounts: (did: Did) => Promise<(string | undefined)[]>;
+  renderAction?: (did: Did) => ReactNode;
+  renderPhoneAction?: false | ((did: Did) => ReactNode);
   children: ReactNode;
 }) {
   const selfPortaling = renderPhoneAction === false;

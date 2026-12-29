@@ -9,8 +9,8 @@ import {
   toFeedBatchData,
 } from "./query-keys";
 
-const subjects = ["at://did:plc:author/org.hypercerts.collection/project"];
-const viewer = "did:plc:viewer";
+const subjects = ["at://did:plc:author/org.hypercerts.collection/project"] as const;
+const viewer = "did:plc:viewer" as const;
 const feed = toFeedBatchData([], viewer, FIXED_NOW_MS);
 
 describe("engagement batch viewer verification", () => {

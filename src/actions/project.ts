@@ -17,6 +17,7 @@ import type { DescriptionDraft } from "@/lib/forms/description-draft";
 import { type ImageChoice, isKept } from "@/lib/forms/image-choice";
 import { type LocationChoice, toLocationInput } from "@/lib/forms/location-choice";
 import { getProjectHref, getWorkspaceHref } from "@/lib/navigation/routes";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedProjectCid, isProjectIndexed } from "@/server/hypercerts/queries";
 import { getDidFromUri, getRkeyFromUri } from "@/server/hypercerts/views";
@@ -128,7 +129,7 @@ function toProjectChanges(
  * first activity from it. Never retried automatically.
  */
 export async function publishProject(
-  repo: string,
+  repo: Did,
   draft: ProjectDraft,
 ): Promise<PublishProjectResult> {
   const checked = parseInput(PUBLISH_INPUT, { repo, draft });
@@ -173,7 +174,7 @@ export async function publishProject(
  * fields and the project's items (its activities among them). Never retried automatically.
  */
 export async function updateProject(
-  uri: string,
+  uri: AtUri,
   expectedCid: string,
   draft: ProjectDraft,
   keptDescription: boolean,
@@ -232,7 +233,7 @@ export async function updateProject(
 }
 
 /** Deletes the project at `uri` (`org.hypercerts.collection` with `type: "project"`). */
-export async function deleteProject(uri: string): Promise<DeleteProjectResult> {
+export async function deleteProject(uri: AtUri): Promise<DeleteProjectResult> {
   const checked = parseInput(DELETE_INPUT, { uri });
   if (!checked) {
     return buildFailure("invalid", DELETE_MESSAGES);

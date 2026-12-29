@@ -14,6 +14,7 @@ import { OrganizationWorkspaceSwitchLink } from "@/components/accounts/organizat
 import type { SwitchIdentity } from "@/components/accounts/switched-toast";
 import { ChevronRight, Lock, Shield } from "@/components/icons";
 import { getActorHref, getWorkspaceHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import { getActingAs } from "@/server/auth/acting-as";
 import { SessionUnavailableError } from "@/server/auth/dal";
 import { getGroupMembers, getMemberships } from "@/server/groups/memberships";
@@ -27,7 +28,7 @@ import { logError } from "@/server/telemetry/log";
 /** Keep the right-rail Team card compact; larger rosters link to the full Members page. */
 const MAX_RAIL_MEMBERS = 6;
 
-const readViewerMembership = cache(async (did: string): Promise<ViewerMembership | null> => {
+const readViewerMembership = cache(async (did: Did): Promise<ViewerMembership | null> => {
   const memberships = await getMemberships().catch((err) => {
     unstable_rethrow(err);
     if (!(err instanceof SessionUnavailableError)) {
@@ -38,7 +39,7 @@ const readViewerMembership = cache(async (did: string): Promise<ViewerMembership
   return getViewerMembership(memberships, did);
 });
 
-const readViewerContext = cache(async (did: string) => {
+const readViewerContext = cache(async (did: Did) => {
   const [membership, actingAs] = await Promise.all([readViewerMembership(did), getActingAs()]);
   return membership ? { membership, actingAs } : null;
 });
@@ -78,7 +79,7 @@ export async function OrganizationTeamCard({ organization }: { organization: Swi
   if (!viewerContext) return null;
 
   const { did } = organization;
-  const raw = await getGroupMembers(did as l.DidString);
+  const raw = await getGroupMembers(did);
   if (!raw || (Array.isArray(raw) && raw.length === 0)) return null;
 
   const isActingAs = viewerContext.actingAs === did;

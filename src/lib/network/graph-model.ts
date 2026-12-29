@@ -2,6 +2,9 @@
 // for the Network Graph (/graph). Kept framework-free so both server/client and
 // unit tests share the exact same trust & ranking rules.
 
+import type { AtUri, Did } from "@/lib/records/identifiers";
+import { isDid } from "@/lib/records/validate";
+
 export const GRAPH_BADGE_KINDS = ["endorsement", "award", "recognition", "participation"] as const;
 
 export type GraphBadgeKind = (typeof GRAPH_BADGE_KINDS)[number];
@@ -11,7 +14,7 @@ export type GraphFocusDepth = 1 | 2 | 3;
 export type GraphFocusDirection = "both" | "outgoing" | "incoming";
 
 export type GraphNode = {
-  did: string;
+  did: Did;
   handle: string | null;
   displayName: string;
   avatarUrl: string | null;
@@ -19,11 +22,11 @@ export type GraphNode = {
 };
 
 export type GraphEdge = {
-  uri: string;
-  badgeUri: string | null;
+  uri: AtUri;
+  badgeUri: AtUri | null;
   badgeTitle: string | null;
-  issuerDid: string;
-  subjectDid: string;
+  issuerDid: Did;
+  subjectDid: Did;
   kind: GraphBadgeKind;
   note: string | null;
   dateLabel: string | null;
@@ -33,7 +36,7 @@ export type GraphEdge = {
 export type NetworkGraphData = {
   nodes: GraphNode[];
   edges: GraphEdge[];
-  trustedDids: string[];
+  trustedDids: Did[];
   /** Badge kinds already loaded in `edges` (others can be fetched on demand). */
   loadedKinds: GraphBadgeKind[];
   /** Badge kinds whose full history exceeded the per-kind fetch cap (never endorsements unless >20k). */
@@ -44,7 +47,7 @@ export type GraphFilterOptions = {
   scope: GraphScopeMode;
   kinds: ReadonlySet<GraphBadgeKind>;
   /** Optional subset of `data.trustedDids` to seed trusted-evaluator reachability. Omit to include all. */
-  activeTrustedDids?: ReadonlySet<string>;
+  activeTrustedDids?: ReadonlySet<Did>;
 };
 
 type NeighborhoodCounts = {
@@ -55,21 +58,21 @@ type NeighborhoodCounts = {
 
 export type NeighborhoodResult = {
   graph: FilteredGraph;
-  rootDid: string;
+  rootDid: Did;
   depth: GraphFocusDepth;
   direction: GraphFocusDirection;
   /** Hop distance from `rootDid` for every node in `graph.nodes` (0 = root). */
-  hopByDid: Map<string, number>;
+  hopByDid: Map<Did, number>;
   /** Number of distinct accounts at each exact degree (1st, 2nd, 3rd) for the active direction. */
   countsByDegree: NeighborhoodCounts;
 };
 
 export type FocusLayoutOptions = {
-  rootDid: string;
-  hopByDid: ReadonlyMap<string, number>;
+  rootDid: Did;
+  hopByDid: ReadonlyMap<Did, number>;
 };
 export type GraphNodeMetrics = {
-  did: string;
+  did: Did;
   inDegree: number;
   outDegree: number;
   totalDegree: number;
@@ -80,7 +83,7 @@ export type GraphNodeMetrics = {
 export type FilteredGraph = {
   nodes: GraphNode[];
   edges: GraphEdge[];
-  metrics: Map<string, GraphNodeMetrics>;
+  metrics: Map<Did, GraphNodeMetrics>;
   /** Undirected pair key (`a|b` sorted) for pairs with visible edges in both directions. */
   mutualPairs: Set<string>;
   stats: {
@@ -104,16 +107,16 @@ export function getPairKey(a: string, b: string): string {
  */
 function getTrustedReachableDids(
   edges: readonly GraphEdge[],
-  trustedDids: readonly string[],
-): Set<string> {
-  const adjacency = new Map<string, string[]>();
+  trustedDids: readonly Did[],
+): Set<Did> {
+  const adjacency = new Map<Did, Did[]>();
   for (const edge of edges) {
     const list = adjacency.get(edge.issuerDid);
     if (list) list.push(edge.subjectDid);
     else adjacency.set(edge.issuerDid, [edge.subjectDid]);
   }
-  const visited = new Set<string>();
-  const queue: string[] = [];
+  const visited = new Set<Did>();
+  const queue: Did[] = [];
   for (const did of trustedDids) {
     if (!visited.has(did)) {
       visited.add(did);
@@ -136,9 +139,9 @@ function getTrustedReachableDids(
 
 function buildSubgraph(
   edges: GraphEdge[],
-  nodeMap: ReadonlyMap<string, GraphNode>,
-  trustedSet: ReadonlySet<string>,
-  requiredDids: readonly string[] = [],
+  nodeMap: ReadonlyMap<Did, GraphNode>,
+  trustedSet: ReadonlySet<Did>,
+  requiredDids: readonly Did[] = [],
 ): FilteredGraph {
   // Identify mutual pairs across the visible directed edges.
   const directedPairs = new Set<string>();
@@ -154,8 +157,8 @@ function buildSubgraph(
 
   // Collect active nodes and per-node metrics (using distinct directed pairs for reciprocity,
   // and total visible edges for counts so rankings match every visible line).
-  const metrics = new Map<string, GraphNodeMetrics>();
-  const ensureMetric = (did: string) => {
+  const metrics = new Map<Did, GraphNodeMetrics>();
+  const ensureMetric = (did: Did) => {
     let m = metrics.get(did);
     if (!m) {
       m = {
@@ -193,7 +196,7 @@ function buildSubgraph(
 
   for (const key of mutualPairs) {
     if (!visibleUndirectedPairs.has(key)) continue;
-    const [a, b] = key.split("|");
+    const [a, b] = key.split("|").filter(isDid);
     const ma = metrics.get(a);
     const mb = metrics.get(b);
     if (ma) ma.mutualCount++;
@@ -299,10 +302,10 @@ export function filterNetworkGraph(
  */
 export function getNeighborhood(
   base: FilteredGraph,
-  rootDid: string,
+  rootDid: Did,
   depth: GraphFocusDepth,
   direction: GraphFocusDirection = "both",
-  trustedDids: readonly string[] = [],
+  trustedDids: readonly Did[] = [],
   fallbackNode?: GraphNode,
 ): NeighborhoodResult | null {
   const nodeMap = new Map(base.nodes.map((node) => [node.did, node]));
@@ -312,8 +315,8 @@ export function getNeighborhood(
   }
 
   // Build adjacency according to the selected traversal direction.
-  const adjacency = new Map<string, Set<string>>();
-  const addAdj = (from: string, to: string) => {
+  const adjacency = new Map<Did, Set<Did>>();
+  const addAdj = (from: Did, to: Did) => {
     let set = adjacency.get(from);
     if (!set) {
       set = new Set();
@@ -331,8 +334,8 @@ export function getNeighborhood(
   }
 
   // BFS up to 3 hops so degree counts are always accurate regardless of selected depth.
-  const allHops = new Map<string, number>([[rootDid, 0]]);
-  const queue: string[] = [rootDid];
+  const allHops = new Map<Did, number>([[rootDid, 0]]);
+  const queue: Did[] = [rootDid];
   for (let i = 0; i < queue.length; i++) {
     const current = queue[i];
     const distance = allHops.get(current) ?? 0;
@@ -348,7 +351,7 @@ export function getNeighborhood(
   }
 
   const countsByDegree: NeighborhoodCounts = { 1: 0, 2: 0, 3: 0 };
-  const hopByDid = new Map<string, number>();
+  const hopByDid = new Map<Did, number>();
   for (const [did, hop] of allHops) {
     if (hop === 1 || hop === 2 || hop === 3) countsByDegree[hop]++;
     if (hop <= depth) hopByDid.set(did, hop);
@@ -382,7 +385,7 @@ export function getNeighborhood(
 // ---------------------------------------------------------------------------
 
 export type SimNode = {
-  did: string;
+  did: Did;
   x: number;
   y: number;
   vx: number;

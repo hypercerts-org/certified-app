@@ -10,6 +10,7 @@
 import "server-only";
 
 import { cache } from "react";
+import type { Did } from "@/lib/records/identifiers";
 import { getUser } from "@/server/auth/dal";
 import { readActingAs } from "@/server/auth/session";
 import { getMemberships } from "@/server/groups/memberships";
@@ -22,7 +23,7 @@ import { createFallbackHandler } from "@/server/telemetry/soft-fail";
  * header, the profile's owner controls and the gates all ask. Render inside a
  * Suspense boundary.
  */
-export const getActingAs = cache(async (): Promise<string | null> => {
+export const getActingAs = cache(async (): Promise<Did | null> => {
   const user = await getUser();
   if (!user) return null;
   const stored = await readActingAs();

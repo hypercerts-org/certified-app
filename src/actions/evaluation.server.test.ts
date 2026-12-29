@@ -1,5 +1,6 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
+import { buildMalformed } from "@test/malformed";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -44,12 +45,12 @@ vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
 import { SIGN_IN_DOESNT_ALLOW } from "@/server/hypercerts/write/write-messages";
 import { deleteEvaluation } from "./evaluation";
 
-const USER = "did:plc:user11111111111111111111";
-const ORG = "did:plc:org222222222222222222222";
-const SUBJECT = `at://${ORG}/app.certified.actor.organization/self`;
-const SECOND_SUBJECT = `at://${ORG}/org.hypercerts.claim.activity/3k2a`;
-const EVAL_URI = `at://${USER}/org.hypercerts.context.evaluation/3k2e`;
-const ORG_EVAL_URI = `at://${ORG}/org.hypercerts.context.evaluation/3k2o`;
+const USER = "did:plc:user11111111111111111111" as const;
+const ORG = "did:plc:org222222222222222222222" as const;
+const SUBJECT = `at://${ORG}/app.certified.actor.organization/self` as const;
+const SECOND_SUBJECT = `at://${ORG}/org.hypercerts.claim.activity/3k2a` as const;
+const EVAL_URI = `at://${USER}/org.hypercerts.context.evaluation/3k2e` as const;
+const ORG_EVAL_URI = `at://${ORG}/org.hypercerts.context.evaluation/3k2o` as const;
 const FAKE_SESSION = { did: USER } as unknown as OAuthSession;
 
 beforeEach(() => {
@@ -70,7 +71,10 @@ describe("deleteEvaluation", () => {
     ["a malformed subject", { uri: EVAL_URI, subjectUris: ["not-a-uri"] }],
     ["over 20 subjects", { uri: EVAL_URI, subjectUris: Array(21).fill(SUBJECT) }],
   ])("refuses %s before reading the session", async (_, input) => {
-    expect(await deleteEvaluation(input)).toMatchObject({ ok: false, reason: "invalid" });
+    expect(await deleteEvaluation(buildMalformed(input))).toMatchObject({
+      ok: false,
+      reason: "invalid",
+    });
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
     expect(mocks.deleteEvaluation).not.toHaveBeenCalled();
   });

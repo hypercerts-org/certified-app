@@ -11,11 +11,12 @@ import { getBadgeStats, InNumbers } from "@/components/records/record-rail";
 import type { Stat } from "@/components/ui/stat-row";
 import { TileSlot } from "@/components/ui/tile-slot";
 import { formatCount, getActorName, getPluralForm } from "@/lib/format";
+import type { Did } from "@/lib/records/identifiers";
 import { getAccountStats, getActorPlace, getFundingSummary } from "@/server/hypercerts/queries";
 import type { ActorDetail } from "@/server/hypercerts/views";
 
 /** The account's public figures and the funding it received. */
-async function Figures({ did, base }: { did: string; base: string }) {
+async function Figures({ did, base }: { did: Did; base: string }) {
   await connection(); // per visit: not in the cached page (profile layout)
   const [[account], funding] = await Promise.all([
     getAccountStats(did),

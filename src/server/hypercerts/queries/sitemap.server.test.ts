@@ -1,5 +1,6 @@
 import { FIXED_NOW_MS, useFixedClock } from "@test/clock";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Did } from "@/lib/records/identifiers";
 import { TEST_ACCOUNTS } from "@/server/hypercerts/test-accounts";
 import { getSitemapRecords } from "./sitemap";
 import {
@@ -16,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("next/cache", () => ({ cacheLife: (profile: unknown) => mocks.cacheLife(profile) }));
 vi.mock("@/server/external/identity", () => ({
-  getSitemapHandle: (did: string) => mocks.getSitemapHandle(did),
+  getSitemapHandle: (did: Did) => mocks.getSitemapHandle(did),
 }));
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -28,7 +29,7 @@ const INDEXED_DAY = INDEXED_AT.slice(0, 10);
 
 const TEST_ACCOUNT = [...TEST_ACCOUNTS][0];
 
-const profile = (did: string) => ({
+const profile = (did: Did) => ({
   ...buildProfileView(did, { createdAt: CREATED_AT }),
   indexedAt: INDEXED_AT,
 });
@@ -66,7 +67,10 @@ function stubNetwork(api: Record<string, unknown> = {}) {
     if (name === "listProfiles") {
       return url.searchParams.get("cursor")
         ? Response.json({ profiles: [profile("did:plc:unknown")] })
-        : Response.json({ profiles: ["did:plc:person", TEST_ACCOUNT].map(profile), cursor: "2" });
+        : Response.json({
+            profiles: [profile("did:plc:person"), profile(TEST_ACCOUNT)],
+            cursor: "2",
+          });
     }
     if (name === "listOrganizations") {
       const org = buildActorView("did:plc:org", { organization: { createdAt: FUTURE_AT } });

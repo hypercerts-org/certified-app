@@ -3,6 +3,7 @@ import "server-only";
 
 import { app } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { isDid } from "@/lib/records/validate";
 import { readPages } from "@/server/hypercerts/read-pages";
 import { tags } from "../cache";
@@ -22,7 +23,7 @@ import {
   toEndorsementCard,
 } from "../views";
 import { getActorCardsByDid } from "./actors";
-import { type AtUri, api, type Did, fetchOrNull, getRequestOptions, withHandlesIn } from "./client";
+import { api, fetchOrNull, getRequestOptions, withHandlesIn } from "./client";
 import type { Count } from "./counts";
 import { getItemsByUris } from "./lists";
 import { getRecordTitles } from "./record-titles";
@@ -45,7 +46,7 @@ type Badges = {
 
 type BadgeResponse = "accepted" | "unanswered" | "rejected";
 
-async function fetchBadgeCards(did: string, response: BadgeResponse) {
+async function fetchBadgeCards(did: Did, response: BadgeResponse) {
   "use cache";
   cacheLife("public");
   cacheTag(tags.badges(did));
@@ -69,7 +70,7 @@ async function fetchBadgeCards(did: string, response: BadgeResponse) {
 }
 
 /** The badges awarded to `did`, each list in force first, then newest; expired last. */
-export async function getBadges(did: string): Promise<Badges> {
+export async function getBadges(did: Did): Promise<Badges> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.badges(did));
@@ -94,7 +95,7 @@ export async function getBadges(did: string): Promise<Badges> {
  * response: one row asked, for telling an empty tab from one with something
  * in it (profile-route.ts). Endorsements only, with `endorsements`.
  */
-export async function hasAwardsTo(did: string, only?: "endorsements"): Promise<boolean> {
+export async function hasAwardsTo(did: Did, only?: "endorsements"): Promise<boolean> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.badges(did));
@@ -117,7 +118,7 @@ export async function hasAwardsTo(did: string, only?: "endorsements"): Promise<b
  * The badges `did` rejected: for its workspace only, where they can be
  * accepted again. A profile never shows them.
  */
-export async function getRejectedBadges(did: string): Promise<BadgeCard[]> {
+export async function getRejectedBadges(did: Did): Promise<BadgeCard[]> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.badges(did));
@@ -126,7 +127,7 @@ export async function getRejectedBadges(did: string): Promise<BadgeCard[]> {
   return sortBadges(await withHandlesIn(cards, "issuer"));
 }
 
-async function getRecordBadgeCards(uri: string) {
+async function getRecordBadgeCards(uri: AtUri) {
   "use cache";
   cacheLife("public");
   cacheTag(tags.badges(uri));
@@ -140,7 +141,7 @@ async function getRecordBadgeCards(uri: string) {
 }
 
 /** The badges awarded to record `uri` (a project, an activity), not rejected: in force first, then newest. */
-export async function getRecordBadges(uri: string): Promise<BadgeCard[]> {
+export async function getRecordBadges(uri: AtUri): Promise<BadgeCard[]> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.badges(uri));
@@ -149,7 +150,7 @@ export async function getRecordBadges(uri: string): Promise<BadgeCard[]> {
 }
 
 /** How many badges record `uri`'s Badges tab lists, in the same read: `capped` past it. */
-export async function getRecordBadgeCount(uri: string): Promise<Count> {
+export async function getRecordBadgeCount(uri: AtUri): Promise<Count> {
   const { cards, more } = await getRecordBadgeCards(uri);
   return { value: cards.length, capped: more };
 }
@@ -159,8 +160,8 @@ export async function getRecordBadgeCount(uri: string): Promise<Count> {
  * issuer, without handle resolution: for "Also on" lookups (Good Market, Ma Earth).
  */
 export async function getIssuerBadgesForSubject(
-  subject: string,
-  issuerDid: string,
+  subject: Did | AtUri,
+  issuerDid: Did,
 ): Promise<BadgeCard[]> {
   "use cache";
   cacheLife("public");
@@ -170,7 +171,7 @@ export async function getIssuerBadgesForSubject(
     app.certified.badge.listBadgeAwards,
     {
       subjects: [subject],
-      authors: [issuerDid as Did],
+      authors: [issuerDid],
       responses: ["accepted", "unanswered"],
       limit: 100,
     },
@@ -186,7 +187,7 @@ type BadgeRecipient =
 /** A badge an account awarded, with who it went to and their response. */
 export type AwardedBadge = BadgeCard & { recipient: BadgeRecipient };
 
-async function getAwardedBadgeCards(did: string) {
+async function getAwardedBadgeCards(did: Did) {
   "use cache";
   cacheLife("public");
   cacheTag(tags.badges(did));
@@ -196,7 +197,7 @@ async function getAwardedBadgeCards(did: string) {
       const page = await api.call(
         app.certified.badge.listBadgeAwards,
         {
-          authors: [did as Did],
+          authors: [did],
           responses: ["unanswered", "accepted", "rejected"],
           limit: 100,
           cursor,
@@ -223,7 +224,7 @@ async function getAwardedBadgeCards(did: string) {
  * too, so a recipient's answer (which refreshes that tag) shows here.
  */
 export async function getAwardedBadges(
-  did: string,
+  did: Did,
 ): Promise<{ badges: AwardedBadge[]; more: boolean }> {
   "use cache";
   cacheLife("public");
@@ -233,18 +234,16 @@ export async function getAwardedBadges(
   // Deduplicate definition URIs and stay within Next.js's 128-tag cache ceiling.
   const badgeTagUris = [
     ...new Set(
-      cards.map(({ card }) => `at://${card.ownerDid}/app.certified.badge.definition/${card.rkey}`),
+      cards.map(
+        ({ card }): AtUri => `at://${card.ownerDid}/app.certified.badge.definition/${card.rkey}`,
+      ),
     ),
   ].slice(0, 100);
   for (const uri of badgeTagUris) {
     cacheTag(tags.badge(uri));
   }
-  const dids = [
-    ...new Set(cards.flatMap(({ subject }) => (subject.startsWith("did:") ? subject : []))),
-  ];
-  const recordUris = [
-    ...new Set(cards.flatMap(({ subject }) => (subject.startsWith("at://") ? subject : []))),
-  ];
+  const dids = [...new Set(cards.flatMap(({ subject }) => (isDid(subject) ? subject : [])))];
+  const recordUris = [...new Set(cards.flatMap(({ subject }) => (isDid(subject) ? [] : subject)))];
   const [actors, records] = await Promise.all([
     getActorCardsByDid(dids),
     getRecordTitles(recordUris),
@@ -269,16 +268,14 @@ const isPlainEndorsementDefinition = (badge: BadgeDetail) =>
   badge.title === PLAIN_ENDORSEMENT && badge.type?.toLowerCase() === ENDORSEMENT_BADGE_TYPE;
 
 /** The badges `did` defined, most awarded first. */
-export async function getIssuedBadges(
-  did: string,
-): Promise<{ badges: BadgeDetail[]; more: boolean }> {
+export async function getIssuedBadges(did: Did): Promise<{ badges: BadgeDetail[]; more: boolean }> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.badges(did));
 
   const { badgeDefinitions, cursor } = await api.call(
     app.certified.badge.listBadgeDefinitions,
-    { authors: [did as Did], limit: ISSUED_PAGE, includeAwardCount: true },
+    { authors: [did], limit: ISSUED_PAGE, includeAwardCount: true },
     getRequestOptions(),
   );
   const details = badgeDefinitions.flatMap((view) => toBadgeDetail(view) ?? []);
@@ -293,7 +290,7 @@ export async function getIssuedBadges(
  * The badges `did` created for awarding, as its workspace lists them: its
  * issued badges without its plain Endorsement, which Endorsements gives.
  */
-export async function getYourBadges(did: string): Promise<BadgeDetail[]> {
+export async function getYourBadges(did: Did): Promise<BadgeDetail[]> {
   const { badges } = await getIssuedBadges(did);
   return badges.filter((badge) => !isPlainEndorsementDefinition(badge));
 }
@@ -302,12 +299,12 @@ export async function getYourBadges(did: string): Promise<BadgeDetail[]> {
  * A badge definition, or null when there is none at `uri`. Its issuer's card
  * comes as the API has it, without a handle (AuthorLink streams that in).
  */
-export async function getBadge(uri: string): Promise<BadgeDetail | null> {
+export async function getBadge(uri: AtUri): Promise<BadgeDetail | null> {
   "use cache";
   cacheTag(tags.badge(uri));
 
   const body = await fetchOrNull(app.certified.badge.getBadgeDefinition, {
-    params: { uri: uri as AtUri, includeAwardCount: true },
+    params: { uri: uri, includeAwardCount: true },
   });
   if (!body) {
     cacheLife("brief");
@@ -318,18 +315,18 @@ export async function getBadge(uri: string): Promise<BadgeDetail | null> {
 }
 
 /** Whether badge definition `uri` is in the index. Never cached (waitForIndex). */
-export async function isBadgeDefinitionIndexed(uri: string): Promise<boolean> {
+export async function isBadgeDefinitionIndexed(uri: AtUri): Promise<boolean> {
   const result = await api.xrpcSafe(app.certified.badge.getBadgeDefinition, {
-    params: { uri: uri as AtUri },
+    params: { uri: uri },
     ...getRequestOptions(),
   });
   return result.success;
 }
 
 /** Whether badge award `uri` is in the index. Never cached (waitForIndex). */
-export async function isBadgeAwardIndexed(uri: string): Promise<boolean> {
+export async function isBadgeAwardIndexed(uri: AtUri): Promise<boolean> {
   const result = await api.xrpcSafe(app.certified.badge.getBadgeAward, {
-    params: { uri: uri as AtUri },
+    params: { uri: uri },
     ...getRequestOptions(),
   });
   return result.success;
@@ -340,10 +337,10 @@ export async function isBadgeAwardIndexed(uri: string): Promise<boolean> {
  * or "unanswered"), or null when the award isn't in the index. Never cached.
  */
 export async function getIndexedBadgeAwardResponse(
-  uri: string,
+  uri: AtUri,
 ): Promise<"accepted" | "rejected" | "unanswered" | null> {
   const result = await api.xrpcSafe(app.certified.badge.getBadgeAward, {
-    params: { uri: uri as AtUri },
+    params: { uri: uri },
     ...getRequestOptions(),
   });
   if (!result.success) return null;
@@ -358,10 +355,10 @@ export async function getIndexedBadgeAwardResponse(
  * getItemsByUris), with the award's date.
  */
 export type BadgeHolder =
-  | { kind: "account"; uri: string; row: PersonRow }
+  | { kind: "account"; uri: AtUri; row: PersonRow }
   | {
       kind: "record";
-      uri: string;
+      uri: AtUri;
       item: Extract<ListItem, { kind: "project" | "activity" }>;
       dateLabel: string | null;
     };
@@ -378,9 +375,9 @@ export type BadgeHolders = Page<BadgeHolder> & {
  * out (`allowedIssuers`, empty for anyone).
  */
 export async function getBadgeHolders(
-  uri: string,
+  uri: AtUri,
   response: "accepted" | "unanswered",
-  allowedIssuers: string[],
+  allowedIssuers: Did[],
   cursor?: string,
   issuersRestricted = false,
 ): Promise<BadgeHolders> {
@@ -396,8 +393,8 @@ export async function getBadgeHolders(
   const page = await api.call(
     app.certified.badge.listBadgeAwards,
     {
-      badgeUris: [uri as AtUri],
-      ...(permitted.length > 0 && { authors: permitted as Did[] }),
+      badgeUris: [uri],
+      ...(permitted.length > 0 && { authors: permitted }),
       responses: [response],
       limit: 30,
       includeTotal: true,
@@ -410,13 +407,13 @@ export async function getBadgeHolders(
     (award) => permitted.length === 0 || permitted.includes(award.author.did),
   );
   const subjects = awards.flatMap((award) => getAwardSubject(award.record.subject) ?? []);
-  const dids = [...new Set(subjects.filter((subject) => subject.startsWith("did:")))];
-  const recordUris = [...new Set(subjects.filter((subject) => subject.startsWith("at://")))];
+  const dids = [...new Set(subjects.filter((subject) => isDid(subject)))];
+  const recordUris = [...new Set(subjects.flatMap((subject) => (isDid(subject) ? [] : subject)))];
   const [cards, records] = await Promise.all([
     getActorCardsByDid(dids),
     recordUris.length > 0 ? getItemsByUris(recordUris) : [],
   ]);
-  const recordsByUri = new Map(records.map((item) => [item.uri, item]));
+  const recordsByUri = new Map<string, ListItem>(records.map((item) => [item.uri, item]));
   const holders: BadgeHolder[] = [];
   for (const award of awards) {
     const subject = getAwardSubject(award.record.subject);

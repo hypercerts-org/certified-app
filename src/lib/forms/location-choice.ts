@@ -5,12 +5,13 @@
 // Location Protocol's "coordinate-decimal" format ("lat, lng" in WGS 84,
 // EPSG:4326), which pages read back (server/hypercerts/views/places.ts).
 
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { isAtUri } from "@/lib/records/validate";
 
 export type Point = { lat: number; lng: number };
 
 export type LocationChoice =
-  | { kind: "saved"; uri: string; name: string; point: Point | null }
+  | { kind: "saved"; uri: AtUri; name: string; point: Point | null }
   | { kind: "new"; name: string; point: Point };
 
 /** The lexicon's limit on a location's name. */
@@ -27,7 +28,7 @@ const isPointInRange = (point: Point) =>
  * a published place must be the account's own; a new one needs a name and a
  * point on the globe.
  */
-export function getLocationProblem(choice: unknown, repo: string): string | undefined {
+export function getLocationProblem(choice: unknown, repo: Did): string | undefined {
   const location = choice as LocationChoice | null;
   if (location === null) return undefined;
   if (location?.kind === "saved") {

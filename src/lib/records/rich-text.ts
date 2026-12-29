@@ -8,6 +8,7 @@
 // left out. Links are http(s) only.
 
 import { getBlobCid, getBlobImageUrl } from "@/lib/images/blob-image";
+import type { Did } from "@/lib/records/identifiers";
 import { isDid } from "@/lib/records/validate";
 import { toSafeUrl } from "@/lib/safe-url";
 
@@ -281,7 +282,7 @@ function getAspectRatio(value: unknown): { width: number; height: number } | und
     : undefined;
 }
 
-function toBlock(value: unknown, ownerDid?: string): Block | null {
+function toBlock(value: unknown, ownerDid?: Did): Block | null {
   const block = toObjectOrNull(value);
   switch (toStringOrNull(block?.$type)) {
     case "pub.leaflet.blocks.text": {
@@ -351,7 +352,7 @@ function toParagraphs(text: string): RichText {
 
 // upstream: lexicon-conventions
 /** A record's long text as the model, or null when it has none. */
-export function toRichText(value: unknown, ownerDid?: string): RichText | null {
+export function toRichText(value: unknown, ownerDid?: Did): RichText | null {
   const direct = toStringOrNull(value);
   const record = toObjectOrNull(value);
   let blocks: RichText = [];

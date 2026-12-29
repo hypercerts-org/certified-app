@@ -11,6 +11,7 @@ import "server-only";
 import { l } from "@atproto/lex";
 import { app, com, org } from "@hypercerts-org/api";
 import { getDidFromUri, getRkeyFromUri } from "@/lib/records/at-uri";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { isEvmAddress } from "@/lib/records/validate";
 import { formatMoney } from "./currencies";
 import type { FeedTarget } from "./feed";
@@ -20,17 +21,17 @@ type ReceiptView = org.hypercerts.funding.getReceipt.ReceiptView;
 
 /** A sender or recipient as a receipt names it. */
 export type ReceiptParty =
-  { kind: "account"; did: string } | { kind: "text"; value: string } | { kind: "anonymous" };
+  { kind: "account"; did: Did } | { kind: "text"; value: string } | { kind: "anonymous" };
 
 export type Receipt = {
-  uri: string;
+  uri: AtUri;
   /** Who wrote the receipt (often the platform). */
-  recorderDid: string;
+  recorderDid: Did;
   from: ReceiptParty;
   to: ReceiptParty;
-  viaDid: string | null;
+  viaDid: Did | null;
   /** What the funding is for: a record's address, or null. */
-  forUri: string | null;
+  forUri: AtUri | null;
   /** "Donation", "Match", "Grant", or null. */
   type: string | null;
   /** The amount as money: "$100.00", "1 USDC"; null when the receipt has none. */

@@ -18,6 +18,7 @@ import "server-only";
 //   persisting the session.
 
 import type { OAuthSession } from "@atproto/oauth-client-node";
+import type { Did } from "@/lib/records/identifiers";
 import { fetchPublicUrl, getPdsUrl } from "@/server/external/identity";
 import { logError } from "@/server/telemetry/log";
 import { countInWindow, getStoreKey, runValkeyCommand } from "@/server/valkey";
@@ -29,8 +30,8 @@ import { createJsonStore } from "./stores";
 const ELEVATED_TTL_SECONDS = 10 * 60;
 
 export type ElevatedScope =
-  | { kind: "personal"; callerDid: string; sessionId: string }
-  | { kind: "group"; callerDid: string; groupDid: string; sessionId: string };
+  | { kind: "personal"; callerDid: Did; sessionId: string }
+  | { kind: "group"; callerDid: Did; groupDid: Did; sessionId: string };
 
 type StoredElevatedSession = {
   accessJwt: string;
@@ -82,7 +83,7 @@ function getScopeKey(scope: ElevatedScope): string {
     : `group:${scope.sessionId}:${scope.callerDid}:${scope.groupDid}`;
 }
 
-function getTargetDid(scope: ElevatedScope): string {
+function getTargetDid(scope: ElevatedScope): Did {
   return scope.kind === "personal" ? scope.callerDid : scope.groupDid;
 }
 
@@ -139,8 +140,8 @@ async function readSessionTokens(
 // The caller limit is checked before raising the shared target counter so one
 // rate-limited admin cannot exhaust a group's shared budget for other admins.
 async function consumeUnlockRateLimit(
-  callerDid: string,
-  targetDid: string,
+  callerDid: Did,
+  targetDid: Did,
 ): Promise<"allowed" | "limited" | "unavailable"> {
   try {
     const callerCount = await countInWindow(`unlock:caller:${callerDid}`, 600);
@@ -368,7 +369,7 @@ export async function callOAuthPds(
 
 /** Calls an unauthenticated XRPC POST endpoint on `did`'s PDS (password reset). */
 export async function callPublicPds(
-  did: string,
+  did: Did,
   nsid: string,
   body: Record<string, unknown>,
 ): Promise<Response> {
@@ -381,7 +382,7 @@ export async function callPublicPds(
  * `resetPassword` targets whichever account owns the emailed reset code).
  * Immediately tears down the probe session on success.
  */
-export async function verifyGroupPassword(groupDid: string, password: string): Promise<boolean> {
+export async function verifyGroupPassword(groupDid: Did, password: string): Promise<boolean> {
   const pdsUrl = await getPdsUrl(groupDid);
   const response = await fetchPublicUrl(`${pdsUrl}/xrpc/com.atproto.server.createSession`, {
     method: "POST",

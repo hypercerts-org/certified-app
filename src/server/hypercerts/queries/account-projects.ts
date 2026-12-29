@@ -6,6 +6,7 @@ import { jsonToLex, l } from "@atproto/lex";
 import { org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { getActorName } from "@/lib/format";
+import type { Did } from "@/lib/records/identifiers";
 import { isAtUri } from "@/lib/records/validate";
 import { callView } from "@/server/external/views-service";
 import { readPages } from "@/server/hypercerts/read-pages";
@@ -22,7 +23,7 @@ import {
 } from "../views";
 import { getPlaceFromRecord, mapBounded, withHandles } from "./client";
 
-export type ProjectOwner = { did: string; name: string; isGroup: boolean };
+export type ProjectOwner = { did: Did; name: string; isGroup: boolean };
 export type ProjectRole = "created" | "funded";
 export type AccountProject = {
   project: ProjectCard;
@@ -85,7 +86,7 @@ async function toCard(row: l.InferOutput<typeof project>) {
   return place ? { ...card, location: place.short, point: place.point } : card;
 }
 
-async function fetchPortfolio(actors: string[]) {
+async function fetchPortfolio(actors: Did[]) {
   const [did] = actors;
   const hasGroups = actors.length > 1;
   const trustedRecorders = TRUSTED_FUNDING_PLATFORMS;
@@ -162,14 +163,14 @@ async function fetchPortfolio(actors: string[]) {
 
 const dependencies = [tags.projects, tags.activities, tags.funding, tags.actor];
 
-async function getPublicPortfolio(actors: string[]) {
+async function getPublicPortfolio(actors: Did[]) {
   "use cache";
   cacheLife("public");
   for (const actor of actors) cacheTag(...dependencies.map((tag) => tag(actor)));
   return fetchPortfolio(actors);
 }
 
-export async function getAccountProjects(did: string, groupDids: string[]) {
+export async function getAccountProjects(did: Did, groupDids: Did[]) {
   const actors = [...new Set([did, ...groupDids])];
   // A larger workspace cannot fit all invalidation tags in a single cache entry.
   return actors.length * dependencies.length > 128

@@ -26,6 +26,7 @@ import { ViewablePicture } from "@/components/ui/picture-viewer";
 import { ProfileTabsSkeleton, RouteTabs } from "@/components/ui/route-tabs";
 import { TileSlot } from "@/components/ui/tile-slot";
 import { getActorHref } from "@/lib/navigation/routes";
+import type { AtUri } from "@/lib/records/identifiers";
 import { type ActivityDetail, getProjectsWith } from "@/server/hypercerts/queries";
 import { type Contributor, getDidFromUri } from "@/server/hypercerts/views";
 import { withAuthorHandle } from "@/server/routing/record-params";
@@ -36,7 +37,7 @@ import { withAuthorHandle } from "@/server/routing/record-params";
  * handles, which take outside lookups (AuthorLink and the Contributors tab add
  * them).
  */
-type LoadingActivity = Promise<{ activity: ActivityDetail; uri: string; base: string }>;
+type LoadingActivity = Promise<{ activity: ActivityDetail; uri: AtUri; base: string }>;
 
 const TABS = [
   { label: "Overview", path: "" },
@@ -62,7 +63,7 @@ export function ActivityTabsSkeleton() {
  * is "Part of": any account can publish a project that names the activity, so
  * another account's goes in a card of its own, by that account's name.
  */
-async function PartOf({ uri }: { uri: string }) {
+async function PartOf({ uri }: { uri: AtUri }) {
   await connection(); // per visit: not in the cached page
   const projects = await getProjectsWith(uri);
   const author = getDidFromUri(uri);

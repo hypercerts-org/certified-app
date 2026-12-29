@@ -7,6 +7,7 @@ import {
   type WorkspaceTabSpec,
 } from "@/components/workspace/workspace-section-head";
 import { formatCount } from "@/lib/format";
+import type { Did } from "@/lib/records/identifiers";
 import { getAccountStats, getLists } from "@/server/hypercerts/queries";
 
 // Workspace → Endorsements: received, given and the endorsement lists, each
@@ -19,7 +20,7 @@ const TABS: readonly WorkspaceTabSpec[] = [
   { label: "Endorsement lists", path: "/lists" },
 ];
 
-async function loadCounts(did: string) {
+async function loadCounts(did: Did) {
   const [[account], { lists }] = await Promise.all([getAccountStats(did), getLists(did)]);
   const {
     endorsementsReceived: receivedCount,

@@ -69,7 +69,7 @@ async function ActivityLogContent({ params }: { params: Promise<{ actor: string 
 
   let rawMembers: Awaited<ReturnType<typeof getGroupMembers>>;
   try {
-    rawMembers = await getGroupMembers(did as l.DidString);
+    rawMembers = await getGroupMembers(did);
   } catch (err) {
     unstable_rethrow(err);
     if (!(err instanceof SessionUnavailableError)) {
@@ -140,7 +140,7 @@ async function ActivityLogContent({ params }: { params: Promise<{ actor: string 
   let loadError = false;
 
   try {
-    const result = await fetchGroupAuditLog(session, did as l.DidString, { limit: 50 });
+    const result = await fetchGroupAuditLog(session, did, { limit: 50 });
     cursor = result.cursor;
     entries = await withActorNames(result.entries);
   } catch (err) {

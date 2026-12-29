@@ -3,6 +3,7 @@ import "server-only";
 
 import { l } from "@atproto/lex";
 import type { FeedEngagement } from "@/lib/records/feed-grouping";
+import type { Did } from "@/lib/records/identifiers";
 import { isAtUri } from "@/lib/records/validate";
 
 // These answers aren't typed here yet, so they are read a field at a time.
@@ -160,7 +161,7 @@ export function readEventRow(raw: unknown, profile?: string) {
   return row;
 }
 
-export function toWirePage(data: Record<string, unknown>, viewerDid: string) {
+export function toWirePage(data: Record<string, unknown>, viewerDid?: Did) {
   return {
     feed: Array.isArray(data.feed) ? data.feed : [],
     actors: Array.isArray(data.actors) ? data.actors : [],
@@ -182,7 +183,7 @@ const engagement = l.object({
   viewerRepost: reaction,
 });
 
-function isReaction(value: string | null, did: string, kind: "like" | "repost") {
+function isReaction(value: string | null, did: Did, kind: "like" | "repost") {
   return (
     value === null ||
     (value.startsWith(`at://${did}/app.certified.feed.${kind}/`) && isAtUri(value))
@@ -190,11 +191,11 @@ function isReaction(value: string | null, did: string, kind: "like" | "repost") 
 }
 
 /** Leave incomplete rows to the existing batched readers. Missing is different from zero. */
-function toEngagementByUri(rows: unknown[], viewerDid: string) {
+function toEngagementByUri(rows: unknown[], viewerDid?: Did) {
   const result = new Map<string, FeedEngagement>();
   for (const raw of rows) {
     const parsed = engagement.safeParse(raw);
-    if (!parsed.success || parsed.value.viewerDid !== viewerDid) continue;
+    if (!viewerDid || !parsed.success || parsed.value.viewerDid !== viewerDid) continue;
     const { uri, likeCount, repostCount, replyCount, viewerLike, viewerRepost } = parsed.value;
     if (
       !isReaction(viewerLike, viewerDid, "like") ||

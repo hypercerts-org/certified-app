@@ -5,6 +5,7 @@
 // and email management. Pass `groupDid` to act on a non-self group (verified live
 // against CGS as admin/owner); omit `groupDid` for the signed-in personal account.
 
+import type { Did } from "@/lib/records/identifiers";
 import { isEmail, isHandle, normalizeHandle } from "@/lib/records/validate";
 import { getElevatedAccountEmail } from "@/server/auth/account-email";
 import { getOAuthSession, getOAuthSessionWithId, SessionUnavailableError } from "@/server/auth/dal";
@@ -34,7 +35,7 @@ import type { ActionFailure, EmailInfoResult, SimpleResult, UnlockActionResult }
 const UNKNOWN_OUTCOME = "We couldn't confirm whether the change succeeded. Reload to check.";
 
 /** Explicit scope resolution: `undefined` → personal; any string (even `""`) → group. */
-const toScopeTarget = (groupDid?: string): ScopeTarget =>
+const toScopeTarget = (groupDid?: Did): ScopeTarget =>
   groupDid === undefined ? { kind: "personal" } : { kind: "group", groupDid };
 
 function parseHandleInput(raw: unknown): string | null {
@@ -49,7 +50,7 @@ function parseEmailInput(raw: unknown): string | null {
   return trimmed !== undefined && isEmail(trimmed) ? trimmed : null;
 }
 
-async function expireHandleTags(did: string, handle: string) {
+async function expireHandleTags(did: Did, handle: string) {
   await waitAndExpire(
     async () => (await resolveHandleFresh(did)) === handle,
     [tags.actor(did), tags.identity(did), tags.handle(handle), tags.explore()],
@@ -103,7 +104,7 @@ export async function updateOwnHandle(rawHandle: string): Promise<SimpleResult> 
 // upstream: cgs-account-management
 /** Updates a non-self group's handle via its unlocked PDS session. */
 export async function updateGroupAccountHandle(
-  groupDid: string,
+  groupDid: Did,
   rawHandle: string,
 ): Promise<SimpleResult> {
   const handle = parseHandleInput(rawHandle);
@@ -134,7 +135,7 @@ export async function updateGroupAccountHandle(
 /** Opens a short-lived elevated PDS password session (personal or group). */
 export async function unlockAccountSession(
   input: { password: string; authFactorToken?: string },
-  groupDid?: string,
+  groupDid?: Did,
 ): Promise<UnlockActionResult> {
   const target = toScopeTarget(groupDid);
   const isGroup = target.kind === "group";
@@ -163,7 +164,7 @@ export async function unlockAccountSession(
 }
 
 /** Closes and revokes the caller's elevated PDS session (personal or group). */
-export async function lockAccountSession(groupDid?: string): Promise<SimpleResult> {
+export async function lockAccountSession(groupDid?: Did): Promise<SimpleResult> {
   if (groupDid === undefined) {
     try {
       const auth = await getOAuthSessionWithId();
@@ -192,7 +193,7 @@ export async function lockAccountSession(groupDid?: string): Promise<SimpleResul
 
 /** Whether the caller already has an unlocked elevated session for `groupDid`. */
 export async function getGroupAccountStatus(
-  groupDid: string,
+  groupDid: Did,
 ): Promise<{ ok: true; unlocked: boolean } | ActionFailure> {
   return runWithScope(
     { kind: "group", groupDid },
@@ -203,7 +204,7 @@ export async function getGroupAccountStatus(
 }
 
 /** Reads the group account's sign-in email via the unlocked group session. */
-export async function getGroupAccountEmail(groupDid: string): Promise<EmailInfoResult> {
+export async function getGroupAccountEmail(groupDid: Did): Promise<EmailInfoResult> {
   return runWithScope(
     { kind: "group", groupDid },
     "getGroupAccountEmail",
@@ -226,7 +227,7 @@ export async function getGroupAccountEmail(groupDid: string): Promise<EmailInfoR
 
 /** Requests an email update on the PDS (sends confirmation code if required). */
 export async function requestEmailUpdate(
-  groupDid?: string,
+  groupDid?: Did,
 ): Promise<{ ok: true; tokenRequired: boolean } | ActionFailure> {
   const target = toScopeTarget(groupDid);
   return runWithScope(
@@ -250,7 +251,7 @@ export async function requestEmailUpdate(
 /** Saves a new email address via the unlocked PDS session. */
 export async function updateAccountEmail(
   input: { email: string; token?: string },
-  groupDid?: string,
+  groupDid?: Did,
 ): Promise<SimpleResult> {
   const email = parseEmailInput(input?.email);
   if (!email) return { ok: false, message: "Enter a valid email address." };
@@ -275,7 +276,7 @@ export async function updateAccountEmail(
 }
 
 /** Sends a confirmation code to the account's current email address. */
-export async function requestEmailConfirmation(groupDid?: string): Promise<SimpleResult> {
+export async function requestEmailConfirmation(groupDid?: Did): Promise<SimpleResult> {
   const target = toScopeTarget(groupDid);
   return runWithScope(
     target,
@@ -298,7 +299,7 @@ export async function requestEmailConfirmation(groupDid?: string): Promise<Simpl
 /** Confirms the account's email address with the emailed code. */
 export async function confirmAccountEmail(
   input: { email: string; token: string },
-  groupDid?: string,
+  groupDid?: Did,
 ): Promise<SimpleResult> {
   const email = parseEmailInput(input?.email);
   const token = parseInput(text, input?.token)?.trim() ?? "";
@@ -332,7 +333,7 @@ export async function confirmAccountEmail(
 /** Sends a password reset code via the account's PDS. */
 export async function requestPasswordReset(
   rawEmail: string,
-  groupDid?: string,
+  groupDid?: Did,
 ): Promise<SimpleResult> {
   const email = parseEmailInput(rawEmail);
   if (!email) return { ok: false, message: "Enter a valid email address." };
@@ -365,7 +366,7 @@ export async function requestPasswordReset(
  */
 export async function confirmPasswordReset(
   input: { token: string; password: string },
-  groupDid?: string,
+  groupDid?: Did,
 ): Promise<SimpleResult> {
   const token = parseInput(text, input?.token)?.trim() ?? "";
   const password = parseInput(text, input?.password) ?? "";

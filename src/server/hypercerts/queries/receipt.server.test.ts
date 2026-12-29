@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Did } from "@/lib/records/identifiers";
+import type { ActorCard } from "@/server/hypercerts/views";
 import { MAEARTH_DID } from "../views";
 
 const mocks = vi.hoisted(() => ({
@@ -22,17 +24,17 @@ vi.mock("./client", () => ({
 
 import { getReceipt } from "./receipt";
 
-const RECIPIENT = "did:plc:recipient111111111111111";
-const DONOR = "did:plc:donor111111111111111111111";
-const ATTACKER = "did:plc:attacker1111111111111111";
+const RECIPIENT = "did:plc:recipient111111111111111" as const;
+const DONOR = "did:plc:donor111111111111111111111" as const;
+const ATTACKER = "did:plc:attacker1111111111111111" as const;
 
 const receiptView = (
-  did: string,
+  did: Did,
   rkey: string,
   record: Record<string, unknown>,
   cid = "bafyreicid1",
 ) => ({
-  uri: `at://${did}/org.hypercerts.funding.receipt/${rkey}`,
+  uri: `at://${did}/org.hypercerts.funding.receipt/${rkey}` as const,
   cid,
   did,
   author: { did },
@@ -60,7 +62,7 @@ describe("getReceipt", () => {
   });
 
   it("hydrates a platform-recorded receipt with parties, target, rail, net amount, and via without counterparty lookups", async () => {
-    const projectUri = `at://${RECIPIENT}/org.hypercerts.collection/p1`;
+    const projectUri = `at://${RECIPIENT}/org.hypercerts.collection/p1` as const;
     const txHash = `0x${"cd".repeat(32)}`;
     const donorCard = {
       did: DONOR,
@@ -99,7 +101,7 @@ describe("getReceipt", () => {
       },
     });
     mocks.getActorCardsByDid.mockResolvedValueOnce(
-      new Map([
+      new Map<string, ActorCard>([
         [DONOR, donorCard],
         [RECIPIENT, recipientCard],
       ]),

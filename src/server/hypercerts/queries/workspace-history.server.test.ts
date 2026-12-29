@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { queryKeys } from "@/lib/query-keys";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { tags } from "@/server/hypercerts/cache";
 
 const mocks = vi.hoisted(() => ({
@@ -27,21 +28,21 @@ vi.mock("@/server/telemetry/log", () => ({
 
 import { getCombinedWorkspaceHistory, getWorkspaceHistory } from "./workspace-history";
 
-const VIEWER = "did:plc:viewer111111111111111111";
-const AUTHOR = "did:plc:author222222222222222222";
-const SUBJECT = "did:plc:subject33333333333333333";
+const VIEWER = "did:plc:viewer111111111111111111" as const;
+const AUTHOR = "did:plc:author222222222222222222" as const;
+const SUBJECT = "did:plc:subject33333333333333333" as const;
 
 const IMG_CID = "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku";
 
-const CERT_URI = `at://${AUTHOR}/org.hypercerts.claim.activity/act1`;
-const UPDATE_URI = `at://${AUTHOR}/org.hypercerts.context.attachment/upd1`;
-const ENDORSEMENT_URI = `at://${AUTHOR}/app.certified.badge.award/aw1`;
+const CERT_URI = `at://${AUTHOR}/org.hypercerts.claim.activity/act1` as const;
+const UPDATE_URI = `at://${AUTHOR}/org.hypercerts.context.attachment/upd1` as const;
+const ENDORSEMENT_URI = `at://${AUTHOR}/app.certified.badge.award/aw1` as const;
 
 const SORT_AT = "2026-12-01T10:00:00Z";
 
-const accountRef = (did: string) => ({ $type: "org.hypercerts.view.defs#accountRef", did });
+const accountRef = (did: Did) => ({ $type: "org.hypercerts.view.defs#accountRef", did });
 
-const recordRef = (uri: string, cid?: string) => ({
+const recordRef = (uri: AtUri, cid?: string) => ({
   $type: "org.hypercerts.view.defs#recordRef",
   uri,
   ...(cid ? { cid } : {}),
@@ -87,13 +88,13 @@ describe("workspace history through Views", () => {
     // 22 groups + viewer = 23 actors × 6 tags = 138 > 128 cache-tag budget.
     await getCombinedWorkspaceHistory(
       VIEWER,
-      Array.from({ length: 22 }, (_, i) => `did:web:g${i}.test`),
+      Array.from({ length: 22 }, (_, i): Did => `did:web:g${i}.test`),
     );
     expect(mocks.cacheLife).not.toHaveBeenCalled();
   });
 
   it("uses the badge definition owner's icon when an authorized issuer awards it", async () => {
-    const badge = `at://${VIEWER}/app.certified.badge.definition/one`;
+    const badge = `at://${VIEWER}/app.certified.badge.definition/one` as const;
     vi.stubGlobal("fetch", async () =>
       Response.json({
         feed: [
@@ -217,7 +218,7 @@ describe("workspace history through Views", () => {
 
   it("isolates the groups tab after a membership change even when no page has a cursor", async () => {
     vi.stubGlobal("fetch", async () => Response.json({ feed: [] }));
-    const key = async (groups: string[]) => {
+    const key = async (groups: Did[]) => {
       const { scopeKey } = await getCombinedWorkspaceHistory(VIEWER, groups);
       return queryKeys.workspaceHistory(VIEWER, "groups", scopeKey);
     };
@@ -227,7 +228,7 @@ describe("workspace history through Views", () => {
   });
 
   it("sends every membership in one call, even at the CGS limit", async () => {
-    const groups = Array.from({ length: 1000 }, (_, i) => `did:web:org${i}.test`);
+    const groups = Array.from({ length: 1000 }, (_, i): Did => `did:web:org${i}.test`);
     const fetchMock = vi.fn(async (_: unknown, init: RequestInit) => {
       expect(JSON.parse(String(init.body))).toMatchObject({
         params: { actors: [VIEWER, ...groups.sort()] },

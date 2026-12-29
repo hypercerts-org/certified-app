@@ -1,3 +1,4 @@
+import { buildMalformed } from "@test/malformed";
 import { describe, expect, it, vi } from "vitest";
 import { getActor, getActorCardsByDid, getUnlisted } from "./actors";
 import { buildActorView } from "./test-views";
@@ -85,7 +86,7 @@ describe("actor queries", () => {
   });
 
   it("drops malformed DIDs before calling getActors", async () => {
-    const validDid = "did:plc:valid1111111111111111111";
+    const validDid = "did:plc:valid1111111111111111111" as const;
     const requests: URL[] = [];
     vi.stubGlobal("fetch", async (url: URL) => {
       requests.push(url);
@@ -94,14 +95,17 @@ describe("actor queries", () => {
       });
     });
 
-    const cards = await getActorCardsByDid([validDid, "did:plc:bad:", "not-a-did", ""], false);
+    const cards = await getActorCardsByDid(
+      [validDid, "did:plc:bad:", buildMalformed("not-a-did"), buildMalformed("")],
+      false,
+    );
     expect(requests).toHaveLength(1);
     expect(requests[0]?.searchParams.getAll("actors")).toEqual([validDid]);
     expect(cards.get(validDid)?.displayName).toBe("Valid");
   });
 
   it("soft-fails and logs an error when a getActors batch throws", async () => {
-    const validDid = "did:plc:valid1111111111111111111";
+    const validDid = "did:plc:valid1111111111111111111" as const;
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubGlobal("fetch", async () =>
       Response.json({ error: "InternalServerError" }, { status: 500 }),
@@ -113,7 +117,11 @@ describe("actor queries", () => {
   });
 
   it("identifies organizations that asked not to be listed", async () => {
-    const [hidden, listed, person] = ["did:plc:hidden", "did:plc:listed", "did:plc:person"];
+    const [hidden, listed, person] = [
+      "did:plc:hidden",
+      "did:plc:listed",
+      "did:plc:person",
+    ] as const;
     vi.stubGlobal("fetch", async (url: URL) => {
       expect(url.searchParams.getAll("actors")).toEqual([hidden, listed, person]);
       return Response.json({

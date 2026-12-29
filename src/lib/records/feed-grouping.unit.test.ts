@@ -1,8 +1,9 @@
 import { FIXED_NOW_ISO } from "@test/clock";
 import { describe, expect, it } from "vitest";
+import type { Did } from "@/lib/records/identifiers";
 import { groupNetworkFeed, type NetworkFeedEntry } from "./feed-grouping";
 
-const actor = (did: string, name: string) => ({
+const actor = (did: Did, name: string) => ({
   did,
   handle: `${name.toLowerCase()}.certified.one`,
   displayName: name,

@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/search/route";
+import type { AtUri, Did } from "@/lib/records/identifiers";
+import { isAtUri, isDid } from "@/lib/records/validate";
 import {
   getExplorePage,
   getExplorePreview,
@@ -22,7 +24,7 @@ describe("explore queries", () => {
     const limits: number[] = [];
     const matches = names.map((name, i) => ({
       name,
-      did: `did:plc:account${i}`,
+      did: `did:plc:account${i}` as const,
       createdAt: `2026-01-0${6 - i}T00:00:00Z`,
     }));
     const actors = matches.map(({ name, did, createdAt }) =>
@@ -151,7 +153,7 @@ describe("explore queries", () => {
   });
 
   it("leaves test accounts and their projects out of public Explore while keeping pickers working", async () => {
-    const dids = [TEST_ACCOUNT, "did:plc:real"];
+    const dids: Did[] = [TEST_ACCOUNT, "did:plc:real"];
     vi.stubGlobal("fetch", async (url: URL) => {
       if (url.pathname.endsWith(".listCollections")) {
         return Response.json({
@@ -183,7 +185,7 @@ describe("explore queries", () => {
   });
 
   it("tops up pages when filtered test accounts leave a page short", async () => {
-    const pages: Record<string, { dids: string[]; cursor?: string }> = {
+    const pages: Record<string, { dids: Did[]; cursor?: string }> = {
       "3": { dids: [TEST_ACCOUNT, TEST_ACCOUNT, "did:plc:a"], cursor: "a" },
       "a,2": { dids: ["did:plc:b", TEST_ACCOUNT], cursor: "b" },
       "b,1": { dids: ["did:plc:c"], cursor: "c" },
@@ -236,9 +238,9 @@ describe("explore queries", () => {
   });
 
   it("leaves unlisted organizations and their projects out of Featured without shortening pages", async () => {
-    const [hidden, first, second] = ["did:plc:hidden", "did:plc:first", "did:plc:second"];
-    const projectOf = (did: string) => `at://${did}/org.hypercerts.collection/project`;
-    const awardTo = (did: string) => {
+    const [hidden, first, second] = ["did:plc:hidden", "did:plc:first", "did:plc:second"] as const;
+    const projectOf = (did: Did): AtUri => `at://${did}/org.hypercerts.collection/project`;
+    const awardTo = (did: Did) => {
       const award = buildBadgeAwardView(
         `at://did:plc:funder/app.certified.badge.award/${did.slice(8)}`,
         {
@@ -255,21 +257,25 @@ describe("explore queries", () => {
       }
       if (url.pathname.endsWith(".listCollections")) {
         return Response.json({
-          collections: url.searchParams.getAll("uris").map((uri, i) =>
-            buildCollectionView(
-              uri,
-              { createdAt: `2026-01-0${9 - i}T00:00:00Z` },
-              {
-                organization: { visibility: uri === projectOf(hidden) ? "unlisted" : "public" },
-              },
+          collections: url.searchParams
+            .getAll("uris")
+            .filter(isAtUri)
+            .map((uri, i) =>
+              buildCollectionView(
+                uri,
+                { createdAt: `2026-01-0${9 - i}T00:00:00Z` },
+                {
+                  organization: { visibility: uri === projectOf(hidden) ? "unlisted" : "public" },
+                },
+              ),
             ),
-          ),
         });
       }
       if (url.pathname.endsWith(".getActors")) {
         return Response.json({
           actors: url.searchParams
             .getAll("actors")
+            .filter(isDid)
             .map((did) => buildActorView(did, { profile: {} })),
         });
       }

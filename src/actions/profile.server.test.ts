@@ -5,7 +5,9 @@ import {
   WriteOutcomeUnknownError,
   WriteRejectedError,
 } from "@hypercerts-org/sdk";
+import { buildMalformed } from "@test/malformed";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AtUri } from "@/lib/records/identifiers";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
@@ -66,8 +68,8 @@ vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
 
 import { type OrganizationPatch, saveOrganizationFields, saveProfileFields } from "./profile";
 
-const USER = "did:plc:user11111111111111111111";
-const GROUP = "did:plc:group22222222222222222222";
+const USER = "did:plc:user11111111111111111111" as const;
+const GROUP = "did:plc:group22222222222222222222" as const;
 const FAKE_SESSION = { did: USER } as unknown as OAuthSession;
 /** Stockholm as a record holds it, latitude first. */
 const STOCKHOLM_RECORD = { name: "Stockholm", location: { string: "59.33, 18.07" } };
@@ -207,7 +209,7 @@ describe("saveOrganizationFields", () => {
       { urls: [{ url: "javascript:void(0)", label: "Bad" }] },
       { visibility: "hidden" as "public" },
       { legalName: 5 as unknown as string },
-      { removeLocationUri: "not-a-uri" },
+      { removeLocationUri: buildMalformed("not-a-uri") },
     ];
     for (const patch of patches) {
       expect(await saveOrganizationFields({ repo: USER, expectedCid: null, patch })).toMatchObject({
@@ -351,7 +353,7 @@ describe("saveOrganizationFields", () => {
   it("rejects edits when more than 20 foreign additionalLocations remain, while allowing <=20", async () => {
     const twentyOneForeign = Array.from(
       { length: 21 },
-      (_, i) => `at://did:plc:foreign1111111111111111/app.certified.location/loc${i}`,
+      (_, i): AtUri => `at://did:plc:foreign1111111111111111/app.certified.location/loc${i}`,
     );
     mocks.readOrganizationDetails.mockResolvedValueOnce({
       exists: true,
@@ -398,7 +400,7 @@ describe("saveOrganizationFields", () => {
   it("allows shrinking an over-cap 52-item own-repo location list while blocking additions", async () => {
     const fiftyTwoOwn = Array.from(
       { length: 52 },
-      (_, i) => `at://${USER}/app.certified.location/loc${i}`,
+      (_, i): AtUri => `at://${USER}/app.certified.location/loc${i}`,
     );
     mocks.readOrganizationDetails
       .mockResolvedValueOnce({ exists: true, cid: "bafyorg", additionalLocationUris: fiftyTwoOwn })
@@ -440,7 +442,7 @@ describe("saveOrganizationFields", () => {
   });
 
   it("adds a new place after the stored ones, and expires the account's places", async () => {
-    const stored = `at://${USER}/app.certified.location/loc1`;
+    const stored = `at://${USER}/app.certified.location/loc1` as const;
     mocks.readOrganizationDetails.mockResolvedValue({
       exists: true,
       cid: "bafyorg",
@@ -468,7 +470,7 @@ describe("saveOrganizationFields", () => {
   });
 
   it("asks for another place when the saved one picked is gone", async () => {
-    const gone = `at://${USER}/app.certified.location/gone`;
+    const gone = `at://${USER}/app.certified.location/gone` as const;
     mocks.updateOrganization.mockRejectedValueOnce(
       new RecordResolutionError("not found", { target: gone, reason: "not_found" }),
     );

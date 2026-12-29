@@ -7,10 +7,11 @@ import { Activity } from "@/components/icons";
 import { Empty } from "@/components/ui/empty";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { useCursorPages } from "@/hooks/use-cursor-pages";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import type { ActivityCard, Page } from "@/server/hypercerts/views";
 import { ActivityPost } from "./cards";
 
-function getActivityPageUrl(projectUri: string, cursor: string) {
+function getActivityPageUrl(projectUri: AtUri, cursor: string) {
   return `/api/activities?${new URLSearchParams({ cursor, project: projectUri })}`;
 }
 
@@ -23,9 +24,9 @@ export function ActivityList({
   ownerDid,
 }: {
   initial: Page<ActivityCard>;
-  projectUri: string;
+  projectUri: AtUri;
   /** Whose page this is: its own activities don't name their author. */
-  ownerDid?: string;
+  ownerDid?: Did;
 }) {
   const nextPageUrl = useCallback(
     (cursor: string) => getActivityPageUrl(projectUri, cursor),

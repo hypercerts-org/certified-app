@@ -1,9 +1,12 @@
 // A published record's actions on its page: Like, Share, Add to list, Copy
 // Permanent ID for every visitor, plus Edit and Delete for whoever may change
 // it (the account itself, or an organization's admins and owners).
+
 import { unstable_rethrow } from "next/navigation";
 import { RecordMenu } from "@/components/records/record-menu";
 import { getWorkspaceHref } from "@/lib/navigation/routes";
+import { getDidFromUri } from "@/lib/records/at-uri";
+import type { AtUri } from "@/lib/records/identifiers";
 import type { ListKind } from "@/lib/records/lists";
 import { NO_REACTIONS } from "@/lib/records/reactions";
 import { getActingAs } from "@/server/auth/acting-as";
@@ -36,12 +39,13 @@ export function RecordActionsFallback({
   title,
   showRepost = true,
 }: {
-  uri: string;
+  uri: AtUri;
   path: string;
   title: string;
   showRepost?: boolean;
 }) {
-  const [, , did, nsid, rkey] = uri.split("/");
+  const did = getDidFromUri(uri);
+  const [, , , nsid, rkey] = uri.split("/");
   const kind = KINDS[nsid];
   if (!kind || !did || !rkey) return null;
   return (
@@ -65,12 +69,13 @@ export async function RecordActions({
   title,
   showRepost = true,
 }: {
-  uri: string;
+  uri: AtUri;
   path: string;
   title: string;
   showRepost?: boolean;
 }) {
-  const [, , did, nsid, rkey] = uri.split("/");
+  const did = getDidFromUri(uri);
+  const [, , , nsid, rkey] = uri.split("/");
   const kind = KINDS[nsid];
   if (!kind || !did || !rkey) return null;
   const actorPromise = getActingAs();

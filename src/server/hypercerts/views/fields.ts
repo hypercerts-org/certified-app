@@ -5,6 +5,7 @@ import "server-only";
 
 import { app, com, org, pub } from "@hypercerts-org/api";
 import { getBlobCid, getBlobImageUrl, type ImageSize } from "@/lib/images/blob-image";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { signImageProxyUrl } from "@/server/external/image-proxy";
 
 export type Page<T> = {
@@ -68,7 +69,7 @@ export function getPlainText(description: Description): string | null {
   return paragraphs.join("\n\n") || null;
 }
 
-export function getImageUrl(did: string, image: RecordImage, size: ImageSize): string | null {
+export function getImageUrl(did: Did, image: RecordImage, size: ImageSize): string | null {
   if (!image) return null;
   // External https URLs go through the signed image proxy so visitors never
   // contact third-party hosts directly; allowlisted CDN URLs pass through.
@@ -84,7 +85,7 @@ export function getImageUrl(did: string, image: RecordImage, size: ImageSize): s
 }
 
 /** An avatar or row thumbnail: the 128px square. */
-export function getAvatarUrl(did: string, avatar: RecordImage): string | null {
+export function getAvatarUrl(did: Did, avatar: RecordImage): string | null {
   return getImageUrl(did, avatar, "thumbnail");
 }
 
@@ -92,7 +93,9 @@ export function getAvatarUrl(did: string, avatar: RecordImage): string | null {
  * A badge award's subject is an account (`{ did }`) or a record
  * (`{ uri, cid }`). Returns the DID or AT-URI, or null for anything else.
  */
-export function getAwardSubject(subject: app.certified.badge.award.Main["subject"]): string | null {
+export function getAwardSubject(
+  subject: app.certified.badge.award.Main["subject"],
+): Did | AtUri | null {
   if (app.certified.defs.did.$isTypeOf(subject)) return subject.did;
   return com.atproto.repo.strongRef.$isTypeOf(subject) ? subject.uri : null;
 }

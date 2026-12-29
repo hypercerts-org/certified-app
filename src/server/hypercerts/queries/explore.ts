@@ -3,6 +3,7 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { getItemUris } from "@/lib/records/lists";
 import { isDid, isHandle } from "@/lib/records/validate";
 import { readPages } from "@/server/hypercerts/read-pages";
@@ -22,9 +23,7 @@ import {
 } from "../views";
 import { fetchActor, getActorCards } from "./actors";
 import {
-  type AtUri,
   api,
-  type Did,
   fetchCollectionsByUris,
   getRequestOptions,
   withHandles,
@@ -146,7 +145,7 @@ export async function getExploreAccounts(
   const cleanedQuery = options.query?.trim().replace(/^@/, "");
   const hasOrganizationRecord =
     options.type === "all" ? undefined : options.type === "organizations";
-  const visible = (did: string) => options.withTestAccounts || !isTestAccount(did);
+  const visible = (did: Did) => options.withTestAccounts || !isTestAccount(did);
   if (cleanedQuery && (isDid(cleanedQuery) || isHandle(cleanedQuery)) && !options.cursor) {
     const actor = await fetchActor(cleanedQuery);
     if (actor) {
@@ -223,14 +222,14 @@ const FEATURED_BADGE =
 const FEATURED_PAGES = 5;
 
 /** The projects the featured badge was awarded to (not rejected), each once. */
-async function getFeaturedProjectUris(): Promise<string[]> {
+async function getFeaturedProjectUris(): Promise<AtUri[]> {
   const awards = await readPages(
     async (cursor) => {
       const page = await api.call(
         app.certified.badge.listBadgeAwards,
         {
-          badgeUris: [FEATURED_BADGE as AtUri],
-          authors: [getDidFromUri(FEATURED_BADGE) as Did],
+          badgeUris: [FEATURED_BADGE],
+          authors: [getDidFromUri(FEATURED_BADGE)],
           responses: ["accepted", "unanswered"],
           limit: 100,
           cursor,
@@ -241,15 +240,16 @@ async function getFeaturedProjectUris(): Promise<string[]> {
     },
     { pages: FEATURED_PAGES, onLimit: "throw" },
   );
-  const uris = new Set<string>();
+  const uris = new Set<AtUri>();
   for (const award of awards) {
     const subject = getAwardSubject(award.record.subject);
-    if (subject && getCollectionFromUri(subject) === "org.hypercerts.collection") uris.add(subject);
+    if (!subject || isDid(subject)) continue;
+    if (getCollectionFromUri(subject) === "org.hypercerts.collection") uris.add(subject);
   }
   return [...uris];
 }
 
-const sortUrisByCreated = <T extends { uri: string; createdAt?: string }>(views: T[]) =>
+const sortUrisByCreated = <T extends { uri: AtUri; createdAt?: string }>(views: T[]) =>
   [...views]
     .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
     .map((view) => view.uri);
@@ -260,7 +260,7 @@ const sortUrisByCreated = <T extends { uri: string; createdAt?: string }>(views:
  * An unlisted organization's are left out.
  */
 async function getFeaturedProjects(): Promise<
-  { uri: string; createdAt: string; activityUris: string[] }[]
+  { uri: AtUri; createdAt: string; activityUris: AtUri[] }[]
 > {
   "use cache";
   cacheLife("hours");
@@ -277,20 +277,6 @@ async function getFeaturedProjects(): Promise<
   }));
 }
 
-/**
- * The featured records of one kind, by URI (accounts by DID), each once and
- * newest first: projects by their own createdAt, accounts by their newest
- * featured project.
- */
-async function getFeaturedUris(kind: FeaturedKind): Promise<string[]> {
-  "use cache";
-  cacheLife("hours");
-  cacheTag(tags.badge(FEATURED_BADGE), tags.featured());
-  const projects = await getFeaturedProjects();
-  const newestProjects = sortUrisByCreated(projects);
-  return kind === "projects" ? newestProjects : [...new Set(newestProjects.map(getDidFromUri))];
-}
-
 /** A page of Featured, from `offset` (its cursor), newest or oldest first. */
 export async function getExploreFeatured<K extends FeaturedKind>(
   kind: K,
@@ -301,25 +287,27 @@ export async function getExploreFeatured<K extends FeaturedKind>(
   "use cache";
   cacheLife("public");
   cacheTag(tags.explore());
-  const listed = await getFeaturedUris(kind);
-  const all = sort === "oldest" ? [...listed].reverse() : listed;
-  const uris = all.slice(offset, offset + limit);
-  const cursor = offset + limit < all.length ? String(offset + limit) : null;
-  if (uris.length === 0) return { items: [] as ExploreItem<K>[], cursor: null };
-  const now = Date.now();
-  const inOrder = <T extends { uri: string }>(items: T[]) => {
-    const byUri = new Map(items.map((item) => [item.uri, item]));
-    return uris.flatMap((uri) => byUri.get(uri) ?? []);
-  };
+  const newest = sortUrisByCreated(await getFeaturedProjects());
+  const getSlice = <T>(listed: T[]) => ({
+    slice: (sort === "oldest" ? listed.toReversed() : listed).slice(offset, offset + limit),
+    cursor: offset + limit < listed.length ? String(offset + limit) : null,
+  });
 
   if (kind === "accounts") {
-    const cards = await getActorCards(uris);
+    // By their newest featured project, each once.
+    const { slice, cursor } = getSlice([...new Set(newest.map(getDidFromUri))]);
+    const cards = await getActorCards(slice);
     const items = cards.map((card) => ({ ...card, age: null }));
     return { items: items as ExploreItem<K>[], cursor };
   }
-  const collections = await fetchCollectionsByUris(uris);
+  const { slice, cursor } = getSlice(newest);
+  const now = Date.now();
+  const byUri = new Map((await fetchCollectionsByUris(slice)).map((view) => [view.uri, view]));
   const items = await withHandlesIn(
-    inOrder(collections.map((collection) => toExploreProject(collection, now))),
+    slice.flatMap((uri) => {
+      const view = byUri.get(uri);
+      return view ? toExploreProject(view, now) : [];
+    }),
     "author",
   );
   return { items: items as ExploreItem<K>[], cursor };

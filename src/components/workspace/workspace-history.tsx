@@ -30,6 +30,7 @@ import { IntentLink } from "@/components/ui/intent-link";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { useCursorPages } from "@/hooks/use-cursor-pages";
 import { getWorkspaceHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import type {
   WorkspaceHistoryItem,
   WorkspaceHistoryKind,
@@ -119,7 +120,7 @@ export function WorkspaceHistory({
   includeGroups = false,
   scope,
 }: {
-  did: string;
+  did: Did;
   initial: Page<WorkspaceHistoryItem>;
   includeGroups?: boolean;
   scope?: WorkspaceScope;

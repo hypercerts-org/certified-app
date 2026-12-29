@@ -3,6 +3,7 @@
 
 import "server-only";
 
+import type { AtUri } from "@/lib/records/identifiers";
 import { decodeOrNull, isRkey } from "@/lib/records/validate";
 import {
   getActivityRecord,
@@ -31,7 +32,7 @@ async function resolveOwner({ actor, rkey }: RecordSegments) {
 export async function getProjectByRoute(segments: RecordSegments) {
   const owner = await resolveOwner(segments);
   if (!owner) return null;
-  const uri = `at://${owner.did}/org.hypercerts.collection/${segments.rkey}`;
+  const uri: AtUri = `at://${owner.did}/org.hypercerts.collection/${segments.rkey}`;
   const project = await getProjectRecord(uri);
   return project ? { project, uri, base: `/${owner.id}/project/${segments.rkey}` } : null;
 }
@@ -39,7 +40,7 @@ export async function getProjectByRoute(segments: RecordSegments) {
 export async function getActivityByRoute(segments: RecordSegments) {
   const owner = await resolveOwner(segments);
   if (!owner) return null;
-  const uri = `at://${owner.did}/org.hypercerts.claim.activity/${segments.rkey}`;
+  const uri: AtUri = `at://${owner.did}/org.hypercerts.claim.activity/${segments.rkey}`;
   const activity = await getActivityRecord(uri);
   return activity ? { activity, uri, base: `/${owner.id}/activity/${segments.rkey}` } : null;
 }
@@ -55,7 +56,7 @@ export async function getBadgeByRoute(segments: RecordSegments) {
 export async function getReceiptByRoute(segments: RecordSegments) {
   const owner = await resolveOwner(segments);
   if (!owner) return null;
-  const uri = `at://${owner.did}/org.hypercerts.funding.receipt/${segments.rkey}`;
+  const uri: AtUri = `at://${owner.did}/org.hypercerts.funding.receipt/${segments.rkey}`;
   const receipt = await getReceipt(uri);
   return receipt ? { receipt, uri, base: `/${owner.id}/receipt/${segments.rkey}` } : null;
 }

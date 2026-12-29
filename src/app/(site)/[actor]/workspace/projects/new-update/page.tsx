@@ -9,12 +9,13 @@ import { UpdateForm } from "@/components/records/update-form";
 import { PageHeader } from "@/components/ui/page-title";
 import { getWorkspaceDid } from "@/components/workspace/workspace-access";
 import { getSubjectHref, getWorkspaceHref } from "@/lib/navigation/routes";
+import type { AtUri } from "@/lib/records/identifiers";
 import { isAtUri } from "@/lib/records/validate";
 import { getActivityRecord, getProjectRecord } from "@/server/hypercerts/queries";
 
 export const metadata: Metadata = { title: "Post an update", robots: { index: false } };
 
-async function getSubjectTitle(subjectUri: string): Promise<string | null> {
+async function getSubjectTitle(subjectUri: AtUri): Promise<string | null> {
   const [, , , collection] = subjectUri.split("/");
   if (collection === "org.hypercerts.collection") {
     return (await getProjectRecord(subjectUri))?.title ?? null;

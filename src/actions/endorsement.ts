@@ -12,6 +12,7 @@ import { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app } from "@hypercerts-org/lexicon";
 import { type AwardBadgeInput, awardBadge, deleteBadgeAward } from "@hypercerts-org/sdk/badge";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { isAtUri } from "@/lib/records/validate";
 import {
   getIndexedEndorsement,
@@ -89,7 +90,7 @@ const MESSAGES: Record<Action, Record<ActionFailure, string>> = {
 };
 
 /** The record key of a badge award URI belonging to `actor`, or null. */
-function getAwardRkey(uri: string, actor: string): string | null {
+function getAwardRkey(uri: AtUri, actor: Did): string | null {
   if (
     !isAtUri(uri) ||
     getDidFromUri(uri) !== actor ||
@@ -105,7 +106,7 @@ async function createEndorsement(
   actor: l.DidString,
   target: l.DidString,
   note: string | undefined,
-  waitUntilIndexed: (uri: string) => Promise<boolean>,
+  waitUntilIndexed: (uri: AtUri) => Promise<boolean>,
 ): Promise<EndorseResult> {
   const repository = await getReadRepository(session, actor);
   const definitionUri = await findEndorsementDefinition(repository);
@@ -132,7 +133,7 @@ async function createEndorsement(
  * already shows a plain endorsement (made in another tab, say), returns that
  * one rather than writing a duplicate.
  */
-export async function endorse(input: { repo: string; subject: string }): Promise<EndorseResult> {
+export async function endorse(input: { repo: Did; subject: Did }): Promise<EndorseResult> {
   const checked = parseInput(WRITER_INPUT, input);
   if (!checked) return buildFailure("invalid", MESSAGES.endorse);
   const { repo: actor, subject: target } = checked;
@@ -172,9 +173,9 @@ export async function endorse(input: { repo: string; subject: string }): Promise
  * the index shows. Safe to repeat.
  */
 export async function unendorse(input: {
-  repo: string;
-  subject: string;
-  uris: string[];
+  repo: Did;
+  subject: Did;
+  uris: AtUri[];
 }): Promise<UnendorseResult> {
   const checked = parseInput(WRITER_INPUT, input);
   if (!checked) return buildFailure("invalid", MESSAGES.unendorse);
@@ -215,7 +216,7 @@ export async function unendorse(input: {
     const context = await getSdkContext(session);
     const writeOptions = getWriteOptions(session, actor);
     // One at a time: each is its own write, and a failure stops the rest.
-    const definitions: (string | null)[] = [];
+    const definitions: (AtUri | null)[] = [];
     for (const uri of removed) {
       const rkey = getAwardRkey(uri, actor);
       if (!rkey) return buildFailure("invalid", MESSAGES.unendorse);
@@ -248,7 +249,7 @@ export async function unendorse(input: {
  * `repo`'s canonical "Endorsement" definition.
  */
 export async function endorseFromWorkspace(
-  repo: string,
+  repo: Did,
   input: { target: string; note?: string },
 ): Promise<EndorseResult> {
   const checked = parseInput(WORKSPACE_ENDORSE_INPUT, { repo, input });
@@ -282,12 +283,8 @@ export async function endorseFromWorkspace(
       return buildInvalidFailure("This account is already endorsed.");
     }
 
-    return await createEndorsement(
-      session,
-      checked.repo,
-      target as l.DidString,
-      note || undefined,
-      (uri) => isBadgeAwardIndexed(uri),
+    return await createEndorsement(session, checked.repo, target, note || undefined, (uri) =>
+      isBadgeAwardIndexed(uri),
     );
   } catch (err) {
     return buildFailure(getWriteFailure(err, "endorse"), MESSAGES.endorse, asOrganization);
@@ -296,8 +293,8 @@ export async function endorseFromWorkspace(
 
 /** Revokes a specific endorsement award from `repo`'s Workspace → Endorsements → Given tab. */
 export async function revokeEndorsement(
-  repo: string,
-  input: { awardUri: string; subjectDid: string },
+  repo: Did,
+  input: { awardUri: AtUri; subjectDid: Did },
 ): Promise<UnendorseResult> {
   const checked = parseInput(REVOKE_INPUT, { repo, input });
   if (!checked) return buildFailure("invalid", MESSAGES.unendorse);

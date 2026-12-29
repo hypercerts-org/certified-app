@@ -6,6 +6,7 @@ import "server-only";
 import type { Metadata, ResolvingMetadata } from "next";
 import { getActorName } from "@/lib/format";
 import { getActorSegment } from "@/lib/navigation/routes";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import type {
   ActivityCard,
   ActorCard,
@@ -30,9 +31,7 @@ export function getMetadataBaseUrl(env: NodeJS.ProcessEnv = process.env): URL {
   return new URL(SITE_URL);
 }
 
-/**
- * Default social sharing image (1200×630): the static `src/app/opengraph-image.png`.
- */
+/** Default social sharing image (1200×630): the static `src/app/opengraph-image.png`. */
 export const DEFAULT_OG_IMAGE = {
   url: "/opengraph-image.png",
   width: 1200,
@@ -273,7 +272,7 @@ export function buildProfileJsonLd(actor: ActorDetail): Record<string, unknown> 
  * address at its DID and `#account`. A handle can change; the DID doesn't.
  * Its `url` is the profile's canonical address, at the handle.
  */
-const getAccountEntityId = (did: string) => `${toAbsoluteUrl(`/${getActorSegment(did)}`)}#account`;
+const getAccountEntityId = (did: Did) => `${toAbsoluteUrl(`/${getActorSegment(did)}`)}#account`;
 
 /** The account that published a record, as the record's author. */
 function buildAccountEntity(
@@ -291,7 +290,7 @@ function buildAccountEntity(
 
 /** A record's breadcrumbs: Explore, then its author's (or issuer's) profile, then the record. */
 function buildRecordBreadcrumbs(
-  owner: { did: string; handle: string | null; displayName: string },
+  owner: { did: Did; handle: string | null; displayName: string },
   title: string,
   canonicalPath: string,
 ) {
@@ -376,7 +375,7 @@ export function buildBadgeJsonLd(badge: BadgeDetail, canonicalPath: string) {
 /** Public funding receipt structured data (`CreativeWork` + `BreadcrumbList`). */
 export function buildReceiptJsonLd(
   r: {
-    uri: string;
+    uri: AtUri;
     title: string;
     description: string;
     recorder: Parameters<typeof buildAccountEntity>[0];

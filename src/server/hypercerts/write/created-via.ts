@@ -8,6 +8,7 @@
 import "server-only";
 
 import { type Signer, signerFromKeypair } from "@hypercerts-org/sdk/signature";
+import type { Did } from "@/lib/records/identifiers";
 import { logError } from "@/server/telemetry/log";
 
 const CREATED_VIA_KEY_FRAGMENT = "created-via";
@@ -23,7 +24,7 @@ function isLoopbackHost(hostname: string): boolean {
 export type CreatedViaSigner =
   | {
       status: "ready";
-      did: string;
+      did: Did;
       /** Full verification method reference: `<did>#created-via`. */
       keyId: string;
       publicKeyMultibase: string;
@@ -68,7 +69,7 @@ export async function createSignerFromEnv(env: CreatedViaEnv): Promise<CreatedVi
   if (url.hostname.toLowerCase().endsWith(".vercel.app")) {
     return { status: "disabled", reason: "PUBLIC_URL is a *.vercel.app host" };
   }
-  const did = `did:web:${url.host.replaceAll(":", "%3A")}`;
+  const did: Did = `did:web:${url.host.replaceAll(":", "%3A")}`;
   if (configuredDid !== did) {
     return { status: "disabled", reason: "CREATED_VIA_DID does not match PUBLIC_URL" };
   }

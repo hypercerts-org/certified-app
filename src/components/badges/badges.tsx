@@ -14,6 +14,7 @@ import { IntentLink } from "@/components/ui/intent-link";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/ui/route-tabs";
 import { formatCount } from "@/lib/format";
 import { getActorHref, getBadgeHref } from "@/lib/navigation/routes";
+import type { AtUri } from "@/lib/records/identifiers";
 import { stripTrailingSlashes } from "@/lib/safe-url";
 import {
   getAccountStats,
@@ -55,7 +56,7 @@ function Issuer({ badge }: { badge: BadgeCard }) {
 }
 
 /** Badges awarded to a record (a project or activity). */
-export async function RecordBadgeList({ uri }: { uri: string }) {
+export async function RecordBadgeList({ uri }: { uri: AtUri }) {
   // The tab shows only with badges; an old link can still land here.
   return <BadgeList badges={await getRecordBadges(uri)} empty="No badges yet" />;
 }

@@ -23,6 +23,7 @@ import {
   getShortDescriptionProblem,
   projectFieldLimits,
 } from "@/lib/forms/project-rules";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import type { SavedPlace } from "@/server/hypercerts/queries";
 
 const titleLimit = projectFieldLimits.title.maxGraphemes;
@@ -48,7 +49,7 @@ const LABELS: Record<string, string> = {
 
 /** An existing project to edit: its record, the version read, and its values. */
 export type StoredProject = {
-  uri: string;
+  uri: AtUri;
   cid: string;
   initial: ProjectDraft;
   /** The description is in another app's format, kept as stored. */
@@ -68,7 +69,7 @@ export function ProjectForm({
   cancelHref,
   project,
 }: {
-  repo: string;
+  repo: Did;
   /** The account's published places, to pick again. */
   places: SavedPlace[];
   cancelHref: string;

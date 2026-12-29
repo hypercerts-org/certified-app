@@ -22,6 +22,8 @@ import { IntentLink } from "@/components/ui/intent-link";
 import { getActorName } from "@/lib/format";
 import { getActorHref } from "@/lib/navigation/routes";
 import { queryKeys } from "@/lib/query-keys";
+import type { Did } from "@/lib/records/identifiers";
+import { isDid } from "@/lib/records/validate";
 import type { OwnershipTransferStatus } from "@/server/groups/cgs";
 import type { GroupMemberRow } from "./settings-access";
 import { SettingsAction, SettingsGroup, SettingsRow } from "./settings-frame";
@@ -57,10 +59,10 @@ export function GroupOwnershipSection({
   members,
   initialTransfer,
 }: {
-  groupDid: string;
+  groupDid: Did;
   groupName: string;
   groupHandle: string | null;
-  callerDid: string;
+  callerDid: Did;
   isOwner: boolean;
   members: GroupMemberRow[];
   initialTransfer: OwnershipTransferStatus | null;
@@ -68,7 +70,7 @@ export function GroupOwnershipSection({
   const router = useRouter();
   const queryClient = useQueryClient();
   const [transfer, setTransfer] = useState<OwnershipTransferStatus | null>(initialTransfer);
-  const [targetDid, setTargetDid] = useState("");
+  const [targetDid, setTargetDid] = useState<Did | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<"propose" | "accept" | null>(null);
@@ -76,7 +78,7 @@ export function GroupOwnershipSection({
   const isRecipient =
     !isOwner && Boolean(transfer?.pending && transfer.proposedOwner === callerDid);
   const eligibleTargets = members.filter((m) => m.role !== "owner" && m.actor.did !== callerDid);
-  const memberByDid = (did: string) => members.find((m) => m.actor.did === did);
+  const memberByDid = (did: Did) => members.find((m) => m.actor.did === did);
   const targetMember = targetDid ? memberByDid(targetDid) : undefined;
   const proposedMember = transfer?.proposedOwner ? memberByDid(transfer.proposedOwner) : undefined;
 
@@ -96,13 +98,13 @@ export function GroupOwnershipSection({
     else setError(result.message);
   };
 
-  const propose = () =>
+  const propose = (targetDid: Did) =>
     run(
       () => proposeGroupOwnershipTransfer(groupDid, targetDid),
       "Couldn't confirm whether the transfer was proposed. Reload to check.",
       (result) => {
         setTransfer(result.transfer);
-        setTargetDid("");
+        setTargetDid(null);
         toast("Ownership transfer proposed");
         router.refresh();
       },
@@ -201,8 +203,10 @@ export function GroupOwnershipSection({
                   {(field) => (
                     <Select
                       {...field}
-                      value={targetDid}
-                      onChange={(e) => setTargetDid(e.currentTarget.value)}
+                      value={targetDid ?? ""}
+                      onChange={({ currentTarget: { value } }) =>
+                        setTargetDid(isDid(value) ? value : null)
+                      }
                       disabled={busy}
                     >
                       <option value="">Select a member…</option>
@@ -242,7 +246,7 @@ export function GroupOwnershipSection({
         confirmLabel="Propose transfer"
         confirmVariant="primary"
         loading={busy}
-        onConfirm={() => void propose()}
+        onConfirm={() => targetDid && void propose(targetDid)}
       >
         <Text>
           Propose{" "}
@@ -287,7 +291,7 @@ export function GroupAuditLogSection({
   initialCursor,
   hideHeading = false,
 }: {
-  groupDid: string;
+  groupDid: Did;
   initialEntries: AuditEntryView[];
   initialCursor?: string;
   hideHeading?: boolean;
@@ -394,7 +398,7 @@ export function GroupStatusSection({
   groupHandle,
   isSelfOwned,
 }: {
-  groupDid: string;
+  groupDid: Did;
   groupName: string;
   groupHandle: string | null;
   isSelfOwned: boolean;

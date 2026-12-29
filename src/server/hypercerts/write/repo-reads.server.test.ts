@@ -1,6 +1,8 @@
 import { type LexMap, parseCid } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
+import { buildMalformed } from "@test/malformed";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 
 const mocks = vi.hoisted(() => ({
   getPdsUrl: vi.fn(),
@@ -28,18 +30,18 @@ import {
   readUpdateDraft,
 } from "./repo-reads";
 
-const USER = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
-const ORG = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
+const USER = "did:plc:ewvi7nxzyoun6zhxrhs64oiz" as const;
+const ORG = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa" as const;
 const VALID_CID = "bafkreie4co62vc6zxwzeiwrlzpupc6f3iaprdvz3q3zcszb6rugrpvgxzu";
 
 function repoFrom(
   records: Record<string, { cid: string; value: LexMap }>,
-  pages: { records: { uri: string; cid: string; value: LexMap }[]; cursor?: string }[] = [],
-  did = USER,
+  pages: { records: { uri: AtUri; cid: string; value: LexMap }[]; cursor?: string }[] = [],
+  did: Did = USER,
 ): ReadRepository {
   let page = 0;
   return {
-    did: did as ReadRepository["did"],
+    did,
     getRecord: async (collection, rkey) => records[`${collection}/${rkey}`] ?? null,
     listRecords: async () => pages[page++] ?? { records: [] },
   };
@@ -51,7 +53,7 @@ beforeEach(() => {
 });
 
 describe("readAwardedBadgeUri", () => {
-  const BADGE = `at://${ORG}/app.certified.badge.definition/b1`;
+  const BADGE = `at://${ORG}/app.certified.badge.definition/b1` as const;
 
   it("reads the badge an award points to", async () => {
     const repo = repoFrom({
@@ -77,12 +79,8 @@ describe("readAwardedBadgeUri", () => {
 });
 
 describe("findEndorsementDefinition", () => {
-  const defRecord = (
-    rkey: string,
-    overrides: Record<string, unknown> = {},
-    did: string = USER,
-  ) => ({
-    uri: `at://${did}/app.certified.badge.definition/${rkey}`,
+  const defRecord = (rkey: string, overrides: Record<string, unknown> = {}, did: Did = USER) => ({
+    uri: `at://${did}/app.certified.badge.definition/${rkey}` as const,
     cid: `bafy${rkey}`,
     value: {
       $type: "app.certified.badge.definition",
@@ -207,13 +205,13 @@ describe("getReadRepository", () => {
 
 describe("readPublicRecord", () => {
   it("rejects malformed AT-URIs and non-DID authorities without querying any PDS", async () => {
-    expect(await readPublicRecord("not-an-at-uri")).toBeNull();
+    expect(await readPublicRecord(buildMalformed("not-an-at-uri"))).toBeNull();
     expect(await readPublicRecord("at://not-a-did/app.certified.actor.profile/self")).toBeNull();
     expect(mocks.getPdsUrl).not.toHaveBeenCalled();
   });
 
   it("reads a public record from the authority's PDS via fetchPublicUrl", async () => {
-    const uri = `at://${ORG}/org.hypercerts.collection/list1`;
+    const uri = `at://${ORG}/org.hypercerts.collection/list1` as const;
     mocks.getPdsUrl.mockResolvedValue("https://pds.example");
     mocks.fetchPublicUrl.mockResolvedValue(
       Response.json({
@@ -234,7 +232,7 @@ describe("readPublicRecord", () => {
 
   // The graph keeps "no list" for hours, so an outage must not silently read as absent for strict callers.
   it("throws on PDS failure for strict callers and returns null while logging otherwise", async () => {
-    const uri = `at://${ORG}/org.hypercerts.collection/list`;
+    const uri = `at://${ORG}/org.hypercerts.collection/list` as const;
     await expect(readPublicRecord(uri, { strict: true })).rejects.toThrow("PDS down");
     expect(mocks.logError).not.toHaveBeenCalled();
 

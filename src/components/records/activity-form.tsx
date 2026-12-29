@@ -29,6 +29,7 @@ import {
 } from "@/lib/forms/form-rules";
 import { getImageProblem } from "@/lib/forms/image-choice";
 import { getLocationProblem } from "@/lib/forms/location-choice";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import type { SavedPlace } from "@/server/hypercerts/queries";
 import type { Kept } from "@/server/hypercerts/write/record-drafts";
 
@@ -36,7 +37,7 @@ const summaryLimit = activityFieldLimits.shortDescription.maxGraphemes;
 
 /** An existing activity to edit: its record, the version read, and its values. */
 export type StoredActivity = {
-  uri: string;
+  uri: AtUri;
   cid: string;
   initial: ActivityDraft;
   /** What the form can't show, kept as stored. */
@@ -72,7 +73,7 @@ export function ActivityForm({
   cancelHref,
   activity,
 }: {
-  repo: string;
+  repo: Did;
   self: string;
   selfName: string | null;
   /** The account's published places, to pick again. */

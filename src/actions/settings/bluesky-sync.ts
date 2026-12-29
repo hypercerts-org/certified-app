@@ -5,6 +5,7 @@
 
 import { Client, currentDatetimeString, l, XrpcResponseError } from "@atproto/lex";
 import { followAccount } from "@hypercerts-org/sdk/social";
+import type { Did } from "@/lib/records/identifiers";
 import { isDid } from "@/lib/records/validate";
 import { getOAuthSession, SessionUnavailableError } from "@/server/auth/dal";
 import { consumeRateLimit } from "@/server/http/rate-limit";
@@ -32,7 +33,7 @@ const SESSION_ENDED = "Your session has ended. Sign in again.";
 /** A list of accounts to sync: entries that aren't DIDs are skipped, not refused. */
 const SUBJECT_LIST = l.array(l.unknown());
 
-function getSubjectDid(value: Record<string, unknown>): string | null {
+function getSubjectDid(value: Record<string, unknown>): Did | null {
   const subject = value.subject;
   if (typeof subject === "string" && isDid(subject)) return subject;
   if (subject && typeof subject === "object") {
@@ -46,8 +47,8 @@ async function readFollowSubjects(
   repo: ReadRepository,
   collection: l.NsidString,
   signal: AbortSignal,
-): Promise<{ subjects: Set<string>; truncated: boolean }> {
-  const subjects = new Set<string>();
+): Promise<{ subjects: Set<Did>; truncated: boolean }> {
+  const subjects = new Set<Did>();
   try {
     const { more: truncated } = await readPages(
       async (cursor) => {
@@ -85,7 +86,7 @@ async function readFollowSubjects(
  * its Bluesky follows (`app.bsky.graph.follow`) directly from its PDS.
  */
 export async function compareSocialGraph(
-  repoDid: string,
+  repoDid: Did,
 ): Promise<({ ok: true } & SocialGraphComparison) | ActionFailure> {
   const repoAccount = parseInput(validDid, repoDid);
   if (!repoAccount) return { ok: false, message: "Invalid account." };
@@ -122,8 +123,8 @@ export async function compareSocialGraph(
     ]);
 
     let inBothCount = 0;
-    const onlyCertifiedDids: string[] = [];
-    const onlyBlueskyDids: string[] = [];
+    const onlyCertifiedDids: Did[] = [];
+    const onlyBlueskyDids: Did[] = [];
     for (const did of certified.subjects) {
       if (bluesky.subjects.has(did)) inBothCount++;
       else onlyCertifiedDids.push(did);
@@ -139,7 +140,7 @@ export async function compareSocialGraph(
       allCandidateDids.length > 0
         ? await getActorCardsByDid(allCandidateDids)
         : new Map<string, ActorCard>();
-    const toCard = (did: string): ActorCard =>
+    const toCard = (did: Did): ActorCard =>
       cardsByDid.get(did) ?? {
         did,
         handle: null,
@@ -173,15 +174,15 @@ export async function compareSocialGraph(
  * small batches, then calls `revalidateBlueskySync` once at the end.
  */
 export async function importBlueskyFollows(
-  repoDid: string,
-  subjectDids: string[],
+  repoDid: Did,
+  subjectDids: Did[],
 ): Promise<SocialGraphSyncBatchResult | ActionFailure> {
   const repoAccount = parseInput(validDid, repoDid);
   if (!repoAccount || !parseInput(SUBJECT_LIST, subjectDids)) {
     return { ok: false, message: "Invalid sync request." };
   }
   const uniqueDids = [...new Set(subjectDids)]
-    .filter((did): did is string => typeof did === "string" && isDid(did) && did !== repoAccount)
+    .filter((did) => typeof did === "string" && isDid(did) && did !== repoAccount)
     .slice(0, MAX_SYNC_BATCH);
   if (uniqueDids.length === 0) {
     return { ok: true, imported: 0, failed: 0, unknown: 0, errors: [] };
@@ -202,7 +203,7 @@ export async function importBlueskyFollows(
     const writeOptions = getWriteOptions(session, repoAccount);
     let imported = 0;
     let unknownCount = 0;
-    const errors: { subjectDid: string; message: string; unknown?: boolean }[] = [];
+    const errors: { subjectDid: Did; message: string; unknown?: boolean }[] = [];
 
     for (const subjectDid of uniqueDids) {
       try {
@@ -241,10 +242,7 @@ export async function importBlueskyFollows(
  * Ends an import: waits for its last follow in the index, then expires the
  * follows and feeds it changed (of the first hundred accounts).
  */
-export async function revalidateBlueskySync(
-  repoDid: string,
-  importedDids: string[],
-): Promise<void> {
+export async function revalidateBlueskySync(repoDid: Did, importedDids: Did[]): Promise<void> {
   const repoAccount = parseInput(validDid, repoDid);
   if (!repoAccount || !parseInput(SUBJECT_LIST, importedDids)) return;
   const access = await authorizeWrite(repoAccount, "member", { rateLimited: false });
@@ -264,7 +262,7 @@ export async function revalidateBlueskySync(
  * (`app.bsky.graph.follow`). Personal accounts only.
  */
 export async function exportCertifiedFollowsToBluesky(
-  subjectDids: string[],
+  subjectDids: Did[],
 ): Promise<SocialGraphSyncBatchResult | ActionFailure> {
   if (!parseInput(SUBJECT_LIST, subjectDids)) {
     return { ok: false, message: "Invalid sync request." };
@@ -274,7 +272,7 @@ export async function exportCertifiedFollowsToBluesky(
     if (!session) return { ok: false, message: SESSION_ENDED };
 
     const uniqueDids = [...new Set(subjectDids)]
-      .filter((did): did is string => typeof did === "string" && isDid(did) && did !== session.did)
+      .filter((did) => typeof did === "string" && isDid(did) && did !== session.did)
       .slice(0, MAX_SYNC_BATCH);
     if (uniqueDids.length === 0) {
       return { ok: true, imported: 0, failed: 0, unknown: 0, errors: [] };
@@ -283,13 +281,13 @@ export async function exportCertifiedFollowsToBluesky(
     const client = new Client(session);
     let imported = 0;
     let unknownCount = 0;
-    const errors: { subjectDid: string; message: string; unknown?: boolean }[] = [];
+    const errors: { subjectDid: Did; message: string; unknown?: boolean }[] = [];
 
     for (const subjectDid of uniqueDids) {
       try {
         await client.createRecord({
           $type: "app.bsky.graph.follow" as l.NsidString,
-          subject: subjectDid as l.DidString,
+          subject: subjectDid,
           createdAt: currentDatetimeString(),
         });
         imported++;

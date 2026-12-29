@@ -7,6 +7,7 @@
 
 import { l } from "@atproto/lex";
 import { like, repost, unlike, unrepost } from "@hypercerts-org/sdk/social";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { isReactionKind, type ReactionKind } from "@/lib/records/reactions";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedActorReaction } from "@/server/hypercerts/queries";
@@ -23,7 +24,7 @@ import {
 import { trackServerEvent } from "@/server/telemetry/analytics";
 
 type Step = "add" | "remove";
-export type AddReactionResult = { ok: true; uri: string; indexed: boolean } | ActionFailed;
+export type AddReactionResult = { ok: true; uri: AtUri; indexed: boolean } | ActionFailed;
 export type RemoveReactionResult = { ok: true; uri: null; indexed: boolean } | ActionFailed;
 
 const REACTION_INPUT = l.object({ repo: did, subject: atUri });
@@ -65,7 +66,7 @@ const MESSAGES: Record<ReactionKind, Record<Step, Record<ActionFailure, string>>
 };
 
 /** The cache tags a `kind` reaction by `repo` on `subject` changes. */
-function getReactionTags(kind: ReactionKind, repo: string, subject: string) {
+function getReactionTags(kind: ReactionKind, repo: Did, subject: AtUri) {
   return kind === "like"
     ? [tags.likes(subject), tags.actorLikes(repo)]
     : [tags.reposts(subject), tags.actorReposts(repo)];
@@ -77,8 +78,8 @@ function getReactionTags(kind: ReactionKind, repo: string, subject: string) {
  */
 export async function addReaction(input: {
   kind: ReactionKind;
-  repo: string;
-  subject: string;
+  repo: Did;
+  subject: AtUri;
 }): Promise<AddReactionResult> {
   const kind = isReactionKind(input?.kind) ? input.kind : null;
   if (!kind) return buildFailure("invalid", MESSAGES.like.add);
@@ -124,9 +125,9 @@ export async function addReaction(input: {
  */
 export async function removeReaction(input: {
   kind: ReactionKind;
-  repo: string;
-  subject: string;
-  uris: string[];
+  repo: Did;
+  subject: AtUri;
+  uris: AtUri[];
 }): Promise<RemoveReactionResult> {
   const kind = isReactionKind(input?.kind) ? input.kind : null;
   if (!kind) return buildFailure("invalid", MESSAGES.like.remove);

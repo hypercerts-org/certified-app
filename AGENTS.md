@@ -166,6 +166,7 @@ The type checker should catch a mistake before anyone runs the code, so every va
 - **Never `any`.** The lint also stops code that uses or returns one it got from a library, such as `JSON.parse`: check the value first, with a schema.
 - **`unknown` is for a value nobody has checked yet:** a caught error, or what a type guard or a `parse…` function is given. Check it once, where it comes in, and pass on the type.
 - **No casts (`as X`, `x!`).** They make a wrong type compile. Ask for the type you need instead (`did: Did`, not `did: string`), or check the value. `as const` and `satisfies` are fine, as they check rather than trust.
+- **An account's ID is a `Did` and a record's address an `AtUri`** (`@/lib/records/identifiers`), never `string`. Text from outside becomes one through `isDid`, `isAtUri` or an input schema, once. `string` is right for what someone is still typing.
 - **Check with a schema, not by hand:** `l.object` from `@atproto/lex`, or the lexicon's own (`contributorIdentity.$matches(value)`), not `typeof (value as { identity?: unknown }).identity`.
 - **`null` is "none", `undefined` is "not given".** In an edit, `null` clears a field and `undefined` leaves it as stored.
 

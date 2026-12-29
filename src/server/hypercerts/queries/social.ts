@@ -3,6 +3,8 @@ import "server-only";
 
 import { app } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import type { AtUri, Did } from "@/lib/records/identifiers";
+import { isDid } from "@/lib/records/validate";
 import { readPages } from "@/server/hypercerts/read-pages";
 import { tags } from "../cache";
 import {
@@ -22,15 +24,7 @@ import {
   toProjectCard,
 } from "../views";
 import { getActorCardsByDid } from "./actors";
-import {
-  type AtUri,
-  api,
-  type Did,
-  getRequestOptions,
-  isCollectionView,
-  PEOPLE_PAGE,
-  withHandlesIn,
-} from "./client";
+import { api, getRequestOptions, isCollectionView, PEOPLE_PAGE, withHandlesIn } from "./client";
 
 // upstream: api-badge-award-filters
 /**
@@ -38,16 +32,13 @@ import {
  * `actor` gave `subject` in the index. Never cached: the write action asks it
  * before creating or revoking, and waits on it after.
  */
-export async function getIndexedEndorsements(
-  actor: string,
-  subject: string,
-): Promise<EndorsementRef[]> {
+export async function getIndexedEndorsements(actor: Did, subject: Did): Promise<EndorsementRef[]> {
   return readPages(
     async (cursor) => {
       const page = await api.call(
         app.certified.badge.listBadgeAwards,
         {
-          authors: [actor as Did],
+          authors: [actor],
           subjects: [subject],
           badgeTypes: [ENDORSEMENT_BADGE_TYPE],
           limit: 100,
@@ -71,17 +62,14 @@ export async function getIndexedEndorsements(
  * cached: the write action asks it whether the index has caught up.
  */
 export async function getIndexedEndorsement(
-  actor: string,
-  subject: string,
+  actor: Did,
+  subject: Did,
 ): Promise<EndorsementRef | null> {
   return (await getIndexedEndorsements(actor, subject))[0] ?? null;
 }
 
 /** {@link getIndexedEndorsement}, cached with the actor's endorsements. */
-export async function getEndorsement(
-  actor: string,
-  subject: string,
-): Promise<EndorsementRef | null> {
+export async function getEndorsement(actor: Did, subject: Did): Promise<EndorsementRef | null> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.endorsements(actor));
@@ -93,17 +81,17 @@ export async function getEndorsement(
  * duplicates), or null. Never cached: the write overlay asks it whether the
  * index has caught up with a follow or an unfollow.
  */
-export async function getIndexedFollow(actor: string, subject: string): Promise<FollowRef | null> {
+export async function getIndexedFollow(actor: Did, subject: Did): Promise<FollowRef | null> {
   const { follow } = await api.call(
     app.certified.graph.getFollow,
-    { actor: actor as Did, subject: subject as Did },
+    { actor, subject },
     getRequestOptions(),
   );
   return follow ? { uri: follow.uri, cid: follow.cid } : null;
 }
 
 /** {@link getIndexedFollow}, cached with the actor's follows. */
-export async function getFollow(actor: string, subject: string): Promise<FollowRef | null> {
+export async function getFollow(actor: Did, subject: Did): Promise<FollowRef | null> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.follows(actor));
@@ -114,20 +102,17 @@ export async function getFollow(actor: string, subject: string): Promise<FollowR
  * The index's follow of record `entity` (a project) by `actor`, or null.
  * Never cached, like {@link getIndexedFollow}.
  */
-export async function getIndexedEntityFollow(
-  actor: string,
-  entity: string,
-): Promise<FollowRef | null> {
+export async function getIndexedEntityFollow(actor: Did, entity: AtUri): Promise<FollowRef | null> {
   const { follow } = await api.call(
     app.certified.graph.getEntityFollow,
-    { actor: actor as Did, entity: entity as AtUri },
+    { actor, entity },
     getRequestOptions(),
   );
   return follow ? { uri: follow.uri, cid: follow.cid } : null;
 }
 
 /** {@link getIndexedEntityFollow}, cached with the actor's follows. */
-export async function getEntityFollow(actor: string, entity: string): Promise<FollowRef | null> {
+export async function getEntityFollow(actor: Did, entity: AtUri): Promise<FollowRef | null> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.follows(actor));
@@ -158,7 +143,7 @@ function toProjectFollowRow(
  * newest first, with handles resolved for its authors.
  */
 export async function getFollowedProjects(
-  did: string,
+  did: Did,
   cursor?: string,
 ): Promise<Page<ProjectFollowRow>> {
   "use cache";
@@ -167,7 +152,7 @@ export async function getFollowedProjects(
 
   const page = await api.call(
     app.certified.graph.listEntityFollowing,
-    { actor: did as Did, collectionTypes: ["project"], limit: FOLLOWS_PAGE, cursor },
+    { actor: did, collectionTypes: ["project"], limit: FOLLOWS_PAGE, cursor },
     getRequestOptions(),
   );
   const rows = page.entities.flatMap((item) => toProjectFollowRow(item) ?? []);
@@ -178,14 +163,14 @@ export async function getFollowedProjects(
 }
 
 /** How many accounts follow a project, without fetching or resolving follower cards. */
-export async function getProjectFollowerCount(uri: string): Promise<number> {
+export async function getProjectFollowerCount(uri: AtUri): Promise<number> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.project(uri));
 
   const { totalCount } = await api.call(
     app.certified.graph.listEntityFollowers,
-    { entity: uri as AtUri, limit: 1 },
+    { entity: uri, limit: 1 },
     getRequestOptions(),
   );
   return totalCount;
@@ -196,7 +181,7 @@ export async function getProjectFollowerCount(uri: string): Promise<number> {
  * newest first (one page of FOLLOWS_PAGE), and how many do in all.
  */
 export async function getProjectFollowers(
-  uri: string,
+  uri: AtUri,
   cursor?: string,
 ): Promise<Page<PersonRow> & { total: number }> {
   "use cache";
@@ -209,7 +194,7 @@ export async function getProjectFollowers(
     cursor: nextCursor,
   } = await api.call(
     app.certified.graph.listEntityFollowers,
-    { entity: uri as AtUri, limit: FOLLOWS_PAGE, cursor },
+    { entity: uri, limit: FOLLOWS_PAGE, cursor },
     getRequestOptions(),
   );
   return {
@@ -231,7 +216,7 @@ export type PeoplePage = { rows: PersonRow[]; more: boolean };
  * workspace, where they can be shown again), which marks them `hidden`.
  */
 export async function getEndorsements(
-  did: string,
+  did: Did,
   direction: "received" | "given",
   withHidden = false,
 ): Promise<PeoplePage> {
@@ -244,7 +229,7 @@ export async function getEndorsements(
 
 /** The same, received endorsers without handles: for the header, which links none of them. */
 async function getEndorsementPage(
-  did: string,
+  did: Did,
   direction: "received" | "given",
   withHidden: boolean,
 ): Promise<PeoplePage> {
@@ -263,7 +248,7 @@ async function getEndorsementPage(
             : ["accepted", "unanswered"],
           limit: PEOPLE_PAGE,
         }
-      : { authors: [did as Did], badgeTypes: ["endorsement"], limit: PEOPLE_PAGE },
+      : { authors: [did], badgeTypes: ["endorsement"], limit: PEOPLE_PAGE },
     getRequestOptions(),
   );
   const permitted = badgeAwards.filter((award) =>
@@ -275,7 +260,8 @@ async function getEndorsementPage(
           ...new Set(
             permitted
               .map((award) => getAwardSubject(award.record.subject))
-              .filter((subject): subject is string => Boolean(subject?.startsWith("did:"))),
+              .filter((subject) => subject !== null)
+              .filter(isDid),
           ),
         ])
       : null;
@@ -301,9 +287,7 @@ async function getEndorsementPage(
  * The distinct accounts that endorsed `did`, most recent first, from its
  * latest endorsements: for the header's "Endorsed by" line.
  */
-export async function getEndorsers(
-  did: string,
-): Promise<{ endorsers: ActorCard[]; more: boolean }> {
+export async function getEndorsers(did: Did): Promise<{ endorsers: ActorCard[]; more: boolean }> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.endorsements(did));
@@ -318,7 +302,7 @@ export async function getEndorsers(
 
 /** Who follows `did` ("followers") or whom it follows ("following"), newest first, one page of FOLLOWS_PAGE. */
 export async function getFollows(
-  did: string,
+  did: Did,
   direction: "followers" | "following",
   cursor?: string,
 ): Promise<Page<PersonRow>> {
@@ -326,7 +310,7 @@ export async function getFollows(
   cacheLife("public");
   cacheTag(tags.follows(did));
 
-  const params = { actor: did as Did, limit: FOLLOWS_PAGE, cursor };
+  const params = { actor: did, limit: FOLLOWS_PAGE, cursor };
   const { views, nextCursor } =
     direction === "followers"
       ? await api

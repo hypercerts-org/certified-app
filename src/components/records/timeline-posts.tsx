@@ -44,6 +44,8 @@ import { formatToken } from "@/lib/format";
 import { getBadgeHref } from "@/lib/navigation/routes";
 import type { EventPage } from "@/lib/query-keys";
 import { getDidFromUri, getRkeyFromUri } from "@/lib/records/at-uri";
+import type { AtUri } from "@/lib/records/identifiers";
+import { isAtUri } from "@/lib/records/validate";
 import type { TimelineItem, TimelineOn } from "@/server/hypercerts/queries";
 import type { ActorCard } from "@/server/hypercerts/views";
 
@@ -108,7 +110,7 @@ function TimelinePost({
   owner: ActorCard;
   href: string;
   noun: TimelineNoun;
-  recordUri: string;
+  recordUri: AtUri;
 }): ReactNode {
   const provenance = getPostProvenance(item);
   switch (item.kind) {
@@ -288,7 +290,7 @@ function TimelinePost({
   }
 }
 
-function getTimelineLikeSubject(item: TimelineItem): string | null {
+function getTimelineLikeSubject(item: TimelineItem): AtUri | null {
   switch (item.kind) {
     case "activity":
       return item.activity.uri;
@@ -301,7 +303,7 @@ function getTimelineLikeSubject(item: TimelineItem): string | null {
     case "measurement":
       return item.measurement.uri;
     case "gifts":
-      return item.row.count === 1 && item.row.key.startsWith("at://") ? item.row.key : null;
+      return item.row.count === 1 && isAtUri(item.row.key) ? item.row.key : null;
     default:
       return null;
   }
@@ -320,7 +322,7 @@ export function TimelinePosts({
   initial: EventPage<TimelineItem>;
   canPostUpdate: boolean;
   revision: string;
-  uri: string;
+  uri: AtUri;
   owner: ActorCard;
   href: string;
   noun: TimelineNoun;
@@ -366,7 +368,7 @@ export function TimelinePosts({
       ? [item.activity.uri]
       : item.kind === "update"
         ? [item.update.uri]
-        : item.kind === "gifts" && item.row.count === 1 && item.row.key.startsWith("at://")
+        : item.kind === "gifts" && item.row.count === 1 && isAtUri(item.row.key)
           ? [item.row.key]
           : [],
   );

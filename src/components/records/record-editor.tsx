@@ -4,11 +4,13 @@
 // and a message when the record can't be read. The page renders the form
 // from the repository's own copy, not the index's: an edit must start from
 // the current version.
+
 import type { l } from "@atproto/lex";
 import { Text } from "@hypercerts-org/ui-react";
 import { unstable_rethrow } from "next/navigation";
 import type { ReactNode } from "react";
 import { SignInAgain } from "@/components/accounts/sign-out-form";
+import type { Did } from "@/lib/records/identifiers";
 import { readOAuthSession, SessionUnavailableError } from "@/server/auth/dal";
 import { getEditableRepository, type ReadRepository } from "@/server/hypercerts/write/repo-reads";
 import { logError } from "@/server/telemetry/log";
@@ -24,7 +26,7 @@ export async function RecordEditor({
   what,
   children,
 }: {
-  did: string;
+  did: Did;
   here: string;
   what: string;
   children: (repository: ReadRepository) => Promise<ReactNode>;
@@ -38,7 +40,7 @@ export async function RecordEditor({
         </SignInAgain>
       );
     }
-    const repository = await getEditableRepository(session, did as l.DidString);
+    const repository = await getEditableRepository(session, did);
     if (!repository) {
       return (
         <Text>

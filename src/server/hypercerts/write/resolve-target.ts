@@ -5,6 +5,7 @@
 // list item adding, and group member management.
 import "server-only";
 
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { isAtUri, isDid, isHandle, isRkey } from "@/lib/records/validate";
 import { getDid } from "@/server/external/identity";
 
@@ -32,9 +33,9 @@ const RESERVED_SEGMENTS = new Set([
 ]);
 
 export type ParsedTarget =
-  | { kind: "did"; did: string }
+  | { kind: "did"; did: Did }
   | { kind: "handle"; handle: string }
-  | { kind: "uri"; uri: string }
+  | { kind: "uri"; uri: AtUri }
   | {
       kind: "record-path";
       actor: string;
@@ -96,7 +97,7 @@ export function parseTarget(raw: string): ParsedTarget | null {
 }
 
 /** Resolves a handle, DID, or Certified profile URL to a DID; null when unresolved or a record. */
-export async function resolveAccountDid(raw: string): Promise<string | null> {
+export async function resolveAccountDid(raw: string): Promise<Did | null> {
   const parsed = parseTarget(raw);
   if (!parsed) return null;
   if (parsed.kind === "did") return parsed.did;
@@ -110,7 +111,7 @@ export async function resolveAccountDid(raw: string): Promise<string | null> {
  */
 export async function resolveAwardSubject(
   raw: string,
-): Promise<{ did: string } | { uri: string } | null> {
+): Promise<{ did: Did } | { uri: AtUri } | null> {
   const parsed = parseTarget(raw);
   if (!parsed) return null;
   if (parsed.kind === "did") return { did: parsed.did };

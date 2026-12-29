@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import robots from "@/app/robots";
+import type { AtUri } from "@/lib/records/identifiers";
 import type {
   ActivityCard,
+  ActorCard,
   ActorDetail,
   BadgeDetail,
   ProjectDetail,
@@ -219,17 +221,28 @@ describe("structured data builders", () => {
   });
 
   it("names each record's account as its author, marks the page part of Certified, and omits publisher", () => {
-    const person = {
+    const person: ActorCard = {
+      description: null,
+      avatarUrl: null,
       did: "did:plc:p1",
       handle: "ana.example",
       displayName: "Ana",
       isOrganization: false,
     };
-    const org = { did: "did:plc:o1", handle: null, displayName: "Trees Org", isOrganization: true };
+    const org: ActorCard = {
+      ...person,
+      did: "did:plc:o1",
+      handle: null,
+      displayName: "Trees Org",
+      isOrganization: true,
+    };
+    const projectUri: AtUri = "at://did:plc:p1/org.hypercerts.collection/r1";
+    const activityUri: AtUri = "at://did:plc:o1/org.hypercerts.claim.activity/r2";
+    const badgeUri: AtUri = "at://did:plc:o1/app.certified.badge.definition/r3";
 
     const project = buildProjectJsonLd(
       {
-        uri: "at://did:plc:p1/org.hypercerts.collection/r1",
+        uri: projectUri,
         title: "Trees",
         author: person,
       } as ProjectDetail,
@@ -237,7 +250,7 @@ describe("structured data builders", () => {
     );
     const activity = buildActivityJsonLd(
       {
-        uri: "at://did:plc:o1/org.hypercerts.claim.activity/r2",
+        uri: activityUri,
         title: "Planting",
         author: org,
       } as ActivityCard,
@@ -245,7 +258,7 @@ describe("structured data builders", () => {
     );
     const badge = buildBadgeJsonLd(
       {
-        uri: "at://did:plc:o1/app.certified.badge.definition/r3",
+        uri: badgeUri,
         title: "Planter",
         type: "achievement",
         issuer: org,

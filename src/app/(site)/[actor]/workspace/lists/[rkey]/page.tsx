@@ -13,6 +13,7 @@ import { PageTitle } from "@/components/ui/page-title";
 import { getWorkspaceDid } from "@/components/workspace/workspace-access";
 import { getPluralForm } from "@/lib/format";
 import { getWorkspaceHref } from "@/lib/navigation/routes";
+import type { AtUri } from "@/lib/records/identifiers";
 import { LIST_KINDS } from "@/lib/records/lists";
 import { isRkey } from "@/lib/records/validate";
 import { getList, getListItems } from "@/server/hypercerts/queries";
@@ -20,7 +21,7 @@ import { getList, getListItems } from "@/server/hypercerts/queries";
 export const metadata: Metadata = { title: "List", robots: { index: false } };
 
 /** Short fingerprint of a list's items so paginated pages reset after any add or remove. */
-function getListRevision(uris: string[]): string {
+function getListRevision(uris: AtUri[]): string {
   let hash = 2166136261;
   for (const uri of uris) {
     for (let i = 0; i < uri.length; i++) {

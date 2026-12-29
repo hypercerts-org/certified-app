@@ -1,3 +1,4 @@
+import { buildMalformed } from "@test/malformed";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SessionUnavailableError } from "@/server/auth/dal";
 
@@ -20,9 +21,9 @@ vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
 const { switchActingAs } = await import("./acting-as");
 
-const USER_DID = "did:plc:user11111111111111111111";
-const ORG_DID = "did:plc:org222222222222222222222";
-const OTHER_ORG_DID = "did:plc:org333333333333333333333";
+const USER_DID = "did:plc:user11111111111111111111" as const;
+const ORG_DID = "did:plc:org222222222222222222222" as const;
+const OTHER_ORG_DID = "did:plc:org333333333333333333333" as const;
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -39,7 +40,7 @@ describe("switchActingAs", () => {
     "alice.certified.one",
     "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK",
   ])("rejects %j before checking the session", async (malformed) => {
-    expect(await switchActingAs(malformed)).toEqual({ ok: false });
+    expect(await switchActingAs(buildMalformed(malformed))).toEqual({ ok: false });
     expect(mocks.getUser).not.toHaveBeenCalled();
     expect(mocks.setActingAs).not.toHaveBeenCalled();
   });

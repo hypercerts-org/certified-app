@@ -23,6 +23,7 @@ import {
   isWorkspaceNavItemActive,
 } from "@/components/workspace/workspace-sections";
 import { SETTINGS_PATH, WORKSPACE_PATH } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import { decodePathname } from "@/lib/records/validate";
 
 // Top bar (48rem–63.99rem) and phone floating dock (< 48rem) navigation.
@@ -131,7 +132,7 @@ function WorkspaceMenuList({
   pathname,
   onNavigate,
 }: {
-  did: string;
+  did: Did;
   isGroup: boolean;
   pathname: string | null;
   onNavigate: () => void;
@@ -211,7 +212,7 @@ function SignedInPrimaryView({
   pathname,
 }: {
   variant: Variant;
-  did: string;
+  did: Did;
   isGroup: boolean;
   pathname: string | null;
 }) {
@@ -242,14 +243,14 @@ function SignedInPrimaryView({
   );
 }
 
-function SignedInPrimaryHere(props: { variant: Variant; did: string; isGroup: boolean }) {
+function SignedInPrimaryHere(props: { variant: Variant; did: Did; isGroup: boolean }) {
   return <SignedInPrimaryView {...props} pathname={useDecodedPathname()} />;
 }
 
 /** Signed-in primary groups (Workspace menu + Network menu), matching the desktop sidebar. */
 export function SignedInPrimaryDestinations(props: {
   variant: Variant;
-  did: string;
+  did: Did;
   isGroup: boolean;
 }) {
   return (

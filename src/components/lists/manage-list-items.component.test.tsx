@@ -2,17 +2,18 @@ import { renderWithQuery } from "@test/render";
 import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { RemoveListItemsResult } from "@/actions/list";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import type { ActorCard, ListItem, Page } from "@/server/hypercerts/views";
 import { ManageListItems } from "./manage-list-items";
 
 const mockRemoveListItems =
-  vi.fn<(repo: string, rkey: string, uris: string[]) => Promise<RemoveListItemsResult>>();
+  vi.fn<(repo: Did, rkey: string, uris: AtUri[]) => Promise<RemoveListItemsResult>>();
 const mockRemoveAndDeleteEndorsements =
   vi.fn<
     (
-      repo: string,
+      repo: Did,
       rkey: string,
-      items: Array<{ uri: string; subjectDid?: string }>,
+      items: Array<{ uri: AtUri; subjectDid?: Did }>,
     ) => Promise<
       | { ok: true; removed: number; deleted: number; indexed: boolean }
       | { ok: false; reason: string; message: string }
@@ -22,12 +23,12 @@ const mockToast = vi.fn();
 const mockToastError = vi.fn();
 
 vi.mock("@/actions/list", () => ({
-  removeListItems: (repo: string, rkey: string, uris: string[]) =>
+  removeListItems: (repo: Did, rkey: string, uris: AtUri[]) =>
     mockRemoveListItems(repo, rkey, uris),
   removeAndDeleteEndorsements: (
-    repo: string,
+    repo: Did,
     rkey: string,
-    items: Array<{ uri: string; subjectDid?: string }>,
+    items: Array<{ uri: AtUri; subjectDid?: Did }>,
   ) => mockRemoveAndDeleteEndorsements(repo, rkey, items),
 }));
 
@@ -39,9 +40,9 @@ vi.mock("sonner", () => ({
 
 const REPO = "did:plc:owner111111111111111111";
 const OTHER_ISSUER = "did:plc:other222222222222222222";
-const LIST_URI = `at://${REPO}/org.hypercerts.collection/list001`;
+const LIST_URI = `at://${REPO}/org.hypercerts.collection/list001` as const;
 
-function actor(did: string, handle: string, displayName: string): ActorCard {
+function actor(did: Did, handle: string, displayName: string): ActorCard {
   return {
     did,
     handle,

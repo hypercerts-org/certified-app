@@ -25,6 +25,8 @@ import {
   getReceiptHref,
 } from "@/lib/navigation/routes";
 import type { EventPage } from "@/lib/query-keys";
+import type { AtUri } from "@/lib/records/identifiers";
+import { isAtUri } from "@/lib/records/validate";
 import type { ActorCard, FeedLink, FeedRow, FeedTarget } from "@/server/hypercerts/views";
 import { EventList } from "./event-list";
 
@@ -428,7 +430,7 @@ function getRowParts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Par
             <Names items={targets} count={row.targetCount} />
           </>
         ) : null;
-      const singleReceiptUri = row.count === 1 && row.key.startsWith("at://") ? row.key : null;
+      const singleReceiptUri = row.count === 1 && isAtUri(row.key) ? row.key : null;
       const receiptPath = singleReceiptUri ? getReceiptHref(singleReceiptUri) : tab;
       return {
         who: owner,
@@ -575,11 +577,11 @@ export function FeedPost({
   );
 }
 
-function getFeedLikeSubject(row: FeedRow): string | null {
+function getFeedLikeSubject(row: FeedRow): AtUri | null {
   if (row.kind === "update") return row.update.uri;
   if (row.kind === "activity") return row.activity.uri;
   if (row.kind === "project") return row.project.uri;
-  if (row.kind === "gifts" && row.count === 1 && row.key.startsWith("at://")) return row.key;
+  if (row.kind === "gifts" && row.count === 1 && isAtUri(row.key)) return row.key;
   return null;
 }
 

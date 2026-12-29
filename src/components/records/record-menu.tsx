@@ -24,6 +24,7 @@ import { AddToListPopover } from "@/components/lists/add-to-list-popover";
 import { copyToClipboard, ShareButton } from "@/components/profile/profile-actions";
 import { ReactionButton } from "@/components/social/reaction-button";
 import { getNewUpdateHref } from "@/lib/navigation/routes";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import type { ListKind } from "@/lib/records/lists";
 import { NO_REACTIONS, type Reactions } from "@/lib/records/reactions";
 import { getSignInHref } from "@/lib/records/validate";
@@ -42,7 +43,7 @@ export function RecordMenu({
   consequence,
 }: {
   /** Record AT-URI, for Like, Copy Permanent ID and Add to list. */
-  uri: string;
+  uri: AtUri;
   /** Canonical path on this site, for Share and sign-in returnTo. */
   path: string;
   /** What the record is, in lower case: "project", "activity". */
@@ -52,7 +53,7 @@ export function RecordMenu({
   /** The record's own title, for screen readers and confirmations. */
   title: string;
   /** The signed-in acting account DID, null when signed out, or undefined while loading. */
-  actor: string | null | undefined;
+  actor: Did | null | undefined;
   /** Likes and reposts on this record, and the acting account's own. */
   reactions?: Reactions;
   /** Whether to show the Repost action button. */
@@ -60,7 +61,7 @@ export function RecordMenu({
   /** Its edit form when the viewer may edit it, else null. */
   editHref: string | null;
   /** Repository DID when the viewer may post updates on this record, else null. */
-  postUpdateRepo?: string | null;
+  postUpdateRepo?: Did | null;
   /** What deleting it does beyond itself ("Its activities stay."), for the confirmation. */
   consequence?: string;
 }) {
@@ -122,7 +123,7 @@ export function RecordMenu({
         <AddToListPopover
           open={Boolean(actor && listOpen)}
           onClose={() => setListOpen(false)}
-          repo={actor ?? ""}
+          repo={actor}
           kind={listKind}
           target={uri}
           targetLabel={title}

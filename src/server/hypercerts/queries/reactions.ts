@@ -3,13 +3,12 @@ import "server-only";
 
 import { app } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import type { ReactionKind, Reactions } from "@/lib/records/reactions";
 import { tags } from "../cache";
 import { type ActorCard, type Page, toActorCard } from "../views";
 import {
-  type AtUri,
   api,
-  type Did,
   fetchOrNull,
   getRequestOptions,
   getUniqueSubjects,
@@ -20,9 +19,9 @@ import {
 const REACTORS_PAGE = 30;
 
 type ReactionCounts = Record<ReactionKind, number>;
-type ActorReactions = Record<ReactionKind, string | null>;
+type ActorReactions = Record<ReactionKind, AtUri | null>;
 
-async function fetchReactionCounts(unique: string[]): Promise<Record<string, ReactionCounts>> {
+async function fetchReactionCounts(unique: AtUri[]): Promise<Record<string, ReactionCounts>> {
   "use cache";
   cacheLife("public");
   for (const uri of unique) {
@@ -35,7 +34,7 @@ async function fetchReactionCounts(unique: string[]): Promise<Record<string, Rea
     splitIntoChunks(unique).map(async (batch) => {
       const body = await api.call(
         app.certified.feed.getReactionCounts,
-        { subjects: batch as AtUri[] },
+        { subjects: batch },
         getRequestOptions(),
       );
       for (const item of body.counts) {
@@ -47,8 +46,8 @@ async function fetchReactionCounts(unique: string[]): Promise<Record<string, Rea
 }
 
 async function fetchActorReactions(
-  actor: string,
-  unique: string[],
+  actor: Did,
+  unique: AtUri[],
 ): Promise<Record<string, ActorReactions>> {
   "use cache";
   cacheLife("public");
@@ -60,7 +59,7 @@ async function fetchActorReactions(
     splitIntoChunks(unique).map(async (batch) => {
       const body = await api.call(
         app.certified.feed.getActorReactions,
-        { actor: actor as Did, subjects: batch as AtUri[] },
+        { actor: actor, subjects: batch },
         getRequestOptions(),
       );
       for (const row of body.results) {
@@ -79,8 +78,8 @@ async function fetchActorReactions(
  * routes can surface 503.
  */
 export async function getReactions(
-  subjects: string[],
-  actor: Promise<string | null>,
+  subjects: AtUri[],
+  actor: Promise<Did | null>,
 ): Promise<Record<string, Reactions>> {
   const unique = getUniqueSubjects(subjects);
   if (unique.length === 0) return {};
@@ -101,12 +100,12 @@ export async function getReactions(
 
 /** Uncached: `actor`'s `kind` reaction on `subject` as the index has it now, or null. */
 export async function getIndexedActorReaction(
-  actor: string,
-  subject: string,
+  actor: Did,
+  subject: AtUri,
   kind: ReactionKind,
-): Promise<{ uri: string; cid: string } | null> {
+): Promise<{ uri: AtUri; cid: string } | null> {
   const body = await fetchOrNull(app.certified.feed.getActorReactions, {
-    params: { actor: actor as Did, subjects: [subject as AtUri] },
+    params: { actor: actor, subjects: [subject] },
   });
   const hit = body?.results[0]?.[kind];
   return hit ? { uri: hit.uri, cid: hit.cid } : null;
@@ -114,7 +113,7 @@ export async function getIndexedActorReaction(
 
 /** One page of distinct accounts that liked or reposted `subject`, newest first. */
 export async function getReactors(
-  subject: string,
+  subject: AtUri,
   kind: ReactionKind,
   cursor?: string,
 ): Promise<Page<ActorCard> & { total: number }> {
@@ -123,7 +122,7 @@ export async function getReactors(
   cacheTag(kind === "like" ? tags.likes(subject) : tags.reposts(subject));
 
   const params = {
-    subject: subject as AtUri,
+    subject: subject,
     sortDirection: "desc" as const,
     limit: REACTORS_PAGE,
     cursor,

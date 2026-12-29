@@ -20,6 +20,7 @@ import { PageTitle } from "@/components/ui/page-title";
 import { ProfileTabsSkeleton, RouteTabs } from "@/components/ui/route-tabs";
 import { TileSlot } from "@/components/ui/tile-slot";
 import { getWorkspaceHref } from "@/lib/navigation/routes";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { getActingAs } from "@/server/auth/acting-as";
 import { canEditAccount } from "@/server/groups/memberships";
 import {
@@ -35,10 +36,10 @@ import { withAuthorHandle } from "@/server/routing/record-params";
  * up and decides what a missing one means. Its author's card comes without a
  * handle, which takes outside lookups (AuthorLink streams it in).
  */
-type LoadingProject = Promise<{ project: ProjectDetail; uri: string; base: string }>;
+type LoadingProject = Promise<{ project: ProjectDetail; uri: AtUri; base: string }>;
 
 /** "158 followers", opening the project's followers dialog. */
-async function FollowerCount({ uri }: { uri: string }) {
+async function FollowerCount({ uri }: { uri: AtUri }) {
   await connection(); // per visit: not in the cached page
   const total = await getProjectFollowerCount(uri);
   if (total === 0) return null;
@@ -53,7 +54,7 @@ async function FollowerCount({ uri }: { uri: string }) {
 }
 
 /** Follow, for anyone but the project's author (as whom it acts, it has nothing to follow). */
-async function ProjectFollow({ uri, author, path }: { uri: string; author: string; path: string }) {
+async function ProjectFollow({ uri, author, path }: { uri: AtUri; author: Did; path: string }) {
   const actingAs = await getActingAs();
   if (actingAs === author) return null;
   return (
@@ -92,7 +93,7 @@ async function ProjectLocation({
   title,
   imageUrl,
 }: {
-  uri: string;
+  uri: AtUri;
   title: string;
   imageUrl: string | null;
 }) {
@@ -157,7 +158,7 @@ export async function ProjectBanner({ loading }: { loading: LoadingProject }) {
 }
 
 /** Prompts the project's editors to add a summary when it has none. */
-async function AddSummaryAction({ author, rkey }: { author: string; rkey: string }) {
+async function AddSummaryAction({ author, rkey }: { author: Did; rkey: string }) {
   if (!(await canEditAccount(author))) return null;
   return (
     <div>

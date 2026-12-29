@@ -1,6 +1,7 @@
 // Shared result types for settings Server Actions (imported by both Server
 // Actions and Client Components).
 
+import type { Did } from "@/lib/records/identifiers";
 import type { EstablishResult } from "@/server/auth/elevated-session";
 import type { ActorCard } from "@/server/hypercerts/views";
 
@@ -27,7 +28,7 @@ export type CreatedAppPassword = {
 };
 
 export type PromoteToGroupResult =
-  | { ok: true; status: "ok"; groupDid: string; handle: string }
+  | { ok: true; status: "ok"; groupDid: Did; handle: string }
   | {
       ok: true;
       status: "twoFactorRequired" | "invalidCode" | "invalid" | "rateLimited" | "unavailable";
@@ -50,5 +51,5 @@ export type SocialGraphSyncBatchResult = {
   imported: number;
   failed: number;
   unknown?: number;
-  errors: { subjectDid: string; message: string; unknown?: boolean }[];
+  errors: { subjectDid: Did; message: string; unknown?: boolean }[];
 };

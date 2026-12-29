@@ -2,6 +2,7 @@
 // that mention them (feeds, badges, funding).
 import "server-only";
 
+import type { AtUri } from "@/lib/records/identifiers";
 import {
   getCollectionFromUri,
   getDidFromUri,
@@ -16,7 +17,7 @@ import { fetchActivitiesByUris, fetchCollectionsByUris } from "./client";
  * their authors (used by feeds and badge lists).
  */
 export async function getRecordTitles(
-  uris: string[],
+  uris: AtUri[],
 ): Promise<Map<string, { title: string; href: string; imageUrl: string | null }>> {
   const titles = new Map<string, { title: string; href: string; imageUrl: string | null }>();
   if (uris.length === 0) return titles;

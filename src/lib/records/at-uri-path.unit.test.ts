@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getAtUriDestination, parseAtUriPath } from "./at-uri-path";
 
-const SAMPLE_DID = "did:plc:4e6f7ttsgwnupd7w3rhpkxvc";
+const SAMPLE_DID = "did:plc:4e6f7ttsgwnupd7w3rhpkxvc" as const;
 
 describe("parseAtUriPath", () => {
   it("parses pdsls-style /at://, collapsed /at:/, uppercase /AT://, and percent-encoded record paths", () => {

@@ -3,6 +3,7 @@
 import "server-only";
 
 import type { l } from "@atproto/lex";
+import type { AtUri } from "@/lib/records/identifiers";
 import { isAllowedInList } from "@/lib/records/lists";
 import { getIndexedEndorsementsOf } from "@/server/hypercerts/queries";
 import { readPublicRecord, resolveAccountProfileRef } from "@/server/hypercerts/write/repo-reads";
@@ -12,11 +13,11 @@ import { resolveAwardSubject } from "@/server/hypercerts/write/resolve-target";
 async function resolveLine(
   line: string,
   listType: string,
-): Promise<{ did: l.DidString } | { uri: string; value: unknown } | null> {
+): Promise<{ did: l.DidString } | { uri: AtUri; value: unknown } | null> {
   const subject = await resolveAwardSubject(line);
   if (!subject) return null;
   if ("uri" in subject) return readPublicRecord(subject.uri);
-  const did = subject.did as l.DidString;
+  const did = subject.did;
   if (listType === "list:endorsements") return { did };
   const profile = await resolveAccountProfileRef(did);
   return profile && { uri: profile.uri, value: null };
@@ -30,7 +31,7 @@ async function resolveLine(
  * `toEndorse`. Writes nothing.
  */
 export async function resolveListLines(repo: l.DidString, listType: string, lines: string[]) {
-  const uris: string[] = [];
+  const uris: AtUri[] = [];
   const unresolved: string[] = [];
   const wrongKind: string[] = [];
   const accounts = new Set<l.DidString>();

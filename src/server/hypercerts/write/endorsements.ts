@@ -5,6 +5,7 @@ import "server-only";
 import type { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { awardBadge } from "@hypercerts-org/sdk/badge";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { tags } from "@/server/hypercerts/cache";
 import { isBadgeAwardIndexed } from "@/server/hypercerts/queries";
 import { ENDORSEMENT_BADGE_TYPE, PLAIN_ENDORSEMENT } from "@/server/hypercerts/views";
@@ -17,7 +18,7 @@ import { getSdkContext, getWriteOptions } from "@/server/hypercerts/write/sdk";
 import { logError } from "@/server/telemetry/log";
 
 /** The badge to award: the account's own at `uri`, or a new one when it has none yet. */
-export const toEndorsementBadge = (uri: string | null) =>
+export const toEndorsementBadge = (uri: AtUri | null) =>
   uri ? { uri } : { title: PLAIN_ENDORSEMENT, badgeType: ENDORSEMENT_BADGE_TYPE };
 
 /**
@@ -25,9 +26,9 @@ export const toEndorsementBadge = (uri: string | null) =>
  * the accounts' pages and the badges' pages.
  */
 export function getEndorsementTags(
-  actor: string,
-  subjects: string[],
-  badges: (string | null | undefined)[],
+  actor: Did,
+  subjects: Did[],
+  badges: (AtUri | null | undefined)[],
 ): string[] {
   return [
     tags.badges(actor),
@@ -46,10 +47,10 @@ export async function endorseAll(
   session: OAuthSession,
   repository: ReadRepository,
   subjects: l.DidString[],
-): Promise<string[]> {
+): Promise<AtUri[]> {
   const context = await getSdkContext(session);
   const writeOptions = getWriteOptions(session, repository.did);
-  const uris: string[] = [];
+  const uris: AtUri[] = [];
   let badge = await findEndorsementDefinition(repository);
   try {
     for (const did of subjects) {

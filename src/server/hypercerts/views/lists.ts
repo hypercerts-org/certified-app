@@ -6,6 +6,7 @@
 
 import "server-only";
 
+import type { AtUri } from "@/lib/records/identifiers";
 import type { ActivityCard } from "./activities";
 import type { ActorCard } from "./actors";
 import type { BadgeCard } from "./badges";
@@ -13,7 +14,7 @@ import type { ProjectCard } from "./projects";
 
 /** A list an account keeps: a collection with a staging-app list type. */
 export type ListCard = {
-  uri: string;
+  uri: AtUri;
   /** Its record key: its page under the account (/{account}/lists/{rkey}). */
   rkey: string;
   title: string;
@@ -24,23 +25,23 @@ export type ListCard = {
 };
 
 export type ListItem =
-  | { kind: "account"; uri: string; actor: ActorCard }
-  | { kind: "project"; uri: string; project: ProjectCard; author: ActorCard | null }
-  | { kind: "activity"; uri: string; activity: ActivityCard }
+  | { kind: "account"; uri: AtUri; actor: ActorCard }
+  | { kind: "project"; uri: AtUri; project: ProjectCard; author: ActorCard | null }
+  | { kind: "activity"; uri: AtUri; activity: ActivityCard }
   | {
       kind: "endorsement";
-      uri: string;
+      uri: AtUri;
       issuer: ActorCard;
       subject: ActorCard | null;
       dateLabel: string | null;
     }
   | {
       kind: "badge";
-      uri: string;
+      uri: AtUri;
       badge: BadgeCard;
       recipient:
         | { kind: "account"; actor: ActorCard }
         | { kind: "record"; title: string; href: string }
         | null;
     }
-  | { kind: "missing"; uri: string };
+  | { kind: "missing"; uri: AtUri };

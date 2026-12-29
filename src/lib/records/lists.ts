@@ -2,6 +2,9 @@
 // list:projects, list:accounts, list:endorsements, list:badges), in the order
 // every page shows them: the profile's and the workspace's Lists, and New list.
 
+import type { AtUri } from "@/lib/records/identifiers";
+import { isAtUri } from "@/lib/records/validate";
+
 export type ListKind = {
   /** Its group's heading, and ListCard.kind of its lists. */
   label: "Activities" | "Projects" | "Accounts" | "Endorsements" | "Badges";
@@ -47,7 +50,7 @@ export function isListType(type: unknown): type is string {
  * list) in a projects list, and so on. A type this app doesn't know takes
  * anything.
  */
-export function isAllowedInList(listType: unknown, uri: string, value: unknown): boolean {
+export function isAllowedInList(listType: unknown, uri: AtUri, value: unknown): boolean {
   const holds = typeof listType === "string" ? HOLDS[listType] : undefined;
   if (!holds) return true;
   const collection = uri.split("/")[3];
@@ -56,13 +59,13 @@ export function isAllowedInList(listType: unknown, uri: string, value: unknown):
 }
 
 /** The URIs of a collection record's items (`items[].itemIdentifier.uri`), skipping malformed ones. */
-export function getItemUris(record: { items?: unknown }): string[] {
+export function getItemUris(record: { items?: unknown }): AtUri[] {
   const items = Array.isArray(record.items) ? record.items : [];
   return items.flatMap((item) => {
     const uri = (item as { itemIdentifier?: { uri?: unknown } } | null)?.itemIdentifier?.uri;
-    return typeof uri === "string" ? [uri] : [];
+    return typeof uri === "string" && isAtUri(uri) ? [uri] : [];
   });
 }
 
 /** A list item's key across pages: its URI. */
-export const getListItemKey = (item: { uri: string }) => item.uri;
+export const getListItemKey = (item: { uri: AtUri }) => item.uri;

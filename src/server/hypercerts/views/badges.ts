@@ -9,12 +9,13 @@ import "server-only";
 import type { app } from "@hypercerts-org/api";
 import { getBlobCid, getBlobImageUrl } from "@/lib/images/blob-image";
 import { getRkeyFromUri } from "@/lib/records/at-uri";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { toSafeUrl } from "@/lib/safe-url";
 import { type ActorCard, toActorCard } from "./actors";
 import { formatDate, formatMonth } from "./fields";
 
 /** An endorsement award record: what revoking deletes. */
-export type EndorsementRef = { uri: string; cid: string };
+export type EndorsementRef = { uri: AtUri; cid: string };
 
 type BadgeAwardView = app.certified.badge.getBadgeAward.BadgeAwardView;
 
@@ -24,7 +25,7 @@ type BadgeDefinitionRecordView = app.certified.badge.getBadgeAward.BadgeDefiniti
 
 /** A badge award of type "endorsement" that an account received. */
 export type EndorsementCard = {
-  uri: string;
+  uri: AtUri;
   issuer: ActorCard;
   /** Its badge's title, what kind of endorsement it is: "Highly recommended". */
   badge: string | null;
@@ -43,9 +44,9 @@ export function toEndorsementCard(award: BadgeAwardView): EndorsementCard {
 }
 
 export type BadgeCard = {
-  uri: string;
+  uri: AtUri;
   /** The definition's owner and record key: its page (getBadgeHref). */
-  ownerDid: string;
+  ownerDid: Did;
   rkey: string;
   title: string;
   /** The definition's type, as a label: "Certification", "Recognition". */
@@ -81,7 +82,7 @@ export const ENDORSEMENT_BADGE_TYPE = "endorsement";
  */
 export function isAllowedBadgeIssuer(
   definition: Pick<app.certified.badge.definition.Main, "allowedIssuers"> | null | undefined,
-  issuerDid: string,
+  issuerDid: Did,
 ): boolean {
   return definition?.allowedIssuers?.some((issuer) => issuer.did === issuerDid) ?? true;
 }
@@ -89,13 +90,13 @@ export function isAllowedBadgeIssuer(
 const MAX_ALLOWED_ISSUERS = 100;
 
 type ProjectedDefinition = {
-  uri: string;
-  did: string;
+  uri: AtUri;
+  did: Did;
   record: Pick<app.certified.badge.definition.Main, "title" | "description" | "badgeType" | "icon">;
 };
 // Views checks issuer and recipient eligibility before selecting the page.
 type ProjectedAward = {
-  uri: string;
+  uri: AtUri;
   actorCard: ActorCard;
   badge: ProjectedDefinition;
   record: { validUntil?: string; createdAt?: string; note?: string; url?: string };
@@ -158,7 +159,7 @@ function getBadgeTypeLabel(type: string): string | null {
 
 /** A badge's icon: a blob in the repository of the account that defined it. */
 function getBadgeIconUrl(
-  ownerDid: string,
+  ownerDid: Did,
   icon: app.certified.badge.definition.Main["icon"],
 ): string | null {
   const cid = getBlobCid(icon);
@@ -186,8 +187,8 @@ function toBadgeDefinition(
 export type BadgeDetail = {
   /** Accepted and unanswered awards by permitted issuers, not unique recipients. */
   awardCount: number;
-  uri: string;
-  ownerDid: string;
+  uri: AtUri;
+  ownerDid: Did;
   rkey: string;
   title: string;
   type: string | null;
@@ -196,7 +197,7 @@ export type BadgeDetail = {
   /** The account that defined it. */
   issuer: ActorCard;
   /** Who may award it, when the definition restricts issuers; empty when open or closed. */
-  allowedIssuers: string[];
+  allowedIssuers: Did[];
   /** True when the definition specifies an `allowedIssuers` list (empty array means closed). */
   issuersRestricted: boolean;
 };

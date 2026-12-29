@@ -1,12 +1,13 @@
 // The organizations the signed-in user belongs to, for deciding what pages
 // show.
 
-import { unstable_rethrow } from "next/navigation";
 import "server-only";
 
 import type { l } from "@atproto/lex";
 import { cacheLife, cacheTag } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 import { cache } from "react";
+import type { Did } from "@/lib/records/identifiers";
 import { getUser, readOAuthSession, SessionUnavailableError } from "@/server/auth/dal";
 import {
   canManage,
@@ -48,7 +49,7 @@ function isCacheMiss(err: unknown): boolean {
 }
 
 /** Five minutes, as in Valkey; at least five minutes keeps it in the prefetched shell. */
-async function readRememberedMemberships(did: string): Promise<Membership[]> {
+async function readRememberedMemberships(did: Did): Promise<Membership[]> {
   "use cache: private";
   cacheLife({ stale: 300, revalidate: 300, expire: 300 });
   cacheTag(tags.memberships(did));
@@ -81,10 +82,7 @@ export const getMemberships = cache(async (): Promise<Membership[] | "expired" |
   return getMembershipsForDisplay(session);
 });
 
-async function readRememberedGroupMembers(
-  groupDid: string,
-  callerDid: string,
-): Promise<GroupMember[]> {
+async function readRememberedGroupMembers(groupDid: Did, callerDid: Did): Promise<GroupMember[]> {
   "use cache: private";
   cacheLife({ stale: 300, revalidate: 300, expire: 300 });
   cacheTag(tags.groupMembers(groupDid));
@@ -124,7 +122,7 @@ export const getGroupMembers = cache(
  * be read now. A session-store outage is already logged by the DAL; anything
  * else is logged as `check` failing.
  */
-async function getMembershipsForCheck(check: string, did: string): Promise<Membership[]> {
+async function getMembershipsForCheck(check: string, did: Did): Promise<Membership[]> {
   const memberships = await getMemberships().catch((err) => {
     unstable_rethrow(err);
     if (!(err instanceof SessionUnavailableError)) {
@@ -142,7 +140,7 @@ async function getMembershipsForCheck(check: string, did: string): Promise<Membe
  * doesn't by itself make a member an editor. An edit itself is checked again
  * on CGS (canEdit).
  */
-export const canEditAccount = cache(async (did: string): Promise<boolean> => {
+export const canEditAccount = cache(async (did: Did): Promise<boolean> => {
   const user = await getUser();
   if (!user) return false;
   if (user.did === did) return true;
@@ -154,7 +152,7 @@ export const canEditAccount = cache(async (did: string): Promise<boolean> => {
  * Whether the signed-in user may publish new records (such as updates) to
  * account `did`'s repository: their own, or any organization they belong to.
  */
-export const canPublishForAccount = cache(async (did: string): Promise<boolean> => {
+export const canPublishForAccount = cache(async (did: Did): Promise<boolean> => {
   const user = await getUser();
   if (!user) return false;
   if (user.did === did) return true;

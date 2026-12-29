@@ -3,11 +3,12 @@
 
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
-  isMember: vi.fn<(session: OAuthSession, repo: string) => Promise<boolean>>(),
-  canEdit: vi.fn<(session: OAuthSession, repo: string) => Promise<boolean>>(),
+  isMember: vi.fn<(session: OAuthSession, repo: Did) => Promise<boolean>>(),
+  canEdit: vi.fn<(session: OAuthSession, repo: Did) => Promise<boolean>>(),
   /** Every write the SDK is asked for, by its name. */
   sdkWrite: vi.fn<(name: string) => void>(),
 
@@ -37,7 +38,7 @@ const sdkWrites = vi.hoisted(
           name,
           async () => {
             mocks.sdkWrite(name);
-            const uri = "at://did:plc:org222222222222222222222/app.certified.written/w1";
+            const uri = "at://did:plc:org222222222222222222222/app.certified.written/w1" as const;
             return {
               uri,
               cid: "bafywritten",
@@ -94,8 +95,8 @@ vi.mock("@/server/auth/dal", () => ({
 }));
 vi.mock("@/server/groups/cgs-members", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/groups/cgs-members")>()),
-  isMember: (session: OAuthSession, repo: string) => mocks.isMember(session, repo),
-  canEdit: (session: OAuthSession, repo: string) => mocks.canEdit(session, repo),
+  isMember: (session: OAuthSession, repo: Did) => mocks.isMember(session, repo),
+  canEdit: (session: OAuthSession, repo: Did) => mocks.canEdit(session, repo),
 }));
 vi.mock("@/server/valkey", () => ({
   countInWindow: async () => 1,
@@ -111,10 +112,10 @@ vi.mock("@/server/hypercerts/write/latest-commit", () => ({
 vi.mock("@/server/hypercerts/write/index-wait", () => ({ waitForIndex: async () => true }));
 vi.mock("@/server/hypercerts/write/resolve-target", () => ({
   resolveAccountDid: async (entry: string) => entry,
-  resolveAwardSubject: async (did: string) => ({ did }),
+  resolveAwardSubject: async (did: Did) => ({ did }),
 }));
 vi.mock("@/server/hypercerts/write/list-lines", () => ({
-  resolveListLines: async (_repo: string, _type: string, uris: string[]) => ({
+  resolveListLines: async (_repo: string, _type: string, uris: AtUri[]) => ({
     uris,
     toEndorse: [],
     unresolved: [],
@@ -159,12 +160,12 @@ import * as profile from "./profile";
 import * as reaction from "./reaction";
 import * as update from "./update";
 
-const USER = "did:plc:user11111111111111111111";
-const ORG = "did:plc:org222222222222222222222";
-const OTHER = "did:plc:other3333333333333333333";
+const USER = "did:plc:user11111111111111111111" as const;
+const ORG = "did:plc:org222222222222222222222" as const;
+const OTHER = "did:plc:other3333333333333333333" as const;
 const SESSION = { did: USER } as unknown as OAuthSession;
 
-const uriIn = (repo: string, collection: string, rkey = "r1") =>
+const uriIn = (repo: Did, collection: string, rkey = "r1"): AtUri =>
   `at://${repo}/${collection}/${rkey}`;
 const ACTIVITY_URI = uriIn(ORG, "org.hypercerts.claim.activity");
 const SUBJECT_ACTIVITY = uriIn(OTHER, "org.hypercerts.claim.activity", "3k2a");
@@ -433,7 +434,7 @@ beforeEach(() => {
     cid: "bafy1",
     value: STORED_RECORDS[collection],
   }));
-  mocks.getReadRepository.mockImplementation(async (_session: OAuthSession, did: string) => ({
+  mocks.getReadRepository.mockImplementation(async (_session: OAuthSession, did: Did) => ({
     did,
     getRecord: (...args: unknown[]) => mocks.getRecord(...args),
   }));

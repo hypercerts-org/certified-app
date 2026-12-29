@@ -11,6 +11,7 @@ import { promotePersonalAccountToGroup } from "@/actions/settings/group-import";
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { getGroupSettingsHref } from "@/lib/navigation/routes";
 import { queryKeys } from "@/lib/query-keys";
+import type { Did } from "@/lib/records/identifiers";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 import { UnlockFields, useUnlockForm } from "./unlock-session";
 
@@ -18,7 +19,7 @@ import { UnlockFields, useUnlockForm } from "./unlock-session";
  * Promote the signed-in personal account into a CGS group (`app.certified.group.import`),
  * shown as a row inside Settings → Account.
  */
-export function TurnAccountIntoGroupRow({ did, handle }: { did: string; handle: string | null }) {
+export function TurnAccountIntoGroupRow({ did, handle }: { did: Did; handle: string | null }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [converting, setConverting] = useState(false);

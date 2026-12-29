@@ -1,6 +1,7 @@
 import { cacheTag } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getProjectHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 import { getBlobText } from "@/server/external/blobs";
 import { getPlaceLabel, searchPlaces } from "@/server/external/geocode";
 import { signImageProxyUrl } from "@/server/external/image-proxy";
@@ -22,14 +23,14 @@ beforeEach(() => {
   vi.stubEnv("IMAGE_PROXY_SECRET", "account-projects-test-secret-32b");
 });
 
-const ME = "did:web:me.test";
-const GROUP = "did:web:group.test";
-const OTHER = "did:web:other.test";
+const ME = "did:web:me.test" as const;
+const GROUP = "did:web:group.test" as const;
+const OTHER = "did:web:other.test" as const;
 const PERSONAL = { personal: true, group: false };
 const GROUPED = { personal: false, group: true };
 const NEITHER = { personal: false, group: false };
 
-const project = (did: string, key: string) => ({
+const project = (did: Did, key: string) => ({
   uri: `at://${did}/org.hypercerts.collection/${key}`,
   did,
   title: key,
@@ -133,7 +134,7 @@ describe("getAccountProjects", () => {
   });
 
   it("reports the safety limit and keeps all 1,000 groups in scope without overflowing cache tags", async () => {
-    const groups = Array.from({ length: 1000 }, (_, i) => `did:web:g${i}.test`);
+    const groups = Array.from({ length: 1000 }, (_, i): Did => `did:web:g${i}.test`);
     vi.mocked(callView).mockImplementation(async (_, { cursor, actors }) => {
       expect(actors).toEqual([ME, ...groups]);
       const index = Number(cursor ?? 0);

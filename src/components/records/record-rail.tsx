@@ -5,6 +5,7 @@
 import { Card, CopyableId, Heading } from "@hypercerts-org/ui-react";
 import { connection } from "next/server";
 import { type Stat, StatRow } from "@/components/ui/stat-row";
+import type { AtUri } from "@/lib/records/identifiers";
 import { type Count, getFundingSummary, getRecordBadgeCount } from "@/server/hypercerts/queries";
 
 /** The badges figure, a record's or an account's: none when there are none. */
@@ -26,7 +27,7 @@ export async function RecordFigures({
   base,
   activities = 0,
 }: {
-  uri: string;
+  uri: AtUri;
   base: string;
   /** A project's activities; an activity has none. */
   activities?: number;
@@ -94,7 +95,7 @@ export function RecordFacts({
   facts,
 }: {
   title: string;
-  uri: string;
+  uri: AtUri;
   facts: [label: string, value: string | null][];
 }) {
   return (

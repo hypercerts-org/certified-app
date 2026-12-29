@@ -12,6 +12,8 @@ import "server-only";
 import { Client, type l, XrpcError } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app, com } from "@hypercerts-org/certified-group-service";
+import type { Did } from "@/lib/records/identifiers";
+import { isDid } from "@/lib/records/validate";
 import { logError } from "@/server/telemetry/log";
 
 export const CGS_URL = new URL(process.env.CGS_URL || "https://groups.certified.app");
@@ -24,7 +26,9 @@ if (
 }
 // The DID CGS gives itself unless its deployment sets SERVICE_DID: did:web
 // of its hostname, without a port (CGS src/config.ts). Tokens must match it.
-export const CGS_DID = process.env.CGS_DID || `did:web:${CGS_URL.hostname}`;
+const cgsDid = process.env.CGS_DID || `did:web:${CGS_URL.hostname}`;
+if (!isDid(cgsDid)) throw new Error("CGS_DID must be a did:plc or did:web.");
+export const CGS_DID: Did = cgsDid;
 
 /**
  * Direct fetch for the configured CGS: bounded and without redirects, and no
@@ -175,9 +179,9 @@ export type GroupAuditEntry = app.certified.group.audit.query.AuditEntry;
  * page also sets it itself after accepting or cancelling a transfer.
  */
 export type OwnershipTransferStatus = {
-  groupDid: string;
+  groupDid: Did;
   pending: boolean;
-  proposedOwner?: string;
+  proposedOwner?: Did;
   proposedBy?: string;
   createdAt?: string;
   expiresAt?: string;

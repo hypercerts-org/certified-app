@@ -13,6 +13,7 @@ import { useFormDialog } from "@/components/forms/use-form-dialog";
 import { UserPlus } from "@/components/icons";
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { queryKeys } from "@/lib/query-keys";
+import type { Did } from "@/lib/records/identifiers";
 
 const AddMemberForm = dynamic(() => import("./add-member-form").then((m) => m.AddMemberForm), {
   ssr: false,
@@ -23,7 +24,7 @@ export function AddMemberDialog({
   groupDid,
   triggerVariant = "ghost",
 }: {
-  groupDid: string;
+  groupDid: Did;
   triggerVariant?: "primary" | "secondary" | "ghost";
 }) {
   const { opened, show, dialog } = useFormDialog();
@@ -47,8 +48,8 @@ export function MemberActions({
   canChangeRole,
   canRemove,
 }: {
-  groupDid: string;
-  memberDid: string;
+  groupDid: Did;
+  memberDid: Did;
   memberName: string;
   role: string;
   canChangeRole: boolean;

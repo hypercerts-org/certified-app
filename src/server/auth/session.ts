@@ -10,6 +10,8 @@ import {
   type OAuthSession,
 } from "@atproto/oauth-client-node";
 import { cookies } from "next/headers";
+import type { Did } from "@/lib/records/identifiers";
+import { isDid } from "@/lib/records/validate";
 import { logError } from "@/server/telemetry/log";
 import { getStoreKey, runValkeyCommand, StoreUnavailableError } from "@/server/valkey";
 import { getCookieOptions } from "./config";
@@ -40,13 +42,13 @@ const getSessionCookieOptions = () => getCookieOptions("certified_session");
 const getActingAsCookieOptions = () => getCookieOptions("certified_acting_as");
 const TTL_SECONDS = 30 * 24 * 60 * 60;
 
-export type AppSession = { did: string; createdAt: string };
+export type AppSession = { did: Did; createdAt: string };
 
 const getSessionKey = (id: string) => getStoreKey(`session:${id}`);
-const getAccountKey = (did: string) => getStoreKey(`account-sessions:${did}`);
+const getAccountKey = (did: Did) => getStoreKey(`account-sessions:${did}`);
 // Separate from the OAuth client's per-DID refresh lock (`did`), so revoking
 // inside this lock never deadlocks with `getOAuthClient().revoke(did)`.
-const getSessionLockName = (did: string) => `session-lifecycle:${did}`;
+const getSessionLockName = (did: Did) => `session-lifecycle:${did}`;
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /** SHA-256 hash of this browser's session cookie, or null when absent. */
@@ -56,15 +58,16 @@ export async function getCurrentSessionId(): Promise<string | null> {
 }
 
 /** The organization this browser acts as, as stored: unchecked. */
-export async function readActingAs(): Promise<string | null> {
-  return (await cookies()).get(getActingAsCookieOptions().name)?.value || null;
+export async function readActingAs(): Promise<Did | null> {
+  const stored = (await cookies()).get(getActingAsCookieOptions().name)?.value;
+  return stored && isDid(stored) ? stored : null;
 }
 
 /**
  * Acts as organization `did` from now on, or as the account itself (null).
  * Only in a Server Action or Route Handler; the caller checks membership.
  */
-export async function setActingAs(did: string | null): Promise<void> {
+export async function setActingAs(did: Did | null): Promise<void> {
   const { name, options } = getActingAsCookieOptions();
   (await cookies()).set(name, did ?? "", { ...options, maxAge: did ? TTL_SECONDS : 0 });
 }
@@ -141,7 +144,7 @@ export async function endAppSession({
  * they opened. For when the account's OAuth tokens are gone: a session holds
  * only the DID, so the tokens of a later sign-in would bring it back.
  */
-export async function endAccountSessions(did: string): Promise<void> {
+export async function endAccountSessions(did: Did): Promise<void> {
   const account = getAccountKey(did);
   const ids = await runValkeyCommand((r) => r.sMembers(account));
   if (ids.length === 0) return;
@@ -177,7 +180,7 @@ function isStoreFailure(err: unknown): boolean {
  * a Valkey or lock failure fails the sign-in and signs nobody out, this browser
  * included, and nothing after that write may throw.
  */
-export async function finishSignInSession(did: string, tokens: NodeSavedSession): Promise<void> {
+export async function finishSignInSession(did: Did, tokens: NodeSavedSession): Promise<void> {
   const token = randomBytes(32).toString("base64url");
   const id = hashToken(token);
   const session: AppSession = { did, createdAt: new Date().toISOString() };

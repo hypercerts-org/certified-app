@@ -2,16 +2,17 @@
 // account on the Certified PDS and a group on CGS.
 import "server-only";
 
+import type { Did } from "@/lib/records/identifiers";
 import { logError } from "@/server/telemetry/log";
 import { countInWindow, StoreUnavailableError, undoCountInWindow } from "@/server/valkey";
 
 const MAX_PER_HOUR = 5;
 const WINDOW_SECONDS = 3_600;
-const getLimitName = (callerDid: string) => `write:group-create:${callerDid}`;
+const getLimitName = (callerDid: Did) => `write:group-create:${callerDid}`;
 
 /** Counts one more organization for `callerDid`, and says whether it may be created. */
 export async function consumeGroupCreateLimit(
-  callerDid: string,
+  callerDid: Did,
 ): Promise<"ok" | "limited" | "unavailable"> {
   try {
     const count = await countInWindow(getLimitName(callerDid), WINDOW_SECONDS);
@@ -25,7 +26,7 @@ export async function consumeGroupCreateLimit(
 }
 
 /** Takes back an organization `consumeGroupCreateLimit` counted, when CGS refused to create it. */
-export async function releaseGroupCreateLimit(callerDid: string): Promise<void> {
+export async function releaseGroupCreateLimit(callerDid: Did): Promise<void> {
   await undoCountInWindow(getLimitName(callerDid), WINDOW_SECONDS).catch((err) =>
     logError("[groups] group creation count not given back", err),
   );

@@ -30,6 +30,7 @@ import "server-only";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife } from "next/cache";
 import { getActorSegment } from "@/lib/navigation/routes";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { getBlueskyHandles } from "@/server/external/bluesky";
 import { getSitemapHandle } from "@/server/external/identity";
 import { isTestAccount } from "@/server/hypercerts/test-accounts";
@@ -75,7 +76,7 @@ type Kind = "profiles" | "organizations" | "projects" | "activities" | "badges";
 const KINDS: Kind[] = ["profiles", "organizations", "projects", "activities", "badges"];
 
 /** A record, or an account's profile or organization record, as the sitemap needs it. */
-type Row = { did: string; uri: string; date: string | null };
+type Row = { did: Did; uri: Did | AtUri; date: string | null };
 
 /** The first of `dates` that is a real date and not in the future, as YYYY-MM-DD. */
 function getFirstPastDay(...dates: unknown[]): string | null {
@@ -89,7 +90,7 @@ function getFirstPastDay(...dates: unknown[]): string | null {
 
 // The record's own date first: `indexedAt` also moves when the index is
 // rebuilt, which says nothing about the page.
-const toSitemapRow = (did: string, uri: string, ...dates: unknown[]): Row => ({
+const toSitemapRow = (did: Did, uri: Did | AtUri, ...dates: unknown[]): Row => ({
   did,
   uri,
   date: getFirstPastDay(...dates),
@@ -227,8 +228,8 @@ async function readList(kind: Kind, until: number): Promise<{ rows: Row[]; compl
  * stays out even while the organization list is read only in part. Throws
  * when the API fails: without it, the sitemap can't tell what to leave out.
  */
-async function getUnlistedOrganizations(): Promise<Set<string>> {
-  const dids = new Set<string>();
+async function getUnlistedOrganizations(): Promise<Set<Did>> {
+  const dids = new Set<Did>();
   let cursor: string | undefined;
   do {
     const page = await api.call(
@@ -251,9 +252,9 @@ async function getUnlistedOrganizations(): Promise<Set<string>> {
  * and the group kept a minute, so the next remake asks again. Groups are by
  * the DID's first characters, so a new account changes only its own group.
  */
-async function getGroupHandles(dids: string[]): Promise<[string, string | null][]> {
+async function getGroupHandles(dids: Did[]): Promise<[Did, string | null][]> {
   "use cache: remote";
-  const handles = new Map<string, string | null>();
+  const handles = new Map<Did, string | null>();
   for (const batch of await Promise.all(splitIntoChunks(dids, 25).map(getBlueskyHandles))) {
     for (const [did, handle] of batch) handles.set(did, handle);
   }
@@ -268,7 +269,7 @@ async function getGroupHandles(dids: string[]): Promise<[string, string | null][
   return [...handles];
 }
 
-const getHandleGroup = (did: string) => (did.startsWith("did:plc:") ? did.slice(8, 10) : "other");
+const getHandleGroup = (did: Did) => (did.startsWith("did:plc:") ? did.slice(8, 10) : "other");
 
 /** Runs `job` on each item, `atOnce` at a time, starting none after `until`. */
 async function runEachUntil<T>(
@@ -292,11 +293,11 @@ async function runEachUntil<T>(
  * sitemap at a minute.
  */
 async function getHandlesUntil(
-  dids: string[],
+  dids: Did[],
   until: number,
-): Promise<{ handles: Map<string, string | null>; complete: boolean }> {
-  const handles = new Map<string, string | null>();
-  const groups = new Map<string, string[]>();
+): Promise<{ handles: Map<Did, string | null>; complete: boolean }> {
+  const handles = new Map<Did, string | null>();
+  const groups = new Map<string, Did[]>();
   for (const did of [...dids].sort()) {
     const key = getHandleGroup(did);
     groups.set(key, [...(groups.get(key) ?? []), did]);
@@ -336,13 +337,13 @@ export async function getSitemapRecords(): Promise<SitemapRecord[]> {
 
   // Unlisted organizations and test accounts (server/hypercerts/test-accounts) stay out,
   // with everything they published.
-  const skip = (did: string) => unlisted.has(did) || isTestAccount(did);
+  const skip = (did: Did) => unlisted.has(did) || isTestAccount(did);
 
   // Every account with a profile or organization record, and every account
   // that published one of these records: the accounts whose pages are
   // indexed (isAccountIndexable in server/routing/profile-route). An account known only
   // by its records takes the newest one's date.
-  const accounts = new Map<string, { date: string | null; byRecords: boolean }>();
+  const accounts = new Map<Did, { date: string | null; byRecords: boolean }>();
   for (const row of [...organizations.rows, ...profiles.rows]) {
     if (!skip(row.did) && !accounts.has(row.did)) {
       accounts.set(row.did, { date: row.date, byRecords: false });
@@ -364,7 +365,7 @@ export async function getSitemapRecords(): Promise<SitemapRecord[]> {
   // Records at their authors' handles too, as their pages give them once
   // they name the author by handle; each once, should two cached stretches
   // both hold one.
-  const at = (did: string) => getActorSegment(handles.get(did) ?? did);
+  const at = (did: Did) => getActorSegment(handles.get(did) ?? did);
   const records: SitemapRecord[] = [];
   for (const [did, account] of accounts) {
     records.push({ path: `/${at(did)}`, lastModified: account.date ?? undefined });

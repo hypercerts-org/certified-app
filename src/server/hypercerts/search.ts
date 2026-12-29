@@ -1,6 +1,7 @@
 // The sidebar's search rows and navigation shortcuts. The API ranks results.
 import "server-only";
 
+import type { Did } from "@/lib/records/identifiers";
 import { parseTarget } from "@/server/hypercerts/write/resolve-target";
 
 /** One row of the dropdown, as the route sends it. */
@@ -19,7 +20,7 @@ export type SearchRow = {
 };
 
 export type SearchActorHit = {
-  did: string;
+  did: Did;
   handle: string | null;
   displayName: string;
   avatarUrl: string | null;

@@ -11,13 +11,14 @@ import { useActionForm } from "@/components/forms/use-action-form";
 import { getAwardNoteProblem } from "@/lib/forms/badge-rules";
 import { createRequiredRule, createTextRule } from "@/lib/forms/form-rules";
 import { getWorkspaceHref } from "@/lib/navigation/routes";
+import type { Did } from "@/lib/records/identifiers";
 
 export function EndorseSomeoneForm({
   repo,
   open,
   onClose,
 }: {
-  repo: string;
+  repo: Did;
   open: boolean;
   onClose: () => void;
 }) {

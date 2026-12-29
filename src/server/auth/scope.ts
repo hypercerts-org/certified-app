@@ -4,6 +4,7 @@
 import "server-only";
 
 import type { ActionFailure } from "@/actions/settings/types";
+import type { Did } from "@/lib/records/identifiers";
 import { getOAuthSessionWithId } from "@/server/auth/dal";
 import {
   callElevatedPds,
@@ -52,7 +53,7 @@ export function getUnlockMessage(status: EstablishResult["status"]): string | un
 }
 
 async function getPersonalScope(): Promise<
-  { ok: true; scope: ElevatedScope; did: string } | ActionFailure
+  { ok: true; scope: ElevatedScope; did: Did } | ActionFailure
 > {
   const auth = await getOAuthSessionWithId();
   if (!auth) return { ok: false, message: "Your session has ended. Sign in again." };
@@ -64,8 +65,8 @@ async function getPersonalScope(): Promise<
 }
 
 async function getGroupAdminScope(
-  groupDid: string,
-): Promise<{ ok: true; scope: ElevatedScope; callerDid: string } | ActionFailure> {
+  groupDid: Did,
+): Promise<{ ok: true; scope: ElevatedScope; callerDid: Did } | ActionFailure> {
   const validGroupDid = parseInput(did, groupDid);
   if (!validGroupDid) return { ok: false, message: "Invalid group." };
   const auth = await getOAuthSessionWithId();
@@ -86,7 +87,7 @@ async function getGroupAdminScope(
 }
 
 /** Whose elevated session an action uses: the signed-in account's, or a group's it manages. */
-export type ScopeTarget = { kind: "personal" } | { kind: "group"; groupDid: string };
+export type ScopeTarget = { kind: "personal" } | { kind: "group"; groupDid: Did };
 
 /**
  * Runs `work` in `target`'s elevated scope. A failure to resolve the scope is

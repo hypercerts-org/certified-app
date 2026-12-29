@@ -116,10 +116,7 @@ export function AccountsField({
           {accounts.map((account) => (
             <li key={account.key} className="badge-issuer-row">
               <div className="badge-issuer-identity">
-                <Avatar
-                  {...toAvatarProps({ ...account, did: account.value, displayName: account.label })}
-                  size="sm"
-                />
+                <Avatar {...toAvatarProps({ ...account, displayName: account.label })} size="sm" />
                 <div className="badge-issuer-text">
                   <span className="badge-issuer-name" dir="auto">
                     {account.label}

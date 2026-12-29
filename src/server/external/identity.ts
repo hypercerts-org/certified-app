@@ -11,6 +11,7 @@ import {
   extractNormalizedHandle,
 } from "@atproto-labs/identity-resolver";
 import { cacheLife, cacheTag } from "next/cache";
+import type { Did } from "@/lib/records/identifiers";
 import { fetchPublicUrl } from "@/server/external/safe-fetch";
 import { tags } from "@/server/hypercerts/cache";
 
@@ -48,7 +49,7 @@ const HANDLE_TIMEOUT_MS = 2_000;
  * The account's DID document. Throws for a DID that isn't plc or web (the
  * methods AT Protocol resolves) and when it can't be read; failures aren't cached.
  */
-async function fetchDidDocument(did: string) {
+async function fetchDidDocument(did: Did) {
   "use cache: remote";
   cacheLife("hours");
   cacheTag(tags.identity(did));
@@ -60,7 +61,7 @@ async function fetchDidDocument(did: string) {
  * DID (as the resolver's own resolveFromDid checks it).
  */
 async function verifyHandle(
-  did: string,
+  did: Did,
   document: Awaited<ReturnType<typeof fetchDidDocument>>,
 ): Promise<string | null> {
   const handle = extractNormalizedHandle(document);
@@ -71,7 +72,7 @@ async function verifyHandle(
   return pointsTo === did ? handle : null;
 }
 
-async function resolveHandle(did: string): Promise<string | null> {
+async function resolveHandle(did: Did): Promise<string | null> {
   "use cache: remote";
   cacheLife("hours");
   cacheTag(tags.identity(did));
@@ -85,13 +86,13 @@ async function resolveHandle(did: string): Promise<string | null> {
  * doesn't look them all up again; a changed handle reaches the sitemap
  * within a day.
  */
-async function resolveHandleUntagged(did: string): Promise<string | null> {
+async function resolveHandleUntagged(did: Did): Promise<string | null> {
   "use cache: remote";
   cacheLife("days");
   return verifyHandle(did, await resolver.getDocumentFromDid(asAtprotoDid(did), { noCache: true }));
 }
 
-async function resolveVerifiedDid(handle: string): Promise<string | null> {
+async function resolveVerifiedDid(handle: string): Promise<Did | null> {
   "use cache: remote";
   cacheTag(tags.handle(handle));
   // Resolving a handle also checks that the DID claims it back.
@@ -109,7 +110,7 @@ async function resolveVerifiedDid(handle: string): Promise<string | null> {
  * Resolves a DID's verified handle directly past every cache, for checking
  * whether a handle change has propagated before expiring cached pages.
  */
-export async function resolveHandleFresh(did: string): Promise<string | null> {
+export async function resolveHandleFresh(did: Did): Promise<string | null> {
   try {
     const { handle } = await resolver.resolve(did, { noCache: true });
     return handle === "handle.invalid" ? null : handle;
@@ -123,7 +124,7 @@ export async function resolveHandleFresh(did: string): Promise<string | null> {
  * API has no records for, whose handles it can't resolve. Failures aren't
  * cached.
  */
-export async function getDid(handle: string): Promise<string | null> {
+export async function getDid(handle: string): Promise<Did | null> {
   try {
     return await resolveVerifiedDid(handle.toLowerCase());
   } catch {
@@ -151,7 +152,7 @@ async function withTimeout<T>(lookup: Promise<T>): Promise<T> {
  * domain can be slow or down): for showing and linking (a DID works too).
  * Failures aren't cached.
  */
-export async function getHandle(did: string): Promise<string | null> {
+export async function getHandle(did: Did): Promise<string | null> {
   return withTimeout(resolveHandle(did)).catch(() => null);
 }
 
@@ -159,7 +160,7 @@ export async function getHandle(did: string): Promise<string | null> {
  * getHandle for the sitemap (resolveHandleUntagged): null when the account
  * has no valid handle, undefined when the lookup couldn't tell in time.
  */
-export async function getSitemapHandle(did: string): Promise<string | null | undefined> {
+export async function getSitemapHandle(did: Did): Promise<string | null | undefined> {
   return withTimeout(resolveHandleUntagged(did)).catch(() => undefined);
 }
 
@@ -167,7 +168,7 @@ export async function getSitemapHandle(did: string): Promise<string | null | und
  * The address of the server holding an account's data (its PDS), from its
  * DID document. Throws when it can't be resolved; failures aren't cached.
  */
-export async function getPdsUrl(did: string): Promise<string> {
+export async function getPdsUrl(did: Did): Promise<string> {
   "use cache: remote";
   cacheLife("hours");
   cacheTag(tags.identity(did));

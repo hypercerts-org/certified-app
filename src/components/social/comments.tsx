@@ -36,6 +36,7 @@ import {
   queryKeys,
 } from "@/lib/query-keys";
 import type { CommentItem } from "@/lib/records/comments";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { getSignInHref } from "@/lib/records/validate";
 import type { Page } from "@/server/hypercerts/views";
 
@@ -43,14 +44,14 @@ import type { Page } from "@/server/hypercerts/views";
 const CommentComposer = dynamic(() => import("./comment-composer"), { ssr: false });
 
 type CommentScopeValue = {
-  stateOf: (subject: string) => {
-    actor: string | null | undefined;
+  stateOf: (subject: AtUri) => {
+    actor: Did | null | undefined;
     count: number | undefined;
     loadFailed: boolean;
   };
-  isOpen: (subject: string) => boolean;
-  toggle: (subject: string) => void;
-  adjustCount: (subject: string, delta: number) => void;
+  isOpen: (subject: AtUri) => boolean;
+  toggle: (subject: AtUri) => void;
+  adjustCount: (subject: AtUri, delta: number) => void;
   retry: () => void;
 };
 
@@ -66,7 +67,7 @@ export function CommentScope({
   children,
   feed,
 }: {
-  subjects: string[];
+  subjects: AtUri[];
   children: ReactNode;
   feed?: FeedBatchData;
 }) {
@@ -77,7 +78,7 @@ export function CommentScope({
   );
 
   const stateOf = useCallback(
-    (subject: string) => {
+    (subject: AtUri) => {
       const result = resultOf(subject);
       if (!result) return { actor: undefined, count: undefined, loadFailed: false };
       if (result.data !== undefined) {
@@ -92,9 +93,9 @@ export function CommentScope({
     [resultOf],
   );
 
-  const isOpen = useCallback((subject: string) => openSubjects.has(subject), [openSubjects]);
+  const isOpen = useCallback((subject: AtUri) => openSubjects.has(subject), [openSubjects]);
 
-  const toggle = useCallback((subject: string) => {
+  const toggle = useCallback((subject: AtUri) => {
     setOpenSubjects((prev) => {
       const next = new Set(prev);
       if (next.has(subject)) next.delete(subject);
@@ -104,7 +105,7 @@ export function CommentScope({
   }, []);
 
   const adjustCount = useCallback(
-    (subject: string, delta: number) => {
+    (subject: AtUri, delta: number) => {
       queryClient.setQueriesData<CommentsBatchResponse>(
         { queryKey: queryKeys.commentsAll },
         (previous) => {
@@ -135,7 +136,7 @@ export function CommentScope({
 }
 
 /** Compact Comment toggle button inside a `<CommentScope>` timeline/feed post. */
-export function PostCommentButton({ subject }: { subject: string }) {
+export function PostCommentButton({ subject }: { subject: AtUri }) {
   const commentScope = useContext(CommentScopeContext);
   const state = commentScope?.stateOf(subject);
   const open = commentScope?.isOpen(subject) ?? false;
@@ -213,8 +214,8 @@ function CommentThread({
   onRetryLoad,
   onCountChange,
 }: {
-  subject: string;
-  actor: string | null | undefined;
+  subject: AtUri;
+  actor: Did | null | undefined;
   loadFailed?: boolean;
   onRetryLoad?: () => void;
   onCountChange?: (delta: number) => void;
@@ -381,7 +382,7 @@ function CommentThread({
 }
 
 /** Inline expandable comment thread rendered in a `<Post>` footer inside `<CommentScope>`. */
-export function PostCommentThread({ subject }: { subject: string }) {
+export function PostCommentThread({ subject }: { subject: AtUri }) {
   const commentScope = useContext(CommentScopeContext);
   if (!commentScope?.isOpen(subject)) return null;
   const state = commentScope.stateOf(subject);
@@ -399,7 +400,7 @@ export function PostCommentThread({ subject }: { subject: string }) {
 }
 
 /** Standalone comments panel for a Project or Activity overview page. */
-export function RecordComments({ subject }: { subject: string }) {
+export function RecordComments({ subject }: { subject: AtUri }) {
   const subjects = useMemo(() => [subject], [subject]);
   return (
     <CommentScope subjects={subjects}>
@@ -431,7 +432,7 @@ export function RecordCommentsSkeleton() {
   );
 }
 
-function RecordCommentsCard({ subject }: { subject: string }) {
+function RecordCommentsCard({ subject }: { subject: AtUri }) {
   const commentScope = useContext(CommentScopeContext);
   const state = commentScope?.stateOf(subject);
   const count = state?.count ?? 0;

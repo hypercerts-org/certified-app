@@ -5,6 +5,7 @@ import {
   WriteResultMismatchError,
 } from "@hypercerts-org/sdk/badge";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Did } from "@/lib/records/identifiers";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
@@ -69,12 +70,12 @@ import {
   respondToBadge,
 } from "./badge";
 
-const USER = "did:plc:user11111111111111111111";
-const ORG = "did:plc:org111111111111111111111";
-const SUBJECT = "did:plc:subj11111111111111111111";
-const OTHER = "did:plc:other1111111111111111111";
-const DEF_URI = `at://${USER}/app.certified.badge.definition/def1`;
-const AWARD_URI = `at://${ORG}/app.certified.badge.award/awd1`;
+const USER = "did:plc:user11111111111111111111" as const;
+const ORG = "did:plc:org111111111111111111111" as const;
+const SUBJECT = "did:plc:subj11111111111111111111" as const;
+const OTHER = "did:plc:other1111111111111111111" as const;
+const DEF_URI = `at://${USER}/app.certified.badge.definition/def1` as const;
+const AWARD_URI = `at://${ORG}/app.certified.badge.award/awd1` as const;
 const FAKE_SESSION = { did: USER, fetchHandler: vi.fn() } as unknown as OAuthSession;
 
 const badge = (overrides: Partial<NewBadge> = {}): NewBadge => ({
@@ -85,7 +86,7 @@ const badge = (overrides: Partial<NewBadge> = {}): NewBadge => ({
   allowedIssuers: null,
   ...overrides,
 });
-const award = (subjects: string[], overrides: Partial<NewAwards> = {}, repo = USER) =>
+const award = (subjects: string[], overrides: Partial<NewAwards> = {}, repo: Did = USER) =>
   awardBadgeToSubjects(repo, {
     definitionUri: DEF_URI,
     subjects,
@@ -179,7 +180,7 @@ describe("respondToBadge", () => {
   });
 
   it("expires the badges of the account that made the badge, when that is another", async () => {
-    const badgeUri = `at://${OTHER}/app.certified.badge.definition/def2`;
+    const badgeUri = `at://${OTHER}/app.certified.badge.definition/def2` as const;
     await respondToBadge(USER, { awardUri: AWARD_URI, badgeUri, response: "accepted" });
     expect(mocks.updateTag.mock.calls.flat()).toEqual(
       expect.arrayContaining([`badge:${badgeUri}`, `badges:${OTHER}`]),
@@ -386,7 +387,7 @@ describe("awardBadgeToSubjects", () => {
 describe("rate limits", () => {
   // A batch writes a record per recipient, which one call must not hide.
   it("counts each recipient against 400 awards a minute, before writing any", async () => {
-    mocks.resolveAwardSubject.mockImplementation(async (did: string) => ({ did }));
+    mocks.resolveAwardSubject.mockImplementation(async (did: Did) => ({ did }));
     mocks.countInWindow.mockResolvedValueOnce(1).mockResolvedValueOnce(400);
     expect(await award([SUBJECT, OTHER, SUBJECT])).toMatchObject({ ok: true, count: 2 });
     expect(mocks.countInWindow).toHaveBeenLastCalledWith(`write:badge-award:${USER}`, 60, 2);

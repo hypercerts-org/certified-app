@@ -32,6 +32,7 @@ import {
 import { PhoneHeaderAction } from "@/components/layout/phone-header-action";
 import { AddToListPopover } from "@/components/lists/add-to-list-popover";
 import { queryKeys } from "@/lib/query-keys";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { getSignInHref } from "@/lib/records/validate";
 import type { EndorsementRef, FollowRef } from "@/server/hypercerts/views";
 
@@ -137,10 +138,19 @@ export function ShareButton({
   showTooltip?: boolean;
 }) {
   const nativeShare = useNativeMobileShare();
+  const shareNatively = async () => {
+    try {
+      await navigator.share({ title, url: getShareUrl(path, what) });
+    } catch {
+      // Closing the share sheet rejects too: nothing to report.
+    }
+  };
+  const onClick = nativeShare ? shareNatively : undefined;
   const trigger = iconOnly ? (
     <Button
       variant="secondary"
       size="sm"
+      onClick={onClick}
       aria-label={`Share ${title}`}
       tooltip={showTooltip ? "Share" : undefined}
       className="header-icon-action"
@@ -148,39 +158,12 @@ export function ShareButton({
       <Share size={16} aria-hidden />
     </Button>
   ) : (
-    <Button variant="secondary" size="sm">
+    <Button variant="secondary" size="sm" onClick={onClick}>
       <Share size={16} aria-hidden />
       Share
     </Button>
   );
-
-  if (nativeShare) {
-    const invoke = async () => {
-      const url = getShareUrl(path, what);
-      try {
-        await navigator.share({ title, url });
-      } catch {
-        // Closing the share sheet rejects too: nothing to report.
-      }
-    };
-    return iconOnly ? (
-      <Button
-        variant="secondary"
-        size="sm"
-        onClick={invoke}
-        aria-label={`Share ${title}`}
-        tooltip={showTooltip ? "Share" : undefined}
-        className="header-icon-action"
-      >
-        <Share size={16} aria-hidden />
-      </Button>
-    ) : (
-      <Button variant="secondary" size="sm" onClick={invoke}>
-        <Share size={16} aria-hidden />
-        Share
-      </Button>
-    );
-  }
+  if (nativeShare) return trigger;
 
   return (
     <Menu>
@@ -284,23 +267,27 @@ type Streamed<T> = T | Promise<T | "unavailable">;
 const isPromise = <T,>(value: Streamed<T>): value is Promise<T | "unavailable"> =>
   typeof (value as Promise<T> | null)?.then === "function";
 
-type ToggleConfig<T extends { uri: string }> = {
+type ToggleConfig<T extends { uri: AtUri }> = {
   inactiveVariant: "primary" | "secondary";
   inactiveIcon: ReactNode;
   inactiveLabel: string;
   activeLabel: string;
   activeTitle: string;
   activePressed?: boolean;
+  /** Writes the change as `actor`, the account acted as. */
   onToggle: (
+    actor: Did,
     next: boolean,
     current: T | null,
   ) => Promise<{ ok: true; record: T | null; indexed: boolean } | { ok: false; message: string }>;
 };
 
-function OptimisticToggleButton<T extends { uri: string }>({
+function OptimisticToggleButton<T extends { uri: AtUri }>({
+  actor,
   rendered,
   config,
 }: {
+  actor: Did;
   rendered: T | null;
   config: ToggleConfig<T>;
 }) {
@@ -318,7 +305,7 @@ function OptimisticToggleButton<T extends { uri: string }>({
     const next = !active;
     startTransition(async () => {
       setActive(next);
-      const result = await config.onToggle(next, current);
+      const result = await config.onToggle(actor, next, current);
       if (!result.ok) {
         toast.error(result.message);
         return;
@@ -346,10 +333,12 @@ function OptimisticToggleButton<T extends { uri: string }>({
   );
 }
 
-function StreamedToggleButton<T extends { uri: string }>({
+function StreamedToggleButton<T extends { uri: AtUri }>({
+  actor,
   record,
   config,
 }: {
+  actor: Did;
   record: Streamed<T | null>;
   config: ToggleConfig<T>;
 }) {
@@ -361,17 +350,17 @@ function StreamedToggleButton<T extends { uri: string }>({
       </Button>
     );
   }
-  return <OptimisticToggleButton rendered={rendered} config={config} />;
+  return <OptimisticToggleButton actor={actor} rendered={rendered} config={config} />;
 }
 
-function StreamedToggleControl<T extends { uri: string }>({
+function StreamedToggleControl<T extends { uri: AtUri }>({
   path,
   actor,
   record,
   config,
 }: {
   path: string;
-  actor: string | null | undefined;
+  actor: Did | null | undefined;
   record: Streamed<T | null>;
   config: ToggleConfig<T>;
 }) {
@@ -385,7 +374,7 @@ function StreamedToggleControl<T extends { uri: string }>({
   if (actor) {
     return (
       <Suspense fallback={inert}>
-        <StreamedToggleButton key={actor} record={record} config={config} />
+        <StreamedToggleButton key={actor} actor={actor} record={record} config={config} />
       </Suspense>
     );
   }
@@ -409,9 +398,9 @@ export function FollowControl({
   actor,
   follow,
 }: {
-  subject: string;
+  subject: Did | AtUri;
   path: string;
-  actor: string | null | undefined;
+  actor: Did | null | undefined;
   follow: Streamed<FollowRef | null>;
 }) {
   const queryClient = useQueryClient();
@@ -426,8 +415,7 @@ export function FollowControl({
         inactiveLabel: "Follow",
         activeLabel: "Following",
         activeTitle: "Unfollow",
-        onToggle: async (next, current) => {
-          const repo = actor ?? "";
+        onToggle: async (repo, next, current) => {
           const answer = next
             ? followActions.follow({ repo, subject })
             : followActions.unfollow({ repo, subject, uris: current ? [current.uri] : [] });
@@ -449,9 +437,9 @@ function EndorseControl({
   actor,
   endorsement,
 }: {
-  subject: string;
+  subject: Did;
   path: string;
-  actor: string | null | undefined;
+  actor: Did | null | undefined;
   endorsement: Streamed<EndorsementRef | null>;
 }) {
   return (
@@ -466,8 +454,7 @@ function EndorseControl({
         activeLabel: "Endorsed",
         activeTitle: "Revoke endorsement",
         activePressed: true,
-        onToggle: async (next, current) => {
-          const repo = actor ?? "";
+        onToggle: async (repo, next, current) => {
           const answer = next
             ? endorsementActions.endorse({ repo, subject })
             : endorsementActions.unendorse({ repo, subject, uris: current ? [current.uri] : [] });
@@ -496,10 +483,10 @@ export function VisitorActions({
   follow,
   endorsement,
 }: {
-  did: string;
+  did: Did;
   path: string;
   title: string;
-  actor: string | null | undefined;
+  actor: Did | null | undefined;
   follow: Streamed<FollowRef | null>;
   endorsement: Streamed<EndorsementRef | null>;
 }) {
@@ -521,7 +508,7 @@ export function VisitorActions({
       <AddToListPopover
         open={Boolean(actor && listOpen)}
         onClose={() => setListOpen(false)}
-        repo={actor ?? ""}
+        repo={actor}
         kind="Accounts"
         target={did}
         targetLabel={title}

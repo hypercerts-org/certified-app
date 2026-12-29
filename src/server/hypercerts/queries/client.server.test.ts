@@ -1,5 +1,7 @@
 import { useFixedClock } from "@test/clock";
+import { buildMalformed } from "@test/malformed";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Did } from "@/lib/records/identifiers";
 
 const mocks = vi.hoisted(() => ({
   getBlobText: vi.fn(),
@@ -24,7 +26,7 @@ vi.mock("@/server/external/identity", () => ({
 import { fetchActivitiesByUris, getBlobBases, getPlaceFromRecord, withHandles } from "./client";
 import { buildActivityView } from "./test-views";
 
-const DID = "did:plc:place1111111111111111111";
+const DID = "did:plc:place1111111111111111111" as const;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -72,7 +74,7 @@ describe("withHandles and fetchActivitiesByUris fan-out guards", () => {
   it("caps distinct handle lookups at 100 and bounds concurrency to 20", async () => {
     let active = 0;
     let maxActive = 0;
-    mocks.getHandle.mockImplementation(async (did: string) => {
+    mocks.getHandle.mockImplementation(async (did: Did) => {
       active++;
       maxActive = Math.max(maxActive, active);
       await Promise.resolve();
@@ -81,7 +83,7 @@ describe("withHandles and fetchActivitiesByUris fan-out guards", () => {
     });
 
     const cards = Array.from({ length: 150 }, (_, i) => ({
-      did: `did:plc:user${String(i).padStart(20, "0")}`,
+      did: `did:plc:user${String(i).padStart(20, "0")}` as const,
       handle: null,
       displayName: `User ${i}`,
       description: null,
@@ -102,8 +104,8 @@ describe("withHandles and fetchActivitiesByUris fan-out guards", () => {
 
     await expect(
       fetchActivitiesByUris([
-        "not-an-at-uri",
-        "at://bad",
+        buildMalformed("not-an-at-uri"),
+        buildMalformed("at://bad"),
         "at://did:plc:bad:/org.hypercerts.claim.activity/1",
         "at://did:plc:abc123456789012345678901/org.hypercerts.claim.activity/..",
         "at://did:plc:abc123456789012345678901/notansid/1",
@@ -117,7 +119,7 @@ describe("getBlobBases", () => {
   it("looks up 100 distinct accounts at most, 20 at a time", async () => {
     let active = 0;
     let maxActive = 0;
-    mocks.getPdsUrl.mockImplementation(async (did: string) => {
+    mocks.getPdsUrl.mockImplementation(async (did: Did) => {
       active++;
       maxActive = Math.max(maxActive, active);
       await Promise.resolve();
@@ -125,7 +127,10 @@ describe("getBlobBases", () => {
       return `https://${did.slice(-4)}.pds.example`;
     });
 
-    const dids = Array.from({ length: 150 }, (_, i) => `did:plc:pds${String(i).padStart(21, "0")}`);
+    const dids = Array.from(
+      { length: 150 },
+      (_, i): Did => `did:plc:pds${String(i).padStart(21, "0")}`,
+    );
     // The duplicate must not use up one of the 100.
     const result = await getBlobBases([dids[0], ...dids]);
 
@@ -140,9 +145,9 @@ describe("getBlobBases", () => {
 
   it("gives up on a stalled server in time, and caches that answer briefly", async () => {
     const clock = useFixedClock();
-    const fastDid = "did:plc:fast11111111111111111111";
-    const slowDid = "did:plc:slow11111111111111111111";
-    mocks.getPdsUrl.mockImplementation((did: string) =>
+    const fastDid = "did:plc:fast11111111111111111111" as const;
+    const slowDid = "did:plc:slow11111111111111111111" as const;
+    mocks.getPdsUrl.mockImplementation((did: Did) =>
       did === fastDid ? Promise.resolve("https://fast.pds.example") : new Promise(() => {}),
     );
 
@@ -159,7 +164,7 @@ describe("getBlobBases", () => {
 });
 
 it("fails a call whose answer doesn't match its Lexicon", async () => {
-  const uri = `at://${DID}/org.hypercerts.claim.activity/1`;
+  const uri = `at://${DID}/org.hypercerts.claim.activity/1` as const;
   const answer = (record: Record<string, unknown>) =>
     vi.stubGlobal("fetch", async () =>
       Response.json({ activities: [buildActivityView(uri, record)] }),

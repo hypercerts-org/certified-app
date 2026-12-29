@@ -10,6 +10,7 @@ import type {
   GraphNode,
 } from "@/lib/network/graph-model";
 import { getDidFromUri, getRkeyFromUri } from "@/lib/records/at-uri";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { isAtUri } from "@/lib/records/validate";
 
 export const DEFAULT_KINDS: readonly GraphBadgeKind[] = ["endorsement", "award"];
@@ -70,7 +71,7 @@ export function getDegreeLabel(depth: GraphFocusDepth): string {
   return "3rd°";
 }
 
-export function getBadgeHrefFromUri(uri: string): string | null {
+export function getBadgeHrefFromUri(uri: AtUri): string | null {
   return isAtUri(uri)
     ? getBadgeHref({ ownerDid: getDidFromUri(uri), rkey: getRkeyFromUri(uri) })
     : null;
@@ -99,7 +100,7 @@ export function buildEdgePeek(
   edge: GraphEdge,
   issuer: GraphNode | undefined,
   subject: GraphNode | undefined,
-  fallbackDid: (did: string) => string,
+  fallbackDid: (did: Did) => string,
 ) {
   const meta = KIND_META[edge.kind];
   return {

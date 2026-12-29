@@ -18,6 +18,7 @@ import {
   WriteRejectedError,
   WriteResultMismatchError,
 } from "@hypercerts-org/sdk";
+import type { Did } from "@/lib/records/identifiers";
 import { SessionUnavailableError } from "@/server/auth/dal";
 import { getOAuthClient } from "@/server/auth/oauth-client";
 import { fetchPublicUrl } from "@/server/external/identity";
@@ -50,7 +51,7 @@ function readBearerToken(input: RequestInfo | URL, init?: RequestInit): string |
  * was issued for `sessionDid` and the target CGS method. Every other host
  * keeps the SSRF-safe fetch.
  */
-function createSdkFetch(sessionDid: string): typeof fetch {
+function createSdkFetch(sessionDid: Did): typeof fetch {
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const raw = typeof input === "string" || input instanceof URL ? input : input.url;
     let url: URL;
@@ -74,7 +75,7 @@ export async function getSdkContext(session: OAuthSession): Promise<SDKContext> 
   return createSDKContext({
     client: new Client(session),
     didResolver: oauthClient.identityResolver,
-    cgs: { url: CGS_URL.href, did: CGS_DID as l.DidString },
+    cgs: { url: CGS_URL.href, did: CGS_DID },
     fetch: createSdkFetch(session.did),
     ...(createdVia.status === "ready" ? { signer: createdVia.signer } : {}),
   });

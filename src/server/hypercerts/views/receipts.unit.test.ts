@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import {
   BIOME_TRUST_DID,
   classifyFundingReceipts,
@@ -15,7 +16,7 @@ import {
   toWalletTarget,
 } from "./index";
 
-const account = (did: string) => ({ $type: "app.certified.defs#did", did });
+const account = (did: Did) => ({ $type: "app.certified.defs#did", did });
 const view = (record: Record<string, unknown>) =>
   ({
     uri: "at://did:plc:maearth/org.hypercerts.funding.receipt/1",
@@ -108,13 +109,13 @@ describe("toReceipt", () => {
 });
 
 describe("counterparty matching", () => {
-  const owner = "did:web:recipient.test";
-  const donor = "did:web:sender.test";
+  const owner = "did:web:recipient.test" as const;
+  const donor = "did:web:sender.test" as const;
   function pair(claim: Record<string, unknown>, confirmation: Record<string, unknown>) {
-    const receipt = (did: string, fields: Record<string, unknown>) => ({
+    const receipt = (did: Did, fields: Record<string, unknown>) => ({
       ...toReceipt(view({ from: account(donor), to: account(owner), ...fields })),
       recorderDid: did,
-      uri: `at://${did}/org.hypercerts.funding.receipt/gift`,
+      uri: `at://${did}/org.hypercerts.funding.receipt/gift` as const,
     });
     return classifyFundingReceipts(
       [receipt(owner, claim), receipt(donor, confirmation)],
@@ -172,8 +173,8 @@ describe("sumByCurrency", () => {
   });
 
   it("trusts receipts recorded by the party itself or curated partner platforms (Ma Earth, GainForest, and Biome Trust), rejecting random third parties (F3, F16)", () => {
-    const recipient = "did:plc:recipient111111111111111";
-    const attacker = "did:plc:attacker1111111111111111";
+    const recipient = "did:plc:recipient111111111111111" as const;
+    const attacker = "did:plc:attacker1111111111111111" as const;
 
     expect(isTrustedFundingReceipt({ recorderDid: recipient }, recipient)).toBe(true);
     expect(isTrustedFundingReceipt({ recorderDid: MAEARTH_DID }, recipient)).toBe(true);
@@ -193,10 +194,10 @@ describe("sumByCurrency", () => {
   });
 
   it("classifies platform, both-sides, sender-only, recipient-only, and third-party receipts (#329)", () => {
-    const recipient = "did:plc:recipient111111111111111";
-    const donor = "did:plc:donor111111111111111111111";
-    const other = "did:plc:other111111111111111111111";
-    const makeReceipt = (uri: string, did: string, amount: string) =>
+    const recipient = "did:plc:recipient111111111111111" as const;
+    const donor = "did:plc:donor111111111111111111111" as const;
+    const other = "did:plc:other111111111111111111111" as const;
+    const makeReceipt = (uri: AtUri, did: Did, amount: string) =>
       toReceipt({
         uri,
         did,
@@ -211,27 +212,27 @@ describe("sumByCurrency", () => {
 
     const classified = classifyFundingReceipts(
       [
-        makeReceipt("at://ma/r/1", MAEARTH_DID, "100"),
-        makeReceipt("at://rec/r/both", recipient, "200"),
-        makeReceipt("at://don/r/both", donor, "200"),
-        makeReceipt("at://don/r/sender-only", donor, "300"),
-        makeReceipt("at://rec/r/recipient-only", recipient, "400"),
-        makeReceipt("at://oth/r/other", other, "500"),
+        makeReceipt("at://did:plc:ma/r/1", MAEARTH_DID, "100"),
+        makeReceipt("at://did:plc:rec/r/both", recipient, "200"),
+        makeReceipt("at://did:plc:don/r/both", donor, "200"),
+        makeReceipt("at://did:plc:don/r/sender-only", donor, "300"),
+        makeReceipt("at://did:plc:rec/r/recipient-only", recipient, "400"),
+        makeReceipt("at://did:plc:oth/r/other", other, "500"),
       ],
       recipient,
     );
     expect(classified.map((c) => [c.receipt.uri, c.provenance])).toEqual([
-      ["at://ma/r/1", "platform"],
-      ["at://rec/r/both", "both"],
-      ["at://don/r/sender-only", "sender"],
-      ["at://rec/r/recipient-only", "recipient"],
-      ["at://oth/r/other", "other"],
+      ["at://did:plc:ma/r/1", "platform"],
+      ["at://did:plc:rec/r/both", "both"],
+      ["at://did:plc:don/r/sender-only", "sender"],
+      ["at://did:plc:rec/r/recipient-only", "recipient"],
+      ["at://did:plc:oth/r/other", "other"],
     ]);
 
     // Multiset pairing: 2 identical recipient receipts + 1 sender receipt -> 1 "both" + 1 "recipient";
     // self-transfer (from === to) stays recipient-only; duplicate URIs are deduplicated.
     const selfTransfer = toReceipt({
-      uri: "at://rec/r/self",
+      uri: "at://did:plc:rec/r/self",
       did: recipient,
       record: {
         createdAt: "2026-11-19T08:50:13Z",
@@ -243,24 +244,24 @@ describe("sumByCurrency", () => {
     } as unknown as Parameters<typeof toReceipt>[0]);
     const extra = classifyFundingReceipts(
       [
-        makeReceipt("at://ma/r/1", MAEARTH_DID, "100"),
-        makeReceipt("at://ma/r/1", MAEARTH_DID, "100"),
-        makeReceipt("at://rec/r/dup1", recipient, "50"),
-        makeReceipt("at://rec/r/dup2", recipient, "50"),
-        makeReceipt("at://don/r/dup1", donor, "50"),
+        makeReceipt("at://did:plc:ma/r/1", MAEARTH_DID, "100"),
+        makeReceipt("at://did:plc:ma/r/1", MAEARTH_DID, "100"),
+        makeReceipt("at://did:plc:rec/r/dup1", recipient, "50"),
+        makeReceipt("at://did:plc:rec/r/dup2", recipient, "50"),
+        makeReceipt("at://did:plc:don/r/dup1", donor, "50"),
         selfTransfer,
       ],
       recipient,
     );
     expect(extra.map((c) => [c.receipt.uri, c.provenance])).toEqual([
-      ["at://ma/r/1", "platform"],
-      ["at://rec/r/dup1", "both"],
-      ["at://rec/r/dup2", "recipient"],
-      ["at://rec/r/self", "recipient"],
+      ["at://did:plc:ma/r/1", "platform"],
+      ["at://did:plc:rec/r/dup1", "both"],
+      ["at://did:plc:rec/r/dup2", "recipient"],
+      ["at://did:plc:rec/r/self", "recipient"],
     ]);
-    expect(sumByCurrency([selfTransfer, makeReceipt("at://ma/r/1", MAEARTH_DID, "100")])).toEqual([
-      { currency: "USD", amount: "$1,099.00" },
-    ]);
+    expect(
+      sumByCurrency([selfTransfer, makeReceipt("at://did:plc:ma/r/1", MAEARTH_DID, "100")]),
+    ).toEqual([{ currency: "USD", amount: "$1,099.00" }]);
   });
 
   it("distinguishes clean unlisted token tickers from known currencies and malformed strings (#343)", () => {

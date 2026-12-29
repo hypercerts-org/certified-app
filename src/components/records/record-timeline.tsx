@@ -1,6 +1,8 @@
 // Stream the first timeline page with this visit's permissions and engagement.
+
 import { randomUUID } from "node:crypto";
 import { connection } from "next/server";
+import type { AtUri } from "@/lib/records/identifiers";
 import { getActingAs } from "@/server/auth/acting-as";
 import { getHandle } from "@/server/external/identity";
 import { canPublishForAccount } from "@/server/groups/memberships";
@@ -15,7 +17,7 @@ export async function RecordTimeline({
   noun,
   emptyless,
 }: {
-  uri: string;
+  uri: AtUri;
   owner: ActorCard;
   href: string;
   noun: TimelineNoun;

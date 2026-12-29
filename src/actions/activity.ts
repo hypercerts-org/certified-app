@@ -18,6 +18,7 @@ import { type ImageChoice, isKept } from "@/lib/forms/image-choice";
 import { type LocationChoice, toLocationInput } from "@/lib/forms/location-choice";
 import { getActivityHref, getWorkspaceHref } from "@/lib/navigation/routes";
 import { getDidFromUri, getRkeyFromUri } from "@/lib/records/at-uri";
+import type { AtUri, Did } from "@/lib/records/identifiers";
 import { isAtUri, isDid } from "@/lib/records/validate";
 import { getDid } from "@/server/external/identity";
 import { tags } from "@/server/hypercerts/cache";
@@ -130,7 +131,7 @@ function toStoredDate(existing: unknown, day: string): string | null {
  * stay, up to a number, as the SDK reads each of their records again.
  */
 function getChangedContributors(
-  repo: string,
+  repo: Did,
   stored: LexMap,
   rows: ContributorDraft[],
 ): ContributorInput[] | null | undefined | "too many" {
@@ -162,12 +163,13 @@ function getChangedContributors(
  * The activity's locations with `chosen` in place of the first, which is the
  * one the form shows: undefined when it is the same, null when none are left.
  */
-function getChangedLocations(repo: string, stored: LexMap, chosen: LocationChoice | null) {
+function getChangedLocations(repo: Did, stored: LexMap, chosen: LocationChoice | null) {
   const [first, ...others] = getStoredLocationUris(stored);
   const chosenUri = chosen?.kind === "saved" ? chosen.uri : undefined;
   if (chosen?.kind !== "new" && chosenUri === first) return undefined;
 
-  const isOwn = (uri: string) => isAtUri(uri) && uri.startsWith(`at://${repo}/${LOCATION}/`);
+  const isOwn = (uri: string): uri is AtUri =>
+    isAtUri(uri) && uri.startsWith(`at://${repo}/${LOCATION}/`);
   if (others.length > MAX_PRESERVED_LOCATIONS || !others.every(isOwn)) return "not editable";
 
   const locations = [
@@ -191,7 +193,7 @@ function getStoredLocationUris({ locations }: LexMap): string[] {
  * retried automatically.
  */
 export async function updateActivity(
-  uri: string,
+  uri: AtUri,
   expectedCid: string,
   draft: ActivityDraft,
   kept: { description: boolean; workScope: boolean },
@@ -284,7 +286,7 @@ export async function updateActivity(
 }
 
 /** Deletes the activity at `uri` (`org.hypercerts.claim.activity`). */
-export async function deleteActivity(uri: string): Promise<DeleteActivityResult> {
+export async function deleteActivity(uri: AtUri): Promise<DeleteActivityResult> {
   const checked = parseInput(DELETE_INPUT, { uri });
   if (!checked) {
     return buildFailure("invalid", DELETE_MESSAGES);

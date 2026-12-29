@@ -5,15 +5,16 @@
 import { mergeAttributes, Node } from "@tiptap/core";
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import { getBlobImageUrl } from "@/lib/images/blob-image";
+import type { Did } from "@/lib/records/identifiers";
 
 export interface LeafletImageOptions {
   /** Initial DID of the repository owning blobs referenced by image nodes. */
-  did: string | null;
+  did: Did | null;
 }
 
 export interface LeafletImageStorage {
   /** DID of the repository owning blobs referenced by image nodes. */
-  did: string | null;
+  did: Did | null;
   /** Local object URLs for freshly uploaded blobs not yet referenced by a saved record. */
   pendingBlobs: Map<string, string>;
 }
