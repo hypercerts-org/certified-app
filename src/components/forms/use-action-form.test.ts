@@ -63,6 +63,19 @@ it("sends nothing while a field is wrong", async () => {
   expect(title.state.meta.errors).toEqual(["Add a title."]);
 });
 
+// Pressing Save leaves the field first: an error coming or going then would move
+// the button from under the pointer, and the click would be lost.
+it("doesn't check a field when it is left, only once sent and then as it changes", async () => {
+  const { title, submit } = formAnswered();
+  title.handleBlur();
+  expect(title.state.meta.errors).toEqual([]);
+
+  await submit();
+  expect(title.state.meta.errors).toEqual(["Add a title."]);
+  title.handleChange("Trees");
+  expect(title.state.meta.errors).toEqual([]);
+});
+
 it("says so when no answer comes", async () => {
   const { action, form, title, submit } = formAnswered();
   action.mockRejectedValue(new Error("offline"));
