@@ -14,7 +14,7 @@ import { logError } from "@/server/telemetry/log";
 import { StoreUnavailableError, store, storeKey } from "@/server/valkey";
 import { cookieOptions } from "./config";
 import { endAllElevatedSessions } from "./elevated-session";
-import { LockTimeoutError } from "./lock";
+import { LockTimeoutError, requestLock } from "./lock";
 import { getOAuthClient } from "./oauth-client";
 import { sessionStore } from "./stores";
 
@@ -44,33 +44,15 @@ export type AppSession = { did: string; createdAt: string };
 
 const sessionKey = (id: string) => storeKey(`session:${id}`);
 const accountKey = (did: string) => storeKey(`account-sessions:${did}`);
+// Separate from the OAuth client's per-DID refresh lock (`did`), so revoking
+// inside this lock never deadlocks with `getOAuthClient().revoke(did)`.
+const sessionLifecycleLock = (did: string) => `session-lifecycle:${did}`;
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /** SHA-256 hash of this browser's session cookie, or null when absent. */
 export async function currentSessionId(): Promise<string | null> {
   const token = (await cookies()).get(cookie().name)?.value;
   return token ? hash(token) : null;
-}
-
-/** Only in a Server Action or Route Handler, which can set cookies. */
-export async function createAppSession(did: string): Promise<void> {
-  const token = randomBytes(32).toString("base64url");
-  const id = hash(token);
-  const session: AppSession = { did, createdAt: new Date().toISOString() };
-  await store((r) =>
-    r
-      .multi()
-      .set(sessionKey(id), JSON.stringify(session), {
-        expiration: { type: "EX", value: TTL_SECONDS },
-      })
-      .sAdd(accountKey(did), id)
-      .expire(accountKey(did), TTL_SECONDS)
-      .exec(),
-  );
-  const jar = await cookies();
-  jar.set(cookie().name, token, { ...cookie().options, maxAge: TTL_SECONDS });
-  // A new account starts as itself.
-  jar.set(actingAsCookie().name, "", { ...actingAsCookie().options, maxAge: 0 });
 }
 
 /** The organization this browser acts as, as stored: unchecked. */
@@ -131,21 +113,23 @@ export async function endAppSession({
   const account = accountKey(session.did);
   await store((r) => r.sRem(account, id));
   if (!revokeIfLast) return session;
-  // Sessions that expired on their own are still listed; drop them first.
-  const others = await store((r) => r.sMembers(account));
-  for (const other of others) {
-    if (!(await store((r) => r.exists(sessionKey(other))))) {
-      await store((r) => r.sRem(account, other));
+  await requestLock(sessionLifecycleLock(session.did), async () => {
+    // Sessions that expired on their own are still listed; drop them first.
+    const others = await store((r) => r.sMembers(account));
+    for (const other of others) {
+      if (!(await store((r) => r.exists(sessionKey(other))))) {
+        await store((r) => r.sRem(account, other));
+      }
     }
-  }
-  if ((await store((r) => r.sCard(account))) > 0) return session;
-  try {
-    await (await getOAuthClient()).revoke(session.did);
-  } catch (err) {
-    // The tokens are deleted locally either way; the server-side revocation
-    // is best effort.
-    logError("[auth] revoke failed", err, { did: session.did });
-  }
+    if ((await store((r) => r.sCard(account))) > 0) return;
+    try {
+      await (await getOAuthClient()).revoke(session.did);
+    } catch (err) {
+      // The tokens are deleted locally either way; the server-side revocation
+      // is best effort.
+      logError("[auth] revoke failed", err, { did: session.did });
+    }
+  });
   return session;
 }
 
@@ -176,29 +160,69 @@ function isStoreFailure(err: unknown): boolean {
 }
 
 /**
- * Makes the tokens of a new sign-in the account's OAuth session. The app
- * sessions of its other browsers hold only the DID and would carry on with the
- * new tokens, so the tokens they had are checked first, with a forced refresh:
- * nothing else shows that the authorization server revoked them. Unless they
- * are still good, the account's app sessions end here, before the sign-in
- * opens its own. A Valkey failure fails the sign-in and signs nobody out.
+ * Makes the tokens of a new sign-in the account's OAuth session and opens this
+ * browser's app session, in place of the one it had. Only in a Server Action or
+ * Route Handler (sets cookies).
+ *
+ * The app sessions of other browsers hold only the DID and would carry on with
+ * the new tokens, so the previous tokens are checked first with a forced
+ * refresh; unless they are still good, all the account's app sessions end
+ * before the new tokens are written.
+ *
+ * The tokens and the app session are written together, or not at all: on an
+ * error the caller revokes the new tokens, which nothing may then depend on. So
+ * a Valkey or lock failure fails the sign-in and signs nobody out, this browser
+ * included, and nothing after that write may throw.
  */
-export async function replaceOAuthSession(did: string, tokens: NodeSavedSession): Promise<void> {
-  const client = await getOAuthClient();
+export async function finishSignInSession(did: string, tokens: NodeSavedSession): Promise<void> {
+  const token = randomBytes(32).toString("base64url");
+  const id = hash(token);
+  const session: AppSession = { did, createdAt: new Date().toISOString() };
+  const tokenArgs = sessionStore.setArgs(did, tokens);
+
   let previous: OAuthSession | undefined;
-  try {
-    previous = await client.restore(did, true);
-  } catch (err) {
-    if (isStoreFailure(err)) throw err;
-    // Revoked, expired or never there. Anything else is the server not saying,
-    // which must neither keep the account from signing in nor its old sessions
-    // alive.
-    if (!isExpectedSessionError(err)) logError("[auth] previous tokens unconfirmed", err, { did });
-    await endAccountSessions(did);
-  }
-  // Written over the previous tokens, so that no request finds the account
-  // without any; only then are the previous ones revoked at their server.
-  const replaced = previous && (await sessionStore.get(did));
-  await sessionStore.set(did, tokens);
+  let replaced: NodeSavedSession | undefined;
+
+  // Under the lock, so that a sign-out that found no other session can't revoke
+  // these tokens.
+  await requestLock(sessionLifecycleLock(did), async () => {
+    const client = await getOAuthClient();
+    try {
+      previous = await client.restore(did, true);
+    } catch (err) {
+      if (isStoreFailure(err)) throw err;
+      // Revoked, expired or never there. Anything else is the server not saying,
+      // which must neither keep the account from signing in nor its old sessions
+      // alive.
+      if (!isExpectedSessionError(err))
+        logError("[auth] previous tokens unconfirmed", err, { did });
+      await endAccountSessions(did);
+    }
+    // Written over the previous tokens, so that no request finds the account
+    // without any.
+    replaced = previous ? await sessionStore.get(did) : undefined;
+    await store((r) =>
+      r
+        .multi()
+        .set(...tokenArgs)
+        .set(sessionKey(id), JSON.stringify(session), {
+          expiration: { type: "EX", value: TTL_SECONDS },
+        })
+        .sAdd(accountKey(did), id)
+        .expire(accountKey(did), TTL_SECONDS)
+        .exec(),
+    );
+  });
+  // Best effort: the client ignores a failed revocation.
   if (previous && replaced) await previous.server.revoke(replaced.tokenSet.access_token);
+
+  // Never reuse a session id from before sign-in (session fixation).
+  await endAppSession({ revokeIfLast: false }).catch((err) =>
+    logError("[auth] previous app session cleanup failed", err, { did }),
+  );
+  // Set last: ending the previous session reads and clears these cookies.
+  const jar = await cookies();
+  jar.set(cookie().name, token, { ...cookie().options, maxAge: TTL_SECONDS });
+  // A new account starts as itself.
+  jar.set(actingAsCookie().name, "", { ...actingAsCookie().options, maxAge: 0 });
 }

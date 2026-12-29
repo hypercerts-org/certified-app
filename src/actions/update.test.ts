@@ -1,5 +1,6 @@
 import { WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tooFast } from "@/server/hypercerts/write/write-messages";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn(),
@@ -14,10 +15,12 @@ const mocks = vi.hoisted(() => ({
   getIndexedAttachmentCid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  withinRateLimit: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ updateTag: mocks.updateTag }));
+vi.mock("@/server/valkey", () => ({ withinRateLimit: mocks.withinRateLimit }));
 vi.mock("@hypercerts-org/sdk/context", () => ({
   createAttachment: mocks.createAttachment,
   updateAttachment: mocks.updateAttachment,
@@ -74,6 +77,7 @@ describe("update-actions", () => {
     mocks.getOAuthSession.mockResolvedValue({ did: USER });
     mocks.isMember.mockResolvedValue(true);
     mocks.canEdit.mockResolvedValue(true);
+    mocks.withinRateLimit.mockResolvedValue(true);
     mocks.sdkContext.mockResolvedValue({});
     mocks.readRepositoryFor.mockResolvedValue({
       did: USER,
@@ -156,5 +160,32 @@ describe("update-actions", () => {
     expect(mocks.updateTag).toHaveBeenCalledWith(`context:${SUBJECT}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`project:${SUBJECT}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`feed:${USER}`);
+  });
+
+  it("rejects update writes when rate-limited without calling the SDK", async () => {
+    mocks.withinRateLimit.mockResolvedValue(false);
+
+    expect(await publishUpdate(makePublishForm())).toEqual(tooFast());
+
+    const fd = new FormData();
+    fd.set("repo", USER);
+    fd.set("rkey", "3k2u");
+    fd.set("expectedCid", "bafy1");
+    fd.set("subjectUri", SUBJECT);
+    fd.set("title", "Updated title");
+    fd.set("shortDescription", "");
+    fd.set("description", "New text");
+    fd.set("keptImageCids", "[]");
+    fd.set("links", "[]");
+    expect(await saveUpdate(fd)).toEqual(tooFast());
+
+    expect(await deleteUpdate({ repo: USER, rkey: "3k2u", subjectUri: SUBJECT })).toEqual(
+      tooFast(),
+    );
+
+    expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:update:${USER}`, 30);
+    expect(mocks.createAttachment).not.toHaveBeenCalled();
+    expect(mocks.updateAttachment).not.toHaveBeenCalled();
+    expect(mocks.deleteAttachment).not.toHaveBeenCalled();
   });
 });

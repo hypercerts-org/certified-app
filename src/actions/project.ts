@@ -50,9 +50,9 @@ import {
   writeTo,
 } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
-import { recordMessages } from "@/server/hypercerts/write/write-messages";
+import { recordMessages, tooFast } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
-import { countInWindow, StoreUnavailableError } from "@/server/valkey";
+import { withinRateLimit } from "@/server/valkey";
 
 const COLLECTION = org.hypercerts.collection.$type;
 const MAX_LEAFLET_DOC_BYTES = 250_000;
@@ -101,15 +101,9 @@ const fail = (reason: keyof typeof MESSAGES, fields?: Record<string, string>) =>
 
 const MAX_PROJECT_ACTIVITIES = 200;
 const MAX_PROJECT_SAVES_PER_MINUTE = 30;
-
-async function withinProjectSaveLimit(callerDid: string): Promise<boolean> {
-  try {
-    return (await countInWindow(`write:project:${callerDid}`, 60)) <= MAX_PROJECT_SAVES_PER_MINUTE;
-  } catch (err) {
-    if (err instanceof StoreUnavailableError) return true;
-    throw err;
-  }
-}
+const MAX_IMAGE_UPLOADS_PER_MINUTE = 120;
+const underProjectLimit = (callerDid: string) =>
+  withinRateLimit(`write:project:${callerDid}`, MAX_PROJECT_SAVES_PER_MINUTE);
 
 const DRAFT = l.object({
   title: text,
@@ -189,7 +183,7 @@ export async function publishProject(
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return fail(access.reason);
     const { session } = access;
-    if (!(await withinProjectSaveLimit(session.did))) return fail("unavailable");
+    if (!(await underProjectLimit(session.did))) return tooFast();
 
     // The browser names the file's type; its bytes decide what is stored.
     const avatar = draft.avatar instanceof Blob ? await sniffImage(draft.avatar) : undefined;
@@ -274,9 +268,7 @@ export async function updateProject(
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return { ok: false, message: EDIT_MESSAGES[access.reason] };
     const { session } = access;
-    if (!(await withinProjectSaveLimit(session.did))) {
-      return { ok: false, message: EDIT_MESSAGES.unavailable };
-    }
+    if (!(await underProjectLimit(session.did))) return tooFast();
 
     let avatarPatch: Blob | null | undefined;
     if (draft.avatar === null) {
@@ -390,6 +382,10 @@ export async function uploadProjectDocumentImage(
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return { ok: false, message: MESSAGES[access.reason] };
     const { session } = access;
+    // Apart from saves: a description's images upload first, and mustn't use up its save.
+    if (!(await withinRateLimit(`write:image:${session.did}`, MAX_IMAGE_UPLOADS_PER_MINUTE))) {
+      return tooFast();
+    }
 
     const sniffed = await sniffImage(file);
     if (!sniffed) return { ok: false, message: "Use a JPEG, PNG, or WebP image." };
@@ -415,6 +411,7 @@ export async function deleteProject(repo: string, rkey: string): Promise<DeleteP
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return { ok: false, message: DELETE_MESSAGES[access.reason] };
     const { session } = access;
+    if (!(await underProjectLimit(session.did))) return tooFast();
 
     const uri = `at://${repo}/${COLLECTION}/${rkey}`;
     await sdkDeleteProject(await sdkContext(session), { project: { uri } }, writeTo(session, repo));

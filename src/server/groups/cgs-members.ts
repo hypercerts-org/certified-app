@@ -27,6 +27,7 @@ export const manages = ({ role }: Membership) => role === "admin" || role === "o
 
 /** More than anyone plausibly belongs to; a guard against a looping cursor. */
 const MAX_PAGES = 10;
+const CGS_PAGES_BUDGET_MS = 15_000;
 
 async function readMembershipsFresh(
   session: OAuthSession,
@@ -40,13 +41,8 @@ async function readMembershipsFresh(
         cursor: result.cursor,
       };
     },
-    { pages: MAX_PAGES },
+    { pages: MAX_PAGES, budgetMs: CGS_PAGES_BUDGET_MS },
   );
-}
-
-/** Every organization the session's user belongs to on CGS, with their role. */
-export async function getMembershipsFresh(session: OAuthSession): Promise<Membership[]> {
-  return (await readMembershipsFresh(session)).items;
 }
 
 // Memberships for display (the account menu, pages, acting as), kept in Valkey
@@ -54,8 +50,8 @@ export async function getMembershipsFresh(session: OAuthSession): Promise<Member
 // and a CGS call on every request. Decisions about what the user may do never
 // read it: canEdit asks CGS, and CGS checks the role again on every write. A
 // change made elsewhere shows within five minutes; signing out clears it.
-const membershipCache = displayCache<Membership[]>("memberships");
-const groupMembersCache = displayCache<GroupMember[]>("group-members");
+const membershipCache = displayCache<Membership>("memberships");
+const groupMembersCache = displayCache<GroupMember>("group-members");
 
 const STAMP_READ_FAILED = Symbol("stamp-read-failed");
 
@@ -65,22 +61,26 @@ const STAMP_READ_FAILED = Symbol("stamp-read-failed");
  * removal or demotion doesn't put the old answer back after it.
  */
 function displayCache<T>(name: string) {
-  const cache = jsonStore<T>(`cgs:${name}:`, 5 * 60);
+  const cache = jsonStore<T[]>(`cgs:${name}:`, 5 * 60);
   const stamp = jsonStore<string>(`cgs:${name}-stamp:`, 60);
   const readStamp = (key: string) => stamp.get(key).catch(() => STAMP_READ_FAILED);
   return {
     get: cache.get,
-    /** Asks `read`, and keeps its answer unless `key` was forgotten meanwhile. */
-    async refresh(key: string, read: () => Promise<T>): Promise<T> {
+    /** Asks `read`, and keeps a whole answer unless `key` was forgotten meanwhile. */
+    async refresh(key: string, read: () => Promise<{ items: T[]; more: boolean }>): Promise<T[]> {
       const before = await readStamp(key);
-      const value = await read();
+      const { items, more } = await read();
+      if (more) {
+        logError(`[cgs] ${name} read in part`, new Error("Too many or too slow"), { key });
+        return items;
+      }
       const after = await readStamp(key);
       if (before !== STAMP_READ_FAILED && before === after) {
         await cache
-          .set(key, value)
+          .set(key, items)
           .catch((err) => logError(`[cgs] ${name} cache write failed`, err, { key }));
       }
-      return value;
+      return items;
     },
     async forget(key: string): Promise<void> {
       await Promise.all([stamp.set(key, randomUUID()), cache.del(key)]);
@@ -105,7 +105,7 @@ export async function getMembershipsForDisplay(session: OAuthSession): Promise<M
     return undefined;
   });
   if (cached) return cached;
-  return membershipCache.refresh(session.did, () => getMembershipsFresh(session));
+  return membershipCache.refresh(session.did, () => readMembershipsFresh(session));
 }
 
 /** Drops the user's cached memberships (on sign-out or membership change). */
@@ -145,13 +145,12 @@ export async function canEdit(session: OAuthSession, did: string): Promise<boole
   return false;
 }
 
-/** Every member of group `groupDid`, asked of CGS past every cache (requires membership). */
-export async function getGroupMembersFresh(
+async function readGroupMembersFresh(
   session: OAuthSession,
   groupDid: l.DidString,
-): Promise<GroupMember[]> {
+): Promise<{ items: GroupMember[]; more: boolean }> {
   const context = await sdkContext(session);
-  const { items } = await readPages(
+  return readPages(
     async (cursor) => {
       const result = await sdkListGroupMembers(context, {
         repo: groupDid,
@@ -160,9 +159,16 @@ export async function getGroupMembersFresh(
       });
       return { items: [...result.items], cursor: result.cursor };
     },
-    { pages: MAX_PAGES },
+    { pages: MAX_PAGES, budgetMs: CGS_PAGES_BUDGET_MS },
   );
-  return items;
+}
+
+/** Every member of group `groupDid`, asked of CGS past every cache (requires membership). */
+export async function getGroupMembersFresh(
+  session: OAuthSession,
+  groupDid: l.DidString,
+): Promise<GroupMember[]> {
+  return (await readGroupMembersFresh(session, groupDid)).items;
 }
 
 /** Cached member list for `groupDid` (without asking CGS), or undefined on miss. */
@@ -182,7 +188,7 @@ export async function getGroupMembersForDisplay(
   // Only serve the shared cache when the caller is actually in that cached
   // roster; non-members (or newly added members) fall through to live CGS.
   if (cached?.some((m) => m.did === session.did)) return cached;
-  return groupMembersCache.refresh(groupDid, () => getGroupMembersFresh(session, groupDid));
+  return groupMembersCache.refresh(groupDid, () => readGroupMembersFresh(session, groupDid));
 }
 
 /** Drops the cached member list for `groupDid` after a membership change. */

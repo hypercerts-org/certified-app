@@ -57,10 +57,11 @@ import {
   type ActionFailure,
   failed,
   invalidInput,
+  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
-import { countInWindow, StoreUnavailableError } from "@/server/valkey";
+import { withinRateLimit } from "@/server/valkey";
 
 const COLLECTION = org.hypercerts.collection.$type;
 const AWARD_COLLECTION = app.certified.badge.award.$type;
@@ -144,6 +145,8 @@ function validateListMeta(
   return { ok: true, title, description };
 }
 
+const MAX_LIST_ACTIONS_PER_MINUTE = 60;
+
 async function withListAccess<T>(
   repo: string,
   action: string,
@@ -155,6 +158,9 @@ async function withListAccess<T>(
   try {
     const access = await authorizeWrite(repoDid, "member");
     if (!access.ok) return failed(access.reason, messagesFor(action));
+    if (!(await withinRateLimit(`write:list:${access.session.did}`, MAX_LIST_ACTIONS_PER_MINUTE))) {
+      return tooFast();
+    }
     return await work(access.session, repoDid);
   } catch (err) {
     return failed(editFailureReason(err, logWhat), messagesFor(action));
@@ -409,6 +415,7 @@ async function createEndorsements(
 }
 
 const MAX_ADD_LIST_ITEMS = 100;
+const MAX_LIST_ENDORSEMENTS_PER_MINUTE = 2 * MAX_ADD_LIST_ITEMS;
 
 /** Adds one or many pasted items (handles, DIDs, Certified URLs, or AT-URIs) to a list. */
 export async function addListItems(
@@ -489,6 +496,16 @@ export async function addListItems(
 
     let createdEndorsements = 0;
     if (toEndorse.length > 0) {
+      const endorsementsKey = `write:list-endorsement:${session.did}`;
+      if (
+        !(await withinRateLimit(
+          endorsementsKey,
+          MAX_LIST_ENDORSEMENTS_PER_MINUTE,
+          toEndorse.length,
+        ))
+      ) {
+        return tooFast();
+      }
       const created = await createEndorsements(session, repoDid, repository, toEndorse);
       // Some endorsements were written, then one failed: reload to see which.
       if (created.partial) return failed("unknown", messagesFor("add items"));
@@ -568,18 +585,6 @@ export async function removeListItems(
 const MAX_BULK_DELETE_ENDORSEMENTS = 200;
 const MAX_BULK_DELETE_CALLS_PER_MINUTE = 5;
 
-async function withinBulkDeleteLimit(callerDid: string): Promise<boolean> {
-  try {
-    return (
-      (await countInWindow(`write:list-bulk-delete:${callerDid}`, 60)) <=
-      MAX_BULK_DELETE_CALLS_PER_MINUTE
-    );
-  } catch (err) {
-    if (err instanceof StoreUnavailableError) return true;
-    throw err;
-  }
-}
-
 /**
  * Removes selected URIs from an endorsement list AND permanently deletes any
  * selected `app.certified.badge.award` records owned by `repo`.
@@ -607,8 +612,13 @@ export async function removeAndDeleteEndorsements(
     "remove and delete items",
     "remove and delete endorsements",
     async (session, repoDid) => {
-      if (!(await withinBulkDeleteLimit(session.did))) {
-        return failed("unavailable", messagesFor("remove and delete items"));
+      if (
+        !(await withinRateLimit(
+          `write:list-bulk-delete:${session.did}`,
+          MAX_BULK_DELETE_CALLS_PER_MINUTE,
+        ))
+      ) {
+        return tooFast();
       }
 
       const repository = await readRepositoryFor(session, repoDid);

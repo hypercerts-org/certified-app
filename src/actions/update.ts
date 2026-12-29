@@ -37,10 +37,13 @@ import {
   type ActionFailure,
   failed,
   invalidInput,
+  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
+import { withinRateLimit } from "@/server/valkey";
 
 const ATTACHMENT = org.hypercerts.context.attachment.$type;
+const UPDATE_RATE_LIMIT = 30;
 const MAX_DESC_BYTES = 250_000;
 const MAX_IMAGE_BYTES = MAX_UPDATE_IMAGE_BYTES;
 const MAX_IMAGES = MAX_UPDATE_IMAGES;
@@ -197,6 +200,16 @@ function updateTags(subjectUri: string, repo: string) {
   return [tags.context(subjectUri), tags.project(subjectUri), tags.feed(repo)];
 }
 
+/** Authorizes an update write and enforces the per-session update rate limit. */
+async function authorizeUpdate(repo: string, role: "member" | "editor", messages = MESSAGES) {
+  const access = await authorizeWrite(repo, role);
+  if (!access.ok) return failed(access.reason, messages);
+  if (!(await withinRateLimit(`write:update:${access.session.did}`, UPDATE_RATE_LIMIT))) {
+    return tooFast();
+  }
+  return access;
+}
+
 /** Publishes a new `contentType: "update"` attachment on a project or activity. */
 export async function publishUpdate(formData: FormData): Promise<PublishUpdateResult> {
   const checked = parseInput(PUBLISH_INPUT, {
@@ -228,10 +241,11 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
   if (!linksCheck.ok) return invalidInput(linksCheck.message);
 
   try {
-    const access = await authorizeWrite(repo, "member");
-    if (!access.ok) {
-      return failed(access.reason, { ...MESSAGES, forbidden: POST_FORBIDDEN });
-    }
+    const access = await authorizeUpdate(repo, "member", {
+      ...MESSAGES,
+      forbidden: POST_FORBIDDEN,
+    });
+    if (!access.ok) return access;
     const { session } = access;
 
     const imagesCheck = await readImageFiles(formData.getAll("files"), MAX_IMAGES);
@@ -306,8 +320,8 @@ export async function saveUpdate(formData: FormData): Promise<SaveUpdateResult> 
   const remainingSlots = Math.max(0, MAX_IMAGES - keptRaw.length);
 
   try {
-    const access = await authorizeWrite(repo, "editor");
-    if (!access.ok) return failed(access.reason, MESSAGES);
+    const access = await authorizeUpdate(repo, "editor");
+    if (!access.ok) return access;
     const { session } = access;
     const repository = await readRepositoryFor(session, repo);
 
@@ -382,8 +396,8 @@ export async function deleteUpdate(input: {
   const { repo, subjectUri } = checked;
 
   try {
-    const access = await authorizeWrite(repo, "editor");
-    if (!access.ok) return failed(access.reason, MESSAGES);
+    const access = await authorizeUpdate(repo, "editor");
+    if (!access.ok) return access;
     const { session } = access;
 
     const uri = `at://${repo}/${ATTACHMENT}/${checked.rkey}`;

@@ -18,10 +18,13 @@ import {
   type ActionFailed,
   failed,
   recordMessages,
+  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
+import { withinRateLimit } from "@/server/valkey";
 
 const EVALUATION_COLLECTION = org.hypercerts.context.evaluation.$type;
+const EVALUATION_RATE_LIMIT = 30;
 const MAX_EVALUATION_SUBJECTS = 20;
 const DELETE_MESSAGES = recordMessages("evaluation").delete;
 const DELETE_INPUT = l.object({
@@ -58,6 +61,9 @@ export async function deleteEvaluation(input: {
     asOrg = access.asOrg;
     if (!access.ok) return failed(access.reason, DELETE_MESSAGES, asOrg);
     const { session } = access;
+    if (!(await withinRateLimit(`write:evaluation:${session.did}`, EVALUATION_RATE_LIMIT))) {
+      return tooFast();
+    }
 
     await sdkDeleteEvaluation(
       await sdkContext(session),

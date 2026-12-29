@@ -30,8 +30,12 @@ import {
   type ActionFailure,
   failed,
   invalidInput,
+  tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
+import { withinRateLimit } from "@/server/valkey";
+
+const BADGE_RATE_LIMIT = 30;
 
 export type RespondBadgeResult =
   { ok: true; response: "accepted" | "rejected"; indexed: boolean } | ActionFailed;
@@ -100,6 +104,9 @@ export async function respondToBadge(
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return failed(access.reason, MESSAGES.respond);
     const { session } = access;
+    if (!(await withinRateLimit(`write:badge:${session.did}`, BADGE_RATE_LIMIT))) {
+      return tooFast();
+    }
 
     await respondToBadgeAward(
       await sdkContext(session),
@@ -188,6 +195,9 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return failed(access.reason, MESSAGES.create);
     const { session } = access;
+    if (!(await withinRateLimit(`write:badge:${session.did}`, BADGE_RATE_LIMIT))) {
+      return tooFast();
+    }
 
     let icon: Blob | undefined;
     if (iconEntry instanceof File && iconEntry.size > 0) {
@@ -249,6 +259,7 @@ export async function createBadge(repo: string, formData: FormData): Promise<Cre
 }
 
 const MAX_BATCH_AWARDS = 200;
+const MAX_AWARDS_PER_MINUTE = 2 * MAX_BATCH_AWARDS;
 
 /**
  * Awards an existing badge definition to one or many recipients (up to 200) with
@@ -343,6 +354,9 @@ export async function awardBadgeToSubjects(
     const access = await authorizeWrite(repo, "member");
     if (!access.ok) return failed(access.reason, MESSAGES.award);
     const { session } = access;
+    if (!(await withinRateLimit(`write:badge:${session.did}`, BADGE_RATE_LIMIT))) {
+      return tooFast();
+    }
 
     // Resolve recipients in bounded chunks so large batches don't open 200
     // concurrent outbound handle/record lookups at once.
@@ -377,6 +391,11 @@ export async function awardBadgeToSubjects(
       if (seenKeys.has(key)) continue;
       seenKeys.add(key);
       targets.push(subject);
+    }
+
+    const awardsKey = `write:badge-award:${session.did}`;
+    if (!(await withinRateLimit(awardsKey, MAX_AWARDS_PER_MINUTE, targets.length))) {
+      return tooFast();
     }
 
     const ctx = await sdkContext(session);

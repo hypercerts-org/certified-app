@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { tooFast } from "@/server/hypercerts/write/write-messages";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn(),
@@ -12,9 +13,11 @@ const mocks = vi.hoisted(() => ({
   getHandle: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
+  withinRateLimit: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ updateTag: mocks.updateTag }));
+vi.mock("@/server/valkey", () => ({ withinRateLimit: mocks.withinRateLimit }));
 vi.mock("@hypercerts-org/sdk/context", () => ({
   createAttachment: mocks.createAttachment,
   deleteAttachment: mocks.deleteAttachment,
@@ -51,6 +54,7 @@ describe("comment helpers & actions", () => {
     vi.clearAllMocks();
     mocks.getOAuthSession.mockResolvedValue({ did: USER });
     mocks.isMember.mockResolvedValue(true);
+    mocks.withinRateLimit.mockResolvedValue(true);
     mocks.sdkContext.mockResolvedValue({});
     mocks.getRecord.mockResolvedValue({ value: { contentType: "comment" } });
     mocks.waitForIndex.mockResolvedValue(true);
@@ -152,6 +156,18 @@ describe("comment helpers & actions", () => {
     mocks.getRecord.mockResolvedValueOnce({ value: { contentType: "update" } });
     const updateRes = await deleteComment({ commentUri: COMMENT_URI, subject: SUBJECT });
     expect(updateRes).toMatchObject({ ok: false, reason: "invalid" });
+    expect(mocks.deleteAttachment).not.toHaveBeenCalled();
+  });
+
+  it("rejects posting and deleting comments when rate-limited without calling the SDK", async () => {
+    mocks.withinRateLimit.mockResolvedValue(false);
+
+    expect(await postComment({ repo: USER, subject: SUBJECT, text: "Nice work" })).toEqual(
+      tooFast(),
+    );
+    expect(await deleteComment({ commentUri: COMMENT_URI, subject: SUBJECT })).toEqual(tooFast());
+    expect(mocks.withinRateLimit).toHaveBeenCalledWith(`write:comment:${USER}`, 30);
+    expect(mocks.createAttachment).not.toHaveBeenCalled();
     expect(mocks.deleteAttachment).not.toHaveBeenCalled();
   });
 });

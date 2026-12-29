@@ -28,11 +28,13 @@ const originalFetch = globalThis.fetch;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv("VERCEL", "1");
   mocks.afterCallbacks.length = 0;
   delete process.env.PLAUSIBLE_SCRIPT_URL;
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   if (originalScriptUrl === undefined) delete process.env.PLAUSIBLE_SCRIPT_URL;
   else process.env.PLAUSIBLE_SCRIPT_URL = originalScriptUrl;
   globalThis.fetch = originalFetch;
