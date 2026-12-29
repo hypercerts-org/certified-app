@@ -87,11 +87,11 @@ export async function postComment(input: {
   if (!checked) return buildFailure("invalid", MESSAGES.post);
   const { repo, subject } = checked;
   const trimmed = checked.text.trim();
-  let asOrg = false;
+  let asOrganization = false;
   try {
     const access = await authorizeWrite(repo, "member");
-    asOrg = access.asOrg;
-    if (!access.ok) return buildFailure(access.reason, MESSAGES.post, asOrg);
+    asOrganization = access.asOrganization;
+    if (!access.ok) return buildFailure(access.reason, MESSAGES.post, asOrganization);
     const { session } = access;
 
     const createdAt = new Date().toISOString();
@@ -121,7 +121,7 @@ export async function postComment(input: {
     updateTag(tags.context(subject));
     updateTag(tags.feed(repo));
     await trackServerEvent("Post comment", {
-      props: { scope: asOrg ? "organization" : "personal" },
+      props: { scope: asOrganization ? "organization" : "personal" },
     });
 
     const existingCard = cards.find((card) => card.did === repo);
@@ -133,7 +133,7 @@ export async function postComment(input: {
           displayName: handle ? `@${handle}` : repo,
           description: null,
           avatarUrl: null,
-          isOrganization: asOrg,
+          isOrganization: asOrganization,
         };
 
     return {
@@ -150,7 +150,7 @@ export async function postComment(input: {
       },
     };
   } catch (err) {
-    return buildFailure(getWriteFailure(err, "comment post"), MESSAGES.post, asOrg);
+    return buildFailure(getWriteFailure(err, "comment post"), MESSAGES.post, asOrganization);
   }
 }
 
@@ -164,11 +164,11 @@ export async function deleteComment(input: {
   const { commentUri, subject } = checked;
   const repo = getDidFromUri(commentUri) as l.DidString;
 
-  let asOrg = false;
+  let asOrganization = false;
   try {
     const access = await authorizeWrite(repo, "member");
-    asOrg = access.asOrg;
-    if (!access.ok) return buildFailure(access.reason, MESSAGES.delete, asOrg);
+    asOrganization = access.asOrganization;
+    if (!access.ok) return buildFailure(access.reason, MESSAGES.delete, asOrganization);
     const { session } = access;
 
     // Verify the target attachment is actually a comment before deleting at
@@ -192,10 +192,10 @@ export async function deleteComment(input: {
       [tags.context(subject), tags.feed(repo)],
     );
     await trackServerEvent("Delete comment", {
-      props: { scope: asOrg ? "organization" : "personal" },
+      props: { scope: asOrganization ? "organization" : "personal" },
     });
     return { ok: true, indexed };
   } catch (err) {
-    return buildFailure(getWriteFailure(err, "comment delete"), MESSAGES.delete, asOrg);
+    return buildFailure(getWriteFailure(err, "comment delete"), MESSAGES.delete, asOrganization);
   }
 }

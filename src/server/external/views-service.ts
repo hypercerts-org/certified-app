@@ -6,11 +6,11 @@ import { cacheLife, cacheTag } from "next/cache";
 import { formatCount } from "@/lib/format";
 import { getActivityHref, getProjectHref } from "@/lib/navigation/routes";
 import {
-  DEFAULT_ORG_QUALITY,
+  DEFAULT_ORGANIZATION_QUALITY,
   FEED_EVENT_KINDS,
   type FeedEventKind,
   type NetworkFeedEntry,
-  type OrgQualityTier,
+  type OrganizationQualityTier,
 } from "@/lib/records/feed-grouping";
 import { getItemUris } from "@/lib/records/lists";
 import { isAtUri, isDid, isHandle } from "@/lib/records/validate";
@@ -77,7 +77,7 @@ export async function callView(
 ): Promise<unknown> {
   const url = new URL(`/xrpc/org.hypercerts.view.${method}`, FEED_SERVICE_URL);
   // upstream: feed-typed-client
-  const res = await fetch(url, {
+  const response = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify(body),
@@ -86,18 +86,18 @@ export async function callView(
     cache: "no-store",
   });
 
-  if (!res.ok) {
-    const raw: unknown = await res.json().catch(() => null);
+  if (!response.ok) {
+    const raw: unknown = await response.json().catch(() => null);
     const error = isPlainObject(raw) ? raw : {};
     const message = typeof error.message === "string" ? error.message.trim() : "";
     const code = typeof error.error === "string" ? error.error : null;
     throw new FeedServiceError(
-      message || `Feed service returned HTTP ${res.status}`,
-      res.status,
+      message || `Feed service returned HTTP ${response.status}`,
+      response.status,
       code,
     );
   }
-  return res.json();
+  return response.json();
 }
 
 export async function callFeed(
@@ -357,7 +357,7 @@ function toGroupEntries(
 export type NetworkFeedQuery = {
   viewerDid: string;
   trustedEvaluators?: readonly string[];
-  organizationQuality?: { allowed: readonly OrgQualityTier[]; includeUnrated: boolean };
+  organizationQuality?: { allowed: readonly OrganizationQualityTier[]; includeUnrated: boolean };
   kinds?: readonly FeedEventKind[];
   limit?: number;
   cursor?: string;
@@ -368,7 +368,7 @@ export type NetworkFeedQuery = {
  * service, using the actors and records it includes.
  */
 export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<NetworkFeedEntry>> {
-  const orgQuality = query.organizationQuality ?? DEFAULT_ORG_QUALITY;
+  const organizationQuality = query.organizationQuality ?? DEFAULT_ORGANIZATION_QUALITY;
   const evaluators = (query.trustedEvaluators ?? []).filter(isDid);
   const kinds = query.kinds ?? [];
   const params: Record<string, unknown> = {
@@ -376,8 +376,8 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
     includeEngagement: true,
     ...(evaluators.length > 0 ? { trustedEvaluators: evaluators } : {}),
     organizationQuality: {
-      allowed: [...orgQuality.allowed],
-      includeUnrated: orgQuality.includeUnrated,
+      allowed: [...organizationQuality.allowed],
+      includeUnrated: organizationQuality.includeUnrated,
     },
     ...(kinds.length > 0 ? { kinds } : {}),
   };

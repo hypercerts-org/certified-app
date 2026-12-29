@@ -47,13 +47,13 @@ async function acquireLock(key: string, token: string, name: string) {
 }
 
 // upstream: atproto-oauth-adapter
-export const requestLock: RuntimeLock = (name, fn) =>
+export const requestLock: RuntimeLock = (name, work) =>
   requestLocalLock(name, async () => {
     const key = getStoreKey(`oauth:lock:${name}`);
     const token = randomUUID();
     await acquireLock(key, token, name);
     try {
-      return await fn();
+      return await work();
     } finally {
       // A failed release only delays the next holder until the lease ends.
       await runValkeyCommand((r) => r.eval(RELEASE, { keys: [key], arguments: [token] })).catch(

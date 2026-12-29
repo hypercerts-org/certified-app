@@ -63,15 +63,15 @@ async function saveElevatedSession(
   value: StoredElevatedSession,
 ): Promise<void> {
   const entry = getStoreKey(ELEVATED_PREFIX + key);
-  const idx = getIndexKey(sessionId);
+  const index = getIndexKey(sessionId);
   await runValkeyCommand((r) =>
     r
       .multi()
       .set(entry, JSON.stringify(value), {
         expiration: { type: "EX", value: ELEVATED_TTL_SECONDS },
       })
-      .sAdd(idx, key)
-      .expire(idx, ELEVATED_TTL_SECONDS)
+      .sAdd(index, key)
+      .expire(index, ELEVATED_TTL_SECONDS)
       .exec(),
   );
 }
@@ -98,9 +98,9 @@ async function readErrorCode(response: Response): Promise<string | undefined> {
 
 export async function readPdsError(response: Response, fallback: string): Promise<string> {
   try {
-    const data = (await response.json()) as { message?: unknown; error?: unknown };
-    if (typeof data.message === "string" && data.message.trim()) return data.message;
-    if (typeof data.error === "string" && data.error.trim()) return data.error;
+    const body = (await response.json()) as { message?: unknown; error?: unknown };
+    if (typeof body.message === "string" && body.message.trim()) return body.message;
+    if (typeof body.error === "string" && body.error.trim()) return body.error;
   } catch {
     // Non-JSON upstream error: keep the fallback.
   }
@@ -123,15 +123,15 @@ function toJsonBody(body: Record<string, unknown> | undefined): {
 async function readSessionTokens(
   response: Response,
 ): Promise<{ did?: unknown; accessJwt: string; refreshJwt: string } | null> {
-  const data = (await response.json().catch(() => null)) as {
+  const body = (await response.json().catch(() => null)) as {
     did?: unknown;
     accessJwt?: unknown;
     refreshJwt?: unknown;
   } | null;
-  if (!data || typeof data.accessJwt !== "string" || typeof data.refreshJwt !== "string") {
+  if (!body || typeof body.accessJwt !== "string" || typeof body.refreshJwt !== "string") {
     return null;
   }
-  return { did: data.did, accessJwt: data.accessJwt, refreshJwt: data.refreshJwt };
+  return { did: body.did, accessJwt: body.accessJwt, refreshJwt: body.refreshJwt };
 }
 
 // Fail-closed fixed-window rate limit for password unlock attempts:
@@ -177,9 +177,9 @@ export async function startElevatedSession(
     return { status: "unavailable" };
   }
 
-  let res: Response;
+  let response: Response;
   try {
-    res = await fetchPublicUrl(`${pdsUrl}/xrpc/com.atproto.server.createSession`, {
+    response = await fetchPublicUrl(`${pdsUrl}/xrpc/com.atproto.server.createSession`, {
       method: "POST",
       ...toJsonBody({
         identifier: targetDid,
@@ -192,8 +192,8 @@ export async function startElevatedSession(
     return { status: "unavailable" };
   }
 
-  if (res.ok) {
-    const tokens = await readSessionTokens(res);
+  if (response.ok) {
+    const tokens = await readSessionTokens(response);
     if (!tokens || tokens.did !== targetDid) {
       logError("[elevated-session] unexpected createSession response", null, { targetDid });
       return { status: "unavailable" };
@@ -214,14 +214,14 @@ export async function startElevatedSession(
     return { status: "ok" };
   }
 
-  const code = await readErrorCode(res);
+  const code = await readErrorCode(response);
   if (code === "AuthFactorTokenRequired") return { status: "twoFactorRequired" };
   if (code === "InvalidToken" || code === "ExpiredToken") return { status: "invalidCode" };
-  if (res.status === 401) return { status: "invalid" };
-  if (res.status === 429) return { status: "rateLimited" };
+  if (response.status === 401) return { status: "invalid" };
+  if (response.status === 429) return { status: "rateLimited" };
   logError("[elevated-session] createSession rejected", null, {
     targetDid,
-    status: res.status,
+    status: response.status,
     code,
   });
   return { status: "unavailable" };
@@ -266,9 +266,9 @@ export async function endElevatedSession(scope: ElevatedScope): Promise<void> {
  * session `sessionId`, independent of any membership cache.
  */
 export async function endAllElevatedSessions(sessionId: string): Promise<void> {
-  const idx = getIndexKey(sessionId);
-  const keys = await runValkeyCommand((r) => r.sMembers(idx));
-  await runValkeyCommand((r) => r.del(idx)).catch((err) =>
+  const index = getIndexKey(sessionId);
+  const keys = await runValkeyCommand((r) => r.sMembers(index));
+  await runValkeyCommand((r) => r.del(index)).catch((err) =>
     logError("[elevated-session] index delete failed", err),
   );
   await Promise.all(
@@ -288,12 +288,13 @@ async function refreshStoredSession(
   session: StoredElevatedSession,
 ): Promise<StoredElevatedSession | null> {
   try {
-    const res = await fetchPublicUrl(`${session.pdsUrl}/xrpc/com.atproto.server.refreshSession`, {
+    const refreshUrl = `${session.pdsUrl}/xrpc/com.atproto.server.refreshSession`;
+    const response = await fetchPublicUrl(refreshUrl, {
       method: "POST",
       headers: { Authorization: `Bearer ${session.refreshJwt}` },
     });
-    if (!res.ok) return null;
-    const tokens = await readSessionTokens(res);
+    if (!response.ok) return null;
+    const tokens = await readSessionTokens(response);
     if (!tokens) return null;
     const next: StoredElevatedSession = {
       accessJwt: tokens.accessJwt,
@@ -382,16 +383,16 @@ export async function callPublicPds(
  */
 export async function verifyGroupPassword(groupDid: string, password: string): Promise<boolean> {
   const pdsUrl = await getPdsUrl(groupDid);
-  const res = await fetchPublicUrl(`${pdsUrl}/xrpc/com.atproto.server.createSession`, {
+  const response = await fetchPublicUrl(`${pdsUrl}/xrpc/com.atproto.server.createSession`, {
     method: "POST",
     ...toJsonBody({ identifier: groupDid, password }),
   });
-  if (res.ok) {
-    const data = (await res.json().catch(() => null)) as { refreshJwt?: unknown } | null;
-    if (typeof data?.refreshJwt === "string") {
-      await deleteRemoteSession({ accessJwt: "", refreshJwt: data.refreshJwt, pdsUrl });
+  if (response.ok) {
+    const body = (await response.json().catch(() => null)) as { refreshJwt?: unknown } | null;
+    if (typeof body?.refreshJwt === "string") {
+      await deleteRemoteSession({ accessJwt: "", refreshJwt: body.refreshJwt, pdsUrl });
     }
     return true;
   }
-  return (await readErrorCode(res)) === "AuthFactorTokenRequired";
+  return (await readErrorCode(response)) === "AuthFactorTokenRequired";
 }

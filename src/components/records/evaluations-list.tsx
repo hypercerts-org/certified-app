@@ -64,7 +64,7 @@ export function EvaluationsList({
     setDeleteError(null);
     setDeleting(true);
     try {
-      const res = await evaluationActions
+      const result = await evaluationActions
         .deleteEvaluation({
           uri: target.uri,
           ...(subjectUris.length > 0 ? { subjectUris } : {}),
@@ -74,13 +74,13 @@ export function EvaluationsList({
           reason: "unknown" as const,
           message: "We couldn't confirm whether the evaluation was deleted. Reload to check.",
         }));
-      if (!res.ok) {
-        if (res.reason === "unknown") {
+      if (!result.ok) {
+        if (result.reason === "unknown") {
           setDeleteTarget(null);
           setDeleteError(null);
-          toast.error(res.message);
+          toast.error(result.message);
         } else {
-          setDeleteError(res.message);
+          setDeleteError(result.message);
         }
         return;
       }
@@ -92,7 +92,9 @@ export function EvaluationsList({
       setDeleteTarget(null);
       setDeleteError(null);
       toast(
-        res.indexed ? "Evaluation deleted" : "Evaluation deleted — it may take a moment to clear",
+        result.indexed
+          ? "Evaluation deleted"
+          : "Evaluation deleted — it may take a moment to clear",
       );
       router.refresh();
     } finally {

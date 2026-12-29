@@ -147,9 +147,9 @@ export const readPersonalAccountDetails = cache(async (session: OAuthSession, di
   const [resolvedHandle, sessionInfo] = await Promise.all([
     getHandle(did),
     callOAuthPds(session, "com.atproto.server.getSession")
-      .then(async (res) => {
-        if (!res.ok) return null;
-        return (await res.json()) as {
+      .then(async (response) => {
+        if (!response.ok) return null;
+        return (await response.json()) as {
           handle?: string;
           email?: string;
           emailConfirmed?: boolean;

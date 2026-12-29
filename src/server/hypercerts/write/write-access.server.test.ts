@@ -39,7 +39,7 @@ describe("authorizeWrite", () => {
     expect(await authorizeWrite(ORG, "member")).toEqual({
       ok: false,
       reason: "signed-out",
-      asOrg: false,
+      asOrganization: false,
     });
     expect(mocks.isMember).not.toHaveBeenCalled();
     expect(mocks.canEdit).not.toHaveBeenCalled();
@@ -52,12 +52,12 @@ describe("authorizeWrite", () => {
     expect(await authorizeWrite(ORG, "member")).toEqual({
       ok: true,
       session: SESSION,
-      asOrg: true,
+      asOrganization: true,
     });
     expect(await authorizeWrite(ORG, "editor")).toEqual({
       ok: false,
       reason: "forbidden",
-      asOrg: true,
+      asOrganization: true,
     });
 
     expect(mocks.isMember).toHaveBeenCalledTimes(1);
@@ -66,19 +66,19 @@ describe("authorizeWrite", () => {
     expect(mocks.canEdit).toHaveBeenCalledWith(SESSION, ORG);
   });
 
-  it("marks writes to the signed-in user's own repository with asOrg false", async () => {
+  it("marks writes to the signed-in user's own repository with asOrganization false", async () => {
     mocks.isMember.mockResolvedValue(true);
     mocks.canEdit.mockResolvedValue(true);
 
     expect(await authorizeWrite(USER, "member")).toEqual({
       ok: true,
       session: SESSION,
-      asOrg: false,
+      asOrganization: false,
     });
     expect(await authorizeWrite(USER, "editor")).toEqual({
       ok: true,
       session: SESSION,
-      asOrg: false,
+      asOrganization: false,
     });
   });
 
@@ -94,7 +94,7 @@ describe("authorizeWrite", () => {
     expect(await authorizeWrite(ORG, "member")).toEqual({
       ok: false,
       reason: "too-fast",
-      asOrg: true,
+      asOrganization: true,
     });
     expect(mocks.isMember).not.toHaveBeenCalled();
   });

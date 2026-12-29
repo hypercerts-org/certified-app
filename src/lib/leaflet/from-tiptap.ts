@@ -97,12 +97,13 @@ function toLeafletBlock(node: TipTapNode): LinearBlock | null {
   }
 
   if (node.type === "leafletImage") {
-    const a = node.attrs ?? {};
-    const cid = typeof a.blobCid === "string" ? a.blobCid : null;
-    const mimeType = typeof a.blobMimeType === "string" ? a.blobMimeType : "image/jpeg";
-    const size = typeof a.blobSize === "number" ? a.blobSize : 0;
-    const width = typeof a.width === "number" ? Math.floor(a.width) : 0;
-    const height = typeof a.height === "number" ? Math.floor(a.height) : 0;
+    const attributes = node.attrs ?? {};
+    const cid = typeof attributes.blobCid === "string" ? attributes.blobCid : null;
+    const mimeType =
+      typeof attributes.blobMimeType === "string" ? attributes.blobMimeType : "image/jpeg";
+    const size = typeof attributes.blobSize === "number" ? attributes.blobSize : 0;
+    const width = typeof attributes.width === "number" ? Math.floor(attributes.width) : 0;
+    const height = typeof attributes.height === "number" ? Math.floor(attributes.height) : 0;
     if (!cid || width <= 0 || height <= 0) return null;
     return {
       $type: BLOCK_IMAGE,
@@ -113,20 +114,26 @@ function toLeafletBlock(node: TipTapNode): LinearBlock | null {
         size,
       },
       aspectRatio: { width, height },
-      ...(typeof a.alt === "string" && a.alt.trim().length > 0 ? { alt: a.alt.trim() } : {}),
-      ...(a.fullBleed === true ? { fullBleed: true } : {}),
+      ...(typeof attributes.alt === "string" && attributes.alt.trim().length > 0
+        ? { alt: attributes.alt.trim() }
+        : {}),
+      ...(attributes.fullBleed === true ? { fullBleed: true } : {}),
     };
   }
 
   if (node.type === "leafletIframe") {
-    const a = node.attrs ?? {};
-    const rawUrl = typeof a.url === "string" ? a.url.trim() : "";
+    const attributes = node.attrs ?? {};
+    const rawUrl = typeof attributes.url === "string" ? attributes.url.trim() : "";
     const url = normalizeEmbedUrl(rawUrl)?.embedUrl ?? (isAllowedEmbedHost(rawUrl) ? rawUrl : null);
     if (!url) return null;
     const aspectWidth =
-      typeof a.aspectWidth === "number" && a.aspectWidth > 0 ? Math.floor(a.aspectWidth) : null;
+      typeof attributes.aspectWidth === "number" && attributes.aspectWidth > 0
+        ? Math.floor(attributes.aspectWidth)
+        : null;
     const aspectHeight =
-      typeof a.aspectHeight === "number" && a.aspectHeight > 0 ? Math.floor(a.aspectHeight) : null;
+      typeof attributes.aspectHeight === "number" && attributes.aspectHeight > 0
+        ? Math.floor(attributes.aspectHeight)
+        : null;
     return {
       $type: BLOCK_IFRAME,
       url,
@@ -219,11 +226,11 @@ function toTextWithFacets(nodes: TipTapNode[]): { text: string; facets: Facet[] 
 
 function toFacetFeatures(marks: TipTapMark[]): FacetFeature[] {
   const features: FacetFeature[] = [];
-  for (const m of marks) {
-    if (m.type === "bold") features.push({ $type: FEATURE_BOLD });
-    else if (m.type === "italic") features.push({ $type: FEATURE_ITALIC });
-    else if (m.type === "link") {
-      const href = typeof m.attrs?.href === "string" ? m.attrs.href : "";
+  for (const mark of marks) {
+    if (mark.type === "bold") features.push({ $type: FEATURE_BOLD });
+    else if (mark.type === "italic") features.push({ $type: FEATURE_ITALIC });
+    else if (mark.type === "link") {
+      const href = typeof mark.attrs?.href === "string" ? mark.attrs.href : "";
       const safe = toSafeUrl(href);
       if (safe) features.push({ $type: FEATURE_LINK, uri: safe });
     }
@@ -236,19 +243,22 @@ function mergeAdjacentFacets(facets: Facet[]): Facet[] {
   const merged: Facet[] = [facets[0]];
   for (let i = 1; i < facets.length; i++) {
     const prev = merged[merged.length - 1];
-    const cur = facets[i];
-    if (prev.index.byteEnd === cur.index.byteStart && isSameFeatures(prev.features, cur.features)) {
-      prev.index.byteEnd = cur.index.byteEnd;
+    const current = facets[i];
+    if (
+      prev.index.byteEnd === current.index.byteStart &&
+      isSameFeatures(prev.features, current.features)
+    ) {
+      prev.index.byteEnd = current.index.byteEnd;
     } else {
-      merged.push(cur);
+      merged.push(current);
     }
   }
   return merged;
 }
 
-function isSameFeatures(a: FacetFeature[], b: FacetFeature[]): boolean {
-  if (a.length !== b.length) return false;
-  const aKeys = a.map(getFeatureKey).sort();
+function isSameFeatures(attributes: FacetFeature[], b: FacetFeature[]): boolean {
+  if (attributes.length !== b.length) return false;
+  const aKeys = attributes.map(getFeatureKey).sort();
   const bKeys = b.map(getFeatureKey).sort();
   return aKeys.every((k, i) => k === bKeys[i]);
 }

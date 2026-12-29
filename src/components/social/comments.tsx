@@ -78,16 +78,16 @@ export function CommentScope({
 
   const stateOf = useCallback(
     (subject: string) => {
-      const res = resultOf(subject);
-      if (!res) return { actor: undefined, count: undefined, loadFailed: false };
-      if (res.data !== undefined) {
+      const result = resultOf(subject);
+      if (!result) return { actor: undefined, count: undefined, loadFailed: false };
+      if (result.data !== undefined) {
         return {
-          actor: res.data.actor,
-          count: res.data.counts[subject] ?? 0,
+          actor: result.data.actor,
+          count: result.data.counts[subject] ?? 0,
           loadFailed: false,
         };
       }
-      return { actor: undefined, count: undefined, loadFailed: res.isError };
+      return { actor: undefined, count: undefined, loadFailed: result.isError };
     },
     [resultOf],
   );
@@ -136,9 +136,9 @@ export function CommentScope({
 
 /** Compact Comment toggle button inside a `<CommentScope>` timeline/feed post. */
 export function PostCommentButton({ subject }: { subject: string }) {
-  const ctx = useContext(CommentScopeContext);
-  const state = ctx?.stateOf(subject);
-  const open = ctx?.isOpen(subject) ?? false;
+  const commentScope = useContext(CommentScopeContext);
+  const state = commentScope?.stateOf(subject);
+  const open = commentScope?.isOpen(subject) ?? false;
   const count = state?.count ?? 0;
   const countText = count > 0 ? formatCount(count) : null;
   const label = open ? "Hide comments" : "Comments";
@@ -150,7 +150,7 @@ export function PostCommentButton({ subject }: { subject: string }) {
         className="post-like-button"
         aria-expanded={open}
         aria-label={countText ? `${label} (${countText})` : label}
-        onClick={() => ctx?.toggle(subject)}
+        onClick={() => commentScope?.toggle(subject)}
       >
         <MessageCircle size={15} strokeWidth={1.75} aria-hidden />
         {countText && <span>{countText}</span>}
@@ -256,15 +256,15 @@ function CommentThread({
     const target = deleteTarget;
     setDeleting(true);
     try {
-      const res = await commentActions
+      const result = await commentActions
         .deleteComment({ commentUri: target.uri, subject })
         .catch(() => ({
           ok: false as const,
           reason: "unknown" as const,
           message: "We couldn't confirm whether the comment was deleted. Reload to check.",
         }));
-      if (!res.ok) {
-        toast.error(res.message);
+      if (!result.ok) {
+        toast.error(result.message);
         return;
       }
       setDeleteTarget(null);
@@ -382,17 +382,17 @@ function CommentThread({
 
 /** Inline expandable comment thread rendered in a `<Post>` footer inside `<CommentScope>`. */
 export function PostCommentThread({ subject }: { subject: string }) {
-  const ctx = useContext(CommentScopeContext);
-  if (!ctx?.isOpen(subject)) return null;
-  const state = ctx.stateOf(subject);
+  const commentScope = useContext(CommentScopeContext);
+  if (!commentScope?.isOpen(subject)) return null;
+  const state = commentScope.stateOf(subject);
   return (
     <div className="post-comments-drawer">
       <CommentThread
         subject={subject}
         actor={state.actor}
         loadFailed={state.loadFailed}
-        onRetryLoad={ctx.retry}
-        onCountChange={(delta) => ctx.adjustCount(subject, delta)}
+        onRetryLoad={commentScope.retry}
+        onCountChange={(delta) => commentScope.adjustCount(subject, delta)}
       />
     </div>
   );
@@ -432,8 +432,8 @@ export function RecordCommentsSkeleton() {
 }
 
 function RecordCommentsCard({ subject }: { subject: string }) {
-  const ctx = useContext(CommentScopeContext);
-  const state = ctx?.stateOf(subject);
+  const commentScope = useContext(CommentScopeContext);
+  const state = commentScope?.stateOf(subject);
   const count = state?.count ?? 0;
 
   return (
@@ -447,8 +447,8 @@ function RecordCommentsCard({ subject }: { subject: string }) {
         subject={subject}
         actor={state?.actor}
         loadFailed={state?.loadFailed}
-        onRetryLoad={ctx?.retry}
-        onCountChange={(delta) => ctx?.adjustCount(subject, delta)}
+        onRetryLoad={commentScope?.retry}
+        onCountChange={(delta) => commentScope?.adjustCount(subject, delta)}
       />
     </Card>
   );

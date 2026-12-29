@@ -72,10 +72,10 @@ function createProjectPinElement(item: MapProjectItem, selected: boolean): HTMLB
 
   const pinImage = item.project.avatarUrl ?? item.project.coverUrl;
   if (pinImage) {
-    const img = document.createElement("img");
-    img.src = pinImage;
-    img.alt = "";
-    button.append(img);
+    const image = document.createElement("img");
+    image.src = pinImage;
+    image.alt = "";
+    button.append(image);
   } else {
     button.classList.add("projects-map-pin-fallback");
     button.textContent = item.project.title.slice(0, 1).toUpperCase() || "P";
@@ -176,21 +176,19 @@ export function ProjectsMap({
 
     for (const item of located) {
       const { point, uri, title } = item.project;
-      const el = createProjectPinElement(item, uri === selectedUriRef.current);
-      el.addEventListener("click", (event) => {
+      const element = createProjectPinElement(item, uri === selectedUriRef.current);
+      element.addEventListener("click", (event) => {
         event.stopPropagation();
         setSelectedUri(uri);
       });
       const show = () => hoverPopup.setLngLat([point.lng, point.lat]).setText(title).addTo(map);
       const hide = () => hoverPopup.remove();
-      el.addEventListener("mouseenter", show);
-      el.addEventListener("mouseleave", hide);
-      el.addEventListener("focus", show);
-      el.addEventListener("blur", hide);
+      element.addEventListener("mouseenter", show);
+      element.addEventListener("mouseleave", hide);
+      element.addEventListener("focus", show);
+      element.addEventListener("blur", hide);
 
-      const marker = new maplibre.Marker({ element: el })
-        .setLngLat([point.lng, point.lat])
-        .addTo(map);
+      const marker = new maplibre.Marker({ element }).setLngLat([point.lng, point.lat]).addTo(map);
       markersRef.current.set(uri, marker);
     }
 
@@ -213,11 +211,11 @@ export function ProjectsMap({
   // Highlight the currently selected marker without refitting the camera.
   useEffect(() => {
     for (const [uri, marker] of markersRef.current.entries()) {
-      const el = marker.getElement();
+      const element = marker.getElement();
       const isSelected = uri === selectedUri;
-      if (isSelected) el.dataset.selected = "true";
-      else delete el.dataset.selected;
-      el.setAttribute("aria-pressed", String(isSelected));
+      if (isSelected) element.dataset.selected = "true";
+      else delete element.dataset.selected;
+      element.setAttribute("aria-pressed", String(isSelected));
     }
   }, [selectedUri]);
 

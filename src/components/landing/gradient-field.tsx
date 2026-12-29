@@ -199,11 +199,11 @@ function mountField(
     new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
     gl.STATIC_DRAW,
   );
-  const loc = gl.getAttribLocation(prog, "p");
-  gl.enableVertexAttribArray(loc);
-  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const positionAttribute = gl.getAttribLocation(prog, "p");
+  gl.enableVertexAttribArray(positionAttribute);
+  gl.vertexAttribPointer(positionAttribute, 2, gl.FLOAT, false, 0, 0);
 
-  const uRes = gl.getUniformLocation(prog, "u_res");
+  const resolutionUniform = gl.getUniformLocation(prog, "u_res");
   const uTime = gl.getUniformLocation(prog, "u_time");
   const uniformNames = ["c0", "c1", "c2", "c3"] as const;
   for (let i = 0; i < uniformNames.length; i++) {
@@ -247,7 +247,7 @@ function mountField(
     canvas.width = w;
     canvas.height = h;
     gl.viewport(0, 0, w, h);
-    gl.uniform2f(uRes, w, h);
+    gl.uniform2f(resolutionUniform, w, h);
   };
 
   const onLost = (e: Event) => {

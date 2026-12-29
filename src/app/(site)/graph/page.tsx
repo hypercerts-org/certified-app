@@ -19,8 +19,8 @@ export const metadata = buildPageMetadata({
 
 async function GraphContent() {
   await connection();
-  const data = await getNetworkGraphData();
-  return <GraphExplorer data={data} />;
+  const graph = await getNetworkGraphData();
+  return <GraphExplorer data={graph} />;
 }
 
 export default function GraphPage() {

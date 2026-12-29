@@ -39,27 +39,27 @@ export function readOgFonts(): Promise<OgFont[]> {
 }
 
 /** Cancels an unused response stream so the underlying socket can be reused. */
-export async function cancelBody(res: Response): Promise<void> {
-  await res.body?.cancel().catch(() => {});
+export async function cancelBody(response: Response): Promise<void> {
+  await response.body?.cancel().catch(() => {});
 }
 
 /** Reads a response body up to `maxBytes`, aborting early if exceeded. */
 export async function readBoundedBytes(
-  res: Response,
+  response: Response,
   maxBytes: number,
 ): Promise<ArrayBuffer | null> {
-  const declared = Number(res.headers.get("content-length") ?? "0");
+  const declared = Number(response.headers.get("content-length") ?? "0");
   if (Number.isFinite(declared) && declared > maxBytes) {
-    await cancelBody(res);
+    await cancelBody(response);
     return null;
   }
 
-  if (!res.body) {
-    const buf = await res.arrayBuffer();
+  if (!response.body) {
+    const buf = await response.arrayBuffer();
     return buf.byteLength > 0 && buf.byteLength <= maxBytes ? buf : null;
   }
 
-  const reader = res.body.getReader();
+  const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
   try {
@@ -95,23 +95,23 @@ export async function fetchOgImageDataUrl(url: string | null | undefined): Promi
   if (!isAllowedOgImageUrl(url)) return null;
 
   try {
-    const res = await fetch(url, {
+    const response = await fetch(url, {
       redirect: "error",
       signal: AbortSignal.timeout(REMOTE_IMAGE_TIMEOUT_MS),
       headers: { Accept: "image/jpeg,image/png,image/gif" },
     });
-    if (!res.ok) {
-      await cancelBody(res);
+    if (!response.ok) {
+      await cancelBody(response);
       return null;
     }
 
-    const rawMime = res.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
+    const rawMime = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase() ?? "";
     if (!ALLOWED_MIME_TYPES.has(rawMime)) {
-      await cancelBody(res);
+      await cancelBody(response);
       return null;
     }
 
-    const bytes = await readBoundedBytes(res, MAX_REMOTE_IMAGE_BYTES);
+    const bytes = await readBoundedBytes(response, MAX_REMOTE_IMAGE_BYTES);
     if (!bytes) return null;
 
     return `data:${rawMime};base64,${Buffer.from(bytes).toString("base64")}`;

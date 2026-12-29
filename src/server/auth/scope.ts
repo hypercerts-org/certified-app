@@ -29,15 +29,15 @@ export async function callElevated(
   fallbackError: string,
   options?: { method?: "GET" | "POST"; body?: Record<string, unknown> },
 ): Promise<{ ok: true; response: Response } | ActionFailure> {
-  const r = await callElevatedPds(scope, nsid, options);
-  if (r.kind === "locked") return LOCKED;
-  if (!r.response.ok) {
-    if (options?.method === "POST" && r.response.status >= 500) {
+  const answer = await callElevatedPds(scope, nsid, options);
+  if (answer.kind === "locked") return LOCKED;
+  if (!answer.response.ok) {
+    if (options?.method === "POST" && answer.response.status >= 500) {
       return { ok: false, message: UNKNOWN_OUTCOME };
     }
-    return { ok: false, message: await readPdsError(r.response, fallbackError) };
+    return { ok: false, message: await readPdsError(answer.response, fallbackError) };
   }
-  return { ok: true, response: r.response };
+  return { ok: true, response: answer.response };
 }
 
 export function getUnlockMessage(status: EstablishResult["status"]): string | undefined {

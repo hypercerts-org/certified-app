@@ -17,10 +17,10 @@ import type {
 export const DEFAULT_STROKE_WIDTH = 1.5;
 
 function getNodeKey(tag: string, attrs: Readonly<Record<string, string | number>>): string {
-  const sig = Object.entries(attrs)
+  const signature = Object.entries(attrs)
     .map(([k, v]) => `${k}=${v}`)
     .join(";");
-  return `${tag}:${sig}`;
+  return `${tag}:${signature}`;
 }
 
 function renderCertifiedSvg(nodes: readonly IconNode[], props: CertifiedIconProps) {

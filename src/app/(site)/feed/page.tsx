@@ -7,7 +7,7 @@ import { Suspense } from "react";
 import { type FeedViewer, NetworkFeed } from "@/components/feed/network-feed";
 import {
   DEFAULT_FEED_KINDS,
-  DEFAULT_ORG_QUALITY,
+  DEFAULT_ORGANIZATION_QUALITY,
   type NetworkFeedEntry,
 } from "@/lib/records/feed-grouping";
 import { getSignInHref } from "@/lib/records/validate";
@@ -59,7 +59,7 @@ async function loadFirstPage(
     return await getNetworkFeed({
       viewerDid: v.viewerDid,
       trustedEvaluators,
-      organizationQuality: DEFAULT_ORG_QUALITY,
+      organizationQuality: DEFAULT_ORGANIZATION_QUALITY,
       kinds: DEFAULT_FEED_KINDS,
     });
   } catch (err) {

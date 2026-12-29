@@ -151,7 +151,7 @@ export async function publishUpdate(input: {
       getUpdateTags(subjectUri, repo),
     );
     await trackServerEvent("Create update", {
-      props: { scope: access.asOrg ? "organization" : "personal" },
+      props: { scope: access.asOrganization ? "organization" : "personal" },
     });
     return { ok: true, uri: created.uri, indexed };
   } catch (err) {
@@ -217,7 +217,7 @@ export async function saveUpdate(input: {
       getUpdateTags(subjectUri, repo),
     );
     await trackServerEvent("Edit update", {
-      props: { scope: access.asOrg ? "organization" : "personal" },
+      props: { scope: access.asOrganization ? "organization" : "personal" },
     });
     return { ok: true, uri: stored.uri, cid: stored.cid, indexed };
   } catch (err) {
@@ -249,7 +249,7 @@ export async function deleteUpdate(input: {
       getUpdateTags(subjectUri, repo),
     );
     await trackServerEvent("Delete update", {
-      props: { scope: access.asOrg ? "organization" : "personal" },
+      props: { scope: access.asOrganization ? "organization" : "personal" },
     });
     return { ok: true, indexed };
   } catch (err) {

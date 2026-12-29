@@ -25,11 +25,12 @@ export async function GET(request: NextRequest) {
       return createErrorResponse("RateLimited", 429, PRIVATE_NO_STORE_HEADERS);
     }
     const params = request.nextUrl.searchParams;
-    const q = params.get("q");
-    if (q !== null) {
-      if (q.length > 200) return createErrorResponse("InvalidQuery", 400, PRIVATE_NO_STORE_HEADERS);
+    const searchText = params.get("q");
+    if (searchText !== null) {
+      if (searchText.length > 200)
+        return createErrorResponse("InvalidQuery", 400, PRIVATE_NO_STORE_HEADERS);
       return Response.json(
-        { places: await searchPlaces(q, { bucket: "picker" }) },
+        { places: await searchPlaces(searchText, { bucket: "picker" }) },
         { headers: PRIVATE_NO_STORE_HEADERS },
       );
     }

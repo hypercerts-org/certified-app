@@ -85,7 +85,7 @@ function schedulePump(): void {
   if (pumpTimer !== null || waiters.length === 0) return;
   const now = Date.now();
   const elapsed = now < lastDispatchAt ? SLOT_INTERVAL_MS : now - lastDispatchAt;
-  const delay = Math.max(0, SLOT_INTERVAL_MS - elapsed);
+  const delayMs = Math.max(0, SLOT_INTERVAL_MS - elapsed);
   pumpTimer = setTimeout(() => {
     pumpTimer = null;
     const next = waiters.shift();
@@ -95,7 +95,7 @@ function schedulePump(): void {
       next.resolve();
     }
     schedulePump();
-  }, delay);
+  }, delayMs);
 }
 
 function waitForSlot(): Promise<void> {
@@ -108,9 +108,9 @@ function waitForSlot(): Promise<void> {
   if (waiters.length >= MAX_PENDING_SLOTS) {
     return Promise.reject(new Error("Nominatim queue full"));
   }
-  const waitUntilNext = Math.max(0, SLOT_INTERVAL_MS - elapsed);
-  const estimatedWait = waitUntilNext + waiters.length * SLOT_INTERVAL_MS;
-  if (estimatedWait > MAX_SLOT_WAIT_MS) {
+  const waitUntilNextMs = Math.max(0, SLOT_INTERVAL_MS - elapsed);
+  const estimatedWaitMs = waitUntilNextMs + waiters.length * SLOT_INTERVAL_MS;
+  if (estimatedWaitMs > MAX_SLOT_WAIT_MS) {
     return Promise.reject(new Error("Nominatim wait deadline exceeded"));
   }
   return new Promise<void>((resolve, reject) => {
@@ -118,14 +118,14 @@ function waitForSlot(): Promise<void> {
       resolve,
       reject,
       timer: setTimeout(() => {
-        const idx = waiters.indexOf(waiter);
-        if (idx !== -1) waiters.splice(idx, 1);
+        const index = waiters.indexOf(waiter);
+        if (index !== -1) waiters.splice(index, 1);
         if (waiters.length === 0 && pumpTimer !== null) {
           clearTimeout(pumpTimer);
           pumpTimer = null;
         }
         reject(new Error("Nominatim wait deadline exceeded"));
-      }, estimatedWait + SLOT_INTERVAL_MS),
+      }, estimatedWaitMs + SLOT_INTERVAL_MS),
     };
     waiters.push(waiter);
     schedulePump();
@@ -221,10 +221,10 @@ export async function searchPlaces(
   query: string,
   options?: { bucket?: GeocodeBucket },
 ): Promise<PlaceHit[]> {
-  const q = query.trim().replace(/\s+/g, " ").toLowerCase();
-  if (q.length < 3) return [];
-  return fetchPlaces(q, options?.bucket ?? "render").catch(
-    createFallbackHandler([], "[geocode] search failed", { query: q }),
+  const normalizedQuery = query.trim().replace(/\s+/g, " ").toLowerCase();
+  if (normalizedQuery.length < 3) return [];
+  return fetchPlaces(normalizedQuery, options?.bucket ?? "render").catch(
+    createFallbackHandler([], "[geocode] search failed", { query: normalizedQuery }),
   );
 }
 

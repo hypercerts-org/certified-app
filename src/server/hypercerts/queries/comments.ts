@@ -26,12 +26,12 @@ async function fetchCommentCounts(unique: string[]): Promise<Record<string, numb
   const counts: Record<string, number> = {};
   await Promise.all(
     splitIntoChunks(unique).map(async (batch) => {
-      const res = await api.call(
+      const body = await api.call(
         org.hypercerts.context.getCommentCounts,
         { subjects: batch as AtUri[] },
         getRequestOptions(),
       );
-      for (const item of res.counts) {
+      for (const item of body.counts) {
         counts[item.subject] = item.commentCount;
       }
     }),

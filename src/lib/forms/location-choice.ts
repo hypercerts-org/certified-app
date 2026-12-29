@@ -28,22 +28,22 @@ const isPointInRange = (point: Point) =>
  * point on the globe.
  */
 export function getLocationProblem(choice: unknown, repo: string): string | undefined {
-  const c = choice as LocationChoice | null;
-  if (c === null) return undefined;
-  if (c?.kind === "saved") {
-    return typeof c.uri === "string" &&
-      isAtUri(c.uri) &&
-      c.uri.startsWith(`at://${repo}/app.certified.location/`)
+  const location = choice as LocationChoice | null;
+  if (location === null) return undefined;
+  if (location?.kind === "saved") {
+    return typeof location.uri === "string" &&
+      isAtUri(location.uri) &&
+      location.uri.startsWith(`at://${repo}/app.certified.location/`)
       ? undefined
       : "Choose one of this account's locations.";
   }
-  if (c?.kind === "new") {
-    const name = typeof c.name === "string" ? c.name.trim() : "";
+  if (location?.kind === "new") {
+    const name = typeof location.name === "string" ? location.name.trim() : "";
     if (!name) return "Give the location a name.";
     if (name.length > LOCATION_NAME_MAX) {
       return `Keep the name to ${LOCATION_NAME_MAX} characters.`;
     }
-    return c.point && isPointInRange(c.point) ? undefined : "Put the pin on the map.";
+    return location.point && isPointInRange(location.point) ? undefined : "Put the pin on the map.";
   }
   return "Choose a location again.";
 }

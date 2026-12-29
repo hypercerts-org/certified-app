@@ -177,22 +177,22 @@ export async function trackServerEvent(
   const config = getPlausibleConfig();
   if (!config) return;
 
-  let reqHeaders: Headers | null = options.headers ?? null;
-  if (!reqHeaders) {
+  let requestHeaders: Headers | null = options.headers ?? null;
+  if (!requestHeaders) {
     try {
-      reqHeaders = new Headers(await nextHeaders());
+      requestHeaders = new Headers(await nextHeaders());
     } catch {
-      reqHeaders = null;
+      requestHeaders = null;
     }
   }
 
   const forwardHeaders: Record<string, string> = {
     "content-type": "application/json",
   };
-  const userAgent = reqHeaders?.get("user-agent");
+  const userAgent = requestHeaders?.get("user-agent");
   if (userAgent) forwardHeaders["user-agent"] = userAgent;
-  if (reqHeaders) {
-    const ip = getClientIp(reqHeaders);
+  if (requestHeaders) {
+    const ip = getClientIp(requestHeaders);
     if (ip !== "unknown") forwardHeaders["x-forwarded-for"] = ip;
   }
 
@@ -203,7 +203,7 @@ export async function trackServerEvent(
     props?: AnalyticsProps;
   } = {
     name,
-    url: getEventPageUrl(reqHeaders, options.path ?? "/"),
+    url: getEventPageUrl(requestHeaders, options.path ?? "/"),
     domain: ANALYTICS_DOMAIN,
   };
   if (options.props && Object.keys(options.props).length > 0) {
@@ -213,15 +213,17 @@ export async function trackServerEvent(
   const body = JSON.stringify(payload);
   const send = async () => {
     try {
-      const res = await fetch(config.eventUrl, {
+      const response = await fetch(config.eventUrl, {
         method: "POST",
         headers: forwardHeaders,
         body,
         redirect: "error",
         signal: AbortSignal.timeout(EVENT_TIMEOUT_MS),
       });
-      if (!res.ok) {
-        logError("[analytics] server event rejected", new Error(`HTTP ${res.status}`), { name });
+      if (!response.ok) {
+        logError("[analytics] server event rejected", new Error(`HTTP ${response.status}`), {
+          name,
+        });
       }
     } catch (err) {
       logError("[analytics] server event failed", err, { name });

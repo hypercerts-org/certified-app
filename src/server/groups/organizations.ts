@@ -52,7 +52,7 @@ export const ROLE_ORDER: Record<string, number> = {
   member: 2,
 };
 
-export type ViewerOrgMembership = {
+export type ViewerMembership = {
   /** Calm sentence describing the viewer's role on the organization's profile header. */
   summary: string;
 };
@@ -63,10 +63,10 @@ export type ViewerOrgMembership = {
  */
 export function getViewerMembership(
   memberships: readonly Membership[] | "expired" | null,
-  orgDid: string,
-): ViewerOrgMembership | null {
+  organizationDid: string,
+): ViewerMembership | null {
   if (!Array.isArray(memberships)) return null;
-  const match = memberships.find((m) => m.groupDid === orgDid);
+  const match = memberships.find((m) => m.groupDid === organizationDid);
   if (!match) return null;
   return {
     summary: ROLE_SUMMARY[match.role] ?? "You're a member",

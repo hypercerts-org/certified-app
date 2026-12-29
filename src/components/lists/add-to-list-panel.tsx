@@ -46,19 +46,22 @@ export default function AddToListPanel({
   const load = useCallback(async () => {
     const current = ++loadRef.current;
     setLoadError(null);
-    const res = await listActions.getListsForItem(repo, { kind, target }).catch(() => ({
+    const result = await listActions.getListsForItem(repo, { kind, target }).catch(() => ({
       ok: false as const,
       message: "Couldn't load your lists right now.",
     }));
     if (loadRef.current !== current) return;
-    if (!res.ok) {
-      setLoadError(res.message);
+    if (!result.ok) {
+      setLoadError(result.message);
       return;
     }
     // A list created meanwhile may not be in the answer yet.
     setLists((prev) => {
       const created = prev ?? [];
-      return [...created, ...res.lists.filter(({ rkey }) => !created.some((l) => l.rkey === rkey))];
+      return [
+        ...created,
+        ...result.lists.filter(({ rkey }) => !created.some((l) => l.rkey === rkey)),
+      ];
     });
   }, [repo, kind, target]);
 
@@ -103,15 +106,15 @@ export default function AddToListPanel({
         ) ?? null,
     );
     try {
-      const res = await listActions
+      const result = await listActions
         .setListMembership(repo, row.rkey, { kind, target }, next)
         .catch(() => ({
           ok: false as const,
           message: "We couldn't confirm whether the list was updated. Reload to check.",
         }));
-      if (!res.ok) {
+      if (!result.ok) {
         setLists((prev) => prev?.map((item) => (item.rkey === row.rkey ? row : item)) ?? null);
-        toast.error(res.message);
+        toast.error(result.message);
         return;
       }
       toast(next ? `Added to ${row.title}` : `Removed from ${row.title}`);

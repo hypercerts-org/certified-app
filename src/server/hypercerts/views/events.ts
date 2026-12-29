@@ -18,11 +18,11 @@ function parseOptionalField<T>(schema: Schema<T>, raw: unknown) {
     return undefined;
   }
 }
-const defs = org.hypercerts.defs;
-const webUri = l.typedRef(() => defs.uri);
-const image = l.typedUnion([webUri, l.typedRef(() => defs.smallImage)], true);
-const banner = l.typedUnion([webUri, l.typedRef(() => defs.largeImage)], true);
-const file = l.typedUnion([webUri, l.typedRef(() => defs.smallBlob)], true);
+const definitions = org.hypercerts.defs;
+const webUri = l.typedRef(() => definitions.uri);
+const image = l.typedUnion([webUri, l.typedRef(() => definitions.smallImage)], true);
+const banner = l.typedUnion([webUri, l.typedRef(() => definitions.largeImage)], true);
+const file = l.typedUnion([webUri, l.typedRef(() => definitions.smallBlob)], true);
 const scope = l.typedUnion(
   [
     l.typedRef(() => org.hypercerts.workscope.cel.main),
@@ -32,7 +32,7 @@ const scope = l.typedUnion(
 );
 const description = l.typedUnion(
   [
-    l.typedRef(() => defs.descriptionString),
+    l.typedRef(() => definitions.descriptionString),
     l.typedRef(() => pub.leaflet.pages.linearDocument.main),
   ],
   true,

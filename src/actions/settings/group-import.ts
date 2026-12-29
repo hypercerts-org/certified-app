@@ -64,18 +64,18 @@ export async function promotePersonalAccountToGroup(input: {
     let imported: { groupDid: string; handle: string } | null = null;
 
     try {
-      const createdRes = await callElevatedPds(scope, "com.atproto.server.createAppPassword", {
+      const createdResult = await callElevatedPds(scope, "com.atproto.server.createAppPassword", {
         method: "POST",
         body: { name: appPwName },
       });
-      if (createdRes.kind === "locked" || !createdRes.response.ok) {
-        const msg =
-          createdRes.kind === "ok"
-            ? await readPdsError(createdRes.response, "Couldn't prepare group credentials.")
+      if (createdResult.kind === "locked" || !createdResult.response.ok) {
+        const message =
+          createdResult.kind === "ok"
+            ? await readPdsError(createdResult.response, "Couldn't prepare group credentials.")
             : "Your password session expired. Please try again.";
-        return { ok: false, message: msg };
+        return { ok: false, message };
       }
-      const created = (await createdRes.response.json()) as CreatedAppPassword;
+      const created = (await createdResult.response.json()) as CreatedAppPassword;
       mintedName = created.name;
 
       imported = await importGroup(session, {

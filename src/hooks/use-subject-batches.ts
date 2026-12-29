@@ -46,7 +46,7 @@ export function useSubjectBatches<T, K extends readonly unknown[]>(
   const subjectBatch = useMemo(() => {
     const map = new Map<string, number>();
     activeBatches.forEach((batch, i) => {
-      for (const s of batch) map.set(s, i);
+      for (const subject of batch) map.set(subject, i);
     });
     return map;
   }, [activeBatches]);
@@ -55,8 +55,8 @@ export function useSubjectBatches<T, K extends readonly unknown[]>(
     (subject: string) => {
       // A failed refetch retains old data. Don't offer writes as a stale actor.
       if (viewerError) return { data: undefined, isError: true };
-      const idx = subjectBatch.get(subject);
-      return idx === undefined ? undefined : results[idx];
+      const index = subjectBatch.get(subject);
+      return index === undefined ? undefined : results[index];
     },
     [subjectBatch, results, viewerError],
   );

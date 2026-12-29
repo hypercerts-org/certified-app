@@ -69,7 +69,7 @@ type ParsedMark = {
   href: string | undefined;
 };
 
-type SweepEvent = { pos: number; delta: 1 | -1; mark: ParsedMark };
+type SweepEvent = { position: number; delta: 1 | -1; mark: ParsedMark };
 
 /** Binary max-heap of active link marks keyed by `order` (later facet wins). */
 class LinkHeap {
@@ -179,10 +179,10 @@ export function toSpans(
 
   const events: SweepEvent[] = [];
   for (const mark of marks) {
-    events.push({ pos: mark.start, delta: 1, mark });
-    events.push({ pos: mark.end, delta: -1, mark });
+    events.push({ position: mark.start, delta: 1, mark });
+    events.push({ position: mark.end, delta: -1, mark });
   }
-  events.sort((a, b) => a.pos - b.pos);
+  events.sort((a, b) => a.position - b.position);
 
   const spans: Span[] = [];
   const closed = new Uint8Array(marks.length);
@@ -190,7 +190,7 @@ export function toSpans(
   let boldCount = 0;
   let italicCount = 0;
   let underlineCount = 0;
-  let prevPos = 0;
+  let previousPosition = 0;
 
   const emit = (from: number, to: number) => {
     if (to <= from) return;
@@ -216,12 +216,12 @@ export function toSpans(
     }
   };
 
-  let idx = 0;
-  while (idx < events.length) {
-    const pos = events[idx].pos;
-    emit(prevPos, pos);
-    while (idx < events.length && events[idx].pos === pos) {
-      const { delta, mark } = events[idx];
+  let eventIndex = 0;
+  while (eventIndex < events.length) {
+    const position = events[eventIndex].position;
+    emit(previousPosition, position);
+    while (eventIndex < events.length && events[eventIndex].position === position) {
+      const { delta, mark } = events[eventIndex];
       if (mark.bold) boldCount += delta;
       if (mark.italic) italicCount += delta;
       if (mark.underline) underlineCount += delta;
@@ -229,11 +229,11 @@ export function toSpans(
         if (delta === 1) links.push({ order: mark.order, href: mark.href });
         else closed[mark.order] = 1;
       }
-      idx++;
+      eventIndex++;
     }
-    prevPos = pos;
+    previousPosition = position;
   }
-  emit(prevPos, bytes.length);
+  emit(previousPosition, bytes.length);
   return spans;
 }
 
@@ -273,9 +273,9 @@ function toListItems(
 }
 
 function getAspectRatio(value: unknown): { width: number; height: number } | undefined {
-  const obj = toObjectOrNull(value);
-  const width = toNumber(obj?.width);
-  const height = toNumber(obj?.height);
+  const fields = toObjectOrNull(value);
+  const width = toNumber(fields?.width);
+  const height = toNumber(fields?.height);
   return Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0
     ? { width: Math.floor(width), height: Math.floor(height) }
     : undefined;

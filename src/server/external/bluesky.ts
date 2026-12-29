@@ -42,12 +42,12 @@ function toBlueskyProfile(raw: unknown): BlueskyProfile | null {
 /** The JSON body of XRPC query `method`, or null when it fails or times out. */
 async function fetchFromBluesky(method: string, params: URLSearchParams): Promise<unknown> {
   try {
-    const res = await fetch(`${APPVIEW}/xrpc/${method}?${params}`, {
+    const response = await fetch(`${APPVIEW}/xrpc/${method}?${params}`, {
       headers: { Accept: "application/json" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (res.ok) return await res.json();
-    logError(`[bluesky] ${method} failed`, new Error(`HTTP ${res.status}`));
+    if (response.ok) return await response.json();
+    logError(`[bluesky] ${method} failed`, new Error(`HTTP ${response.status}`));
   } catch (err) {
     logError(`[bluesky] ${method} failed`, err);
   }
@@ -56,9 +56,9 @@ async function fetchFromBluesky(method: string, params: URLSearchParams): Promis
 
 /** The profiles in a response's `key` list. */
 function toBlueskyProfiles(body: unknown, key: "actors" | "profiles"): BlueskyProfile[] {
-  const list = body && typeof body === "object" ? (body as Record<string, unknown>)[key] : null;
-  if (!Array.isArray(list)) return [];
-  return list.map(toBlueskyProfile).filter((p): p is BlueskyProfile => p !== null);
+  const profiles = body && typeof body === "object" ? (body as Record<string, unknown>)[key] : null;
+  if (!Array.isArray(profiles)) return [];
+  return profiles.map(toBlueskyProfile).filter((p): p is BlueskyProfile => p !== null);
 }
 
 /** Accounts matching `q`: `typeahead` for as-you-type pickers, full search otherwise. */
@@ -87,12 +87,14 @@ export async function getBlueskyProfile(actor: string): Promise<BlueskyProfile |
  */
 export async function getBlueskyHandles(dids: string[]): Promise<Map<string, string | null>> {
   const params = new URLSearchParams(dids.map((did) => ["actors", did]));
-  const res = await fetch(`${APPVIEW}/xrpc/app.bsky.actor.getProfiles?${params}`, {
+  const response = await fetch(`${APPVIEW}/xrpc/app.bsky.actor.getProfiles?${params}`, {
     headers: { Accept: "application/json" },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (!res.ok) throw new Error(`app.bsky.actor.getProfiles: HTTP ${res.status}`);
-  return new Map(toBlueskyProfiles(await res.json(), "profiles").map((p) => [p.did, p.handle]));
+  if (!response.ok) throw new Error(`app.bsky.actor.getProfiles: HTTP ${response.status}`);
+  return new Map(
+    toBlueskyProfiles(await response.json(), "profiles").map((p) => [p.did, p.handle]),
+  );
 }
 
 /** The accounts of `dids` that Bluesky knows, asked for in batches. */

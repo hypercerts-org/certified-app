@@ -335,13 +335,13 @@ export function getNeighborhood(
   const queue: string[] = [rootDid];
   for (let i = 0; i < queue.length; i++) {
     const current = queue[i];
-    const dist = allHops.get(current) ?? 0;
-    if (dist >= 3) continue;
+    const distance = allHops.get(current) ?? 0;
+    if (distance >= 3) continue;
     const neighbors = adjacency.get(current);
     if (!neighbors) continue;
     for (const next of neighbors) {
       if (!allHops.has(next)) {
-        allHops.set(next, dist + 1);
+        allHops.set(next, distance + 1);
         queue.push(next);
       }
     }
@@ -393,8 +393,8 @@ export type SimNode = {
 };
 
 export type SimEdge = {
-  sourceIdx: number;
-  targetIdx: number;
+  sourceIndex: number;
+  targetIndex: number;
 };
 
 function getNodeRadius(degree: number): number {
@@ -441,8 +441,8 @@ export function createSimulation(
       (byHop[Math.min(3, Math.max(0, hop))] ?? byHop[1]).push(node);
     }
 
-    const posByDid = new Map<string, { x: number; y: number }>();
-    posByDid.set(focus.rootDid, { x: 0, y: 0 });
+    const positionByDid = new Map<string, { x: number; y: number }>();
+    positionByDid.set(focus.rootDid, { x: 0, y: 0 });
     for (const hop of [1, 2, 3] as const) {
       const list = byHop[hop];
       const r = rings[hop];
@@ -450,7 +450,7 @@ export function createSimulation(
         hop === 1 ? -Math.PI / 2 : hop === 2 ? -Math.PI / 2 + 0.28 : -Math.PI / 2 - 0.22;
       for (let i = 0; i < list.length; i++) {
         const theta = offset + (i / Math.max(1, list.length)) * Math.PI * 2;
-        posByDid.set(list[i].did, { x: Math.cos(theta) * r, y: Math.sin(theta) * r });
+        positionByDid.set(list[i].did, { x: Math.cos(theta) * r, y: Math.sin(theta) * r });
       }
     }
 
@@ -458,11 +458,11 @@ export function createSimulation(
       indexByDid.set(node.did, i);
       const degree = metrics.get(node.did)?.totalDegree ?? 1;
       const isRoot = node.did === focus.rootDid;
-      const pos = posByDid.get(node.did) ?? { x: 0, y: 0 };
+      const position = positionByDid.get(node.did) ?? { x: 0, y: 0 };
       return {
         did: node.did,
-        x: pos.x,
-        y: pos.y,
+        x: position.x,
+        y: position.y,
         vx: 0,
         vy: 0,
         radius: isRoot ? Math.max(24, getNodeRadius(degree) + 3) : getNodeRadius(degree),
@@ -497,7 +497,7 @@ export function createSimulation(
     const key = s < t ? `${s}:${t}` : `${t}:${s}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    simEdges.push({ sourceIdx: s, targetIdx: t });
+    simEdges.push({ sourceIndex: s, targetIndex: t });
   }
 
   return { simNodes, simEdges };
@@ -518,7 +518,7 @@ export function stepSimulation(
   if (n === 0 || alpha < 0.001) return;
 
   const charge = 9_500;
-  const linkDist = 175;
+  const linkDistance = 175;
   const linkStrength = 0.045;
   const gravity = 0.0045;
   const minPad = 38;
@@ -534,18 +534,18 @@ export function stepSimulation(
     const b = simNodes[j];
     let dx = b.x - a.x;
     let dy = b.y - a.y;
-    let distSq = dx * dx + dy * dy;
-    if (n > 280 && distSq > cutoffSq) return;
-    if (distSq < 1) {
+    let distanceSquared = dx * dx + dy * dy;
+    if (n > 280 && distanceSquared > cutoffSq) return;
+    if (distanceSquared < 1) {
       dx = ((i + j) % 2 === 0 ? 1 : -1) * 1.2;
       dy = ((i * 3 + j) % 2 === 0 ? 1 : -1) * 1.2;
-      distSq = dx * dx + dy * dy;
+      distanceSquared = dx * dx + dy * dy;
     }
-    const dist = Math.sqrt(distSq);
-    const ux = dx / dist;
-    const uy = dy / dist;
+    const distance = Math.sqrt(distanceSquared);
+    const ux = dx / distance;
+    const uy = dy / distance;
 
-    const force = (charge * alpha) / (distSq + 400);
+    const force = (charge * alpha) / (distanceSquared + 400);
     const fx = ux * force;
     const fy = uy * force;
     if (!a.pinned) {
@@ -559,8 +559,8 @@ export function stepSimulation(
 
     // Direct collision separation guarantees visible edges & zero node piling.
     const minSep = a.radius + b.radius + minPad;
-    if (dist < minSep) {
-      const push = (minSep - dist) * 0.42;
+    if (distance < minSep) {
+      const push = (minSep - distance) * 0.42;
       if (!a.pinned && !b.pinned) {
         a.x -= ux * push;
         a.y -= uy * push;
@@ -618,15 +618,15 @@ export function stepSimulation(
 
   // 2. Link springs (scaled slightly by connected radii so hubs have extra room).
   for (const edge of simEdges) {
-    const a = simNodes[edge.sourceIdx];
-    const b = simNodes[edge.targetIdx];
+    const a = simNodes[edge.sourceIndex];
+    const b = simNodes[edge.targetIndex];
     const dx = b.x - a.x;
     const dy = b.y - a.y;
-    const dist = Math.sqrt(dx * dx + dy * dy) || 1;
-    const desired = linkDist + a.radius + b.radius;
-    const diff = (dist - desired) * linkStrength * alpha;
-    const fx = (dx / dist) * diff;
-    const fy = (dy / dist) * diff;
+    const distance = Math.sqrt(dx * dx + dy * dy) || 1;
+    const desired = linkDistance + a.radius + b.radius;
+    const diff = (distance - desired) * linkStrength * alpha;
+    const fx = (dx / distance) * diff;
+    const fy = (dy / distance) * diff;
     if (!a.pinned) {
       a.vx += fx;
       a.vy += fy;

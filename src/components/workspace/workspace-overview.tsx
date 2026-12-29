@@ -347,13 +347,13 @@ export async function loadFiguresByScope(
   const groupFigures =
     groups.length === 1
       ? toOverviewFigures(groups[0].did, combinedGroupsStats)
-      : toOverviewFigures(did, combinedGroupsStats).map((figure, idx) =>
-          idx === 0
+      : toOverviewFigures(did, combinedGroupsStats).map((figure, index) =>
+          index === 0
             ? { ...figure, href: withScope(figure.href, "groups") }
             : { ...figure, href: `${getWorkspaceHref(did)}/groups` },
         );
-  const personalFigures = toOverviewFigures(did, personalStats).map((figure, idx) =>
-    idx === 0 ? { ...figure, href: withScope(figure.href, "personal") } : figure,
+  const personalFigures = toOverviewFigures(did, personalStats).map((figure, index) =>
+    index === 0 ? { ...figure, href: withScope(figure.href, "personal") } : figure,
   );
 
   return {

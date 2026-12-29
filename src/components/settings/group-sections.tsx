@@ -302,13 +302,13 @@ export function GroupAuditLogSection({
     setLoading(true);
     setError(null);
     try {
-      const res = await getGroupAuditLog(groupDid, cursor);
-      if (!res.ok) {
-        setError(res.message);
+      const result = await getGroupAuditLog(groupDid, cursor);
+      if (!result.ok) {
+        setError(result.message);
         return;
       }
-      setEntries((prev) => [...prev, ...res.entries]);
-      setCursor(res.cursor);
+      setEntries((prev) => [...prev, ...result.entries]);
+      setCursor(result.cursor);
     } catch {
       setError("Couldn't load more activity right now. Please try again.");
     } finally {
@@ -410,9 +410,9 @@ export function GroupStatusSection({
     setDestroying(true);
     setError(null);
     try {
-      const res = await deleteGroupAccount(groupDid);
-      if (!res.ok) {
-        setError(res.message);
+      const result = await deleteGroupAccount(groupDid);
+      if (!result.ok) {
+        setError(result.message);
         setConfirmOpen(false);
         return;
       }

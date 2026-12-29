@@ -71,7 +71,7 @@ export async function isOwnWorkspace(did: string): Promise<boolean> {
   return (await getUser())?.did === did;
 }
 
-export type OrgActingAsState =
+export type OrganizationActingAsState =
   | { status: "signed-out" }
   | { status: "not-a-group" }
   | { status: "switch-required"; organization: SwitchIdentity }
@@ -82,24 +82,24 @@ export type OrgActingAsState =
  * organization `did`, so organization-only workspace pages (Members, Activity
  * log) require switching into the organization before showing its roster.
  */
-export async function requireActingAsOrganization(did: string): Promise<OrgActingAsState> {
+export async function requireActingAsOrganization(did: string): Promise<OrganizationActingAsState> {
   const user = await getUser();
   if (!user) return { status: "signed-out" };
   if (did === user.did) return { status: "not-a-group" };
   const actingAs = await getActingAs();
   if (actingAs !== did) {
-    const org = await getActor(did).catch(
+    const organization = await getActor(did).catch(
       createFallbackHandler(null, "[workspace] failed to resolve organization name"),
     );
     return {
       status: "switch-required",
-      organization: org
+      organization: organization
         ? {
-            did: org.did,
-            handle: org.handle,
-            displayName: org.displayName,
-            avatarUrl: org.avatarUrl,
-            isOrganization: org.isOrganization,
+            did: organization.did,
+            handle: organization.handle,
+            displayName: organization.displayName,
+            avatarUrl: organization.avatarUrl,
+            isOrganization: organization.isOrganization,
           }
         : {
             did,

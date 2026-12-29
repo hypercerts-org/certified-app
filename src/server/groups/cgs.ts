@@ -54,10 +54,10 @@ export class CgsAuthError extends Error {
 
 /** Whether `err` or an error in its `.cause` chain (bounded) is a `CgsAuthError`. */
 export function hasCgsAuthError(err: unknown): boolean {
-  let cur: unknown = err;
-  for (let depth = 0; depth <= 8 && cur instanceof Error; depth++) {
-    if (cur instanceof CgsAuthError) return true;
-    cur = cur.cause;
+  let current: unknown = err;
+  for (let depth = 0; depth <= 8 && current instanceof Error; depth++) {
+    if (current instanceof CgsAuthError) return true;
+    current = current.cause;
   }
   return false;
 }

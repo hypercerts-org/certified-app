@@ -126,11 +126,11 @@ export async function follow(input: { repo: string; subject: string }): Promise<
   if (!request.ok) return request;
   const { actor, target, kind, problems } = request;
   const how = KINDS[kind];
-  let asOrg = false;
+  let asOrganization = false;
   try {
     const access = await authorizeWrite(actor, "member");
-    asOrg = access.asOrg;
-    if (!access.ok) return buildFailure(access.reason, problems, asOrg);
+    asOrganization = access.asOrganization;
+    if (!access.ok) return buildFailure(access.reason, problems, asOrganization);
     const { session } = access;
     const writeOptions = getWriteOptions(session, actor);
     let existing: FollowRef | null;
@@ -138,7 +138,7 @@ export async function follow(input: { repo: string; subject: string }): Promise<
       existing = await how.getFollow(actor, target);
     } catch (err) {
       logError("[follow] index check failed", err, { actor, target });
-      return buildFailure("unavailable", problems, asOrg);
+      return buildFailure("unavailable", problems, asOrganization);
     }
     if (existing) return { ok: true, follow: existing, indexed: true };
     const context = await getSdkContext(session);
@@ -148,11 +148,11 @@ export async function follow(input: { repo: string; subject: string }): Promise<
       how.getTags(actor, target),
     );
     await trackServerEvent("Follow", {
-      props: { target: kind, scope: asOrg ? "organization" : "personal" },
+      props: { target: kind, scope: asOrganization ? "organization" : "personal" },
     });
     return { ok: true, follow: { uri: made.uri, cid: made.cid }, indexed };
   } catch (err) {
-    return buildFailure(getWriteFailure(err, "follow"), problems, asOrg);
+    return buildFailure(getWriteFailure(err, "follow"), problems, asOrganization);
   }
 }
 
@@ -170,11 +170,11 @@ export async function unfollow(input: {
   if (!request.ok) return request;
   const { actor, target, kind, problems } = request;
   const how = KINDS[kind];
-  let asOrg = false;
+  let asOrganization = false;
   try {
     const access = await authorizeWrite(actor, "member");
-    asOrg = access.asOrg;
-    if (!access.ok) return buildFailure(access.reason, problems, asOrg);
+    asOrganization = access.asOrganization;
+    if (!access.ok) return buildFailure(access.reason, problems, asOrganization);
     const { session } = access;
     const writeOptions = getWriteOptions(session, actor);
     const known = parseInput(knownUris, input.uris);
@@ -185,7 +185,7 @@ export async function unfollow(input: {
     } catch (err) {
       logError("[unfollow] index check failed", err, { actor, target });
       // Without a known follow there is nothing to delete, and "done" would be untrue.
-      if (known.length === 0) return buildFailure("unavailable", problems, asOrg);
+      if (known.length === 0) return buildFailure("unavailable", problems, asOrganization);
     }
     const removed = [...new Set([...known, ...(shown ? [shown.uri] : [])])];
     const context = await getSdkContext(session);
@@ -201,11 +201,11 @@ export async function unfollow(input: {
     );
     if (removed.length > 0) {
       await trackServerEvent("Unfollow", {
-        props: { target: kind, scope: asOrg ? "organization" : "personal" },
+        props: { target: kind, scope: asOrganization ? "organization" : "personal" },
       });
     }
     return { ok: true, follow: null, indexed };
   } catch (err) {
-    return buildFailure(getWriteFailure(err, "unfollow"), problems, asOrg);
+    return buildFailure(getWriteFailure(err, "unfollow"), problems, asOrganization);
   }
 }

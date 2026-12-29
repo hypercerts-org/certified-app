@@ -236,10 +236,10 @@ export async function readProfileDetails(repo: ReadRepository): Promise<ProfileD
 export async function readOrganizationDetails(repo: ReadRepository): Promise<OrganizationDetails> {
   const current = await repo.getRecord(organization.$type, "self");
   const record = current?.value;
-  const longDesc = toLongDescription(record?.longDescription);
+  const longDescription = toLongDescription(record?.longDescription);
   const rawFounded = typeof record?.foundedDate === "string" ? record.foundedDate : "";
   const foundedDate = /^\d{4}-\d{2}-\d{2}/.test(rawFounded) ? rawFounded.slice(0, 10) : "";
-  const loc = record?.location as { uri?: unknown } | undefined;
+  const location = record?.location as { uri?: unknown } | undefined;
   const additionalLocationUris = Array.isArray(record?.additionalLocations)
     ? record.additionalLocations
         .map((item) => (item && typeof item === "object" ? (item as { uri?: unknown }).uri : null))
@@ -254,10 +254,10 @@ export async function readOrganizationDetails(repo: ReadRepository): Promise<Org
     organizationType: toStrings(record?.organizationType),
     foundedDate,
     urls: toOrganizationUrls(record?.urls),
-    locationUri: typeof loc?.uri === "string" ? loc.uri : null,
+    locationUri: typeof location?.uri === "string" ? location.uri : null,
     additionalLocationUris,
-    longDescription: longDesc.text,
-    longDescriptionReadOnly: longDesc.readOnly,
+    longDescription: longDescription.text,
+    longDescriptionReadOnly: longDescription.readOnly,
     visibility: record?.visibility === "unlisted" ? "unlisted" : "public",
   };
 }
@@ -293,13 +293,13 @@ export function classifyAttachmentContentEntry(
   | { kind: "other-blob"; cid: string }
   | { kind: "other" } {
   if (!entry || typeof entry !== "object") return { kind: "other" };
-  const obj = entry as { uri?: unknown; blob?: unknown };
-  if (typeof obj.uri === "string" && obj.uri.trim()) {
-    return { kind: "link", uri: obj.uri.trim() };
+  const content = entry as { uri?: unknown; blob?: unknown };
+  if (typeof content.uri === "string" && content.uri.trim()) {
+    return { kind: "link", uri: content.uri.trim() };
   }
-  if (obj.blob && typeof obj.blob === "object") {
-    const mime = (obj.blob as { mimeType?: unknown }).mimeType;
-    const cid = getBlobCid(obj.blob);
+  if (content.blob && typeof content.blob === "object") {
+    const mime = (content.blob as { mimeType?: unknown }).mimeType;
+    const cid = getBlobCid(content.blob);
     const thumbnailUrl = cid ? getBlobImageUrl(did, cid, "card") : null;
     if (typeof mime === "string" && mime.startsWith("image/") && cid && thumbnailUrl) {
       return { kind: "image", cid, thumbnailUrl };
@@ -316,18 +316,18 @@ export async function readUpdateDraft(
 ): Promise<StoredUpdate | null> {
   const current = await repo.getRecord(attachment.$type, rkey);
   if (!current) return null;
-  const val = current.value;
-  const plainDesc = toLongDescription(val.description);
+  const record = current.value;
+  const plainDescription = toLongDescription(record.description);
   const leafletDoc =
-    plainDesc.readOnly && val.description && typeof val.description === "object"
-      ? parseLinearDocument(lexToJson(val.description))
+    plainDescription.readOnly && record.description && typeof record.description === "object"
+      ? parseLinearDocument(lexToJson(record.description))
       : null;
-  const description: string | LinearDocument = leafletDoc ?? plainDesc.text;
-  const descriptionReadOnly = leafletDoc ? false : plainDesc.readOnly;
+  const description: string | LinearDocument = leafletDoc ?? plainDescription.text;
+  const descriptionReadOnly = leafletDoc ? false : plainDescription.readOnly;
   const images: StoredUpdateImage[] = [];
   const links: string[] = [];
-  if (Array.isArray(val.content)) {
-    for (const entry of val.content) {
+  if (Array.isArray(record.content)) {
+    for (const entry of record.content) {
       const parsed = classifyAttachmentContentEntry(repo.did, entry);
       if (parsed.kind === "image") {
         images.push({ cid: parsed.cid, thumbnailUrl: parsed.thumbnailUrl });
@@ -336,16 +336,16 @@ export async function readUpdateDraft(
       }
     }
   }
-  const firstSubject = Array.isArray(val.subjects)
-    ? val.subjects.find(
+  const firstSubject = Array.isArray(record.subjects)
+    ? record.subjects.find(
         (s): s is { uri: string } =>
           !!s && typeof s === "object" && typeof (s as { uri?: unknown }).uri === "string",
       )?.uri
     : undefined;
   return {
     cid: current.cid,
-    title: typeof val.title === "string" ? val.title : "",
-    shortDescription: typeof val.shortDescription === "string" ? val.shortDescription : "",
+    title: typeof record.title === "string" ? record.title : "",
+    shortDescription: typeof record.shortDescription === "string" ? record.shortDescription : "",
     description,
     descriptionReadOnly,
     images,
@@ -376,14 +376,20 @@ export async function findEndorsementDefinition(repo: ReadRepository): Promise<s
       if (!isInRepoCollection(record.uri, repo.did, badgeDefinition.$type)) continue;
       const checked = badgeDefinition.$safeValidate(record.value);
       if (!checked.success) continue;
-      const def = checked.value;
-      if (def.badgeType !== ENDORSEMENT_BADGE_TYPE || def.title.trim() !== PLAIN_ENDORSEMENT) {
+      const definition = checked.value;
+      if (
+        definition.badgeType !== ENDORSEMENT_BADGE_TYPE ||
+        definition.title.trim() !== PLAIN_ENDORSEMENT
+      ) {
         continue;
       }
-      if (def.allowedIssuers && !def.allowedIssuers.some((issuer) => issuer.did === repo.did)) {
+      if (
+        definition.allowedIssuers &&
+        !definition.allowedIssuers.some((issuer) => issuer.did === repo.did)
+      ) {
         continue;
       }
-      matches.push({ uri: record.uri, createdAt: def.createdAt });
+      matches.push({ uri: record.uri, createdAt: definition.createdAt });
     }
     if (!batch.cursor || batch.cursor === cursor) break;
     cursor = batch.cursor;

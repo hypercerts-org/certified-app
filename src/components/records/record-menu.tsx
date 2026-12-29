@@ -75,18 +75,20 @@ export function RecordMenu({
     setDeleting(true);
     try {
       const action = what === "project" ? deleteProject : deleteActivity;
-      const res = await action(uri).catch(() => ({
+      const result = await action(uri).catch(() => ({
         ok: false as const,
         message: `We couldn't confirm whether the ${what} was deleted. Reload to check.`,
       }));
-      if (!res.ok) {
-        toast.error(res.message);
+      if (!result.ok) {
+        toast.error(result.message);
         return;
       }
       setConfirming(false);
       const label = `${what.charAt(0).toUpperCase()}${what.slice(1)}`;
-      toast(res.indexed ? `${label} deleted` : `${label} deleted — it may take a moment to clear`);
-      router.push(res.href);
+      toast(
+        result.indexed ? `${label} deleted` : `${label} deleted — it may take a moment to clear`,
+      );
+      router.push(result.href);
     } finally {
       setDeleting(false);
     }

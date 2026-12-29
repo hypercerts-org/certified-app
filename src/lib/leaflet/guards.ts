@@ -46,10 +46,10 @@ function isBoundedLeafletTree(root: unknown): boolean {
  */
 export function parseLinearDocument(value: unknown): LinearDocument | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const obj = value as Record<string, unknown>;
-  const blocks = obj.blocks;
+  const document = value as Record<string, unknown>;
+  const blocks = document.blocks;
   if (!Array.isArray(blocks)) return null;
-  const type = obj.$type;
+  const type = document.$type;
   if (type !== undefined && type !== LINEAR_DOC_TYPE) {
     if (typeof type !== "string" || !type.startsWith(LINEAR_DOC_TYPE)) {
       return null;

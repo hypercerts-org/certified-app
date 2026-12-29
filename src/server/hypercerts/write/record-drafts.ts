@@ -102,22 +102,23 @@ function toWorkScopeText(value: unknown): string | null {
 function toInlineContributor(
   entry: unknown,
 ): { identity: string; role: string; share: string } | null {
-  const e = entry as {
+  const contributor = entry as {
     contributorIdentity?: unknown;
     contributionDetails?: unknown;
     contributionWeight?: unknown;
   };
-  if (getType(e?.contributorIdentity) !== activity.contributorIdentity.$type) return null;
-  const identity = (e.contributorIdentity as { identity?: unknown }).identity;
+  if (getType(contributor?.contributorIdentity) !== activity.contributorIdentity.$type) return null;
+  const identity = (contributor.contributorIdentity as { identity?: unknown }).identity;
   if (typeof identity !== "string") return null;
   let role = "";
-  if (e.contributionDetails !== undefined) {
-    if (getType(e.contributionDetails) !== activity.contributorRole.$type) return null;
-    const stored = (e.contributionDetails as { role?: unknown }).role;
+  if (contributor.contributionDetails !== undefined) {
+    if (getType(contributor.contributionDetails) !== activity.contributorRole.$type) return null;
+    const stored = (contributor.contributionDetails as { role?: unknown }).role;
     if (typeof stored !== "string") return null;
     role = stored;
   }
-  const share = typeof e.contributionWeight === "string" ? e.contributionWeight : "";
+  const share =
+    typeof contributor.contributionWeight === "string" ? contributor.contributionWeight : "";
   return { identity, role, share };
 }
 
@@ -135,10 +136,10 @@ export function getInlineContributors(
 /** Whether `entry` is a contributor the form shows: identity (and role, if any) inline. */
 function isInlineContributor(entry: unknown): boolean {
   if (!entry || typeof entry !== "object") return false;
-  const e = entry as { contributorIdentity?: unknown; contributionDetails?: unknown };
-  if (getType(e.contributorIdentity) !== activity.contributorIdentity.$type) return false;
-  if (e.contributionDetails !== undefined) {
-    if (getType(e.contributionDetails) !== activity.contributorRole.$type) return false;
+  const contributor = entry as { contributorIdentity?: unknown; contributionDetails?: unknown };
+  if (getType(contributor.contributorIdentity) !== activity.contributorIdentity.$type) return false;
+  if (contributor.contributionDetails !== undefined) {
+    if (getType(contributor.contributionDetails) !== activity.contributorRole.$type) return false;
   }
   return true;
 }
@@ -146,32 +147,33 @@ function isInlineContributor(entry: unknown): boolean {
 /** Converts a stored non-inline contributor entry back into an SDK ContributorInput to preserve it. */
 function toKeptContributorInput(entry: unknown): ContributorInput | null {
   if (!entry || typeof entry !== "object" || isInlineContributor(entry)) return null;
-  const e = entry as {
+  const contributor = entry as {
     contributorIdentity?: { $type?: unknown; identity?: unknown; uri?: unknown };
     contributionDetails?: { $type?: unknown; role?: unknown; uri?: unknown };
     contributionWeight?: unknown;
   };
   let identity: ContributorInput["identity"] | undefined;
   if (
-    e.contributorIdentity?.$type === activity.contributorIdentity.$type &&
-    typeof e.contributorIdentity.identity === "string"
+    contributor.contributorIdentity?.$type === activity.contributorIdentity.$type &&
+    typeof contributor.contributorIdentity.identity === "string"
   ) {
-    identity = { inline: e.contributorIdentity.identity };
-  } else if (typeof e.contributorIdentity?.uri === "string") {
-    identity = { uri: e.contributorIdentity.uri };
+    identity = { inline: contributor.contributorIdentity.identity };
+  } else if (typeof contributor.contributorIdentity?.uri === "string") {
+    identity = { uri: contributor.contributorIdentity.uri };
   }
   if (!identity) return null;
 
   let details: ContributorInput["details"] | undefined;
   if (
-    e.contributionDetails?.$type === activity.contributorRole.$type &&
-    typeof e.contributionDetails.role === "string"
+    contributor.contributionDetails?.$type === activity.contributorRole.$type &&
+    typeof contributor.contributionDetails.role === "string"
   ) {
-    details = { inline: e.contributionDetails.role };
-  } else if (typeof e.contributionDetails?.uri === "string") {
-    details = { uri: e.contributionDetails.uri };
+    details = { inline: contributor.contributionDetails.role };
+  } else if (typeof contributor.contributionDetails?.uri === "string") {
+    details = { uri: contributor.contributionDetails.uri };
   }
-  const weight = typeof e.contributionWeight === "string" ? e.contributionWeight : undefined;
+  const weight =
+    typeof contributor.contributionWeight === "string" ? contributor.contributionWeight : undefined;
   return { identity, ...(details && { details }), ...(weight && { weight }) };
 }
 

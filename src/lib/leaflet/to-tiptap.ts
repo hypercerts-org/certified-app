@@ -61,22 +61,22 @@ function toTipTapNode(block: LinearBlock | undefined): TipTapNode | null {
   if (!block || typeof block !== "object") return null;
   const type = (block as unknown as Record<string, unknown>).$type;
   if (type === BLOCK_HEADER) {
-    const h = block as HeaderBlock;
+    const header = block as HeaderBlock;
     const level =
-      typeof h.level === "number" && h.level >= 1
-        ? Math.min(3, Math.max(1, Math.floor(h.level)))
+      typeof header.level === "number" && header.level >= 1
+        ? Math.min(3, Math.max(1, Math.floor(header.level)))
         : 1;
     return {
       type: "heading",
       attrs: { level },
-      content: toInlineNodes(h.plaintext, h.facets),
+      content: toInlineNodes(header.plaintext, header.facets),
     };
   }
   if (type === BLOCK_TEXT) {
-    const p = block as TextBlock;
+    const paragraph = block as TextBlock;
     return {
       type: "paragraph",
-      content: toInlineNodes(p.plaintext, p.facets),
+      content: toInlineNodes(paragraph.plaintext, paragraph.facets),
     };
   }
   if (type === BLOCK_UL) {
@@ -98,31 +98,31 @@ function toTipTapNode(block: LinearBlock | undefined): TipTapNode | null {
     };
   }
   if (type === BLOCK_IMAGE) {
-    const img = block as ImageBlock;
-    const cid = img.image?.ref?.$link;
+    const image = block as ImageBlock;
+    const cid = image.image?.ref?.$link;
     if (!cid) return null;
     return {
       type: "leafletImage",
       attrs: {
         blobCid: cid,
-        blobMimeType: img.image?.mimeType ?? "image/jpeg",
-        blobSize: typeof img.image?.size === "number" ? img.image.size : 0,
-        alt: typeof img.alt === "string" ? img.alt : "",
-        width: img.aspectRatio?.width ?? 0,
-        height: img.aspectRatio?.height ?? 0,
-        fullBleed: img.fullBleed === true,
+        blobMimeType: image.image?.mimeType ?? "image/jpeg",
+        blobSize: typeof image.image?.size === "number" ? image.image.size : 0,
+        alt: typeof image.alt === "string" ? image.alt : "",
+        width: image.aspectRatio?.width ?? 0,
+        height: image.aspectRatio?.height ?? 0,
+        fullBleed: image.fullBleed === true,
       },
     };
   }
   if (type === BLOCK_IFRAME) {
-    const f = block as IframeBlock;
-    if (!f.url) return null;
+    const iframe = block as IframeBlock;
+    if (!iframe.url) return null;
     return {
       type: "leafletIframe",
       attrs: {
-        url: f.url,
-        aspectWidth: f.aspectRatio?.width ?? 16,
-        aspectHeight: f.aspectRatio?.height ?? 9,
+        url: iframe.url,
+        aspectWidth: iframe.aspectRatio?.width ?? 16,
+        aspectHeight: iframe.aspectRatio?.height ?? 9,
       },
     };
   }

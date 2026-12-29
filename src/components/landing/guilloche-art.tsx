@@ -165,7 +165,7 @@ function Wanderer({
   href,
   rotate,
   dur,
-  delay,
+  delaySeconds,
   dash = 8,
   reverse = false,
   color = "currentColor",
@@ -173,7 +173,7 @@ function Wanderer({
   href: string;
   rotate: number;
   dur: number;
-  delay: number;
+  delaySeconds: number;
   dash?: number;
   reverse?: boolean;
   color?: string;
@@ -181,7 +181,7 @@ function Wanderer({
   const transform = `rotate(${rotate} ${CX} ${CY})`;
   const timing: React.CSSProperties = {
     animationDuration: `${dur}s`,
-    animationDelay: `${delay}s`,
+    animationDelay: `${delaySeconds}s`,
     animationDirection: reverse ? "reverse" : "normal",
   };
   return (
@@ -289,18 +289,18 @@ export default function GuillocheArt({
   const t = (seconds: number) => Number((seconds / s).toFixed(2));
 
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
+    const element = ref.current;
+    if (!element) return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
       // The CSS kill-switch freezes the rotations; SMIL needs its own
       // brake, and the scroll scrubbing stays off — a static plate.
-      el.querySelectorAll("svg").forEach((svg) => svg.pauseAnimations());
+      element.querySelectorAll("svg").forEach((svg) => svg.pauseAnimations());
       return;
     }
 
     // Pause SMIL morphing when scrolled out of view so off-screen plates
     // don't keep recalculating 200-point paths every frame.
-    const svgs = [...el.querySelectorAll("svg")];
+    const svgs = [...element.querySelectorAll("svg")];
     const visibilityObserver = new IntersectionObserver((entries) => {
       const visible = entries.some((entry) => entry.isIntersecting);
       for (const svg of svgs) {
@@ -308,7 +308,7 @@ export default function GuillocheArt({
         else svg.pauseAnimations();
       }
     });
-    visibilityObserver.observe(el);
+    visibilityObserver.observe(element);
 
     if (flat) {
       return () => visibilityObserver.disconnect();
@@ -317,8 +317,8 @@ export default function GuillocheArt({
     const update = () => {
       raf = 0;
       const y = window.scrollY;
-      el.style.setProperty("--lpg-scroll-spin", `${(y * 0.3).toFixed(2)}deg`);
-      el.style.setProperty("--lpg-scroll-tilt", `${Math.min(38 + y / 9, 62).toFixed(2)}deg`);
+      element.style.setProperty("--lpg-scroll-spin", `${(y * 0.3).toFixed(2)}deg`);
+      element.style.setProperty("--lpg-scroll-tilt", `${Math.min(38 + y / 9, 62).toFixed(2)}deg`);
     };
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(update);
@@ -373,14 +373,14 @@ export default function GuillocheArt({
             href={`#${idPrefix}-outer`}
             rotate={15}
             dur={t(30)}
-            delay={t(-8)}
+            delaySeconds={t(-8)}
             color="var(--accent-pine)"
           />
           <Wanderer
             href={`#${idPrefix}-outer`}
             rotate={105}
             dur={t(34)}
-            delay={t(-16)}
+            delaySeconds={t(-16)}
             color="var(--accent-terracotta)"
             reverse
           />
@@ -388,7 +388,7 @@ export default function GuillocheArt({
             href={`#${idPrefix}-outer`}
             rotate={195}
             dur={t(38)}
-            delay={t(-21)}
+            delaySeconds={t(-21)}
             color="var(--accent-ochre)"
             reverse
           />
@@ -400,7 +400,7 @@ export default function GuillocheArt({
             href={`#${idPrefix}-inner`}
             rotate={45}
             dur={t(26)}
-            delay={t(-13)}
+            delaySeconds={t(-13)}
             dash={6}
             color="var(--accent-indigo)"
             reverse
@@ -409,7 +409,7 @@ export default function GuillocheArt({
             href={`#${idPrefix}-inner`}
             rotate={225}
             dur={t(34)}
-            delay={t(-3)}
+            delaySeconds={t(-3)}
             dash={6}
             color="var(--accent-pine)"
           />
@@ -429,16 +429,15 @@ export default function GuillocheArt({
               vectorEffect="non-scaling-stroke"
             />
           ))}
-          <Wanderer href={`#${idPrefix}-star`} rotate={0} dur={t(28)} delay={t(-7)} dash={8} />
+          <Wanderer href={`#${idPrefix}-star`} rotate={0} dur={t(28)} delaySeconds={t(-7)} />
           <Wanderer
             href={`#${idPrefix}-star`}
             rotate={120}
             dur={t(34)}
-            delay={t(-19)}
-            dash={8}
+            delaySeconds={t(-19)}
             reverse
           />
-          <Wanderer href={`#${idPrefix}-star`} rotate={240} dur={t(31)} delay={t(-12)} dash={8} />
+          <Wanderer href={`#${idPrefix}-star`} rotate={240} dur={t(31)} delaySeconds={t(-12)} />
         </Layer>
         <Layer dur={t(160)} reverse>
           <CycleFade values={NEST_FADE} dur={flowDur} />
@@ -446,11 +445,17 @@ export default function GuillocheArt({
             href={`#${idPrefix}-star`}
             rotate={30}
             dur={t(26)}
-            delay={t(-4)}
+            delaySeconds={t(-4)}
             dash={6}
             reverse
           />
-          <Wanderer href={`#${idPrefix}-star`} rotate={210} dur={t(36)} delay={t(-23)} dash={6} />
+          <Wanderer
+            href={`#${idPrefix}-star`}
+            rotate={210}
+            dur={t(36)}
+            delaySeconds={t(-23)}
+            dash={6}
+          />
           {COUNTER_SCALES.map((s, i) => (
             <use
               key={i}

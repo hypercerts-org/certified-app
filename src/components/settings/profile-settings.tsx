@@ -79,10 +79,12 @@ export function ProfileSettings({
 }) {
   const queryClient = useQueryClient();
   const [profile, saveNextProfile] = useSavedRecord(initialProfile);
-  const [org, saveNextOrganization] = useSavedRecord(initialOrganization);
+  const [organization, saveNextOrganization] = useSavedRecord(initialOrganization);
   const [places, setPlaces] = useState(savedLocations);
-  const [showOrgFields, setShowOrgFields] = useState(isGroup || initialOrganization.exists);
-  const isOrgShape = isGroup || org.exists || showOrgFields;
+  const [showOrganizationFields, setShowOrganizationFields] = useState(
+    isGroup || initialOrganization.exists,
+  );
+  const isOrganizationShape = isGroup || organization.exists || showOrganizationFields;
 
   const saveProfile = async (patch: ProfilePatch) => {
     const result = await saveNextProfile(({ cid }) =>
@@ -117,13 +119,13 @@ export function ProfileSettings({
     <TextRow
       label="Display name"
       description={
-        isOrgShape
+        isOrganizationShape
           ? "Public name shown across Certified."
           : "How your name appears across Certified."
       }
       limit={profileLimits.displayName.maxGraphemes}
       check={checkProfileField.displayName}
-      placeholder={isOrgShape ? "Organization name" : "Your name"}
+      placeholder={isOrganizationShape ? "Organization name" : "Your name"}
       value={profile.displayName}
       save={(displayName) => saveProfile({ displayName })}
     >
@@ -152,20 +154,20 @@ export function ProfileSettings({
 
   const photoRow = (
     <ProfileMediaRow
-      cropPreset={isOrgShape ? "icon" : "avatar"}
-      label={isOrgShape ? "Profile icon" : "Photo"}
+      cropPreset={isOrganizationShape ? "icon" : "avatar"}
+      label={isOrganizationShape ? "Profile icon" : "Photo"}
       description={
-        isOrgShape
+        isOrganizationShape
           ? "Square symbol or brandmark shown next to your organization's name on profiles, cards, and maps. Recommended: 800 × 800 px (1:1)."
           : "Shown on your profile and next to your work. Recommended: 800 × 800 px (1:1)."
       }
-      ariaLabel={isOrgShape ? "Upload organization profile icon" : "Upload profile photo"}
+      ariaLabel={isOrganizationShape ? "Upload organization profile icon" : "Upload profile photo"}
       hasImage={Boolean(profile.avatarUrl)}
-      updatedToast={isOrgShape ? "Profile icon updated." : "Photo updated."}
-      removedToast={isOrgShape ? "Profile icon removed." : "Photo removed."}
+      updatedToast={isOrganizationShape ? "Profile icon updated." : "Photo updated."}
+      removedToast={isOrganizationShape ? "Profile icon removed." : "Photo removed."}
       save={(avatar) => saveProfile({ avatar })}
     >
-      {isOrgShape ? (
+      {isOrganizationShape ? (
         <div className="settings-org-icon-preview">
           {profile.avatarUrl ? (
             /* biome-ignore lint/performance/noImgElement: AT Protocol blob CDN image */
@@ -259,7 +261,7 @@ export function ProfileSettings({
     </TextRow>
   );
 
-  if (!isOrgShape) {
+  if (!isOrganizationShape) {
     return (
       <>
         <SettingsGroup>
@@ -269,7 +271,7 @@ export function ProfileSettings({
           {bannerRow}
           {websiteRow}
         </SettingsGroup>
-        <OrganizationCallout onAddDetails={() => setShowOrgFields(true)} />
+        <OrganizationCallout onAddDetails={() => setShowOrganizationFields(true)} />
       </>
     );
   }
@@ -294,10 +296,10 @@ export function ProfileSettings({
           limit={profileLimits.legalName.maxGraphemes}
           check={checkProfileField.legalName}
           placeholder="Registered entity name"
-          value={org.legalName}
+          value={organization.legalName}
           save={(legalName) => saveOrganization({ legalName })}
         >
-          {org.legalName && <Text dir="auto">{org.legalName}</Text>}
+          {organization.legalName && <Text dir="auto">{organization.legalName}</Text>}
         </TextRow>
         {bioRow}
         <TextRow
@@ -305,50 +307,54 @@ export function ProfileSettings({
           description="Extended description shown on your profile."
           rows={6}
           placeholder="Describe your organization's mission and work…"
-          readOnly={org.longDescriptionReadOnly}
+          readOnly={organization.longDescriptionReadOnly}
           check={checkProfileField.longDescription}
-          value={org.longDescription}
+          value={organization.longDescription}
           save={(longDescription) => saveOrganization({ longDescription })}
         >
-          {org.longDescriptionReadOnly ? (
+          {organization.longDescriptionReadOnly ? (
             <Text size="body-sm" tone="muted">
               Managed as a formatted document in another app; editing here is disabled to preserve
               its formatting.
             </Text>
           ) : (
-            org.longDescription && (
+            organization.longDescription && (
               <Text className="settings-multiline" dir="auto">
-                {org.longDescription}
+                {organization.longDescription}
               </Text>
             )
           )}
         </TextRow>
-        <OrganizationTypeRow org={org} save={saveOrganization} />
-        <FoundedDateRow org={org} save={saveOrganization} />
+        <OrganizationTypeRow organization={organization} save={saveOrganization} />
+        <FoundedDateRow organization={organization} save={saveOrganization} />
         <PrimaryLocationRow
-          org={org}
+          organization={organization}
           save={saveOrganization}
           places={places}
           shown={
-            initialLocationName && org.locationUri === initialOrganization.locationUri
+            initialLocationName && organization.locationUri === initialOrganization.locationUri
               ? { name: initialLocationName, point: initialLocationPoint }
               : null
           }
           avatarUrl={profile.avatarUrl}
         />
-        <AdditionalLocationsRow org={org} save={saveOrganization} places={places} />
-        <VisibilityRow org={org} save={saveOrganization} />
+        <AdditionalLocationsRow
+          organization={organization}
+          save={saveOrganization}
+          places={places}
+        />
+        <VisibilityRow organization={organization} save={saveOrganization} />
       </SettingsGroup>
 
       <SettingsGroup title="Images">
         {photoRow}
-        <LogoRow org={org} save={saveOrganization} />
+        <LogoRow organization={organization} save={saveOrganization} />
         {bannerRow}
       </SettingsGroup>
 
       <SettingsGroup title="Contact & links">
         {websiteRow}
-        <LinksRow org={org} save={saveOrganization} />
+        <LinksRow organization={organization} save={saveOrganization} />
         <TextRow
           label="Public email"
           description="Shown publicly on your profile for inquiries."
@@ -356,18 +362,20 @@ export function ProfileSettings({
           fieldDescription="Visible to everyone, separate from your private sign-in email."
           type="email"
           placeholder="hello@example.org"
-          value={org.publicEmail}
+          value={organization.publicEmail}
           check={({ value }) =>
             value && !isEmail(value) ? "Enter a valid public email address." : undefined
           }
           save={(publicEmail) => saveOrganization({ publicEmail })}
         >
-          {isEmail(org.publicEmail) ? (
-            <a href={`mailto:${org.publicEmail}`} className="break-anywhere">
-              {org.publicEmail}
+          {isEmail(organization.publicEmail) ? (
+            <a href={`mailto:${organization.publicEmail}`} className="break-anywhere">
+              {organization.publicEmail}
             </a>
           ) : (
-            org.publicEmail && <Text className="break-anywhere">{org.publicEmail}</Text>
+            organization.publicEmail && (
+              <Text className="break-anywhere">{organization.publicEmail}</Text>
+            )
           )}
         </TextRow>
       </SettingsGroup>

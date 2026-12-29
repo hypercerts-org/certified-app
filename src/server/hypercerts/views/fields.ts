@@ -104,6 +104,6 @@ export const numberFormat = new Intl.NumberFormat("en", { maximumFractionDigits:
 export function formatValue(value: string): string {
   const text = value.trim();
   if (!/^-?\d+(\.\d+)?$/.test(text)) return text;
-  const num = Number(text);
-  return Number.isFinite(num) ? numberFormat.format(num) : text;
+  const number = Number(text);
+  return Number.isFinite(number) ? numberFormat.format(number) : text;
 }

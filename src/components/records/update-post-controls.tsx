@@ -58,17 +58,17 @@ export function UpdateOwnerMenu({
     if (deleting) return;
     setDeleting(true);
     try {
-      const res = await updateActions.deleteUpdate({ repo, rkey, subjectUri }).catch(() => ({
+      const result = await updateActions.deleteUpdate({ repo, rkey, subjectUri }).catch(() => ({
         ok: false as const,
         reason: "unknown" as const,
         message: "We couldn't confirm whether the update was deleted. Reload to check.",
       }));
-      if (!res.ok) {
-        toast.error(res.message);
+      if (!result.ok) {
+        toast.error(result.message);
         return;
       }
       setConfirming(false);
-      toast(res.indexed ? "Update deleted" : "Update deleted — it may take a moment to clear");
+      toast(result.indexed ? "Update deleted" : "Update deleted — it may take a moment to clear");
     } finally {
       setDeleting(false);
     }

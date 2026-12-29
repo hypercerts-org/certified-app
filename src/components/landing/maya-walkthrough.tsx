@@ -311,14 +311,14 @@ export default function MayaWalkthrough() {
       (entries) => {
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
-          const idx = stepRefs.current.indexOf(entry.target as HTMLDivElement);
-          if (idx !== -1) setStep(idx + 1);
+          const index = stepRefs.current.indexOf(entry.target as HTMLDivElement);
+          if (index !== -1) setStep(index + 1);
         }
       },
       { rootMargin: "-40% 0px -55% 0px", threshold: 0 },
     );
-    for (const el of stepRefs.current) {
-      if (el) observer.observe(el);
+    for (const element of stepRefs.current) {
+      if (element) observer.observe(element);
     }
     return () => observer.disconnect();
   }, []);
@@ -367,8 +367,8 @@ export default function MayaWalkthrough() {
           {STEPS.map((s, i) => (
             <div
               key={s.num}
-              ref={(el) => {
-                stepRefs.current[i] = el;
+              ref={(element) => {
+                stepRefs.current[i] = element;
               }}
               className="lp-story__step lp-item"
               data-active={step === i + 1}

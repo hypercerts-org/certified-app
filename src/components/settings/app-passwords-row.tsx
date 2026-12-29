@@ -63,17 +63,17 @@ export function AppPasswordsRow() {
   const refresh = useCallback(async () => {
     setLoadError(null);
     try {
-      const res = await getPersonalAppPasswords();
-      if (!res.ok) {
-        if (res.locked) {
+      const result = await getPersonalAppPasswords();
+      if (!result.ok) {
+        if (result.locked) {
           goLocked();
           return;
         }
         setUnlocked(true);
-        setLoadError(res.message);
+        setLoadError(result.message);
         return;
       }
-      setItems(res.passwords);
+      setItems(result.passwords);
       setUnlocked(true);
     } catch {
       setLoadError("Couldn't reach the server. Please try again.");
@@ -131,14 +131,14 @@ export function AppPasswordsRow() {
   const revoke = async (pwName: string) => {
     setRevoking(true);
     try {
-      const res = await revokePersonalAppPassword(pwName);
-      if (!res.ok) {
-        if (res.locked) {
+      const result = await revokePersonalAppPassword(pwName);
+      if (!result.ok) {
+        if (result.locked) {
           setConfirmRevoke(null);
           goLocked();
           return;
         }
-        toast.error(res.message);
+        toast.error(result.message);
         return;
       }
       setConfirmRevoke(null);

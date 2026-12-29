@@ -99,15 +99,15 @@ export async function addReaction(input: {
   const checked = parseInput(REACTION_INPUT, input);
   if (!checked) return buildFailure("invalid", MESSAGES[kind].add);
   const { repo, subject } = checked;
-  let asOrg = false;
+  let asOrganization = false;
   try {
     const access = await authorizeWrite(repo, "member");
-    asOrg = access.asOrg;
-    if (!access.ok) return buildFailure(access.reason, MESSAGES[kind].add, asOrg);
+    asOrganization = access.asOrganization;
+    if (!access.ok) return buildFailure(access.reason, MESSAGES[kind].add, asOrganization);
     const { session } = access;
 
     const existing = await checkIndexedReaction(kind, repo, subject);
-    if (!existing.ok) return buildFailure("unavailable", MESSAGES[kind].add, asOrg);
+    if (!existing.ok) return buildFailure("unavailable", MESSAGES[kind].add, asOrganization);
     if (existing.reaction) return { ok: true, uri: existing.reaction.uri, indexed: true };
 
     const make = kind === "like" ? like : repost;
@@ -119,11 +119,11 @@ export async function addReaction(input: {
       getReactionTags(kind, repo, subject),
     );
     await trackServerEvent("React", {
-      props: { kind, scope: asOrg ? "organization" : "personal" },
+      props: { kind, scope: asOrganization ? "organization" : "personal" },
     });
     return { ok: true, uri: made.uri, indexed: done };
   } catch (err) {
-    return buildFailure(getWriteFailure(err, kind), MESSAGES[kind].add, asOrg);
+    return buildFailure(getWriteFailure(err, kind), MESSAGES[kind].add, asOrganization);
   }
 }
 
@@ -145,17 +145,17 @@ export async function removeReaction(input: {
   const known = parseInput(knownUris, input.uris);
   if (!known) return buildFailure("invalid", MESSAGES[kind].remove);
 
-  let asOrg = false;
+  let asOrganization = false;
   try {
     const access = await authorizeWrite(repo, "member");
-    asOrg = access.asOrg;
-    if (!access.ok) return buildFailure(access.reason, MESSAGES[kind].remove, asOrg);
+    asOrganization = access.asOrganization;
+    if (!access.ok) return buildFailure(access.reason, MESSAGES[kind].remove, asOrganization);
     const { session } = access;
 
     const shown = await checkIndexedReaction(kind, repo, subject);
     // Without a known reaction there is nothing to delete, and "done" would be untrue.
     if (!shown.ok && known.length === 0) {
-      return buildFailure("unavailable", MESSAGES[kind].remove, asOrg);
+      return buildFailure("unavailable", MESSAGES[kind].remove, asOrganization);
     }
     const found = shown.ok && shown.reaction ? [shown.reaction.uri] : [];
     const toRemove = [...new Set([...known, ...found])];
@@ -175,7 +175,7 @@ export async function removeReaction(input: {
     );
     if (toRemove.length > 0) {
       await trackServerEvent("Remove reaction", {
-        props: { kind, scope: asOrg ? "organization" : "personal" },
+        props: { kind, scope: asOrganization ? "organization" : "personal" },
       });
     }
     return { ok: true, uri: null, indexed: done };
@@ -183,7 +183,7 @@ export async function removeReaction(input: {
     return buildFailure(
       getWriteFailure(err, kind === "like" ? "unlike" : "unrepost"),
       MESSAGES[kind].remove,
-      asOrg,
+      asOrganization,
     );
   }
 }

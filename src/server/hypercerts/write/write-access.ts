@@ -21,12 +21,12 @@ type WriteGate = "member" | "editor";
 
 /**
  * The session, when it may write to `repo` past `gate`; else why not.
- * `asOrg`: the write goes to an organization (through CGS), not the user's
+ * `asOrganization`: the write goes to an organization (through CGS), not the user's
  * own repository; false when signed out.
  */
 type WriteAccess =
-  | { ok: true; session: OAuthSession; asOrg: boolean }
-  | { ok: false; reason: "signed-out" | "too-fast" | "forbidden"; asOrg: boolean };
+  | { ok: true; session: OAuthSession; asOrganization: boolean }
+  | { ok: false; reason: "signed-out" | "too-fast" | "forbidden"; asOrganization: boolean };
 
 /**
  * Checks that the signed-in user may write to `repo`, and counts the write.
@@ -40,11 +40,13 @@ export async function authorizeWrite(
   { rateLimited = true }: { rateLimited?: boolean } = {},
 ): Promise<WriteAccess> {
   const session = await getOAuthSession();
-  if (!session) return { ok: false, reason: "signed-out", asOrg: false };
-  const asOrg = repo !== session.did;
+  if (!session) return { ok: false, reason: "signed-out", asOrganization: false };
+  const asOrganization = repo !== session.did;
   if (rateLimited && !(await consumeRateLimit(`write:${session.did}`, MAX_WRITES_PER_MINUTE))) {
-    return { ok: false, reason: "too-fast", asOrg };
+    return { ok: false, reason: "too-fast", asOrganization };
   }
   const allowed = gate === "member" ? await isMember(session, repo) : await canEdit(session, repo);
-  return allowed ? { ok: true, session, asOrg } : { ok: false, reason: "forbidden", asOrg };
+  return allowed
+    ? { ok: true, session, asOrganization }
+    : { ok: false, reason: "forbidden", asOrganization };
 }

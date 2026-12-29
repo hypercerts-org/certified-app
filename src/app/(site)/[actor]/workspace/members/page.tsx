@@ -7,7 +7,7 @@ import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { cache, Suspense } from "react";
 import { toIdentityProps } from "@/components/accounts/actor";
-import { SwitchToOrgAction } from "@/components/accounts/org-workspace-switch";
+import { SwitchToOrganizationAction } from "@/components/accounts/organization-workspace-switch";
 import { History, Users } from "@/components/icons";
 import { PhoneHeaderAction } from "@/components/layout/phone-header-action";
 import { getSkeletonKeys } from "@/components/records/cards";
@@ -81,13 +81,13 @@ async function MembersContent({ params }: { params: Promise<{ actor: string }> }
   const state = await loadMembersState(did);
   if (state.status === "signed-out") return null;
   if (state.status === "switch-required") {
-    const orgName = getActorName(state.organization);
+    const organizationName = getActorName(state.organization);
     return (
       <Empty
         icon={Users}
-        title={`Switch to ${orgName}`}
-        description={`Act on behalf of ${orgName} to view and manage its members.`}
-        action={<SwitchToOrgAction organization={state.organization} />}
+        title={`Switch to ${organizationName}`}
+        description={`Act on behalf of ${organizationName} to view and manage its members.`}
+        action={<SwitchToOrganizationAction organization={state.organization} />}
       />
     );
   }

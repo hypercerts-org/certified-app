@@ -187,22 +187,24 @@ const getViaText = (via: ReceiptView["record"]["via"]): string | null =>
 
 export function toReceiptDetail(view: ReceiptView) {
   const base = toReceipt(view);
-  const r = view.record;
-  const rawAmount = typeof r.amount === "string" ? r.amount.trim() : "";
-  const rawNet = typeof r.netAmount === "string" ? r.netAmount.trim() : "";
-  const netCurr = (typeof r.netCurrency === "string" ? r.netCurrency.trim() : "") || base.currency;
-  const net = rawAmount && rawNet ? formatMoney(rawNet, netCurr) : null;
-  const createdAt = toValidIsoDate(r.createdAt);
+  const record = view.record;
+  const rawAmount = typeof record.amount === "string" ? record.amount.trim() : "";
+  const rawNet = typeof record.netAmount === "string" ? record.netAmount.trim() : "";
+  const netCurrency =
+    (typeof record.netCurrency === "string" ? record.netCurrency.trim() : "") || base.currency;
+  const net = rawAmount && rawNet ? formatMoney(rawNet, netCurrency) : null;
+  const createdAt = toValidIsoDate(record.createdAt);
   return {
     ...base,
     cid: view.cid,
     rkey: getRkeyFromUri(view.uri),
-    paymentRail: formatPaymentRail(r.paymentRail),
+    paymentRail: formatPaymentRail(record.paymentRail),
     netAmount: net && net !== base.amount ? net : null,
-    rawNetwork: typeof r.paymentNetwork === "string" ? r.paymentNetwork.trim() || null : null,
-    occurredAt: toValidIsoDate(r.occurredAt),
+    rawNetwork:
+      typeof record.paymentNetwork === "string" ? record.paymentNetwork.trim() || null : null,
+    occurredAt: toValidIsoDate(record.occurredAt),
     createdAt,
     createdLabel: formatUtcDateTime(createdAt),
-    viaText: getViaText(r.via),
+    viaText: getViaText(record.via),
   };
 }

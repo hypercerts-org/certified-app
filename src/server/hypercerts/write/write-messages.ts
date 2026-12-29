@@ -20,17 +20,18 @@ export type ActionFailed<Reason extends string = ActionFailure> = {
 
 /**
  * The answer of an action that failed for `reason`, with what `messages` says
- * about it. Pass `asOrg` when `messages.forbidden` speaks of a group: for a
+ * about it. Pass `asOrganization` when `messages.forbidden` speaks of a group: for a
  * personal account (false), a refusal means the sign-in lacks a permission.
  * Writing too fast says the same everywhere.
  */
 export function buildFailure<Reason extends string>(
   reason: Reason | "too-fast",
   messages: Messages<NoInfer<Reason>>,
-  asOrg = true,
+  asOrganization = true,
 ): ActionFailed<Reason | "unavailable"> {
   if (reason === "too-fast") return buildTooFastFailure();
-  const message = reason === "forbidden" && !asOrg ? SIGN_IN_DOESNT_ALLOW : messages[reason];
+  const message =
+    reason === "forbidden" && !asOrganization ? SIGN_IN_DOESNT_ALLOW : messages[reason];
   return { ok: false, reason, message };
 }
 

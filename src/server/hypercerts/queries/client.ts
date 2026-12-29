@@ -123,8 +123,8 @@ export async function mapBounded<T, R>(
   let next = 0;
   const worker = async () => {
     while (next < items.length) {
-      const idx = next++;
-      results[idx] = await work(items[idx]);
+      const index = next++;
+      results[index] = await work(items[index]);
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => worker()));

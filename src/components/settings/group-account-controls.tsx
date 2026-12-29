@@ -50,17 +50,17 @@ export function GroupAccountManager({
     setEmailLoading(true);
     setEmailError(null);
     try {
-      const res = await getGroupAccountEmail(groupDid);
-      if (!res.ok) {
-        if (res.locked) {
+      const result = await getGroupAccountEmail(groupDid);
+      if (!result.ok) {
+        if (result.locked) {
           relock();
           return;
         }
-        setEmailError(res.message);
+        setEmailError(result.message);
         return;
       }
-      setEmail(res.email);
-      setEmailConfirmed(res.emailConfirmed);
+      setEmail(result.email);
+      setEmailConfirmed(result.emailConfirmed);
     } catch {
       setEmailError("Couldn't reach the server. Please try again.");
     } finally {
@@ -71,10 +71,10 @@ export function GroupAccountManager({
   useEffect(() => {
     let cancelled = false;
     void getGroupAccountStatus(groupDid)
-      .then((res) => {
+      .then((result) => {
         if (cancelled) return;
         setChecking(false);
-        if (res.ok && res.unlocked) {
+        if (result.ok && result.unlocked) {
           setUnlocked(true);
           void loadEmail();
         }
@@ -181,9 +181,9 @@ export function GroupAccountManager({
         pdsDomain={pdsDomain}
         description="The @username people use to find this organization on Certified."
         onSave={async (next) => {
-          const res = await updateGroupAccountHandle(groupDid, next);
-          if (!res.ok && res.locked) relock();
-          return res;
+          const result = await updateGroupAccountHandle(groupDid, next);
+          if (!result.ok && result.locked) relock();
+          return result;
         }}
       />
 

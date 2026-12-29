@@ -21,7 +21,7 @@ import {
   OwnerActions,
   VisitorActions,
 } from "@/components/profile/profile-actions";
-import { OrgRoleIndicator } from "@/components/profile/profile-org-membership";
+import { OrganizationRoleIndicator } from "@/components/profile/profile-organization-membership";
 import { AlsoOnRow } from "@/components/records/also-on";
 import { IntentLink } from "@/components/ui/intent-link";
 import { PageTitle } from "@/components/ui/page-title";
@@ -369,7 +369,7 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
         <div className="profile-about">
           {actor.isOrganization && (
             <Suspense fallback={null}>
-              <OrgRoleIndicator
+              <OrganizationRoleIndicator
                 organization={{
                   did: actor.did,
                   handle: actor.handle,

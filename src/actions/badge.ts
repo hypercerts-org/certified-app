@@ -163,7 +163,7 @@ export async function respondToBadge(
       expired,
     );
     await trackServerEvent("Respond to badge", {
-      props: { status: response, scope: access.asOrg ? "organization" : "personal" },
+      props: { status: response, scope: access.asOrganization ? "organization" : "personal" },
     });
     return { ok: true, response, indexed };
   } catch (err) {
@@ -205,7 +205,7 @@ export async function createBadge(repo: string, badge: NewBadge): Promise<Create
       [tags.badges(repo), tags.feed(repo)],
     );
     await trackServerEvent("Create badge", {
-      props: { scope: access.asOrg ? "organization" : "personal" },
+      props: { scope: access.asOrganization ? "organization" : "personal" },
     });
     const rkey = getRkeyFromUri(created.uri);
     return {
@@ -322,7 +322,10 @@ export async function awardBadgeToSubjects(
 
     const indexed = await expireAwards(repo, definitionUri, createdAwards);
     await trackServerEvent("Award badge", {
-      props: { count: createdAwards.length, scope: access.asOrg ? "organization" : "personal" },
+      props: {
+        count: createdAwards.length,
+        scope: access.asOrganization ? "organization" : "personal",
+      },
     });
     return {
       ok: true,

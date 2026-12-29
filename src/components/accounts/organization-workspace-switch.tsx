@@ -15,7 +15,7 @@ import { getActorName } from "@/lib/format";
 import { getActorHref, getWorkspaceHref, WORKSPACE_PATH } from "@/lib/navigation/routes";
 import { decodePathname } from "@/lib/records/validate";
 
-function useSwitchToOrg(
+function useSwitchToOrganization(
   organization: SwitchIdentity,
   {
     onSwitched,
@@ -84,7 +84,7 @@ function useSwitchToOrg(
  * Navigates to an organization workspace route, switching to act as that
  * organization first (with the standard SwitchedToast) when not already acting as it.
  */
-export function OrgWorkspaceSwitchLink({
+export function OrganizationWorkspaceSwitchLink({
   organization,
   href,
   actingAs,
@@ -98,7 +98,7 @@ export function OrgWorkspaceSwitchLink({
   children: ReactNode;
 }) {
   const router = useRouter();
-  const { switching, trigger } = useSwitchToOrg(organization, {
+  const { switching, trigger } = useSwitchToOrganization(organization, {
     onSwitched: () => router.push(href),
     onUndone: () => {
       // Leave the org workspace if still inside it so Undo returns to the org profile
@@ -132,9 +132,9 @@ export function OrgWorkspaceSwitchLink({
 }
 
 /** Primary button that switches the viewer to act as an organization in place. */
-export function SwitchToOrgAction({ organization }: { organization: SwitchIdentity }) {
+export function SwitchToOrganizationAction({ organization }: { organization: SwitchIdentity }) {
   const router = useRouter();
-  const { switching, trigger } = useSwitchToOrg(organization, {
+  const { switching, trigger } = useSwitchToOrganization(organization, {
     onUndone: (previousDid) => {
       // Leave the org's gated Members/Activity page cleanly for the previous identity's workspace.
       const path = decodePathname(window.location.pathname);

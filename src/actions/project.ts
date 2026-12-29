@@ -158,7 +158,7 @@ export async function publishProject(
       ],
     );
     await trackServerEvent("Create project", {
-      props: { scope: access.asOrg ? "organization" : "personal" },
+      props: { scope: access.asOrganization ? "organization" : "personal" },
     });
     return { ok: true, href: getProjectHref({ authorDid: repo, rkey }), indexed };
   } catch (err) {
@@ -207,7 +207,7 @@ export async function updateProject(
       ],
     );
     await trackServerEvent("Edit project", {
-      props: { scope: access.asOrg ? "organization" : "personal" },
+      props: { scope: access.asOrganization ? "organization" : "personal" },
     });
     return {
       ok: true,
@@ -257,7 +257,7 @@ export async function deleteProject(uri: string): Promise<DeleteProjectResult> {
       ],
     );
     await trackServerEvent("Delete project", {
-      props: { scope: access.asOrg ? "organization" : "personal" },
+      props: { scope: access.asOrganization ? "organization" : "personal" },
     });
     return { ok: true, href: `${getWorkspaceHref(repo)}/projects`, indexed };
   } catch (err) {

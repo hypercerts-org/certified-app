@@ -142,9 +142,11 @@ A reader should be able to tell what a function does, what it returns and whethe
 | `is…`, `has…`, `can…`, `should…`      | Answer yes or no (`isProjectIndexed`)                                                                                            |
 
 - Name the side effect: a function that also saves, counts or sends something doesn't start with `get…` or `is…`.
-- Take a verb the app already uses. `guardrails/naming.test.ts` holds the full list and fails on a name without one.
+- Take a verb the app already uses. `guardrails/naming.test.ts` holds the full list, and fails on a name without one, a shortened word or a time without its unit.
 - Leave out how a thing got there: `location`, not `hydrated`; `fetchReactionCounts`, not `cachedReactionCounts`.
 - Use our word for a thing in our code, and the API's only in the call: a "project", though the API calls it a collection.
+
+**Variables** say what they hold: `publishedActivities`, not `data`; `answer`, not `r`. A single letter is for a loop's index, a coordinate, or the parameter of a one-line callback. Write words out (`organizationIds`, not `orgIds`); the AT Protocol's own words stay as they are (`did`, `uri`, `cid`, `rkey`). A length of time or a size ends in its unit: `timeoutMs`, `ttlSeconds`, `maxBytes`.
 
 **Dates.** A field named after a date holds the date itself, as the API gives it (`createdAt`, `startDate`). Text made for showing a date ends in `Label` (`createdLabel`: "12 Mar 2026").
 

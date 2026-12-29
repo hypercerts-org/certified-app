@@ -43,11 +43,11 @@ export async function deleteEvaluation(input: {
   const { uri, subjectUris } = checked;
   const repo = getDidFromUri(uri);
 
-  let asOrg = false;
+  let asOrganization = false;
   try {
     const access = await authorizeWrite(repo, "editor");
-    asOrg = access.asOrg;
-    if (!access.ok) return buildFailure(access.reason, DELETE_MESSAGES, asOrg);
+    asOrganization = access.asOrganization;
+    if (!access.ok) return buildFailure(access.reason, DELETE_MESSAGES, asOrganization);
     const { session } = access;
 
     const context = await getSdkContext(session);
@@ -61,10 +61,10 @@ export async function deleteEvaluation(input: {
     ];
     const indexed = await waitAndExpire(async () => !(await isEvaluationIndexed(uri)), expireTags);
     await trackServerEvent("Delete evaluation", {
-      props: { scope: asOrg ? "organization" : "personal" },
+      props: { scope: asOrganization ? "organization" : "personal" },
     });
     return { ok: true, indexed };
   } catch (err) {
-    return buildFailure(getWriteFailure(err, "evaluation delete"), DELETE_MESSAGES, asOrg);
+    return buildFailure(getWriteFailure(err, "evaluation delete"), DELETE_MESSAGES, asOrganization);
   }
 }

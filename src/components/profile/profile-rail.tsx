@@ -5,7 +5,7 @@
 import { Card, CopyableId, Heading, Skeleton } from "@hypercerts-org/ui-react";
 import { connection } from "next/server";
 import { LocationCard } from "@/components/maps/location-card";
-import { OrgTeamCard } from "@/components/profile/profile-org-membership";
+import { OrganizationTeamCard } from "@/components/profile/profile-organization-membership";
 import { getSkeletonKeys } from "@/components/records/cards";
 import { getBadgeStats, InNumbers } from "@/components/records/record-rail";
 import type { Stat } from "@/components/ui/stat-row";
@@ -91,7 +91,7 @@ export function ProfileRail({ actor, base }: { actor: ActorDetail; base: string 
       )}
       {actor.isOrganization && (
         <TileSlot title="Team" skeleton={null}>
-          <OrgTeamCard
+          <OrganizationTeamCard
             organization={{
               did,
               handle: actor.handle,

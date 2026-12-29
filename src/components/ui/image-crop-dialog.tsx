@@ -45,7 +45,7 @@ export function ImageCropDialog({
 }) {
   const preset = IMAGE_CROP_PRESETS[presetId];
   const open = file !== null;
-  const imgUrl = useObjectUrl(file);
+  const imageUrl = useObjectUrl(file);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -349,17 +349,17 @@ export function ImageCropDialog({
             className="image-crop-frame"
             style={{ width: `${box.width}px`, height: `${box.height}px` }}
           >
-            {imgUrl && (
+            {imageUrl && (
               // biome-ignore lint/performance/noImgElement: local object URL drawn to canvas
               <img
                 ref={imageRef}
-                src={imgUrl}
+                src={imageUrl}
                 alt=""
                 draggable={false}
                 className="image-crop-image"
                 onLoad={(event) => {
-                  const el = event.currentTarget;
-                  setNatural({ width: el.naturalWidth, height: el.naturalHeight });
+                  const element = event.currentTarget;
+                  setNatural({ width: element.naturalWidth, height: element.naturalHeight });
                 }}
                 onError={() => setError("Couldn't read that image file. Try JPEG, PNG, or WebP.")}
                 style={

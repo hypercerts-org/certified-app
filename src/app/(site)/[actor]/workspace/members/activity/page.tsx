@@ -6,7 +6,7 @@ import { Banner, Skeleton, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
-import { SwitchToOrgAction } from "@/components/accounts/org-workspace-switch";
+import { SwitchToOrganizationAction } from "@/components/accounts/organization-workspace-switch";
 import { SignInAgain } from "@/components/accounts/sign-out-form";
 import { History, Lock } from "@/components/icons";
 import { getSkeletonKeys } from "@/components/records/cards";
@@ -56,13 +56,13 @@ async function ActivityLogContent({ params }: { params: Promise<{ actor: string 
     );
   }
   if (gate.status === "switch-required") {
-    const orgName = getActorName(gate.organization);
+    const organizationName = getActorName(gate.organization);
     return (
       <Empty
         icon={History}
-        title={`Switch to ${orgName}`}
-        description={`Act on behalf of ${orgName} to view its activity log.`}
-        action={<SwitchToOrgAction organization={gate.organization} />}
+        title={`Switch to ${organizationName}`}
+        description={`Act on behalf of ${organizationName} to view its activity log.`}
+        action={<SwitchToOrganizationAction organization={gate.organization} />}
       />
     );
   }

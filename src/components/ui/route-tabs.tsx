@@ -134,7 +134,7 @@ export function SegmentedLinksSkeleton({ labels, current }: { labels: string[]; 
   );
 }
 
-type RouteTabDef = {
+type RouteTabDefinition = {
   readonly label: string;
   readonly path: string;
   readonly also?: readonly string[];
@@ -171,7 +171,7 @@ export function RouteTabs({
 }: {
   label: string;
   baseSegments: number;
-  tabs: readonly RouteTabDef[];
+  tabs: readonly RouteTabDefinition[];
 }) {
   const base = getRouteTabsBase(usePathname(), baseSegments);
   return (

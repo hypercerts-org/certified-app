@@ -343,16 +343,16 @@ export async function getSitemapRecords(): Promise<SitemapRecord[]> {
   // indexed (isAccountIndexable in server/routing/profile-route). An account known only
   // by its records takes the newest one's date.
   const accounts = new Map<string, { date: string | null; byRecords: boolean }>();
-  for (const r of [...organizations.rows, ...profiles.rows]) {
-    if (!skip(r.did) && !accounts.has(r.did)) {
-      accounts.set(r.did, { date: r.date, byRecords: false });
+  for (const row of [...organizations.rows, ...profiles.rows]) {
+    if (!skip(row.did) && !accounts.has(row.did)) {
+      accounts.set(row.did, { date: row.date, byRecords: false });
     }
   }
-  for (const r of [...projects.rows, ...activities.rows, ...badges.rows]) {
-    if (skip(r.did)) continue;
-    const account = accounts.get(r.did);
-    if (!account) accounts.set(r.did, { date: r.date, byRecords: true });
-    else if (account.byRecords) account.date = getNewerDate(account.date, r.date);
+  for (const row of [...projects.rows, ...activities.rows, ...badges.rows]) {
+    if (skip(row.did)) continue;
+    const account = accounts.get(row.did);
+    if (!account) accounts.set(row.did, { date: row.date, byRecords: true });
+    else if (account.byRecords) account.date = getNewerDate(account.date, row.date);
   }
 
   const { handles, complete: allHandles } = await getHandlesUntil(
@@ -375,11 +375,11 @@ export async function getSitemapRecords(): Promise<SitemapRecord[]> {
     [activities, "activity"],
     [badges, "badge"],
   ] as const) {
-    for (const r of list.rows) {
-      const path = `/${at(r.did)}/${segment}/${encodeURIComponent(getRkeyFromUri(r.uri))}`;
-      if (skip(r.did) || listed.has(path)) continue;
+    for (const row of list.rows) {
+      const path = `/${at(row.did)}/${segment}/${encodeURIComponent(getRkeyFromUri(row.uri))}`;
+      if (skip(row.did) || listed.has(path)) continue;
       listed.add(path);
-      records.push({ path, lastModified: r.date ?? undefined });
+      records.push({ path, lastModified: row.date ?? undefined });
     }
   }
 

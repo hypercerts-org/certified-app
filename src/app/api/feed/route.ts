@@ -3,11 +3,11 @@
 import { connection, type NextRequest } from "next/server";
 import {
   DEFAULT_FEED_KINDS,
-  DEFAULT_ORG_QUALITY,
+  DEFAULT_ORGANIZATION_QUALITY,
   FEED_EVENT_KINDS,
   type FeedEventKind,
-  ORG_QUALITY_TIERS,
-  type OrgQualityTier,
+  ORGANIZATION_QUALITY_TIERS,
+  type OrganizationQualityTier,
 } from "@/lib/records/feed-grouping";
 import { isDid, isOpaqueCursor } from "@/lib/records/validate";
 import { getActingAs } from "@/server/auth/acting-as";
@@ -24,7 +24,7 @@ import {
 } from "@/server/http/api-response";
 
 const VALID_KINDS = new Set<string>(FEED_EVENT_KINDS);
-const VALID_ORG_TIERS = new Set<string>(ORG_QUALITY_TIERS);
+const VALID_ORGANIZATION_TIERS = new Set<string>(ORGANIZATION_QUALITY_TIERS);
 
 const privateHeaders = PRIVATE_NO_STORE_HEADERS;
 
@@ -78,22 +78,22 @@ export async function GET(request: NextRequest) {
 
     // Organization quality filter
     const rawQuality = params.get("orgQuality");
-    let allowed: OrgQualityTier[];
+    let allowed: OrganizationQualityTier[];
     if (rawQuality === null) {
-      allowed = [...DEFAULT_ORG_QUALITY.allowed];
+      allowed = [...DEFAULT_ORGANIZATION_QUALITY.allowed];
     } else if (rawQuality === "" || rawQuality === "none") {
       allowed = [];
     } else {
       const parsed = parseCsv(rawQuality);
-      if (parsed.some((tier) => !VALID_ORG_TIERS.has(tier))) {
+      if (parsed.some((tier) => !VALID_ORGANIZATION_TIERS.has(tier))) {
         return createErrorResponse("InvalidOrgQuality", 400, privateHeaders);
       }
-      allowed = [...new Set(parsed)] as OrgQualityTier[];
+      allowed = [...new Set(parsed)] as OrganizationQualityTier[];
     }
 
     const rawUnrated = params.get("includeUnrated");
     const includeUnrated =
-      rawUnrated === null ? DEFAULT_ORG_QUALITY.includeUnrated : rawUnrated !== "false";
+      rawUnrated === null ? DEFAULT_ORGANIZATION_QUALITY.includeUnrated : rawUnrated !== "false";
 
     // Event kinds filter (defaults to projects, updates, and endorsements)
     const rawKinds = params.get("kinds");

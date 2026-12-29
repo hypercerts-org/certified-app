@@ -185,7 +185,7 @@ export async function getReceipts(
   const dids = new Set<string>();
   const forUris: string[] = [];
   for (const { receipt } of receipts) {
-    for (const p of [receipt.from, receipt.to]) if (p.kind === "account") dids.add(p.did);
+    for (const page of [receipt.from, receipt.to]) if (page.kind === "account") dids.add(page.did);
     if (receipt.forUri) forUris.push(receipt.forUri);
   }
   const [subjects, actors, recorders] = await Promise.all([

@@ -36,8 +36,8 @@ const KIND_FALLBACK: Record<GraphBadgeKind, string> = {
   participation: "#c74b2b",
 };
 
-function readCssColor(el: HTMLElement, varName: string, fallback: string): string {
-  const value = getComputedStyle(el).getPropertyValue(varName).trim();
+function readCssColor(element: HTMLElement, varName: string, fallback: string): string {
+  const value = getComputedStyle(element).getPropertyValue(varName).trim();
   return value || fallback;
 }
 
@@ -267,10 +267,10 @@ export function GraphCanvas({
     if (focusNonce === lastFocusNonceRef.current) return;
     lastFocusNonceRef.current = focusNonce;
     if (!selectedDid || selectedDid === focusRootDid) return;
-    const idx = nodeIndexRef.current.get(selectedDid);
+    const index = nodeIndexRef.current.get(selectedDid);
     const canvas = canvasRef.current;
-    if (idx === undefined || !canvas) return;
-    const node = simNodesRef.current[idx];
+    if (index === undefined || !canvas) return;
+    const node = simNodesRef.current[index];
     if (!node) return;
     const rect = canvas.getBoundingClientRect();
     const k = Math.max(1.25, Math.min(2.4, transformRef.current.k));
@@ -290,17 +290,17 @@ export function GraphCanvas({
       const safeAvatar = toSafeUrl(node.avatarUrl, true);
       if (!safeAvatar || cache.has(node.did)) continue;
       cache.set(node.did, "loading");
-      const img = new Image();
-      img.decoding = "async";
-      img.referrerPolicy = "no-referrer";
-      img.onload = () => {
-        cache.set(node.did, img);
+      const image = new Image();
+      image.decoding = "async";
+      image.referrerPolicy = "no-referrer";
+      image.onload = () => {
+        cache.set(node.did, image);
         if (mountedRef.current) redrawRef.current();
       };
-      img.onerror = () => {
+      image.onerror = () => {
         cache.set(node.did, "error");
       };
-      img.src = safeAvatar;
+      image.src = safeAvatar;
     }
   }, [graph.nodes]);
 
@@ -375,7 +375,7 @@ export function GraphCanvas({
       if (rect.width <= 0 || rect.height <= 0) return;
 
       const simNodes = simNodesRef.current;
-      const idxMap = nodeIndexRef.current;
+      const indexByDid = nodeIndexRef.current;
       const { x: tx, y: ty, k } = transformRef.current;
       const {
         bgColor,
@@ -435,11 +435,11 @@ export function GraphCanvas({
           ctx.textBaseline = "bottom";
           // Place ring label on the upper-right diagonal (~45 deg) so it avoids 12 o'clock ring nodes.
           const labelAngle = -Math.PI / 4;
-          const labelDist = r + 6 / k;
+          const labelDistance = r + 6 / k;
           ctx.fillText(
             ringLabels[hop],
-            Math.cos(labelAngle) * labelDist,
-            Math.sin(labelAngle) * labelDist,
+            Math.cos(labelAngle) * labelDistance,
+            Math.sin(labelAngle) * labelDistance,
           );
           ctx.restore();
         }
@@ -451,8 +451,8 @@ export function GraphCanvas({
       const darkBoost = isDark ? 0.14 : 0;
 
       for (const edge of graph.edges) {
-        const si = idxMap.get(edge.issuerDid);
-        const ti = idxMap.get(edge.subjectDid);
+        const si = indexByDid.get(edge.issuerDid);
+        const ti = indexByDid.get(edge.subjectDid);
         if (si === undefined || ti === undefined) continue;
         const a = simNodes[si];
         const b = simNodes[ti];
@@ -480,16 +480,16 @@ export function GraphCanvas({
 
         const dx = b.x - a.x;
         const dy = b.y - a.y;
-        const dist = Math.hypot(dx, dy) || 1;
-        const ux = dx / dist;
-        const uy = dy / dist;
+        const distance = Math.hypot(dx, dy) || 1;
+        const ux = dx / distance;
+        const uy = dy / distance;
 
         const startX = a.x + ux * (a.radius + 2);
         const startY = a.y + uy * (a.radius + 2);
         const endX = b.x - ux * (b.radius + 5);
         const endY = b.y - uy * (b.radius + 5);
 
-        const curveOffset = isMutual ? Math.min(26, dist * 0.16) : 0;
+        const curveOffset = isMutual ? Math.min(26, distance * 0.16) : 0;
         const midX = (startX + endX) / 2 - uy * curveOffset;
         const midY = (startY + endY) / 2 + ux * curveOffset;
 
@@ -778,18 +778,18 @@ export function GraphCanvas({
 
       const target = targetTransformRef.current;
       if (target) {
-        const cur = transformRef.current;
-        const dx = target.x - cur.x;
-        const dy = target.y - cur.y;
-        const dk = target.k - cur.k;
+        const current = transformRef.current;
+        const dx = target.x - current.x;
+        const dy = target.y - current.y;
+        const dk = target.k - current.k;
         if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(dk) < 0.005) {
           transformRef.current = target;
           targetTransformRef.current = null;
         } else {
           transformRef.current = {
-            x: cur.x + dx * 0.2,
-            y: cur.y + dy * 0.2,
-            k: cur.k + dk * 0.2,
+            x: current.x + dx * 0.2,
+            y: current.y + dy * 0.2,
+            k: current.k + dk * 0.2,
           };
           keepGoing = true;
         }
@@ -866,42 +866,42 @@ export function GraphCanvas({
     };
 
     const hitEdge = (wx: number, wy: number): GraphEdge | null => {
-      const idxMap = nodeIndexRef.current;
+      const indexByDid = nodeIndexRef.current;
       const nodes = simNodesRef.current;
       const threshold = 14 / transformRef.current.k;
-      let best: { edge: GraphEdge; dist: number } | null = null;
+      let best: { edge: GraphEdge; distance: number } | null = null;
       for (const edge of graph.edges) {
-        const si = idxMap.get(edge.issuerDid);
-        const ti = idxMap.get(edge.subjectDid);
+        const si = indexByDid.get(edge.issuerDid);
+        const ti = indexByDid.get(edge.subjectDid);
         if (si === undefined || ti === undefined) continue;
         const a = nodes[si];
         const b = nodes[ti];
         const isMutual = graph.mutualPairs.has(getPairKey(edge.issuerDid, edge.subjectDid));
         const dx = b.x - a.x;
         const dy = b.y - a.y;
-        const dist = Math.hypot(dx, dy) || 1;
-        const ux = dx / dist;
-        const uy = dy / dist;
+        const distance = Math.hypot(dx, dy) || 1;
+        const ux = dx / distance;
+        const uy = dy / distance;
         const startX = a.x + ux * (a.radius + 2);
         const startY = a.y + uy * (a.radius + 2);
         const endX = b.x - ux * (b.radius + 5);
         const endY = b.y - uy * (b.radius + 5);
-        const curveOffset = isMutual ? Math.min(26, dist * 0.16) : 0;
+        const curveOffset = isMutual ? Math.min(26, distance * 0.16) : 0;
         const midX = (startX + endX) / 2 - uy * curveOffset;
         const midY = (startY + endY) / 2 + ux * curveOffset;
         const d =
           curveOffset !== 0
             ? getDistanceToCurve(wx, wy, startX, startY, midX, midY, endX, endY)
             : getDistanceToSegment(wx, wy, startX, startY, endX, endY);
-        if (d <= threshold && (!best || d < best.dist)) {
-          best = { edge, dist: d };
+        if (d <= threshold && (!best || d < best.distance)) {
+          best = { edge, distance: d };
         }
       }
       return best?.edge ?? null;
     };
 
     const activePointers = new Map<number, { x: number; y: number }>();
-    let pinchStartDist = 0;
+    let pinchStartDistance = 0;
     let pinchStartK = 1;
     let draggingNode: SimNode | null = null;
     let panning = false;
@@ -937,8 +937,8 @@ export function GraphCanvas({
         panning = false;
         moved = true;
         const pinch = getPinchMetrics();
-        if (pinch && pinchStartDist === 0) {
-          pinchStartDist = pinch.dist;
+        if (pinch && pinchStartDistance === 0) {
+          pinchStartDistance = pinch.dist;
           pinchStartK = transformRef.current.k;
         }
         return;
@@ -964,18 +964,21 @@ export function GraphCanvas({
         activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       }
 
-      if (activePointers.size >= 2 && pinchStartDist > 0) {
+      if (activePointers.size >= 2 && pinchStartDistance > 0) {
         const pinch = getPinchMetrics();
         if (pinch) {
           const rect = canvas.getBoundingClientRect();
           const px = pinch.midX - rect.left;
           const py = pinch.midY - rect.top;
-          const cur = transformRef.current;
-          const nextK = Math.max(0.15, Math.min(4.5, pinchStartK * (pinch.dist / pinchStartDist)));
-          const ratio = nextK / cur.k;
+          const current = transformRef.current;
+          const nextK = Math.max(
+            0.15,
+            Math.min(4.5, pinchStartK * (pinch.dist / pinchStartDistance)),
+          );
+          const ratio = nextK / current.k;
           transformRef.current = {
-            x: px - (px - cur.x) * ratio,
-            y: py - (py - cur.y) * ratio,
+            x: px - (px - current.x) * ratio,
+            y: py - (py - current.y) * ratio,
             k: nextK,
           };
           redrawRef.current();
@@ -1023,7 +1026,7 @@ export function GraphCanvas({
 
     const onPointerUp = (e: PointerEvent) => {
       activePointers.delete(e.pointerId);
-      if (activePointers.size < 2) pinchStartDist = 0;
+      if (activePointers.size < 2) pinchStartDistance = 0;
 
       if (draggingNode) {
         draggingNode.pinned = false;
@@ -1078,13 +1081,13 @@ export function GraphCanvas({
       const rect = canvas.getBoundingClientRect();
       const px = e.clientX - rect.left;
       const py = e.clientY - rect.top;
-      const cur = transformRef.current;
+      const current = transformRef.current;
       const factor = Math.exp(-e.deltaY * 0.0014);
-      const nextK = Math.max(0.15, Math.min(4.5, cur.k * factor));
-      const ratio = nextK / cur.k;
+      const nextK = Math.max(0.15, Math.min(4.5, current.k * factor));
+      const ratio = nextK / current.k;
       transformRef.current = {
-        x: px - (px - cur.x) * ratio,
-        y: py - (py - cur.y) * ratio,
+        x: px - (px - current.x) * ratio,
+        y: py - (py - current.y) * ratio,
         k: nextK,
       };
       redrawRef.current();
@@ -1112,12 +1115,12 @@ export function GraphCanvas({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const cur = transformRef.current;
-    const nextK = Math.max(0.15, Math.min(4.5, cur.k * factor));
-    const ratio = nextK / cur.k;
+    const current = transformRef.current;
+    const nextK = Math.max(0.15, Math.min(4.5, current.k * factor));
+    const ratio = nextK / current.k;
     targetTransformRef.current = {
-      x: rect.width / 2 - (rect.width / 2 - cur.x) * ratio,
-      y: rect.height / 2 - (rect.height / 2 - cur.y) * ratio,
+      x: rect.width / 2 - (rect.width / 2 - current.x) * ratio,
+      y: rect.height / 2 - (rect.height / 2 - current.y) * ratio,
       k: nextK,
     };
     redrawRef.current();

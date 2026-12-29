@@ -265,9 +265,9 @@ export async function updateActivity(
     updateTag(tags.feed(repo));
     updateTag(tags.explore());
     if (draft.location?.kind === "new") updateTag(tags.locations(repo));
-    for (const proj of containingProjects) updateTag(tags.project(proj.uri));
+    for (const project of containingProjects) updateTag(tags.project(project.uri));
     await trackServerEvent("Edit activity", {
-      props: { scope: access.asOrg ? "organization" : "personal" },
+      props: { scope: access.asOrganization ? "organization" : "personal" },
     });
     return { ok: true, href: getActivityHref(stored.uri), indexed };
   } catch (err) {
@@ -310,11 +310,11 @@ export async function deleteActivity(uri: string): Promise<DeleteActivityResult>
         tags.explore(),
         tags.context(uri),
         tags.likes(uri),
-        ...containingProjects.map((proj) => tags.project(proj.uri)),
+        ...containingProjects.map((project) => tags.project(project.uri)),
       ],
     );
     await trackServerEvent("Delete activity", {
-      props: { scope: access.asOrg ? "organization" : "personal" },
+      props: { scope: access.asOrganization ? "organization" : "personal" },
     });
     return { ok: true, href: `${getWorkspaceHref(repo)}/projects/activities`, indexed };
   } catch (err) {

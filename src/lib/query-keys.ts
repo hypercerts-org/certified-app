@@ -70,7 +70,7 @@ export const queryKeys = {
   networkFeed: (
     viewerDid: string,
     excludedParam: string,
-    orgQualityParam: string,
+    organizationQualityParam: string,
     includeUnrated: boolean,
     kindsParam: string,
   ) =>
@@ -78,7 +78,7 @@ export const queryKeys = {
       "network-feed",
       viewerDid,
       excludedParam,
-      orgQualityParam,
+      organizationQualityParam,
       includeUnrated,
       kindsParam,
     ] as const,

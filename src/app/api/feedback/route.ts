@@ -94,15 +94,18 @@ export async function GET(request: NextRequest) {
   try {
     const session = await getOAuthSession();
     if (session) {
-      const res = await callOAuthPds(session, "com.atproto.server.getSession");
-      if (res.ok) {
-        const info = (await res.json()) as { email?: unknown; emailConfirmed?: unknown } | null;
+      const response = await callOAuthPds(session, "com.atproto.server.getSession");
+      if (response.ok) {
+        const account = (await response.json()) as {
+          email?: unknown;
+          emailConfirmed?: unknown;
+        } | null;
         if (
-          info?.emailConfirmed === true &&
-          typeof info.email === "string" &&
-          isEmail(info.email.trim())
+          account?.emailConfirmed === true &&
+          typeof account.email === "string" &&
+          isEmail(account.email.trim())
         ) {
-          email = info.email.trim();
+          email = account.email.trim();
         }
       }
     }
@@ -225,7 +228,7 @@ export async function POST(request: NextRequest) {
   const webhook = parseWebhookUrl(process.env.FEEDBACK_WEBHOOK_URL);
   if (webhook) {
     try {
-      const res = await fetch(webhook, {
+      const response = await fetch(webhook, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -235,8 +238,8 @@ export async function POST(request: NextRequest) {
         redirect: "error",
         signal: AbortSignal.timeout(WEBHOOK_TIMEOUT_MS),
       });
-      if (!res.ok) {
-        logError("[feedback] webhook returned non-2xx", new Error(`HTTP ${res.status}`), {
+      if (!response.ok) {
+        logError("[feedback] webhook returned non-2xx", new Error(`HTTP ${response.status}`), {
           kind,
         });
         return Response.json(

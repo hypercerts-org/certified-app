@@ -39,7 +39,7 @@ import { getGroupSettingsHref } from "@/lib/navigation/routes";
 import { fetchJson, queryKeys, toFeedBatchData } from "@/lib/query-keys";
 import {
   DEFAULT_FEED_KINDS,
-  DEFAULT_ORG_QUALITY,
+  DEFAULT_ORGANIZATION_QUALITY,
   FEED_KIND_GROUPS,
   type FeedEventKind,
   type FeedKindGroupId,
@@ -58,7 +58,7 @@ const VISIBLE_FEED_KINDS = new Set<string>(DEFAULT_FEED_KINDS);
 const MIN_VISIBLE_ITEMS = 8;
 const MAX_AUTO_LOADS = 6;
 
-const DEFAULT_ORG_QUALITY_PARAM = [...DEFAULT_ORG_QUALITY.allowed].sort().join(",");
+const ORGANIZATION_QUALITY_PARAM = [...DEFAULT_ORGANIZATION_QUALITY.allowed].sort().join(",");
 
 function toggleInSet<T>(prev: ReadonlySet<T>, value: T): Set<T> {
   const next = new Set(prev);
@@ -331,8 +331,8 @@ function EvaluatorList({
   excluded: ReadonlySet<string>;
   onToggle: (did: string) => void;
 }) {
-  const list = use(evaluators);
-  if (list.length === 0) {
+  const trustedList = use(evaluators);
+  if (trustedList.length === 0) {
     return (
       <Text size="body-sm" tone="muted">
         No trusted endorsers right now.
@@ -341,7 +341,7 @@ function EvaluatorList({
   }
   return (
     <ul className="feed-filter-list">
-      {list.map((evaluator) => (
+      {trustedList.map((evaluator) => (
         <EvaluatorRow
           key={evaluator.did}
           evaluator={evaluator}
@@ -378,12 +378,12 @@ function NoneLink({
   evaluators: Promise<ActorCard[]>;
   onExclude: (dids: string[]) => void;
 }) {
-  const list = use(evaluators);
+  const trustedList = use(evaluators);
   return (
     <button
       type="button"
       className="feed-filter-link"
-      onClick={() => onExclude(list.map((e) => e.did))}
+      onClick={() => onExclude(trustedList.map((e) => e.did))}
     >
       None
     </button>
@@ -452,18 +452,18 @@ function FeedList({
   firstPage: Promise<Page<NetworkFeedEntry> | null>;
   filters: FeedFilters;
 }) {
-  const v = use(viewer);
+  const currentViewer = use(viewer);
   const first = use(firstPage);
-  const viewerDid = v?.viewerDid ?? "";
+  const viewerDid = currentViewer?.viewerDid ?? "";
   const { excludedParam, kindsParam, isDefault } = filters;
 
   const buildUrl = useCallback(
     (cursor?: string) => {
-      const qs = new URLSearchParams();
-      if (excludedParam) qs.set("excludeEvaluators", excludedParam);
-      if (kindsParam) qs.set("kinds", kindsParam);
-      if (cursor) qs.set("cursor", cursor);
-      return `/api/feed?${qs.toString()}`;
+      const query = new URLSearchParams();
+      if (excludedParam) query.set("excludeEvaluators", excludedParam);
+      if (kindsParam) query.set("kinds", kindsParam);
+      if (cursor) query.set("cursor", cursor);
+      return `/api/feed?${query.toString()}`;
     },
     [excludedParam, kindsParam],
   );
@@ -472,8 +472,8 @@ function FeedList({
     queryKey: queryKeys.networkFeed(
       viewerDid,
       excludedParam,
-      DEFAULT_ORG_QUALITY_PARAM,
-      DEFAULT_ORG_QUALITY.includeUnrated,
+      ORGANIZATION_QUALITY_PARAM,
+      DEFAULT_ORGANIZATION_QUALITY.includeUnrated,
       kindsParam,
     ),
     queryFn: ({ pageParam, signal }) =>
@@ -481,7 +481,7 @@ function FeedList({
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.cursor ?? undefined,
     initialData: isDefault && first ? { pages: [first], pageParams: [undefined] } : undefined,
-    enabled: Boolean(v),
+    enabled: Boolean(currentViewer),
     staleTime: 60_000,
   });
 
@@ -534,18 +534,18 @@ function FeedList({
     query.fetchNextPage,
   ]);
 
-  const syncHref = v?.asGroup
+  const syncHref = currentViewer?.asGroup
     ? `${getGroupSettingsHref(viewerDid)}#social-graph`
     : "/settings#social-graph";
 
-  if (!v || (query.isError && grouped.length === 0)) {
+  if (!currentViewer || (query.isError && grouped.length === 0)) {
     return (
       <Empty
         icon={AlertCircle}
         title="Couldn't load the feed"
         description="The feed service didn't respond. Try again in a moment."
         action={
-          v ? (
+          currentViewer ? (
             <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>
               Try again
             </Button>

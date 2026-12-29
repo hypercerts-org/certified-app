@@ -299,12 +299,16 @@ export function ReactionScope({
   );
   const stateOf = useCallback(
     (subject: string) => {
-      const res = resultOf(subject);
-      if (!res) return { actor: undefined, reactions: undefined, loadFailed: false };
-      if (res.data !== undefined) {
-        return { actor: res.data.actor, reactions: res.data.reactions[subject], loadFailed: false };
+      const result = resultOf(subject);
+      if (!result) return { actor: undefined, reactions: undefined, loadFailed: false };
+      if (result.data !== undefined) {
+        return {
+          actor: result.data.actor,
+          reactions: result.data.reactions[subject],
+          loadFailed: false,
+        };
       }
-      return { actor: undefined, reactions: undefined, loadFailed: res.isError };
+      return { actor: undefined, reactions: undefined, loadFailed: result.isError };
     },
     [resultOf],
   );
@@ -320,18 +324,18 @@ export function ReactionScope({
 
 /** Compact Repost and Like buttons for a post inside a `<ReactionScope>` timeline or feed. */
 export function PostReactions({ subject }: { subject: string }) {
-  const ctx = useContext(ReactionScopeContext);
-  const state = ctx?.stateOf(subject);
+  const reactionScope = useContext(ReactionScopeContext);
+  const state = reactionScope?.stateOf(subject);
   const button = (kind: ReactionKind) => (
     <ReactionButton
       kind={kind}
       subject={subject}
-      actor={ctx ? state?.actor : null}
+      actor={reactionScope ? state?.actor : null}
       initialCount={state?.reactions?.[kind].count ?? 0}
       initialUri={state?.reactions?.[kind].uri ?? null}
       variant="post"
       loadFailed={state?.loadFailed ?? false}
-      onRetryLoad={ctx?.retry}
+      onRetryLoad={reactionScope?.retry}
     />
   );
   return (

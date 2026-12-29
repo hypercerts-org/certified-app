@@ -12,7 +12,7 @@ describe("buildFailure", () => {
     });
   });
 
-  it("overrides forbidden with the personal sign-in message only when asOrg is false", () => {
+  it("overrides forbidden with the personal sign-in message only when asOrganization is false", () => {
     expect(buildFailure("forbidden", messages, false)).toEqual({
       ok: false,
       reason: "forbidden",
