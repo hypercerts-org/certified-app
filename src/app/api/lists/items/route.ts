@@ -1,12 +1,12 @@
-// Later pages of a list's items, for "Load more". Public data, so the CDN may
-// cache each page briefly.
+// Later pages of a list's items, for "Load more". Not CDN-cached: people's own
+// writes change it.
 
 import type { NextRequest } from "next/server";
 import { isAtUri } from "@/lib/records/validate";
 import {
   createErrorResponse,
   createUnavailableResponse,
-  PUBLIC_CACHE_HEADERS,
+  PRIVATE_NO_STORE_HEADERS,
 } from "@/server/http/api-response";
 import { getList, getListItems } from "@/server/hypercerts/queries";
 
@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
     const [, , did, , rkey] = uri.split("/");
     const list = await getList(did, rkey);
     if (!list) return createErrorResponse("ListNotFound", 404);
-    return Response.json(await getListItems(list, offset), { headers: PUBLIC_CACHE_HEADERS });
+    return Response.json(await getListItems(list, offset), { headers: PRIVATE_NO_STORE_HEADERS });
   } catch (err) {
     return createUnavailableResponse("[api/lists/items] GET /api/lists/items failed", err, {
       context: { uri, offset },

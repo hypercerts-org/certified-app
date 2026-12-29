@@ -7,7 +7,6 @@ import {
   createErrorResponse,
   createUnavailableResponse,
   PRIVATE_NO_STORE_HEADERS,
-  PUBLIC_CACHE_HEADERS,
 } from "@/server/http/api-response";
 import { getCommentCounts, getComments } from "@/server/hypercerts/queries";
 
@@ -16,7 +15,7 @@ import { getCommentCounts, getComments } from "@/server/hypercerts/queries";
  *   Returns batched comment counts + current acting-as DID (private, no-store).
  *
  * GET /api/comments?subject=at://...&cursor=...
- *   Returns one page of comments for a single subject (public cacheable).
+ *   Returns one page of comments for a single subject (private, no-store).
  */
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
@@ -50,7 +49,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const page = await getComments(subject, cursor);
-    return Response.json(page, { headers: PUBLIC_CACHE_HEADERS });
+    return Response.json(page, { headers: PRIVATE_NO_STORE_HEADERS });
   } catch (err) {
     return createUnavailableResponse("[comments] GET /api/comments failed", err, {
       error: "CommentsUnavailable",

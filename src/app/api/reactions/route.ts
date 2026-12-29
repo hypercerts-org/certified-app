@@ -9,13 +9,12 @@ import {
   createErrorResponse,
   createUnavailableResponse,
   PRIVATE_NO_STORE_HEADERS,
-  PUBLIC_CACHE_HEADERS,
 } from "@/server/http/api-response";
 import { getReactions, getReactors } from "@/server/hypercerts/queries";
 
 /**
  * GET /api/reactions?subject=at://...&kind=like|repost&cursor=...
- *   Returns one page of accounts that liked or reposted `subject` (public cacheable).
+ *   Returns one page of accounts that liked or reposted `subject` (private, no-store).
  *
  * GET /api/reactions?subjects=at://...&subjects=at://...
  *   Returns like and repost counts and (when signed in) the acting account's
@@ -32,7 +31,7 @@ export async function GET(request: NextRequest) {
     const cursor = parseCursorParam(searchParams.get("cursor"));
     try {
       const page = await getReactors(subject, kind, cursor);
-      return Response.json(page, { headers: PUBLIC_CACHE_HEADERS });
+      return Response.json(page, { headers: PRIVATE_NO_STORE_HEADERS });
     } catch (err) {
       return createUnavailableResponse("[reactions] GET /api/reactions?subject failed", err, {
         error: "ReactionsUnavailable",

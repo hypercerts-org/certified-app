@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 
 const mocks = vi.hoisted(() => ({
   getProfileFeed: vi.fn(),
@@ -34,13 +34,13 @@ describe("GET /api/profile-feed", () => {
     expect(mocks.getProfileFeed).not.toHaveBeenCalled();
   });
 
-  it("returns publicly cached feed JSON on success", async () => {
+  it("returns uncached feed JSON on success", async () => {
     mocks.getProfileFeed.mockResolvedValueOnce({ items: [{ id: "1" }], cursor: "next_1" });
     const res = await GET(
       new NextRequest(`http://localhost:3000/api/profile-feed?did=${validDid}&cursor=views_abc_1`),
     );
     expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe(PUBLIC_CACHE_HEADERS["Cache-Control"]);
+    expect(res.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
     expect(mocks.getProfileFeed).toHaveBeenCalledWith(validDid, "views_abc_1");
     expect(await res.json()).toEqual({ items: [{ id: "1" }], cursor: "next_1" });
   });

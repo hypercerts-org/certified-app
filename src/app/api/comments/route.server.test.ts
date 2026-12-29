@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 
 const mocks = vi.hoisted(() => ({
   getActingAs: vi.fn(),
@@ -74,7 +74,7 @@ describe("GET /api/comments", () => {
     expect(mocks.getComments).not.toHaveBeenCalled();
   });
 
-  it("returns publicly cached paginated comments for a valid subject", async () => {
+  it("returns uncached paginated comments for a valid subject", async () => {
     mocks.getComments.mockResolvedValueOnce({
       items: [
         {
@@ -103,7 +103,7 @@ describe("GET /api/comments", () => {
       ),
     );
     expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe(PUBLIC_CACHE_HEADERS["Cache-Control"]);
+    expect(res.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
     expect(mocks.getComments).toHaveBeenCalledWith(uriA, "c0");
     const body = (await res.json()) as { items: unknown[]; cursor: string | null };
     expect(body.items).toHaveLength(1);

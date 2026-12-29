@@ -11,6 +11,7 @@ import {
   MenuTrigger,
   Tooltip,
 } from "@hypercerts-org/ui-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { Suspense, use, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
@@ -30,6 +31,7 @@ import {
 } from "@/components/icons";
 import { PhoneHeaderAction } from "@/components/layout/phone-header-action";
 import { AddToListPopover } from "@/components/lists/add-to-list-popover";
+import { queryKeys } from "@/lib/query-keys";
 import { getSignInHref } from "@/lib/records/validate";
 import type { EndorsementRef, FollowRef } from "@/server/hypercerts/views";
 
@@ -85,9 +87,7 @@ function useNativeMobileShare() {
   const [native, setNative] = useState(false);
   useEffect(() => {
     setNative(
-      typeof navigator !== "undefined" &&
-        typeof navigator.share === "function" &&
-        window.matchMedia("(pointer: coarse)").matches,
+      typeof navigator.share === "function" && window.matchMedia("(pointer: coarse)").matches,
     );
   }, []);
   return native;
@@ -412,6 +412,7 @@ export function FollowControl({
   actor: string | null | undefined;
   follow: Streamed<FollowRef | null>;
 }) {
+  const queryClient = useQueryClient();
   return (
     <StreamedToggleControl
       path={path}
@@ -430,9 +431,8 @@ export function FollowControl({
             : followActions.unfollow({ repo, subject, uris: current ? [current.uri] : [] });
           const action = next ? "follow" : "unfollow";
           const result = await answer.catch(() => buildUnconfirmedFailure(action));
-          if (!result.ok) {
-            return result;
-          }
+          if (!result.ok) return result;
+          void queryClient.invalidateQueries({ queryKey: queryKeys.projectFollowersList(subject) });
           return { ok: true, record: result.follow, indexed: result.indexed };
         },
       }}

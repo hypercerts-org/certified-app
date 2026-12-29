@@ -92,13 +92,13 @@ report what you could not check (signed-in pages need a sign-in).
   - Metadata & crawl routes: `/sitemap.xml`, `/robots.txt`.
   - `(site)/not-found.tsx`, `(site)/error.tsx`.
 - Route handlers:
-  - Public (`PUBLIC_CACHE_HEADERS`): `/api/activities`, `/api/explore`,
+  - CDN-cached (`PUBLIC_CACHE_HEADERS`): `/api/explore`, `/api/receipts`,
+    `/api/search`, `/api/network-graph`.
+  - Never CDN-cached (`PRIVATE_NO_STORE_HEADERS`), as they depend on the viewer
+    or list what people's own writes change: `/api/activities`,
     `/api/profile-feed`, `/api/follows`, `/api/lists/items`,
-    `/api/badges/holders`, `/api/receipts`, `/api/search`,
-    `/api/network-graph`, plus `/api/reactions?subject=` and
-    `/api/comments?subject=`.
-  - Private (`PRIVATE_NO_STORE_HEADERS`): `/api/feed`, `/api/reactions?subjects=`,
-    `/api/comments?counts=1`, `/api/places`, `/api/me/organizations`,
+    `/api/badges/holders`, `/api/evaluations`, `/api/reactions`,
+    `/api/comments`, `/api/feed`, `/api/places`, `/api/me/organizations`,
     `/api/workspace-history`, `/api/feedback`, `/api/health`.
   - Auth: `/oauth/*`, `/.well-known/*`.
 

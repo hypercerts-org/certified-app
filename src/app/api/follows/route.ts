@@ -1,12 +1,13 @@
 // Later pages of an account's followers / following (accounts or projects), or
-// a project's followers, for "Load more". Public data, briefly CDN-cacheable.
+// a project's followers, for "Load more". Not CDN-cached: people's own writes
+// change it.
 
 import type { NextRequest } from "next/server";
 import { isAtUri, isDid, parseCursorParam } from "@/lib/records/validate";
 import {
   createErrorResponse,
   createUnavailableResponse,
-  PUBLIC_CACHE_HEADERS,
+  PRIVATE_NO_STORE_HEADERS,
 } from "@/server/http/api-response";
 import { getFollowedProjects, getFollows, getProjectFollowers } from "@/server/hypercerts/queries";
 
@@ -22,7 +23,7 @@ export async function GET(request: NextRequest) {
     }
     try {
       const { items, cursor: nextCursor } = await getProjectFollowers(entity, cursor);
-      return Response.json({ items, cursor: nextCursor }, { headers: PUBLIC_CACHE_HEADERS });
+      return Response.json({ items, cursor: nextCursor }, { headers: PRIVATE_NO_STORE_HEADERS });
     } catch (err) {
       return createUnavailableResponse("[api/follows] GET project-followers failed", err, {
         context: { entity },
@@ -42,7 +43,7 @@ export async function GET(request: NextRequest) {
       kind === "projects"
         ? await getFollowedProjects(actor, cursor)
         : await getFollows(actor, kind, cursor);
-    return Response.json(page, { headers: PUBLIC_CACHE_HEADERS });
+    return Response.json(page, { headers: PRIVATE_NO_STORE_HEADERS });
   } catch (err) {
     return createUnavailableResponse("[api/follows] GET /api/follows failed", err, {
       context: { actor, kind },
