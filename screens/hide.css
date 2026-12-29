@@ -1,0 +1,10 @@
+/* Left out of the screenshots, as they never look the same twice: Next's
+   development badge, maps while their tiles load, and the landing page's
+   moving drawings. */
+nextjs-portal,
+.location-map,
+.location-map *,
+.lp-field,
+.lp-guilloche {
+  visibility: hidden;
+}

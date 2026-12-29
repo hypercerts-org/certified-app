@@ -30,6 +30,7 @@ and WCAG AA contrast in both light and dark modes.
 Copy these checks into the PR. Track shared component work in [Toolkit gaps](toolkit-gaps.md).
 
 - [ ] Check the installed toolkit and existing patterns before adding a component or CSS override.
+- [ ] When replacing CSS or a component, compare [screenshots from before and after](../screens/README.md) and say in the PR what differs.
 - [ ] Check light and dark mode, keyboard focus, touch targets and narrow screens with long names.
 - [ ] Run `pnpm test src/app/design-tokens.unit.test.ts src/app/looks.unit.test.ts` for token changes.
 - [ ] Document any new bridge or tick off the one this change removes.
