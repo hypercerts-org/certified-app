@@ -140,6 +140,8 @@ export function pageMetadata({
 // Structured data (JSON-LD) for search engines and AI retrieval (SEO/AEO/GEO).
 
 const absoluteUrl = (path: string) => `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+const absoluteImage = (url: string | null | undefined) =>
+  url?.startsWith("/") ? absoluteUrl(url) : url || undefined;
 
 /**
  * Serializes JSON-LD safely for embedding inside `<script type="application/ld+json">`.
@@ -240,7 +242,7 @@ export function profileJsonLd(actor: ActorDetail): Record<string, unknown> {
     ...(actor.website ? [actor.website] : []),
     ...actor.urls.map((entry) => entry.url),
   ];
-  const image = actor.avatarFullUrl ?? actor.bannerUrl ?? undefined;
+  const image = absoluteImage(actor.avatarFullUrl ?? actor.bannerUrl);
 
   const entity: Record<string, unknown> = {
     "@type": actor.isOrganization ? "Organization" : "Person",
@@ -317,7 +319,7 @@ function recordGraph(
 
 /** Public project structured data (`CreativeWork` + `BreadcrumbList`). */
 export function projectJsonLd(project: ProjectDetail, canonicalPath: string) {
-  const image = project.bannerUrl ?? project.coverUrl ?? undefined;
+  const image = absoluteImage(project.bannerUrl ?? project.coverUrl);
   return recordGraph(
     {
       "@type": "CreativeWork",
@@ -341,7 +343,7 @@ export function activityJsonLd(activity: ActivityCard, canonicalPath: string) {
       headline: activity.title,
       identifier: activity.uri,
       ...(activity.summary ? { description: activity.summary } : {}),
-      ...(activity.imageUrl ? { image: activity.imageUrl } : {}),
+      ...(activity.imageUrl ? { image: absoluteImage(activity.imageUrl) } : {}),
       ...(activity.createdAt ? { datePublished: activity.createdAt } : {}),
       ...(activity.scope ? { keywords: activity.scope } : {}),
     },
@@ -363,7 +365,7 @@ export function badgeJsonLd(badge: BadgeDetail, canonicalPath: string) {
       identifier: badge.uri,
       ...(badge.description ? { description: badge.description } : {}),
       ...(badge.type ? { genre: badge.type } : {}),
-      ...(badge.iconUrl ? { image: badge.iconUrl } : {}),
+      ...(badge.iconUrl ? { image: absoluteImage(badge.iconUrl) } : {}),
     },
     badge.issuer,
     badge.title,

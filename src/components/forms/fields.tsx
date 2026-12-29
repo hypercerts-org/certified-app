@@ -235,7 +235,16 @@ export function ImageField({
           {description}
         </Text>
       )}
-      {preview ? (
+      {isKept(value) && !preview ? (
+        <>
+          <Text size="body-sm" tone="muted">
+            Preview unavailable. Your current image will be kept.
+          </Text>
+          <Button type="button" variant="secondary" size="sm" onClick={() => choose(null)}>
+            Remove image
+          </Button>
+        </>
+      ) : preview ? (
         <div className="record-form-image-preview">
           {/* biome-ignore lint/performance/noImgElement: a local preview (object URL), or the record's own picture */}
           <img src={preview} alt="" />

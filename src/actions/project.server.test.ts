@@ -5,6 +5,7 @@ import {
   WriteRejectedError,
 } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readProjectDraft } from "@/server/hypercerts/write/record-drafts";
 import { tooFast } from "@/server/hypercerts/write/write-messages";
 
 const mocks = vi.hoisted(() => ({
@@ -195,6 +196,39 @@ describe("publishProject", () => {
 });
 
 describe("updateProject, uploadDocumentImage, and deleteProject", () => {
+  it.each([false, true])(
+    "keeps stored pictures on title edits (previews enabled: %s)",
+    async (enabled) => {
+      vi.stubEnv("IMAGE_PROXY_SECRET", enabled ? "fixture-for-signed-previews" : "");
+      const image = { $type: "org.hypercerts.defs#uri", uri: "https://example.org/stored.jpg" };
+      const edit = await readProjectDraft(
+        {
+          did: ORG,
+          getRecord: async () => ({
+            cid: "bafy1",
+            value: { title: "Old", avatar: image, banner: image },
+          }),
+          listRecords: async () => ({ records: [] }),
+        },
+        "proj1",
+      );
+      if (!edit) throw new Error("Missing project");
+      const preview = { kept: enabled ? expect.stringMatching(/^\/api\/image\?/) : null };
+      expect(edit.initial.avatar).toEqual(preview);
+      expect(edit.initial.banner).toEqual(preview);
+      const result = await updateProject(
+        edit.uri,
+        edit.cid,
+        { ...edit.initial, title: "New" },
+        edit.keptDescription,
+      );
+      expect(result.ok).toBe(true);
+      const patch = mocks.sdkUpdateProject.mock.calls[0][1];
+      expect(patch.avatar).toBeUndefined();
+      expect(patch.banner).toBeUndefined();
+    },
+  );
+
   it("updates a project via SDK with CAS and expires project tags", async () => {
     const res = await updateProject(
       PROJ_URI,

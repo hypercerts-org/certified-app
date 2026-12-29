@@ -2,10 +2,11 @@
 
 import "server-only";
 
+import { isCdnImageUrl } from "@/server/external/image-proxy";
+
 export const OG_SIZE = { width: 1200, height: 630 } as const;
 export const OG_CONTENT_TYPE = "image/png" as const;
 
-const ALLOWED_OG_IMAGE_HOSTS = new Set(["cdn.bsky.app"]);
 /** Hard input cap before regex/shaping so oversized ATProto records cannot stall OG rendering. */
 const MAX_OG_INPUT_CHARS = 2048;
 
@@ -187,14 +188,5 @@ function cutEnding(kept: string): string {
  * user-authored `org.hypercerts.defs#uri` image fields.
  */
 export function isAllowedOgImageUrl(raw: string | null | undefined): raw is string {
-  if (!raw) return false;
-  try {
-    const parsed = new URL(raw);
-    if (parsed.protocol !== "https:") return false;
-    if (parsed.username !== "" || parsed.password !== "" || parsed.port !== "") return false;
-    if (!parsed.pathname.startsWith("/img/")) return false;
-    return ALLOWED_OG_IMAGE_HOSTS.has(parsed.hostname.toLowerCase());
-  } catch {
-    return false;
-  }
+  return isCdnImageUrl(raw);
 }

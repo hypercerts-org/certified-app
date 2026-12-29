@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { signImageProxyUrl } from "@/server/external/image-proxy";
 import {
   emailAddress,
   formatValue,
@@ -19,12 +20,64 @@ describe("imageUrl", () => {
   const did = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
   const cid = "bafkreie4co62vc6zxwzeiwrlzpupc6f3iaprdvz3q3zcszb6rugrpvgxzu";
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("never loads an image given as a URL over plain http", () => {
+    vi.stubEnv("IMAGE_PROXY_SECRET", "views-unit-test-secret-32-bytes!");
     const image = {
       $type: "org.hypercerts.defs#uri" as const,
       uri: "http://tracker.example/x.gif" as const,
     };
     expect(imageUrl(did, image, "card")).toBeNull();
+  });
+
+  it("routes non-CDN https URI images through the signed proxy and fails closed without a secret", () => {
+    const uri = "https://thirdparty.example/photo.jpg" as const;
+    const image = { $type: "org.hypercerts.defs#uri" as const, uri };
+
+    vi.stubEnv("IMAGE_PROXY_SECRET", "");
+    expect(imageUrl(did, image, "card")).toBeNull();
+
+    vi.stubEnv("IMAGE_PROXY_SECRET", "views-unit-test-secret-32-bytes!");
+    expect(imageUrl(did, image, "card")).toBe(signImageProxyUrl(uri));
+    expect(imageUrl(did, image, "card")).toMatch(/^\/api\/image\?url=.+&sig=/);
+
+    const cdnUri = `https://cdn.bsky.app/img/feed_thumbnail/plain/${did}/${cid}@jpeg` as const;
+    expect(imageUrl(did, { $type: "org.hypercerts.defs#uri" as const, uri: cdnUri }, "card")).toBe(
+      cdnUri,
+    );
+  });
+
+  it("proxies external attachment picture thumbnails while keeping href as the outbound link", () => {
+    const pictureUri = "https://thirdparty.example/evidence/plot.webp";
+    const makeAttachment = () =>
+      toAttachment(
+        {
+          uri: `at://${did}/org.hypercerts.context.attachment/a1`,
+          did,
+          author: { did, profile: null, organization: null },
+          record: {
+            title: "Field photo",
+            createdAt: "2026-06-01T00:00:00Z",
+            content: [{ $type: "org.hypercerts.defs#uri", uri: pictureUri }],
+          },
+        } as unknown as Parameters<typeof toAttachment>[0],
+        null,
+      );
+
+    vi.stubEnv("IMAGE_PROXY_SECRET", "");
+    expect(makeAttachment().files).toEqual([{ href: pictureUri, label: "plot.webp" }]);
+
+    vi.stubEnv("IMAGE_PROXY_SECRET", "views-unit-test-secret-32-bytes!");
+    expect(makeAttachment().files).toEqual([
+      {
+        href: pictureUri,
+        label: "plot.webp",
+        thumbnail: signImageProxyUrl(pictureUri),
+      },
+    ]);
   });
 
   it("reads CIDs from $link, DAG-JSON '/', and parsed CID instances", () => {

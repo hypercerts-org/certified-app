@@ -18,8 +18,8 @@ import { blobCid, blobImageUrl, type ImageSize } from "@/lib/images/blob-image";
 import { asLinearDocument } from "@/lib/leaflet/guards";
 import type { LinearDocument } from "@/lib/leaflet/types";
 import { isAtUri, isDid, isRkey } from "@/lib/records/validate";
-import { safeUrl } from "@/lib/safe-url";
 import { getPdsUrl, safeFetch } from "@/server/external/identity";
+import { signImageProxyUrl } from "@/server/external/image-proxy";
 import { canEdit } from "@/server/groups/cgs-members";
 import { ENDORSEMENT_BADGE_TYPE, PLAIN_ENDORSEMENT } from "@/server/hypercerts/views";
 import { logError } from "@/server/telemetry/log";
@@ -210,7 +210,7 @@ export function storedImageUrl(
   size: ImageSize,
 ): string | null {
   if (!isLexMap(field)) return null;
-  if (field.$type === "org.hypercerts.defs#uri") return safeUrl(field.uri, true);
+  if (field.$type === "org.hypercerts.defs#uri") return signImageProxyUrl(field.uri);
   const cid = blobCid(field.image);
   return cid ? blobImageUrl(did, cid, size) : null;
 }

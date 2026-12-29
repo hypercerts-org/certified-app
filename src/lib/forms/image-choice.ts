@@ -2,8 +2,8 @@
 // file, the record's current picture kept as it is, or none. Editing starts
 // from the current picture; a new record starts from none.
 
-/** The current picture, kept: its URL, to show it. */
-export type KeptImage = { kept: string };
+/** Keep the stored picture even when its preview URL is unavailable. */
+export type KeptImage = { kept: string | null };
 
 /** A File in the browser, which may reach the server as a plain Blob. */
 export type ImageChoice = Blob | KeptImage | null;
@@ -12,7 +12,8 @@ export const isKept = (value: unknown): value is KeptImage =>
   typeof value === "object" &&
   value !== null &&
   !(value instanceof Blob) &&
-  typeof (value as KeptImage).kept === "string";
+  "kept" in value &&
+  (value.kept === null || typeof value.kept === "string");
 
 /** Whether `value` has the shape of an ImageChoice (it comes from the browser). */
 export const isImageChoice = (value: unknown): value is ImageChoice =>
