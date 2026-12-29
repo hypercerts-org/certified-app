@@ -27,8 +27,7 @@ function TitleForm() {
   );
 }
 
-/** From the field itself: clicking Save would leave it, which checks it anew. */
-const pressEnter = () => userEvent.type(screen.getByLabelText("Title"), "{Enter}");
+const save = () => userEvent.click(screen.getByRole("button", { name: "Save" }));
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -43,28 +42,43 @@ describe("useActionForm", () => {
       .mockResolvedValueOnce({ ok: true });
     await userEvent.type(screen.getByLabelText("Title"), "Trees");
 
-    await pressEnter();
+    await save();
     expect(await screen.findByText("Not saved.")).toBeVisible();
     expect(screen.getByLabelText("Title")).toHaveAccessibleDescription(/Taken\./);
     expect(onDone).not.toHaveBeenCalled();
 
-    await pressEnter();
+    await save();
     expect(action).toHaveBeenCalledTimes(2);
     expect(onDone).toHaveBeenCalledExactlyOnceWith({ ok: true }, { title: "Trees" });
     expect(screen.queryByText("Not saved.")).not.toBeInTheDocument();
   });
 
   it("sends nothing while a field is wrong", async () => {
-    await pressEnter();
+    await save();
     expect(await screen.findByText("Add a title.")).toBeVisible();
     expect(action).not.toHaveBeenCalled();
+  });
+
+  // Pressing Save leaves the field first. An error that came or went then would move the button
+  // from under the pointer, and the click would be lost.
+  it("doesn't check a field when it is left, only once sent and then as it changes", async () => {
+    const title = screen.getByLabelText("Title");
+    await userEvent.click(title);
+    await userEvent.tab();
+    expect(screen.queryByText("Add a title.")).not.toBeInTheDocument();
+
+    await save();
+    expect(await screen.findByText("Add a title.")).toBeVisible();
+    await userEvent.type(title, "T");
+    expect(title).toHaveFocus();
+    expect(screen.queryByText("Add a title.")).not.toBeInTheDocument();
   });
 
   it("says so when no answer comes, and keeps what was typed", async () => {
     action.mockRejectedValue(new Error("offline"));
     await userEvent.type(screen.getByLabelText("Title"), "Trees");
 
-    await pressEnter();
+    await save();
     expect(await screen.findByText("No answer.")).toBeVisible();
     expect(screen.getByLabelText("Title")).toHaveValue("Trees");
   });

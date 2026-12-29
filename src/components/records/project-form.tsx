@@ -6,8 +6,8 @@
 // the server only refuses what it wouldn't send. A new project starts with a
 // default activity created by the SDK.
 
-import { Button, Field } from "@hypercerts-org/ui-react";
-import { useCallback, useState } from "react";
+import { Button } from "@hypercerts-org/ui-react";
+import { useSelector } from "@tanstack/react-form";
 import { type ProjectDraft, publishProject, updateProject } from "@/actions/project";
 import { LocationField } from "@/components/maps/location-picker";
 import { DescriptionField } from "@/components/records/description-field";
@@ -74,11 +74,14 @@ export function ProjectForm({
   cancelHref: string;
   project?: StoredProject;
 }) {
-  const [convertingDescription, setConvertingDescription] = useState(false);
-  const keptDescription = Boolean(project?.keptDescription) && !convertingDescription;
   const form = useRecordForm({
-    defaultValues: project ? project.initial : EMPTY,
-    publish: (values) =>
+    defaultValues: {
+      ...(project ? project.initial : EMPTY),
+      // The description is in another app's format. Part of the form, so that discarding or
+      // saving brings it back along with the values.
+      keptDescription: Boolean(project?.keptDescription),
+    },
+    publish: ({ keptDescription, ...values }) =>
       project
         ? updateProject(project.uri, project.cid, values, keptDescription)
         : publishProject(repo, values),
@@ -86,6 +89,7 @@ export function ProjectForm({
       ? "We couldn't confirm whether your changes were saved. Reload the project before trying again."
       : "We couldn't confirm whether the project was published. Check your workspace before trying again.",
   });
+  const keptDescription = useSelector(form.store, (state) => state.values.keptDescription);
   // A new project starts with an activity made from it, which needs a short description.
   const summaryRequired = !project;
 
@@ -156,7 +160,7 @@ export function ProjectForm({
                     size="sm"
                     onClick={() => {
                       form.setFieldValue("description", project?.keptDescriptionPreview ?? "");
-                      setConvertingDescription(true);
+                      form.setFieldValue("keptDescription", false);
                     }}
                   >
                     Edit as plain text

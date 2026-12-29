@@ -40,7 +40,7 @@ import { signInHref } from "@/lib/records/validate";
 import type { Page } from "@/server/hypercerts/views";
 
 /** Loaded for those who can comment: readers don't need a form. */
-const CommentComposer = dynamic(() => import("./comment-composer"));
+const CommentComposer = dynamic(() => import("./comment-composer"), { ssr: false });
 
 type CommentScopeValue = {
   stateOf: (subject: string) => {

@@ -9,7 +9,7 @@ import dynamic from "next/dynamic";
 import { type ReactNode, useRef } from "react";
 import type { AddToListTarget } from "./add-to-list-panel";
 
-const AddToListPanel = dynamic(() => import("./add-to-list-panel"));
+const AddToListPanel = dynamic(() => import("./add-to-list-panel"), { ssr: false });
 
 type AddToListProps = AddToListTarget & {
   open: boolean;

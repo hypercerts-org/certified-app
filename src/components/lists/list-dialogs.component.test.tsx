@@ -65,7 +65,7 @@ describe("NewListDialog", () => {
     const { user } = renderWithQuery(<NewListDialog repo={REPO} />);
     await user.click(screen.getByRole("button", { name: "New list" }));
 
-    const dialog = screen.getByRole("dialog", { name: "New list" });
+    const dialog = await screen.findByRole("dialog", { name: "New list" });
     await user.type(within(dialog).getByLabelText("Name"), "Watershed Stewards");
     await user.click(within(dialog).getByRole("button", { name: "Create list" }));
 
@@ -90,7 +90,7 @@ describe("NewListDialog", () => {
     const { user } = renderWithQuery(<NewListDialog repo={REPO} />);
     await user.click(screen.getByRole("button", { name: "New list" }));
 
-    const dialog = screen.getByRole("dialog", { name: "New list" });
+    const dialog = await screen.findByRole("dialog", { name: "New list" });
     await user.type(within(dialog).getByLabelText("Name"), "Pending List");
     await user.click(within(dialog).getByRole("button", { name: "Create list" }));
 
@@ -108,7 +108,7 @@ describe("NewListDialog", () => {
 
     const { user } = renderWithQuery(<NewListDialog repo={REPO} />);
     await user.click(screen.getByRole("button", { name: "New list" }));
-    const dialog = screen.getByRole("dialog", { name: "New list" });
+    const dialog = await screen.findByRole("dialog", { name: "New list" });
 
     // Empty name is rejected client-side.
     await user.click(within(dialog).getByRole("button", { name: "Create list" }));
@@ -147,7 +147,7 @@ describe("AddItemsDialog", () => {
 
     const { user } = renderWithQuery(<AddItemsDialog repo={REPO} rkey="list001" noun="account" />);
     await user.click(screen.getByRole("button", { name: "Add items" }));
-    const dialog = screen.getByRole("dialog", { name: "Add items" });
+    const dialog = await screen.findByRole("dialog", { name: "Add items" });
 
     const textarea = within(dialog).getByLabelText("Items");
     await user.click(textarea);
@@ -165,7 +165,7 @@ describe("AddItemsDialog", () => {
     expect(alert).toHaveTextContent(/couldn't be found/);
     expect(alert).toHaveTextContent(/This list holds only accounts/);
     expect(mockToast).toHaveBeenCalledWith(
-      "Added 1 item · 1 already in list · 1 not found · 1 not a account",
+      "Added 1 item · 1 already in list · 1 not found · 1 not an account",
       { description: "Syncing with the index in the background." },
     );
   });

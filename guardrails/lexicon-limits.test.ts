@@ -18,6 +18,7 @@ type Property = {
   maxGraphemes?: number;
   accept?: string[];
   maxSize?: number;
+  items?: Property;
 };
 type Definition = {
   record?: Definition;
@@ -51,7 +52,8 @@ function limitOf(property: Property, optional: boolean): Record<string, unknown>
     return { ...flag, accept: property.accept ?? [], maxSize: property.maxSize ?? null };
   }
   if (property.type === "array" && property.maxLength !== undefined) {
-    return { ...flag, maxItems: property.maxLength };
+    const items = property.items && limitOf(property.items, false);
+    return { ...flag, maxItems: property.maxLength, ...(items ? { items } : {}) };
   }
   return null;
 }
@@ -86,8 +88,8 @@ function render(): string {
     "/**",
     " * The limits of every record field that has one, by record (NSID) or",
     " * definition (NSID#name): `maxLength` (UTF-8 bytes) and `maxGraphemes` for",
-    " * strings, `accept` and `maxSize` for blobs, `maxItems` for arrays. `optional`",
-    " * marks a field the record may leave out.",
+    " * strings, `accept` and `maxSize` for blobs, `maxItems` for arrays and `items`",
+    " * for the limits of each one. `optional` marks a field the record may leave out.",
     " */",
     `export const lexiconLimits = ${JSON.stringify(sorted, null, 2)} as const;`,
     "",

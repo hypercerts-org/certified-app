@@ -37,8 +37,9 @@ import {
 import { normalizeUrl } from "@/lib/safe-url";
 
 /** Loaded with the first picture to crop. */
-const ImageCropDialog = dynamic(() =>
-  import("@/components/ui/image-crop-dialog").then((module) => module.ImageCropDialog),
+const ImageCropDialog = dynamic(
+  () => import("@/components/ui/image-crop-dialog").then((module) => module.ImageCropDialog),
+  { ssr: false },
 );
 
 /** The field's first error, from its own rules or the server's answer. */

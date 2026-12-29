@@ -32,9 +32,13 @@ export const { useAppForm, withFieldGroup } = createFormHook({
   formComponents: { Form, FormDialog, FormError, PublishBar, SaveActions, SubmitButton },
 });
 
-/** When every form checks its fields: on leaving one and, once submitted, as it changes. */
+/**
+ * When every form checks its fields: when it is submitted and, from then on, as they change.
+ * Not on leaving a field: pressing Save does that too, and an error coming or going
+ * then would move the button from under the pointer.
+ */
 export const checking = {
-  validationLogic: revalidateLogic({ mode: "blur" }),
+  validationLogic: revalidateLogic(),
   // Submit checks every field, also when one is already known to be wrong.
   canSubmitWhenInvalid: true,
 };

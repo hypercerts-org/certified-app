@@ -9,14 +9,7 @@
 import { Banner, Button, ConfirmDialog, ResponsiveDialog } from "@hypercerts-org/ui-react";
 import { useSelector } from "@tanstack/react-form";
 import { useRouter } from "next/navigation";
-import {
-  type ComponentProps,
-  type MouseEvent,
-  type ReactNode,
-  useEffect,
-  useId,
-  useState,
-} from "react";
+import { type ComponentProps, type ReactNode, useEffect, useId, useState } from "react";
 import { useFormContext } from "@/components/forms/form-context";
 
 /** Forgets the server's last answer, on the form and its fields. */
@@ -29,9 +22,6 @@ async function submitForm(form: ReturnType<typeof useFormContext>) {
   form.setErrorMap(NO_ERRORS);
   await form.handleSubmit();
 }
-
-/** On a Cancel button: pressing it doesn't leave the field, which would check it first. */
-const keepFocus = (event: MouseEvent) => event.preventDefault();
 
 /** The `<form>`: submitting validates, sends, and moves to the first field at fault. */
 export function Form({
@@ -121,7 +111,7 @@ export function FormDialog({
       footer={
         <>
           {extra}
-          <Button variant="secondary" disabled={submitting} onMouseDown={keepFocus} onClick={close}>
+          <Button variant="secondary" disabled={submitting} onClick={close}>
             Cancel
           </Button>
           <SubmitButton form={id}>{submitLabel}</SubmitButton>
@@ -155,13 +145,7 @@ export function SaveActions({
       <div className="settings-form-actions">
         <SubmitButton size="sm">{label}</SubmitButton>
         {children}
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={submitting}
-          onMouseDown={keepFocus}
-          onClick={onCancel}
-        >
+        <Button variant="ghost" size="sm" disabled={submitting} onClick={onCancel}>
           Cancel
         </Button>
       </div>
@@ -220,7 +204,6 @@ export function PublishBar({
         <Button
           variant="ghost"
           disabled={submitting}
-          onMouseDown={keepFocus}
           onClick={() => (dirty ? setConfirmLeave(true) : router.push(cancelHref))}
         >
           Cancel

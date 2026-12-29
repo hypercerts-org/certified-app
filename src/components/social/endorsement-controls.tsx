@@ -5,7 +5,8 @@
 // someone by handle, DID, or Certified profile link.
 
 import { Button, Card } from "@hypercerts-org/ui-react";
-import { usePathname, useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
+import { usePathname } from "next/navigation";
 import {
   createContext,
   type ReactNode,
@@ -17,14 +18,16 @@ import {
 import { toast } from "sonner";
 import { respondToBadge } from "@/actions/badge";
 import * as endorsementActions from "@/actions/endorsement";
-import { useActionForm } from "@/components/forms/use-action-form";
+import { useFormDialog } from "@/components/forms/use-form-dialog";
 import { ResponsiveSectionAction } from "@/components/layout/phone-header-action";
 import { NewListDialog } from "@/components/lists/list-dialogs";
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { ROW_ACTION } from "@/components/ui/button-roles";
-import { checkAwardNote } from "@/lib/forms/badge-rules";
-import { required, textRule } from "@/lib/forms/form-rules";
-import { workspaceHref } from "@/lib/navigation/routes";
+
+const EndorseSomeoneForm = dynamic(
+  () => import("./endorse-someone-form").then((m) => m.EndorseSomeoneForm),
+  { ssr: false },
+);
 
 /** Optimistic Hide from profile / Show on profile toggle for a received endorsement. */
 export function EndorsementVisibilityButton({
@@ -172,72 +175,13 @@ export function RevokeEndorsementButton({
   );
 }
 
-/**
- * "Endorse someone": dialog to endorse an account by handle, DID, or profile
- * link, with optional note. Once sent, it opens the Given tab, where the new
- * endorsement shows.
- */
+/** "Endorse someone": the form loads when it is opened. */
 function EndorseSomeoneDialog({ repo }: { repo: string }) {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const form = useActionForm({
-    defaultValues: { target: "", note: "" },
-    action: ({ target, note }) =>
-      endorsementActions.endorseFromWorkspace(repo, {
-        target,
-        note,
-      }),
-    onDone: () => {
-      setOpen(false);
-      toast("Endorsement sent");
-      router.push(`${workspaceHref(repo)}/endorsements/given`);
-    },
-    lost: "We couldn't confirm the endorsement. Reload to check.",
-  });
-
+  const { opened, show, dialog } = useFormDialog();
   return (
     <>
-      <ResponsiveSectionAction
-        label="Endorse someone"
-        phoneLabel="Endorse"
-        onClick={() => setOpen(true)}
-      />
-      <form.AppForm>
-        <form.FormDialog
-          open={open}
-          onClose={() => setOpen(false)}
-          title="Endorse someone"
-          description="Endorse an account you trust. It shows on their profile unless they hide it."
-          submitLabel="Endorse"
-        >
-          <form.AppField
-            name="target"
-            validators={{
-              onDynamic: required("Enter a username, profile link, or Permanent ID."),
-            }}
-          >
-            {(field) => (
-              <field.ActorField
-                label="Account"
-                description="Search by name or username, or paste a profile link or Permanent ID."
-                placeholder="@hypercerts.org or https://certified.app/maearth.com"
-                required
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="note" validators={{ onDynamic: textRule(checkAwardNote) }}>
-            {(field) => (
-              <field.TextField
-                label="Note"
-                description="Optional. Why you endorse this account."
-                rows={3}
-                maxLength={500}
-                limit={500}
-              />
-            )}
-          </form.AppField>
-        </form.FormDialog>
-      </form.AppForm>
+      <ResponsiveSectionAction label="Endorse someone" phoneLabel="Endorse" onClick={show} />
+      {opened && <EndorseSomeoneForm repo={repo} {...dialog} />}
     </>
   );
 }

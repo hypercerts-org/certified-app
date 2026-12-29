@@ -261,7 +261,7 @@ describe("EndorsementsHeaderAction (Endorse someone dialog)", () => {
 
     await user.click(screen.getByRole("button", { name: "Endorse someone" }));
 
-    const dialog = screen.getByRole("dialog", { name: "Endorse someone" });
+    const dialog = await screen.findByRole("dialog", { name: "Endorse someone" });
     await user.click(within(dialog).getByRole("button", { name: "Endorse" }));
 
     expect(
@@ -294,7 +294,7 @@ describe("EndorsementsHeaderAction (Endorse someone dialog)", () => {
     const { user } = renderWithQuery(<EndorsementsHeaderAction repo={REPO} />);
 
     await user.click(screen.getByRole("button", { name: "Endorse someone" }));
-    const dialog = screen.getByRole("dialog", { name: "Endorse someone" });
+    const dialog = await screen.findByRole("dialog", { name: "Endorse someone" });
 
     await user.click(within(dialog).getByRole("combobox", { name: "Account" }));
     await user.paste("https://certified.app/alice.example");

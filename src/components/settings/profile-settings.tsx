@@ -6,7 +6,7 @@
 import type { l } from "@atproto/lex";
 import { Avatar, Button, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { type ProfilePatch, saveOrganizationFields, saveProfileFields } from "@/actions/profile";
 import { avatarOf } from "@/components/accounts/actor";
 import { ArrowRight } from "@/components/icons";
@@ -33,6 +33,31 @@ import {
 import { ProfileMediaRow } from "./profile-media-row";
 import { SettingsGroup } from "./settings-frame";
 
+/**
+ * A stored record and how to save it. Several rows edit the same record, so a save waits for the
+ * one before and starts from the version that left: else it would be refused as out of date.
+ */
+function useSavedRecord<Stored>(initial: Stored) {
+  const [stored, setStored] = useState(initial);
+  const latest = useRef(initial);
+  const previous = useRef<Promise<unknown>>(Promise.resolve());
+  const saveNext = <Failure extends { ok: false }>(
+    save: (stored: Stored) => Promise<{ ok: true; data: Stored } | Failure>,
+  ) => {
+    const saving = previous.current.then(async () => {
+      const result = await save(latest.current);
+      if (result.ok) {
+        latest.current = result.data;
+        setStored(result.data);
+      }
+      return result;
+    });
+    previous.current = saving.catch(() => {});
+    return saving;
+  };
+  return [stored, saveNext] as const;
+}
+
 export function ProfileSettings({
   repo,
   handle,
@@ -53,32 +78,35 @@ export function ProfileSettings({
   initialLocationPoint: Point | null;
 }) {
   const queryClient = useQueryClient();
-  const [profile, setProfile] = useState(initialProfile);
-  const [org, setOrg] = useState(initialOrganization);
+  const [profile, saveNextProfile] = useSavedRecord(initialProfile);
+  const [org, saveNextOrganization] = useSavedRecord(initialOrganization);
   const [places, setPlaces] = useState(savedLocations);
   const [showOrgFields, setShowOrgFields] = useState(isGroup || initialOrganization.exists);
   const isOrgShape = isGroup || org.exists || showOrgFields;
 
   const saveProfile = async (patch: ProfilePatch) => {
-    const result = await saveProfileFields({ repo, expectedCid: profile.cid, patch });
+    const result = await saveNextProfile(({ cid }) =>
+      saveProfileFields({ repo, expectedCid: cid, patch }),
+    );
     if (!result.ok) return result;
-    setProfile(result.data);
     void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
     return result;
   };
 
   const saveOrganization: SaveOrganization = async (patch) => {
-    const result = await saveOrganizationFields({ repo, expectedCid: org.cid, patch });
+    let before: (string | null)[] = [];
+    const result = await saveNextOrganization((current) => {
+      before = [current.locationUri, ...current.additionalLocationUris];
+      return saveOrganizationFields({ repo, expectedCid: current.cid, patch });
+    });
     if (!result.ok) return result;
     const { locationUri, additionalLocationUris } = result.data;
     const choice = patch.location ?? patch.addLocation;
     if (choice?.kind === "new") {
       // The place it just published: the one the organization didn't have before.
-      const before = [org.locationUri, ...org.additionalLocationUris];
       const uri = [locationUri, ...additionalLocationUris].find((uri) => !before.includes(uri));
-      if (uri) setPlaces([...places, { uri, name: choice.name, point: choice.point }]);
+      if (uri) setPlaces((places) => [...places, { uri, name: choice.name, point: choice.point }]);
     }
-    setOrg(result.data);
     void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
     return result;
   };

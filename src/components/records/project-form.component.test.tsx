@@ -124,6 +124,33 @@ describe("ProjectForm", () => {
     expect(mocks.push).toHaveBeenCalledWith(`/${REPO}/projects/3lproject1`);
   });
 
+  // The page stays mounted, hidden, after leaving it: the choice to replace the description must go
+  // with the rest of the draft, or the next save would delete the stored one.
+  it("keeps a description from another app when the edit that replaced it was discarded", async () => {
+    mocks.updateProject.mockResolvedValueOnce({ ok: true, href: "/project", indexed: true });
+    const { user } = renderWithQuery(
+      <ProjectForm
+        repo={REPO}
+        places={[]}
+        cancelHref="/work"
+        project={{ ...PROJECT, keptDescription: true, keptDescriptionPreview: "Kelp, at length." }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Edit as plain text" }));
+    expect(screen.getByLabelText("Project description")).toHaveValue("Kelp, at length.");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+
+    expect(screen.getByRole("button", { name: "Edit as plain text" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(mocks.updateProject).toHaveBeenCalledExactlyOnceWith(
+      PROJECT.uri,
+      PROJECT.cid,
+      PROJECT.initial,
+      true,
+    );
+  });
+
   it("publishes a new project with required title and short description", async () => {
     mocks.publishProject.mockResolvedValueOnce({
       ok: true,

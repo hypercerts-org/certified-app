@@ -5,14 +5,18 @@
 
 import { Button, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
+import dynamic from "next/dynamic";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import * as groupActions from "@/actions/group";
-import { useActionForm } from "@/components/forms/use-action-form";
+import { useFormDialog } from "@/components/forms/use-form-dialog";
 import { UserPlus } from "@/components/icons";
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
-import { required } from "@/lib/forms/form-rules";
 import { queryKeys } from "@/lib/query-keys";
+
+const AddMemberForm = dynamic(() => import("./add-member-form").then((m) => m.AddMemberForm), {
+  ssr: false,
+});
 
 /** "Add member": invites an account into a group with member or admin role. */
 export function AddMemberDialog({
@@ -22,64 +26,14 @@ export function AddMemberDialog({
   groupDid: string;
   triggerVariant?: "primary" | "secondary" | "ghost";
 }) {
-  const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const defaultValues: { target: string; role: "member" | "admin" } = {
-    target: "",
-    role: "member",
-  };
-  const form = useActionForm({
-    defaultValues,
-    action: ({ target, role }) => groupActions.addMember(groupDid, { target: target.trim(), role }),
-    onDone: () => {
-      setOpen(false);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
-      toast("Member added");
-    },
-    lost: "We couldn't confirm whether the member was added. Reload to check.",
-  });
-
+  const { opened, show, dialog } = useFormDialog();
   return (
     <>
-      <Button variant={triggerVariant} size="sm" onClick={() => setOpen(true)}>
+      <Button variant={triggerVariant} size="sm" onClick={show}>
         <UserPlus size={16} aria-hidden />
         Add member
       </Button>
-      <form.AppForm>
-        <form.FormDialog
-          open={open}
-          onClose={() => setOpen(false)}
-          title="Add member"
-          description="Members can publish and endorse as this organization. Admins can also edit the profile and manage members."
-          submitLabel="Add member"
-        >
-          <form.AppField
-            name="target"
-            validators={{
-              onDynamic: required("Enter a username, profile link, or Permanent ID."),
-            }}
-          >
-            {(field) => (
-              <field.ActorField
-                label="Account"
-                description="Search by name or username, or paste a profile link or Permanent ID."
-                required
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="role">
-            {(field) => (
-              <field.ChoiceField
-                label="Role"
-                options={[
-                  { value: "member", label: "Member" },
-                  { value: "admin", label: "Admin" },
-                ]}
-              />
-            )}
-          </form.AppField>
-        </form.FormDialog>
-      </form.AppForm>
+      {opened && <AddMemberForm groupDid={groupDid} {...dialog} />}
     </>
   );
 }

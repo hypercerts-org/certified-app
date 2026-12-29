@@ -7,7 +7,7 @@ import { useState } from "react";
 import { MessageSquare } from "@/components/icons";
 import type { FeedbackKind } from "./feedback-form";
 
-const FeedbackForm = dynamic(() => import("./feedback-form"));
+const FeedbackForm = dynamic(() => import("./feedback-form"), { ssr: false });
 
 /** What opens the dialog, and the dialog itself while it is open. */
 export function useFeedbackDialog(defaultKind: FeedbackKind = "feedback") {
