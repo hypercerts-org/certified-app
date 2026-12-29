@@ -38,6 +38,9 @@ Before adding code, read exports, immediate callers, shared utilities.
 
 Tests must encode WHY behavior matters, not just WHAT it does.
 A test that can't fail when business logic changes is wrong.
+Keep a test only if its failure would mean a user or their data is harmed: someone is blocked, loses work, is shown something untrue, or can see or change what they shouldn't.
+Tests of exact wording, internal details or unlikely edge cases can help while building. Delete them before handing work back.
+The tests in `guardrails/` protect the codebase instead, and stay.
 
 ## Rule 8 — Checkpoint after every significant step
 
