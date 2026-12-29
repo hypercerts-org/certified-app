@@ -6,7 +6,6 @@ import { cacheLife, cacheTag } from "next/cache";
 import type { AtUri, Did } from "@/lib/records/identifiers";
 import { getItemUris } from "@/lib/records/lists";
 import { isAtUri, isDid } from "@/lib/records/validate";
-import { createFallbackHandler } from "@/server/telemetry/soft-fail";
 import { tags } from "../cache";
 import {
   type ActivityCard,

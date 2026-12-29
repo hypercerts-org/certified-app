@@ -1,4 +1,3 @@
-import type { DidString } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import {
   RecordResolutionError,

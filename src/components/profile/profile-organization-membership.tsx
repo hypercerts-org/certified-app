@@ -5,7 +5,6 @@
 // so the public profile shell stays cached. Non-members and signed-out visitors
 // receive null with zero private data or group-member lookups.
 
-import type { l } from "@atproto/lex";
 import { Badge, Card, Heading, IdentityLink, Text } from "@hypercerts-org/ui-react";
 import { unstable_rethrow } from "next/navigation";
 import { cache } from "react";

@@ -1,6 +1,5 @@
 // /[actor]/workspace: the workspace's Overview.
 
-import type { l } from "@atproto/lex";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";

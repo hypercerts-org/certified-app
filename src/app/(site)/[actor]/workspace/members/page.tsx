@@ -1,7 +1,6 @@
 // /[actor]/workspace/members: a group workspace's members list and role
 // management.
 
-import type { l } from "@atproto/lex";
 import { Badge, Button, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";

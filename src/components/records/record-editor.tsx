@@ -5,7 +5,6 @@
 // from the repository's own copy, not the index's: an edit must start from
 // the current version.
 
-import type { l } from "@atproto/lex";
 import { Text } from "@hypercerts-org/ui-react";
 import { unstable_rethrow } from "next/navigation";
 import type { ReactNode } from "react";

@@ -1,7 +1,6 @@
 // /[actor]/workspace/groups: the organizations you belong to, with their
 // members.
 
-import type { l } from "@atproto/lex";
 import { Button } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { redirect, unstable_rethrow } from "next/navigation";

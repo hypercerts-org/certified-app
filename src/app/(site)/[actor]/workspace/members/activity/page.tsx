@@ -1,7 +1,6 @@
 // /[actor]/workspace/members/activity: a group workspace's CGS audit log,
 // linked from Members.
 
-import type { l } from "@atproto/lex";
 import { Banner, Skeleton, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
