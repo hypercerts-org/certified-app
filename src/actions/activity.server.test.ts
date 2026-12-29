@@ -78,7 +78,6 @@ const PROJ_URI = `at://${ORG}/org.hypercerts.collection/proj1` as const;
 const OWN_LOC = `at://${ORG}/app.certified.location/loc1` as const;
 const FOREIGN_LOC = "at://did:plc:foreign1111111111111111/app.certified.location/loc2";
 const FAKE_SESSION = { did: USER, fetchHandler: vi.fn() } as unknown as OAuthSession;
-const KEPT_NONE = { description: false, workScope: false };
 
 const baseDraft = (overrides: Partial<ActivityDraft> = {}): ActivityDraft => ({
   title: "Tree planting",
@@ -118,8 +117,8 @@ function linkedContributors(count: number) {
   }));
 }
 
-const update = (draft: ActivityDraft, kept = KEPT_NONE) =>
-  updateActivity(ACT_URI, "bafy1", draft, kept);
+const update = (draft: ActivityDraft) =>
+  updateActivity({ uri: ACT_URI, expectedCid: "bafy1", draft });
 /** The change the SDK was asked to make. */
 const patch = () => mocks.sdkUpdateActivity.mock.calls[0]?.[1] as Record<string, unknown>;
 
@@ -140,26 +139,24 @@ beforeEach(() => {
 
 describe("updateActivity input", () => {
   it.each([
-    ["a date that isn't a day", ACT_URI, "bafy1", baseDraft({ startDate: "1 March" }), KEPT_NONE],
+    ["a date that isn't a day", ACT_URI, "bafy1", baseDraft({ startDate: "1 March" })],
     [
       "a contributor without a share",
       ACT_URI,
       "bafy1",
       baseDraft({ contributors: [{ identity: "x", role: "y" } as never] }),
-      KEPT_NONE,
     ],
+    ["a missing location", ACT_URI, "bafy1", { ...baseDraft(), location: undefined } as never],
+    ["an empty CID", ACT_URI, "", baseDraft()],
     [
-      "a missing location",
+      "a kept work area that says what it holds",
       ACT_URI,
       "bafy1",
-      { ...baseDraft(), location: undefined } as never,
-      KEPT_NONE,
+      baseDraft({ workScope: { kept: "planting" } as never }),
     ],
-    ["an empty CID", ACT_URI, "", baseDraft(), KEPT_NONE],
-    ["missing kept flags", ACT_URI, "bafy1", baseDraft(), {} as never],
-    ["another collection's URI", PROJ_URI, "bafy1", baseDraft(), KEPT_NONE],
-  ])("refuses %s before reading the session", async (_, uri, cid, draft, kept) => {
-    expect(await updateActivity(uri, cid, draft, kept)).toEqual({
+    ["another collection's URI", PROJ_URI, "bafy1", baseDraft()],
+  ])("refuses %s before reading the session", async (_, uri, expectedCid, draft) => {
+    expect(await updateActivity({ uri, expectedCid, draft })).toEqual({
       ok: false,
       reason: "invalid",
       message: "The changes couldn't be saved as entered.",
@@ -207,10 +204,10 @@ describe("updateActivity field preservation and reference caps", () => {
       expect(edit.initial.image).toEqual({
         kept: enabled ? expect.stringMatching(/^\/api\/image\?/) : null,
       });
-      expect((await update({ ...edit.initial, title: "New" }, edit.kept)).ok).toBe(true);
+      expect((await update({ ...edit.initial, title: "New" })).ok).toBe(true);
       expect(patch().image).toBeUndefined();
       mocks.sdkUpdateActivity.mockClear();
-      expect((await update({ ...edit.initial, image: null }, edit.kept)).ok).toBe(true);
+      expect((await update({ ...edit.initial, image: null })).ok).toBe(true);
       expect(patch().image).toBeNull();
     },
   );
@@ -219,12 +216,11 @@ describe("updateActivity field preservation and reference caps", () => {
   // a change made somewhere else since.
   it("writes the form's values over the version the form read, and clears emptied fields", async () => {
     const image = new Blob(["picture"], { type: "image/png" });
-    await updateActivity(
-      ACT_URI,
-      "bafyread",
-      baseDraft({ title: " Tree planting ", workScope: " ", image }),
-      KEPT_NONE,
-    );
+    await updateActivity({
+      uri: ACT_URI,
+      expectedCid: "bafyread",
+      draft: baseDraft({ title: " Tree planting ", workScope: " ", image }),
+    });
     expect(mocks.sdkUpdateActivity).toHaveBeenCalledExactlyOnceWith(
       expect.anything(),
       {
@@ -237,16 +233,19 @@ describe("updateActivity field preservation and reference caps", () => {
         endDate: "2026-03-10T00:00:00Z",
         image,
       },
-      { repo: ORG, swapCommit: "bafycommit" },
+      { repo: ORG },
     );
   });
 
   it("skips kept fields and expires the activity's and its projects' pages", async () => {
     mocks.getProjectsWith.mockResolvedValueOnce([{ uri: PROJ_URI }]);
-    const res = await update(baseDraft({ image: { kept: "https://cdn.bsky.app/existing.jpg" } }), {
-      description: true,
-      workScope: true,
-    });
+    const res = await update(
+      baseDraft({
+        description: { kept: null },
+        workScope: { kept: null },
+        image: { kept: "https://cdn.bsky.app/existing.jpg" },
+      }),
+    );
 
     expect(res).toEqual({ ok: true, href: `/${ORG}/activity/act1`, indexed: true });
     expect(patch()).toMatchObject({
@@ -271,9 +270,7 @@ describe("updateActivity field preservation and reference caps", () => {
         ],
       }),
     );
-    const res = await update(
-      baseDraft({ location: { kind: "saved", uri: OWN_LOC, name: "Kept", point: null } }),
-    );
+    const res = await update(baseDraft({ location: { kept: { uri: OWN_LOC, name: "Kept" } } }));
     expect(res.ok).toBe(true);
     expect(patch().locations).toBeUndefined();
   });
@@ -318,6 +315,11 @@ describe("updateActivity field preservation and reference caps", () => {
     // The new row and place, then every linked one that was stored.
     expect(patch().contributors).toHaveLength(21);
     expect(patch().locations).toHaveLength(51);
+    // The place is a record of its own, so the edit needs the repository's latest commit.
+    expect(mocks.sdkUpdateActivity.mock.calls[0][2]).toEqual({
+      repo: ORG,
+      swapCommit: "bafycommit",
+    });
     expect(mocks.updateTag.mock.calls.flat()).toContain(`locations:${ORG}`);
   });
 
@@ -378,7 +380,7 @@ describe("updateActivity failures", () => {
 
 describe("deleteActivity", () => {
   it("refuses another collection's URI before reading the session", async () => {
-    expect(await deleteActivity(PROJ_URI)).toEqual({
+    expect(await deleteActivity({ uri: PROJ_URI })).toEqual({
       ok: false,
       reason: "invalid",
       message: "This activity couldn't be deleted.",
@@ -388,7 +390,7 @@ describe("deleteActivity", () => {
 
   it("deletes an activity and expires its own, feed, explore, and containing-project tags", async () => {
     mocks.getProjectsWith.mockResolvedValueOnce([{ uri: PROJ_URI }]);
-    const res = await deleteActivity(ACT_URI);
+    const res = await deleteActivity({ uri: ACT_URI });
 
     expect(res).toEqual({
       ok: true,
@@ -412,7 +414,7 @@ describe("deleteActivity", () => {
 
   it("reports a lost connection as unconfirmed, without retrying", async () => {
     mocks.sdkDeleteActivity.mockRejectedValueOnce(new WriteOutcomeUnknownError("timeout", []));
-    expect(await deleteActivity(ACT_URI)).toMatchObject({
+    expect(await deleteActivity({ uri: ACT_URI })).toMatchObject({
       ok: false,
       message: expect.stringMatching(/couldn't confirm/i),
     });

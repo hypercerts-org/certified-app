@@ -324,7 +324,6 @@ describe("profile, organization, and attachment edit readers", () => {
       title: "Field report",
       shortDescription: "Summary",
       description: { $type: "pub.leaflet.pages.linearDocument", blocks: [] },
-      descriptionReadOnly: false,
       links: ["https://example.org/report"],
       subjectUri: `at://${USER}/org.hypercerts.collection/proj1`,
     });
@@ -334,8 +333,7 @@ describe("profile, organization, and attachment edit readers", () => {
     const external = await readUpdateDraft(repo, "upd2");
     expect(external).toMatchObject({
       cid: "bafyupd2",
-      description: "",
-      descriptionReadOnly: true,
+      description: { kept: null },
     });
   });
 });

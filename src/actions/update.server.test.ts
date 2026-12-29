@@ -72,14 +72,13 @@ const draft = (overrides: Partial<UpdateDraft> = {}): UpdateDraft => ({
 });
 const publish = (overrides?: Partial<UpdateDraft>) =>
   publishUpdate({ repo: USER, subjectUri: SUBJECT, draft: draft(overrides) });
-const save = (overrides?: Partial<UpdateDraft>, keptDescription = false) =>
+const save = (overrides?: Partial<UpdateDraft>) =>
   saveUpdate({
     repo: USER,
     rkey: "3k2u",
     expectedCid: "bafyread",
     subjectUri: SUBJECT,
     draft: draft(overrides),
-    keptDescription,
   });
 const remove = () => deleteUpdate({ repo: USER, rkey: "3k2u", subjectUri: SUBJECT });
 
@@ -203,7 +202,7 @@ describe("saveUpdate", () => {
   });
 
   it("leaves a description the form can't show as stored", async () => {
-    await save({}, true);
+    await save({ description: { kept: null } });
     const patch = mocks.updateAttachment.mock.calls[0]?.[1] as Record<string, unknown>;
     expect(patch.description).toBeUndefined();
   });

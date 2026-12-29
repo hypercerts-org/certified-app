@@ -14,8 +14,9 @@ import {
 } from "@hypercerts-org/sdk/activity";
 import { updateTag } from "next/cache";
 import { isHandleLike } from "@/lib/forms/activity-rules";
-import { type ImageChoice, isKept } from "@/lib/forms/image-choice";
-import { type LocationChoice, toLocationInput } from "@/lib/forms/location-choice";
+import type { ImageChoice } from "@/lib/forms/image-choice";
+import { isKept, type Kept } from "@/lib/forms/kept";
+import { isNewLocation, type LocationDraft, toLocationInput } from "@/lib/forms/location-choice";
 import { getActivityHref, getWorkspaceHref } from "@/lib/navigation/routes";
 import { getDidFromUri, getRkeyFromUri } from "@/lib/records/at-uri";
 import type { AtUri, Did } from "@/lib/records/identifiers";
@@ -32,7 +33,7 @@ import {
   createRecordUriSchema,
   day,
   image as imageInput,
-  location,
+  locationDraft,
   parseInput,
   text,
 } from "@/server/hypercerts/write/action-input";
@@ -63,19 +64,21 @@ const MAX_PRESERVED_OWN_CONTRIBUTOR_REFS = 200;
 
 export type ContributorDraft = { identity: string; role: string; share: string };
 
-/** The form's values. Dates are YYYY-MM-DD; empty strings are left out of the record. */
+/**
+ * The form's values: a field marked as kept stays as stored. Dates are
+ * YYYY-MM-DD; empty strings are left out of the record.
+ */
 export type ActivityDraft = {
   title: string;
   shortDescription: string;
-  description: string;
+  description: string | Kept<null>;
   startDate: string;
   endDate: string;
-  workScope: string;
+  workScope: string | Kept<null>;
   contributors: ContributorDraft[];
-  /** A new picture, the current one kept (editing), or none. */
   image: ImageChoice;
-  /** Where the work happened: one of the account's places, or a new one; or none. */
-  location: LocationChoice | null;
+  /** Where the work happened. */
+  location: LocationDraft;
 };
 
 /** `fields`: messages for the fields at fault, by the form's field names. */
@@ -90,24 +93,25 @@ const activitySchema = org.hypercerts.claim.activity;
 const LOCATION = app.certified.location.$type;
 const { edit: EDIT_MESSAGES, delete: DELETE_MESSAGES } = getRecordMessages("activity");
 
+const keptText = l.union([text, l.object({ kept: l.null() })]);
+
 // The form tells people what to fix. This only refuses what the form wouldn't
 // send; the SDK checks the record itself.
 const DRAFT = l.object({
   title: text,
   shortDescription: text,
-  description: text,
+  description: keptText,
   startDate: day,
   endDate: day,
-  workScope: text,
+  workScope: keptText,
   contributors: l.array(l.object({ identity: text, role: text, share: text }), { maxLength: 100 }),
   image: imageInput,
-  location,
+  location: locationDraft,
 });
 const UPDATE_INPUT = l.object({
   uri: createRecordUriSchema(activitySchema.$type),
   expectedCid: cid,
   draft: DRAFT,
-  kept: l.object({ description: l.boolean(), workScope: l.boolean() }),
 });
 const DELETE_INPUT = l.object({ uri: createRecordUriSchema(activitySchema.$type) });
 
@@ -163,7 +167,8 @@ function getChangedContributors(
  * The activity's locations with `chosen` in place of the first, which is the
  * one the form shows: undefined when it is the same, null when none are left.
  */
-function getChangedLocations(repo: Did, stored: LexMap, chosen: LocationChoice | null) {
+function getChangedLocations(repo: Did, stored: LexMap, chosen: LocationDraft) {
+  if (isKept(chosen)) return undefined;
   const [first, ...others] = getStoredLocationUris(stored);
   const chosenUri = chosen?.kind === "saved" ? chosen.uri : undefined;
   if (chosen?.kind !== "new" && chosenUri === first) return undefined;
@@ -187,24 +192,21 @@ function getStoredLocationUris({ locations }: LexMap): string[] {
 }
 
 /**
- * Updates the activity at `uri` (`org.hypercerts.claim.activity`)
- * with compare-and-swap on `expectedCid`, preserving fields the form
- * doesn't edit (rights, langs, linked contributors, extra locations). Never
- * retried automatically.
+ * Saves `draft` over the activity at `uri`, if it is still the version the form
+ * read (`expectedCid`). Fields the form doesn't edit stay (rights, langs,
+ * linked contributors, extra locations). Never retried automatically.
  */
-export async function updateActivity(
-  uri: AtUri,
-  expectedCid: string,
-  draft: ActivityDraft,
-  kept: { description: boolean; workScope: boolean },
-): Promise<SaveActivityResult> {
-  const checked = parseInput(UPDATE_INPUT, { uri, expectedCid, draft, kept });
-  if (!checked) {
-    return buildFailure("invalid", EDIT_MESSAGES);
-  }
-  const repo = getDidFromUri(checked.uri);
-
-  const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
+export async function updateActivity(input: {
+  uri: AtUri;
+  expectedCid: string;
+  draft: ActivityDraft;
+}): Promise<SaveActivityResult> {
+  const checked = parseInput(UPDATE_INPUT, input);
+  if (!checked) return buildFailure("invalid", EDIT_MESSAGES);
+  const { uri, expectedCid, draft } = checked;
+  const repo = getDidFromUri(uri);
+  const createsLocation = isNewLocation(draft.location);
+  const savedLocationUri = draft.location && "uri" in draft.location ? draft.location.uri : null;
   try {
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return buildFailure(access.reason, EDIT_MESSAGES);
@@ -239,13 +241,13 @@ export async function updateActivity(
     }
 
     const context = await getSdkContext(session);
-    const editOptions = await getEditOptions(session, repo);
+    const editOptions = await getEditOptions(session, repo, { createsRecord: createsLocation });
     const changes: UpdateActivityInput = {
       activity: { uri, cid: expectedCid },
       title: draft.title.trim(),
       shortDescription: draft.shortDescription.trim(),
-      description: kept.description ? undefined : draft.description.trim() || null,
-      workScope: kept.workScope ? undefined : draft.workScope.trim() || null,
+      description: isKept(draft.description) ? undefined : draft.description.trim() || null,
+      workScope: isKept(draft.workScope) ? undefined : draft.workScope.trim() || null,
       startDate: toStoredDate(current.value.startDate, draft.startDate),
       endDate: toStoredDate(current.value.endDate, draft.endDate),
       image: isKept(draft.image) ? undefined : draft.image,
@@ -267,7 +269,7 @@ export async function updateActivity(
     updateTag(tags.activities(repo));
     updateTag(tags.feed(repo));
     updateTag(tags.explore());
-    if (draft.location?.kind === "new") updateTag(tags.locations(repo));
+    if (createsLocation) updateTag(tags.locations(repo));
     for (const project of containingProjects) updateTag(tags.project(project.uri));
     await trackServerEvent("Edit activity", {
       props: { scope: access.asOrganization ? "organization" : "personal" },
@@ -286,12 +288,11 @@ export async function updateActivity(
 }
 
 /** Deletes the activity at `uri` (`org.hypercerts.claim.activity`). */
-export async function deleteActivity(uri: AtUri): Promise<DeleteActivityResult> {
-  const checked = parseInput(DELETE_INPUT, { uri });
-  if (!checked) {
-    return buildFailure("invalid", DELETE_MESSAGES);
-  }
-  const repo = getDidFromUri(checked.uri);
+export async function deleteActivity(input: { uri: AtUri }): Promise<DeleteActivityResult> {
+  const checked = parseInput(DELETE_INPUT, input);
+  if (!checked) return buildFailure("invalid", DELETE_MESSAGES);
+  const { uri } = checked;
+  const repo = getDidFromUri(uri);
 
   try {
     const access = await authorizeWrite(repo, "editor");

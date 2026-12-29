@@ -8,7 +8,7 @@ import { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { type UpdateProfileInput, updateProfile } from "@hypercerts-org/sdk/actor";
 import { type UpdateOrganizationInput, updateOrganization } from "@hypercerts-org/sdk/organization";
-import { toLocationInput } from "@/lib/forms/location-choice";
+import { isNewLocation, toLocationInput } from "@/lib/forms/location-choice";
 import type { Did } from "@/lib/records/identifiers";
 import { normalizeUrl } from "@/lib/safe-url";
 import { tags } from "@/server/hypercerts/cache";
@@ -153,8 +153,9 @@ const toListOrNull = <T>(list: readonly T[] | undefined) => (list?.length === 0 
 export async function saveProfileFields(
   input: ProfileSave,
 ): Promise<ProfileActionResult<ProfileDetails>> {
-  if (!parseInput(PROFILE_SAVE, input)) return buildInvalidFailure(FAILURE_MESSAGES.invalid);
-  const { repo, expectedCid, patch } = input;
+  const checked = parseInput(PROFILE_SAVE, input);
+  if (!checked) return buildInvalidFailure(FAILURE_MESSAGES.invalid);
+  const { repo, expectedCid, patch } = checked;
 
   try {
     const access = await requireEditableRepo(repo);
@@ -221,10 +222,12 @@ async function getChangedAdditionalLocations(
 export async function saveOrganizationFields(
   input: OrganizationSave,
 ): Promise<ProfileActionResult<OrganizationDetails>> {
-  if (!parseInput(ORGANIZATION_SAVE, input)) return buildInvalidFailure(FAILURE_MESSAGES.invalid);
-  const { repo, expectedCid, patch } = input;
+  const checked = parseInput(ORGANIZATION_SAVE, input);
+  if (!checked) return buildInvalidFailure(FAILURE_MESSAGES.invalid);
+  const { repo, expectedCid, patch } = checked;
   const { addLocation, removeLocationUri, ...fields } = patch;
   const picked = [patch.location, addLocation];
+  const createsLocation = picked.some(isNewLocation);
 
   try {
     const access = await requireEditableRepo(repo);
@@ -238,7 +241,7 @@ export async function saveOrganizationFields(
     if (typeof additionalLocations === "string") return buildInvalidFailure(additionalLocations);
 
     const context = await getSdkContext(session);
-    const editOptions = await getEditOptions(session, repo);
+    const editOptions = await getEditOptions(session, repo, { createsRecord: createsLocation });
     const changes: UpdateOrganizationInput = {
       ...(expectedCid && { organization: { cid: expectedCid } }),
       ...fields,
@@ -256,7 +259,7 @@ export async function saveOrganizationFields(
       async () => (await getIndexedOrganizationCid(repo)) === updated.cid,
       [
         ...getProfileTags(repo),
-        ...(picked.some((choice) => choice?.kind === "new") ? [tags.locations(repo)] : []),
+        ...(createsLocation ? [tags.locations(repo)] : []),
         // Kept for hours otherwise, still showing an organization that is now unlisted.
         ...(patch.visibility !== undefined ? [tags.featured(), tags.networkGraph()] : []),
       ],

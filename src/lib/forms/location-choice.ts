@@ -5,6 +5,7 @@
 // Location Protocol's "coordinate-decimal" format ("lat, lng" in WGS 84,
 // EPSG:4326), which pages read back (server/hypercerts/views/places.ts).
 
+import { isKept, type Kept } from "@/lib/forms/kept";
 import type { AtUri, Did } from "@/lib/records/identifiers";
 import { isAtUri } from "@/lib/records/validate";
 
@@ -13,6 +14,9 @@ export type Point = { lat: number; lng: number };
 export type LocationChoice =
   | { kind: "saved"; uri: AtUri; name: string; point: Point | null }
   | { kind: "new"; name: string; point: Point };
+
+/** An edit form's location: the stored one kept as it is (any account's), another one, or none. */
+export type LocationDraft = LocationChoice | Kept<{ uri: string; name: string }> | null;
 
 /** The lexicon's limit on a location's name. */
 export const LOCATION_NAME_MAX = 100;
@@ -24,11 +28,12 @@ const isPointInRange = (point: Point) =>
   Math.abs(point.lng) <= 180;
 
 /**
- * What is wrong with `choice` for a record of account `repo`, or undefined:
- * a published place must be the account's own; a new one needs a name and a
- * point on the globe.
+ * What is wrong with `choice` for a record of account `repo`, or undefined (a
+ * kept one is fine): a published place must be the account's own; a new one
+ * needs a name and a point on the globe.
  */
 export function getLocationProblem(choice: unknown, repo: Did): string | undefined {
+  if (isKept(choice)) return undefined;
   const location = choice as LocationChoice | null;
   if (location === null) return undefined;
   if (location?.kind === "saved") {
@@ -48,6 +53,10 @@ export function getLocationProblem(choice: unknown, repo: Did): string | undefin
   }
   return "Choose a location again.";
 }
+
+/** Whether saving `location` publishes a new place, a record of its own. */
+export const isNewLocation = (location: LocationDraft | undefined) =>
+  !!location && !isKept(location) && location.kind === "new";
 
 /** How a record refers to `choice`: a published place by its URI, a new one by its data. */
 export function toLocationInput(choice: LocationChoice) {

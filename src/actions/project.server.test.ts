@@ -5,6 +5,7 @@ import {
   WriteRejectedError,
 } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AtUri } from "@/lib/records/identifiers";
 import { readProjectDraft } from "@/server/hypercerts/write/record-drafts";
 
 const mocks = vi.hoisted(() => ({
@@ -76,6 +77,9 @@ const baseDraft = (overrides: Partial<ProjectDraft> = {}): ProjectDraft => ({
   ...overrides,
 });
 
+const update = (draft: ProjectDraft, target: { uri?: AtUri; expectedCid?: string } = {}) =>
+  updateProject({ uri: PROJ_URI, expectedCid: "bafy1", draft, ...target });
+
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.countInWindow.mockResolvedValue(1);
@@ -99,13 +103,13 @@ describe("publishProject", () => {
       baseDraft({ avatar: "x" as never }),
       baseDraft({ description: { blocks: Array(201).fill({ block: { $type: "x" } }) } }),
     ]) {
-      expect(await publishProject(USER, draft)).toEqual({
+      expect(await publishProject({ repo: USER, draft })).toEqual({
         ok: false,
         reason: "invalid",
         message: "The project couldn't be published as entered.",
       });
     }
-    expect(await updateProject(PROJ_URI, "", baseDraft(), false)).toEqual({
+    expect(await update(baseDraft(), { expectedCid: "" })).toEqual({
       ok: false,
       reason: "invalid",
       message: "The changes couldn't be saved as entered.",
@@ -116,19 +120,21 @@ describe("publishProject", () => {
       "at://alice.example.com/org.hypercerts.collection/proj1",
       `at://${ORG}/org.hypercerts.collection/..`,
     ] as const) {
-      expect(await deleteProject(uri)).toEqual({
+      expect(await deleteProject({ uri })).toEqual({
         ok: false,
         reason: "invalid",
         message: "This project couldn't be deleted.",
       });
-      expect(await updateProject(uri, "bafy1", baseDraft(), false)).toMatchObject({ ok: false });
+      expect(await update(baseDraft(), { uri })).toMatchObject({ ok: false });
     }
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
   });
 
   it("leaves the record's own rules to the SDK, and says when it refuses", async () => {
     mocks.createProject.mockRejectedValueOnce(new TypeError("createProject: invalid input"));
-    expect(await publishProject(USER, baseDraft({ shortDescription: " " }))).toEqual({
+    expect(
+      await publishProject({ repo: USER, draft: baseDraft({ shortDescription: " " }) }),
+    ).toEqual({
       ok: false,
       reason: "invalid",
       message: "The project couldn't be published as entered.",
@@ -138,12 +144,12 @@ describe("publishProject", () => {
   });
 
   it("publishes via SDK for an organization and expires project, activity, actor, and explore tags", async () => {
-    const res = await publishProject(
-      ORG,
-      baseDraft({
+    const res = await publishProject({
+      repo: ORG,
+      draft: baseDraft({
         location: { kind: "new", name: "Mt Elgon", point: { lat: 1.1, lng: 34.5 } },
       }),
-    );
+    });
 
     expect(res).toEqual({
       ok: true,
@@ -174,7 +180,7 @@ describe("publishProject", () => {
 
   it("surfaces WriteOutcomeUnknownError as an unconfirmed outcome", async () => {
     mocks.createProject.mockRejectedValueOnce(new WriteOutcomeUnknownError("createProject", []));
-    expect(await publishProject(USER, baseDraft())).toMatchObject({
+    expect(await publishProject({ repo: USER, draft: baseDraft() })).toMatchObject({
       ok: false,
       message: expect.stringMatching(/couldn't confirm/i),
     });
@@ -202,12 +208,7 @@ describe("updateProject and deleteProject", () => {
       const preview = { kept: enabled ? expect.stringMatching(/^\/api\/image\?/) : null };
       expect(edit.initial.avatar).toEqual(preview);
       expect(edit.initial.banner).toEqual(preview);
-      const result = await updateProject(
-        edit.uri,
-        edit.cid,
-        { ...edit.initial, title: "New" },
-        edit.keptDescription,
-      );
+      const result = await update({ ...edit.initial, title: "New" });
       expect(result.ok).toBe(true);
       const patch = mocks.sdkUpdateProject.mock.calls[0][1];
       expect(patch.avatar).toBeUndefined();
@@ -216,14 +217,12 @@ describe("updateProject and deleteProject", () => {
   );
 
   it("updates a project via SDK with CAS and expires project tags", async () => {
-    const res = await updateProject(
-      PROJ_URI,
-      "bafy1",
+    const res = await update(
       baseDraft({
         shortDescription: "",
+        description: { kept: "Rich text, as words." },
         banner: { kept: "https://cdn.bsky.app/banner.jpg" },
       }),
-      true,
     );
 
     expect(res).toEqual({ ok: true, href: `/${ORG}/project/proj1`, indexed: true });
@@ -234,7 +233,7 @@ describe("updateProject and deleteProject", () => {
         title: "Watershed restoration",
         shortDescription: null,
       }),
-      { repo: ORG, swapCommit: "bafycommit" },
+      { repo: ORG },
     );
     const patchArg = mocks.sdkUpdateProject.mock.calls[0]?.[1] as Record<string, unknown>;
     // Kept as stored, while the avatar taken away is cleared.
@@ -251,6 +250,27 @@ describe("updateProject and deleteProject", () => {
     ]);
   });
 
+  // Sending a kept place would make the SDK look it up again, and refuse any edit once that place
+  // is gone; and it may be another account's, which couldn't be chosen here.
+  it("leaves out a kept place, whoever published it", async () => {
+    const kept = { uri: "at://did:plc:other/app.certified.location/gone", name: "Gone" };
+    const res = await update(baseDraft({ location: { kept } }));
+    expect(res.ok).toBe(true);
+    expect(mocks.sdkUpdateProject.mock.calls[0][1].location).toBeUndefined();
+    expect(mocks.fetchLatestCommit).not.toHaveBeenCalled();
+  });
+
+  // Only then: another member's write would otherwise refuse an edit it has nothing to do with.
+  it("requires the organization's latest commit when the edit adds a new place", async () => {
+    const location = { kind: "new" as const, name: "Mt Elgon", point: { lat: 1.1, lng: 34.5 } };
+    await update(baseDraft({ location }));
+    expect(mocks.sdkUpdateProject.mock.calls[0][2]).toEqual({
+      repo: ORG,
+      swapCommit: "bafycommit",
+    });
+    expect(mocks.updateTag.mock.calls.flat()).toContain(`locations:${ORG}`);
+  });
+
   it("asks for another place when the saved one picked is gone", async () => {
     const gone = `at://${ORG}/app.certified.location/gone` as const;
     mocks.sdkUpdateProject.mockRejectedValueOnce(
@@ -258,7 +278,7 @@ describe("updateProject and deleteProject", () => {
     );
     const location = { kind: "saved" as const, uri: gone, name: "Gone", point: null };
 
-    expect(await updateProject(PROJ_URI, "bafy1", baseDraft({ location }), false)).toMatchObject({
+    expect(await update(baseDraft({ location }))).toMatchObject({
       ok: false,
       fields: { location: "That saved location could not be found. Pick another location." },
     });
@@ -268,19 +288,19 @@ describe("updateProject and deleteProject", () => {
     mocks.sdkUpdateProject.mockRejectedValueOnce(
       new RecordResolutionError("not found", { target: PROJ_URI, reason: "not_found" }),
     );
-    const missing = await updateProject(PROJ_URI, "bafy1", baseDraft(), false);
+    const missing = await update(baseDraft());
     expect(missing).toEqual({ ok: false, message: "This project no longer exists." });
 
     mocks.sdkUpdateProject.mockRejectedValueOnce(
       new WriteRejectedError("stale", [], { status: 400, code: "InvalidSwap" }),
     );
-    const conflict = await updateProject(PROJ_URI, "bafy1", baseDraft(), false);
+    const conflict = await update(baseDraft());
     expect(conflict.ok).toBe(false);
     if (!conflict.ok) expect(conflict.message).toContain("changed somewhere else");
   });
 
   it("deletes a project via SDK and expires project, feed, and explore tags", async () => {
-    const res = await deleteProject(PROJ_URI);
+    const res = await deleteProject({ uri: PROJ_URI });
     expect(res).toEqual({ ok: true, href: `/${ORG}/workspace/projects`, indexed: true });
     expect(mocks.sdkDeleteProject).toHaveBeenCalledWith(
       expect.anything(),

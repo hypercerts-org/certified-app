@@ -15,6 +15,7 @@ import { ImageCropDialog } from "@/components/ui/image-crop-dialog";
 import { useObjectUrl } from "@/hooks/use-object-url";
 import { getDescriptionProblem } from "@/lib/forms/description-draft";
 import { createOptionalUrlRule, createRequiredRule, createTextRule } from "@/lib/forms/form-rules";
+import { createKeptRule, isKept } from "@/lib/forms/kept";
 import {
   checkUpdateField,
   MAX_NEW_PHOTO_BYTES,
@@ -50,7 +51,6 @@ type UpdateFormProps =
 export function UpdateForm(props: UpdateFormProps) {
   const { mode, repo, subjectUri, cancelHref } = props;
   const initial = mode === "edit" ? props.initial : null;
-  const descriptionKept = initial?.descriptionReadOnly ?? false;
   const form = useRecordForm<UpdateDraft>({
     defaultValues: {
       title: initial?.title ?? "",
@@ -69,7 +69,6 @@ export function UpdateForm(props: UpdateFormProps) {
               expectedCid: props.initial.cid,
               subjectUri,
               draft,
-              keptDescription: descriptionKept,
             })
           : await publishUpdate({ repo, subjectUri, draft });
       if (!result.ok) return result;
@@ -124,17 +123,19 @@ export function UpdateForm(props: UpdateFormProps) {
               )}
             </form.AppField>
 
-            {descriptionKept ? (
-              <KeptField label="Description">
-                This update links to an external document that will be preserved as-is when you
-                save.
-              </KeptField>
-            ) : (
-              <form.AppField
-                name="description"
-                validators={{ onDynamic: ({ value }) => getDescriptionProblem(value) }}
-              >
-                {(field) => (
+            <form.AppField
+              name="description"
+              validators={{
+                onDynamic: createKeptRule(({ value }) => getDescriptionProblem(value)),
+              }}
+            >
+              {(field) =>
+                isKept(field.state.value) ? (
+                  <KeptField label="Description">
+                    This update links to an external document that will be preserved as-is when you
+                    save.
+                  </KeptField>
+                ) : (
                   <DescriptionField
                     repo={repo}
                     value={field.state.value}
@@ -144,9 +145,9 @@ export function UpdateForm(props: UpdateFormProps) {
                     placeholder="Share progress, milestones, or field notes..."
                     ariaLabel="Update description"
                   />
-                )}
-              </form.AppField>
-            )}
+                )
+              }
+            </form.AppField>
 
             <form.AppField name="links" mode="array">
               {(list) => (

@@ -5,8 +5,8 @@
 // Some stored values are in a shape the forms can't show (a description
 // written as a Leaflet document, a work scope as a CEL expression, a
 // contributor linked as a record of its own): the forms say these are kept as
-// they are (`Kept`). Everything this app knows about the records' raw shape
-// for editing is here.
+// they are (`Kept`, or `KeptCounts` for part of a list). Everything this app
+// knows about the records' raw shape for editing is here.
 import "server-only";
 
 import { type LexMap, type l, lexToJson } from "@atproto/lex";
@@ -17,7 +17,8 @@ import type { ContributorInput } from "@hypercerts-org/sdk/activity";
 import { unstable_rethrow } from "next/navigation";
 import type { ActivityDraft } from "@/actions/activity";
 import type { ProjectDraft } from "@/actions/project";
-import type { LocationChoice } from "@/lib/forms/location-choice";
+import type { Kept } from "@/lib/forms/kept";
+import type { LocationDraft } from "@/lib/forms/location-choice";
 import { parseLinearDocument } from "@/lib/leaflet/guards";
 import type { LinearDocument } from "@/lib/leaflet/types";
 import type { AtUri, Did } from "@/lib/records/identifiers";
@@ -35,12 +36,8 @@ const HANDLE_BUDGET_MS = 2_500;
 const ACTIVITY = activity.main.$type;
 const COLLECTION = collection.main.$type;
 
-/** What the forms can't show of a record, kept as stored on save. */
-export type Kept = {
-  /** The description is in another format (such as a Leaflet document). */
-  description: boolean;
-  /** The work scope is an expression (CEL), not text. */
-  workScope: boolean;
+/** How many entries of an activity's lists its form doesn't show; a save keeps them. */
+export type KeptCounts = {
   /** Contributors linked as records of their own. */
   contributors: number;
   /** Locations after the first (the form edits one). */
@@ -194,14 +191,10 @@ const toDay = (value: unknown) =>
 
 /** The activity's fields as the form holds them, and what it keeps as stored. */
 function toActivityFields(value: LexMap) {
-  const description = toDescriptionText(value.description);
-  const workScope = toWorkScopeText(value.workScope);
   const entries = Array.isArray(value.contributors) ? value.contributors : [];
   const rows = entries.map(toInlineContributor);
   const locations = Array.isArray(value.locations) ? value.locations.filter(isRef) : [];
-  const kept: Kept = {
-    description: description === null,
-    workScope: workScope === null,
+  const kept: KeptCounts = {
     contributors: rows.filter((row) => row === null).length,
     locations: Math.max(0, locations.length - 1),
   };
@@ -209,10 +202,10 @@ function toActivityFields(value: LexMap) {
     fields: {
       title: typeof value.title === "string" ? value.title : "",
       shortDescription: typeof value.shortDescription === "string" ? value.shortDescription : "",
-      description: description ?? "",
+      description: toDescriptionText(value.description) ?? { kept: null },
       startDate: toDay(value.startDate),
       endDate: toDay(value.endDate),
-      workScope: workScope ?? "",
+      workScope: toWorkScopeText(value.workScope) ?? { kept: null },
       contributors: rows.filter((row) => row !== null),
     },
     /** The first location's URI, if any (the form shows it as a saved place). */
@@ -221,49 +214,37 @@ function toActivityFields(value: LexMap) {
   };
 }
 
-/** The project's fields as the form holds them, and what it keeps as stored. */
+/** The project's fields as the form holds them. */
 function toProjectFields(value: LexMap) {
   const plainDescription = toDescriptionText(value.description);
   const leafletDescription: LinearDocument | null =
     plainDescription === null && value.description && typeof value.description === "object"
       ? parseLinearDocument(lexToJson(value.description))
       : null;
-  const description: string | LinearDocument | null = plainDescription ?? leafletDescription;
-  const keptDescription = description === null;
-  const keptDescriptionPreview = keptDescription
-    ? (() => {
-        const rich = toRichText(value.description);
-        return rich ? toEditableText(rich) : null;
-      })()
-    : null;
+  const richText = toRichText(value.description);
+  const description: string | LinearDocument | Kept<string | null> = plainDescription ??
+    leafletDescription ?? { kept: richText && toEditableText(richText) };
   return {
     fields: {
       title: typeof value.title === "string" ? value.title : "",
       shortDescription: typeof value.shortDescription === "string" ? value.shortDescription : "",
-      description: description ?? "",
+      description,
     },
     location: isRef(value.location) ? value.location.uri : null,
-    keptDescription,
-    keptDescriptionPreview,
   };
 }
 
 // The forms' starting values -------------------------------------------------
 
-/** A location record as the picker's chosen place, named as the index reads it. */
-async function getChosenPlace(uri: AtUri | null): Promise<LocationChoice | null> {
+/** The record's location as its form starts: kept, and named as the index reads it. */
+async function getKeptPlace(uri: AtUri | null): Promise<LocationDraft> {
   if (!uri) return null;
   const place = await getPlace(uri).catch((err) => {
     unstable_rethrow(err);
     logError("[drafts] saved place lookup failed", err, { uri });
     return null;
   });
-  return {
-    kind: "saved",
-    uri,
-    name: place?.name ?? "A saved location",
-    point: place?.point ?? null,
-  };
+  return { kept: { uri, name: place?.name ?? "A saved location" } };
 }
 
 /**
@@ -323,7 +304,7 @@ export async function readActivityDraft(repo: ReadRepository, rkey: string) {
     ...fields,
     contributors,
     image: image == null ? null : { kept: getStoredImageUrl(repo.did, image, "card") },
-    location: await getChosenPlace(location),
+    location: await getKeptPlace(location),
   };
   return { uri: stored.uri, cid: stored.cid, initial, kept };
 }
@@ -335,15 +316,13 @@ export async function readActivityDraft(repo: ReadRepository, rkey: string) {
 export async function readProjectDraft(repo: ReadRepository, rkey: string) {
   const stored = await readProject(repo, rkey);
   if (!stored) return null;
-  const { fields, location, keptDescription, keptDescriptionPreview } = toProjectFields(
-    stored.value,
-  );
+  const { fields, location } = toProjectFields(stored.value);
   const { avatar, banner } = stored.value;
   const initial: ProjectDraft = {
     ...fields,
     avatar: avatar == null ? null : { kept: getStoredImageUrl(repo.did, avatar, "avatar") },
     banner: banner == null ? null : { kept: getStoredImageUrl(repo.did, banner, "banner") },
-    location: await getChosenPlace(location),
+    location: await getKeptPlace(location),
   };
-  return { uri: stored.uri, cid: stored.cid, initial, keptDescription, keptDescriptionPreview };
+  return { uri: stored.uri, cid: stored.cid, initial };
 }

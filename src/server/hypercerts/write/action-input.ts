@@ -38,11 +38,11 @@ export const createRecordUriSchema = (collection: string) =>
 export const rkey = l.custom((value): value is string => isText(value) && isRkey(value), "rkey");
 /** The CID an edit form read, sent back to guard the write: any non-empty string. */
 export const cid = l.custom((value): value is string => isText(value) && value !== "", "CID");
-/** A description field's value (`@/lib/forms/description-draft`). */
-export const description = l.custom(
-  (value): value is DescriptionDraft => !getDescriptionProblem(value),
-  "description",
-);
+/** A description as a form holds it (`@/lib/forms/description-draft`), or the stored one kept. */
+export const descriptionDraft = l.union([
+  l.custom((value): value is DescriptionDraft => !getDescriptionProblem(value), "description"),
+  l.object({ kept: l.nullable(text) }),
+]);
 /** An image field's value (`@/lib/forms/image-choice`). */
 export const image = l.custom(isImageChoice, "image");
 /** A day as YYYY-MM-DD, or empty. */
@@ -60,7 +60,7 @@ const createDegreesSchema = (max: number) =>
     `number of degrees up to ${max}`,
   );
 const point = l.object({ lat: createDegreesSchema(90), lng: createDegreesSchema(180) });
-/** A location field's value (`@/lib/forms/location-choice`). */
+/** A place chosen for a record (`@/lib/forms/location-choice`), or none. */
 export const location = l.nullable(
   l.discriminatedUnion("kind", [
     l.object({
@@ -75,6 +75,11 @@ export const location = l.nullable(
     l.object({ kind: l.literal("new"), name: text, point }),
   ]),
 );
+/** An edit form's location. A kept one isn't written, so its address may be any the record holds. */
+export const locationDraft = l.union([
+  location,
+  l.object({ kept: l.object({ uri: text, name: text }) }),
+]);
 /** The records an undo deletes as well as the indexed one: those the browser knows of, up to five. */
 export const knownUris = l.array(atUri, { maxLength: 5 });
 

@@ -1,21 +1,21 @@
 import { renderWithQuery } from "@test/render";
 import { screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ProjectDraft, PublishProjectResult } from "@/actions/project";
+import type { ProjectDraft, SaveProjectResult } from "@/actions/project";
 import { ProjectForm, type StoredProject } from "./project-form";
 
 const mocks = {
   push: vi.fn<(href: string) => void>(),
   toast: vi.fn<(message: string) => void>(),
-  publishProject: vi.fn<(repo: string, draft: ProjectDraft) => Promise<PublishProjectResult>>(),
+  publishProject:
+    vi.fn<(input: { repo: string; draft: ProjectDraft }) => Promise<SaveProjectResult>>(),
   updateProject:
     vi.fn<
-      (
-        uri: string,
-        cid: string,
-        draft: ProjectDraft,
-        keptDescription: boolean,
-      ) => Promise<PublishProjectResult>
+      (input: {
+        uri: string;
+        expectedCid: string;
+        draft: ProjectDraft;
+      }) => Promise<SaveProjectResult>
     >(),
 };
 
@@ -28,8 +28,9 @@ vi.mock("sonner", () => ({
 }));
 
 vi.mock("@/actions/project", () => ({
-  publishProject: (...args: [string, ProjectDraft]) => mocks.publishProject(...args),
-  updateProject: (...args: [string, string, ProjectDraft, boolean]) => mocks.updateProject(...args),
+  publishProject: (input: { repo: string; draft: ProjectDraft }) => mocks.publishProject(input),
+  updateProject: (input: { uri: string; expectedCid: string; draft: ProjectDraft }) =>
+    mocks.updateProject(input),
 }));
 
 vi.mock("@/actions/document-image", () => ({ uploadDocumentImage: vi.fn() }));
@@ -69,7 +70,6 @@ const REPO = "did:plc:projectowner111111111111";
 const PROJECT: StoredProject = {
   uri: `at://${REPO}/org.hypercerts.collection/3lproject1`,
   cid: "bafyreiprojectcid1",
-  keptDescription: false,
   initial: {
     title: "Coastal Kelp Project",
     shortDescription: "Restoring kelp beds.",
@@ -128,13 +128,9 @@ describe("ProjectForm", () => {
   // with the rest of the draft, or the next save would delete the stored one.
   it("keeps a description from another app when the edit that replaced it was discarded", async () => {
     mocks.updateProject.mockResolvedValueOnce({ ok: true, href: "/project", indexed: true });
+    const initial = { ...PROJECT.initial, description: { kept: "Kelp, at length." } };
     const { user } = renderWithQuery(
-      <ProjectForm
-        repo={REPO}
-        places={[]}
-        cancelHref="/work"
-        project={{ ...PROJECT, keptDescription: true, keptDescriptionPreview: "Kelp, at length." }}
-      />,
+      <ProjectForm repo={REPO} places={[]} cancelHref="/work" project={{ ...PROJECT, initial }} />,
     );
     await user.click(screen.getByRole("button", { name: "Edit as plain text" }));
     expect(screen.getByLabelText("Project description")).toHaveValue("Kelp, at length.");
@@ -143,12 +139,11 @@ describe("ProjectForm", () => {
 
     expect(screen.getByRole("button", { name: "Edit as plain text" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save changes" }));
-    expect(mocks.updateProject).toHaveBeenCalledExactlyOnceWith(
-      PROJECT.uri,
-      PROJECT.cid,
-      PROJECT.initial,
-      true,
-    );
+    expect(mocks.updateProject).toHaveBeenCalledExactlyOnceWith({
+      uri: PROJECT.uri,
+      expectedCid: PROJECT.cid,
+      draft: initial,
+    });
   });
 
   it("publishes a new project with required title and short description", async () => {
@@ -168,13 +163,13 @@ describe("ProjectForm", () => {
     await user.click(screen.getByRole("button", { name: "Publish project" }));
 
     expect(mocks.publishProject).toHaveBeenCalledTimes(1);
-    expect(mocks.publishProject).toHaveBeenCalledWith(
-      REPO,
-      expect.objectContaining({
+    expect(mocks.publishProject).toHaveBeenCalledWith({
+      repo: REPO,
+      draft: expect.objectContaining({
         title: "Urban Shade Canopy",
         shortDescription: "Planting shade trees across transit corridors.",
       }),
-    );
+    });
     expect(mocks.push).toHaveBeenCalledWith(`/${REPO}/projects/3lnew`);
   });
 });

@@ -169,6 +169,8 @@ The type checker should catch a mistake before anyone runs the code, so every va
 - **An account's ID is a `Did` and a record's address an `AtUri`** (`@/lib/records/identifiers`), never `string`. Text from outside becomes one through `isDid`, `isAtUri` or an input schema, once. `string` is right for what someone is still typing.
 - **Check with a schema, not by hand:** `l.object` from `@atproto/lex`, or the lexicon's own (`contributorIdentity.$matches(value)`), not `typeof (value as { identity?: unknown }).identity`.
 - **`null` is "none", `undefined` is "not given".** In an edit, `null` clears a field and `undefined` leaves it as stored.
+- **A form marks what it leaves as stored inside its draft,** as `{ kept }` (`@/lib/forms/kept`), never with a flag beside it. The save leaves that field out, so the SDK doesn't check it again.
+- **After `parseInput`, use only what it returned,** not the arguments it checked.
 
 `guardrails/ratchet.test.ts` counts the casts and the `unknown`s per file: the counts only go down.
 

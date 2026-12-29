@@ -28,10 +28,11 @@ import {
   TITLE_MIN,
 } from "@/lib/forms/form-rules";
 import { getImageProblem } from "@/lib/forms/image-choice";
+import { createKeptRule, isKept } from "@/lib/forms/kept";
 import { getLocationProblem } from "@/lib/forms/location-choice";
 import type { AtUri, Did } from "@/lib/records/identifiers";
 import type { SavedPlace } from "@/server/hypercerts/queries";
-import type { Kept } from "@/server/hypercerts/write/record-drafts";
+import type { KeptCounts } from "@/server/hypercerts/write/record-drafts";
 
 const summaryLimit = activityFieldLimits.shortDescription.maxGraphemes;
 
@@ -40,9 +41,13 @@ export type StoredActivity = {
   uri: AtUri;
   cid: string;
   initial: ActivityDraft;
-  /** What the form can't show, kept as stored. */
-  kept: Kept;
+  /** Entries the form doesn't show, kept as stored. */
+  kept: KeptCounts;
 };
+
+/** Why a field can't be edited here (KeptField). */
+const OTHER_FORMAT =
+  "Written in another app's format, so it can't be changed here. It stays as it is.";
 
 const NO_CONTRIBUTOR: ContributorDraft = { identity: "", role: "", share: "" };
 
@@ -84,11 +89,7 @@ export function ActivityForm({
   const { kept } = activity;
   const form = useRecordForm({
     defaultValues: activity.initial,
-    publish: (values) =>
-      updateActivity(activity.uri, activity.cid, values, {
-        description: kept.description,
-        workScope: kept.workScope,
-      }),
+    publish: (draft) => updateActivity({ uri: activity.uri, expectedCid: activity.cid, draft }),
     lost: "We couldn't confirm whether your changes were saved. Reload the activity before trying again.",
   });
 
@@ -128,26 +129,22 @@ export function ActivityForm({
               )}
             </form.AppField>
 
-            {kept.description ? (
-              <KeptField label="Description">
-                Written in another app's format, so it can't be changed here. It stays as it is.
-              </KeptField>
-            ) : (
-              <form.AppField
-                name="description"
-                validators={{
-                  onDynamic: createTextRule(checkField.description),
-                }}
-              >
-                {(field) => (
+            <form.AppField
+              name="description"
+              validators={{ onDynamic: createKeptRule(createTextRule(checkField.description)) }}
+            >
+              {(field) =>
+                isKept(field.state.value) ? (
+                  <KeptField label="Description">{OTHER_FORMAT}</KeptField>
+                ) : (
                   <field.TextField
                     label="Description"
                     description="The full story: goals, how it went, what came of it."
                     rows={10}
                   />
-                )}
-              </form.AppField>
-            )}
+                )
+              }
+            </form.AppField>
 
             <form.AppField name="contributors" mode="array">
               {(list) => (
@@ -311,25 +308,21 @@ export function ActivityForm({
               </form.AppField>
             </fieldset>
 
-            {kept.workScope ? (
-              <KeptField label="Work areas">
-                Written in another app's format, so it can't be changed here. It stays as it is.
-              </KeptField>
-            ) : (
-              <form.AppField
-                name="workScope"
-                validators={{
-                  onDynamic: createTextRule(checkField.workScope),
-                }}
-              >
-                {(field) => (
+            <form.AppField
+              name="workScope"
+              validators={{ onDynamic: createKeptRule(createTextRule(checkField.workScope)) }}
+            >
+              {(field) =>
+                isKept(field.state.value) ? (
+                  <KeptField label="Work areas">{OTHER_FORMAT}</KeptField>
+                ) : (
                   <field.TextField
                     label="Work areas"
                     description="Topics or kinds of work, such as reforestation or code review."
                   />
-                )}
-              </form.AppField>
-            )}
+                )
+              }
+            </form.AppField>
           </aside>
         </div>
 

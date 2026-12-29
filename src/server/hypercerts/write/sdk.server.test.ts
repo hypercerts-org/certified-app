@@ -77,13 +77,17 @@ describe("getWriteOptions and getEditOptions", () => {
     expect(getWriteOptions(SESSION, ORG)).toEqual({ repo: ORG });
   });
 
-  it("attaches fetchLatestCommit swapCommit for organization edits only", async () => {
+  it("requires the latest commit only for an organization edit that also creates a record", async () => {
     mocks.fetchLatestCommit.mockResolvedValue("bafycommit123");
 
-    expect(await getEditOptions(SESSION, USER)).toBeUndefined();
+    expect(await getEditOptions(SESSION, USER, { createsRecord: true })).toBeUndefined();
+    expect(await getEditOptions(SESSION, ORG, { createsRecord: false })).toEqual({ repo: ORG });
     expect(mocks.fetchLatestCommit).not.toHaveBeenCalled();
 
-    expect(await getEditOptions(SESSION, ORG)).toEqual({ repo: ORG, swapCommit: "bafycommit123" });
+    expect(await getEditOptions(SESSION, ORG, { createsRecord: true })).toEqual({
+      repo: ORG,
+      swapCommit: "bafycommit123",
+    });
     expect(mocks.fetchLatestCommit).toHaveBeenCalledWith(ORG);
   });
 });

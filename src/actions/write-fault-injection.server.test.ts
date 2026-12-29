@@ -364,9 +364,10 @@ const FAULT_CASES: FaultCase[] = [
       mocks.getRecord.mockRejectedValueOnce(UPSTREAM_ERROR);
     },
     run: () =>
-      activity.updateActivity(ACTIVITY_URI, "bafy1", activityDraft, {
-        description: false,
-        workScope: false,
+      activity.updateActivity({
+        uri: ACTIVITY_URI,
+        expectedCid: "bafy1",
+        draft: activityDraft,
       }),
   },
   {
@@ -395,7 +396,6 @@ const FAULT_CASES: FaultCase[] = [
         expectedCid: "bafy1",
         subjectUri: SUBJECT_ACTIVITY,
         draft: updateDraft,
-        keptDescription: false,
       }),
   },
   {

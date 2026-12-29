@@ -71,18 +71,9 @@ describe("readActivityDraft", () => {
       startDate: "2026-03-01",
       endDate: "",
       contributors: [{ identity: "alice.example.com", role: "", share: "2" }],
-      location: {
-        kind: "saved",
-        uri: `at://${DID}/app.certified.location/1`,
-        name: "Kitale, Kenya",
-      },
+      location: { kept: { uri: `at://${DID}/app.certified.location/1`, name: "Kitale, Kenya" } },
     });
-    expect(editing?.kept).toEqual({
-      description: false,
-      workScope: false,
-      contributors: 0,
-      locations: 0,
-    });
+    expect(editing?.kept).toEqual({ contributors: 0, locations: 0 });
   });
 
   it("flags unsupported formats and extra locations as kept so editing stays lossless", async () => {
@@ -102,13 +93,12 @@ describe("readActivityDraft", () => {
       "3k",
     );
 
-    expect(editing?.kept).toEqual({
-      description: true,
-      workScope: true,
-      contributors: 1,
-      locations: 2,
+    expect(editing?.kept).toEqual({ contributors: 1, locations: 2 });
+    expect(editing?.initial).toMatchObject({
+      description: { kept: null },
+      workScope: { kept: null },
+      contributors: [],
     });
-    expect(editing?.initial.contributors).toEqual([]);
   });
 
   it("deduplicates and caps contributor DID handle lookups with bounded concurrency", async () => {
@@ -192,7 +182,6 @@ describe("readProjectDraft", () => {
       "3p",
     );
 
-    expect(editing?.keptDescription).toBe(false);
     expect(editing?.initial.description).toMatchObject({
       $type: "pub.leaflet.pages.linearDocument",
       blocks: [
@@ -218,7 +207,7 @@ describe("readProjectDraft", () => {
       "3p",
     );
 
-    expect(editing?.keptDescription).toBe(true);
+    expect(editing?.initial.description).toEqual({ kept: null });
   });
 });
 
