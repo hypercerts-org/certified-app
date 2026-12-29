@@ -61,10 +61,17 @@ export function NewListForm({
     defaultValues,
     action: ({ kind, title, description }) =>
       listActions.createList(repo, { kind, title, description }),
-    onDone: ({ href }: Created) => {
+    onDone: ({ href, indexed }: Created) => {
       onClose();
-      toast(endorsements ? "Endorsement list created" : "List created");
-      router.push(href);
+      const message = endorsements ? "Endorsement list created" : "List created";
+      if (indexed) {
+        toast(message);
+        router.push(href);
+        return;
+      }
+      // Its page would say "not found" until the index has it.
+      toast(message, { description: "It may take a moment to appear." });
+      router.refresh();
     },
     lost: "We couldn't confirm whether the list was created. Reload to check.",
   });

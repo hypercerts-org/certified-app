@@ -308,8 +308,11 @@ function OptimisticToggleButton<T extends { uri: string }>({
   config: ToggleConfig<T>;
 }) {
   const [written, setWritten] = useState<{ record: T | null; over: T | null } | null>(null);
-  // Kept only while the page still shows what it showed when it was written.
-  const current = written && written.over?.uri === rendered?.uri ? written.record : rendered;
+  // Kept only while the page still shows what it showed when it was written, and
+  // dropped for good after that: the page may come to show the same again.
+  const outdated = written !== null && written.over?.uri !== rendered?.uri;
+  if (outdated) setWritten(null);
+  const current = written && !outdated ? written.record : rendered;
   const [active, setActive] = useOptimistic(current !== null);
   const [pending, startTransition] = useTransition();
 
@@ -323,9 +326,7 @@ function OptimisticToggleButton<T extends { uri: string }>({
         toast.error(result.message);
         return;
       }
-      startTransition(() =>
-        setWritten(result.indexed ? null : { record: result.record, over: rendered }),
-      );
+      startTransition(() => setWritten({ record: result.record, over: rendered }));
     });
   };
 

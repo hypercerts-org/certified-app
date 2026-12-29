@@ -16,7 +16,7 @@ import { useFormContext } from "@/components/forms/form-context";
 const NO_ERRORS = { onSubmit: { form: undefined, fields: {} } };
 
 /** Checks the form and sends it, also when the server has just refused the same values. */
-export async function submitForm(form: ReturnType<typeof useFormContext>) {
+async function submitForm(form: ReturnType<typeof useFormContext>) {
   if (form.state.isSubmitting) return;
   // Its last answer goes first: a field's error would otherwise stop the form here.
   form.setErrorMap(NO_ERRORS);

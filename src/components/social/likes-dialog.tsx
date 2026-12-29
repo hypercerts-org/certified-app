@@ -97,7 +97,7 @@ function ReactionActorsDialog({
             ))}
           </ul>
         </>
-      ) : query.isError ? (
+      ) : query.isError && actors.length === 0 ? (
         <div className="likes-dialog-state">
           <Text size="body-sm" tone="muted">
             Couldn&apos;t load {noun} right now.

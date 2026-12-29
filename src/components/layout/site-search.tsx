@@ -305,6 +305,11 @@ export function MobileSearchButton({ variant = "icon" }: { variant?: "icon" | "d
   // the prior focused element first because Dialog's focus trap mounts after
   // flushSync has already moved focus into the input.
   const openSearch = () => {
+    if (open) {
+      inputRef.current?.focus();
+      inputRef.current?.select();
+      return;
+    }
     const active = document.activeElement;
     previousFocusRef.current =
       active instanceof HTMLElement && active !== document.body ? active : triggerRef.current;

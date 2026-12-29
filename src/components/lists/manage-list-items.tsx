@@ -65,7 +65,10 @@ export function ManageListItems({
     itemKey,
     revision,
   );
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [selection, setSelection] = useState<{
+    revision: string | undefined;
+    uris: ReadonlySet<string>;
+  }>({ revision, uris: new Set() });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [removing, startTransition] = useTransition();
 
@@ -79,8 +82,10 @@ export function ManageListItems({
     );
   }
 
+  const rawSelected = selection.revision === revision ? selection.uris : new Set<string>();
+  const selectedItems = items.filter((item) => rawSelected.has(item.uri));
+  const selected = new Set(selectedItems.map((item) => item.uri));
   const all = items.length > 0 && items.every((item) => selected.has(item.uri));
-  const selectedItems = items.filter((item) => selected.has(item.uri));
   const isEndorsementList = kind === "Endorsements";
   const deletableCount = isEndorsementList
     ? selectedItems.filter(
@@ -92,11 +97,11 @@ export function ManageListItems({
     : 0;
   const nonDeletableCount = selected.size - deletableCount;
   const toggle = (uri: string, on: boolean) =>
-    setSelected((prev) => {
-      const next = new Set(prev);
+    setSelection((prev) => {
+      const next = new Set(prev.revision === revision ? prev.uris : undefined);
       if (on) next.add(uri);
       else next.delete(uri);
-      return next;
+      return { revision, uris: next };
     });
 
   const removeSelected = () => {
@@ -111,7 +116,7 @@ export function ManageListItems({
         toast.error(result.message);
         return;
       }
-      setSelected(new Set());
+      setSelection({ revision, uris: new Set() });
       toast(`Removed ${result.removed} ${plural(result.removed, "item", "items")} from list`);
     });
   };
@@ -134,7 +139,7 @@ export function ManageListItems({
         toast.error(result.message);
         return;
       }
-      setSelected(new Set());
+      setSelection({ revision, uris: new Set() });
       toast(
         `Removed and deleted ${result.deleted} ${plural(result.deleted, "endorsement", "endorsements")}`,
         result.indexed ? undefined : { description: "It may take a moment to update." },
@@ -151,7 +156,10 @@ export function ManageListItems({
             checked={all}
             disabled={removing}
             onChange={(event) =>
-              setSelected(event.currentTarget.checked ? new Set(items.map(itemKey)) : new Set())
+              setSelection({
+                revision,
+                uris: event.currentTarget.checked ? new Set(items.map(itemKey)) : new Set(),
+              })
             }
           />
           <div className="manage-list-panel-actions">
@@ -199,7 +207,7 @@ export function ManageListItems({
       <LoadMoreFooter error={error} hasMore={hasMore} loading={loading} onLoadMore={loadMore} />
       {isEndorsementList && (
         <ResponsiveDialog
-          open={confirmDelete}
+          open={confirmDelete && deletableCount > 0}
           onClose={() => {
             if (!removing) setConfirmDelete(false);
           }}

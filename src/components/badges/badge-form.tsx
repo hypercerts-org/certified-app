@@ -217,33 +217,42 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
                         onChangeListenTo: ["includeSelf", "typedIssuer"],
                         onDynamic: ({ value, fieldApi }) => {
                           const { includeSelf, typedIssuer } = fieldApi.form.state.values;
-                          return includeSelf || value.length > 0 || typedIssuer.trim()
-                            ? undefined
-                            : "Add at least one account allowed to award this badge.";
+                          const count =
+                            (includeSelf ? 1 : 0) + value.length + entries(typedIssuer).length;
+                          if (count === 0)
+                            return "Add at least one account allowed to award this badge.";
+                          return count > MAX_ALLOWED_ISSUERS
+                            ? `Choose at most ${MAX_ALLOWED_ISSUERS} accounts.`
+                            : undefined;
                         },
                       }}
                     >
                       {(field) => (
-                        <form.Subscribe selector={(state) => state.values}>
-                          {({ includeSelf, typedIssuer }) => (
-                            <AccountsField
-                              label="Add allowed accounts"
-                              description="Search by name or @username, or paste a username, profile link, or Permanent ID."
-                              placeholder="Search by name, @username, or did:plc:…"
-                              listLabel="Allowed accounts"
-                              error={field.state.meta.errors[0]}
-                              max={MAX_ALLOWED_ISSUERS - (includeSelf ? 1 : 0)}
-                              accounts={field.state.value}
-                              typed={typedIssuer}
-                              onTyped={(next) => form.setFieldValue("typedIssuer", next)}
-                              onChange={(accounts) => {
-                                // The account itself is the checkbox above.
-                                const others = accounts.filter(({ value }) => value !== repo);
-                                if (others.length < accounts.length)
-                                  form.setFieldValue("includeSelf", true);
-                                field.handleChange(others);
-                              }}
-                            />
+                        <form.Subscribe selector={(state) => state.values.includeSelf}>
+                          {(includeSelf) => (
+                            // A field of its own, so that typing checks the accounts again.
+                            <form.Field name="typedIssuer">
+                              {(typed) => (
+                                <AccountsField
+                                  label="Add allowed accounts"
+                                  description="Search by name or @username, or paste a username, profile link, or Permanent ID."
+                                  placeholder="Search by name, @username, or did:plc:…"
+                                  listLabel="Allowed accounts"
+                                  error={field.state.meta.errors[0]}
+                                  max={MAX_ALLOWED_ISSUERS - (includeSelf ? 1 : 0)}
+                                  accounts={field.state.value}
+                                  typed={typed.state.value}
+                                  onTyped={typed.handleChange}
+                                  onChange={(accounts) => {
+                                    // The account itself is the checkbox above.
+                                    const others = accounts.filter(({ value }) => value !== repo);
+                                    if (others.length < accounts.length)
+                                      form.setFieldValue("includeSelf", true);
+                                    field.handleChange(others);
+                                  }}
+                                />
+                              )}
+                            </form.Field>
                           )}
                         </form.Subscribe>
                       )}

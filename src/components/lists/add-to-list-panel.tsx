@@ -5,7 +5,7 @@
 
 import { Banner, Button, Checkbox, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { useSelector } from "@tanstack/react-form";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { ListMembershipRow } from "@/actions/list";
 import * as listActions from "@/actions/list";
@@ -41,31 +41,40 @@ export default function AddToListPanel({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [busyRkey, setBusyRkey] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    void listActions
-      .getListsForItem(repo, { kind, target })
-      .then((res) => {
-        if (!active) return;
-        if (!res.ok) {
-          setLoadError(res.message);
-          return;
-        }
-        setLists(res.lists);
-      })
-      .catch(() => {
-        if (active) setLoadError("Couldn't load your lists right now.");
-      });
-    return () => {
-      active = false;
-    };
+  // The latest load; an older one, or one for a closed popover, has no say.
+  const loadRef = useRef(0);
+  const load = useCallback(async () => {
+    const current = ++loadRef.current;
+    setLoadError(null);
+    const res = await listActions.getListsForItem(repo, { kind, target }).catch(() => ({
+      ok: false as const,
+      message: "Couldn't load your lists right now.",
+    }));
+    if (loadRef.current !== current) return;
+    if (!res.ok) {
+      setLoadError(res.message);
+      return;
+    }
+    // A list created meanwhile may not be in the answer yet.
+    setLists((prev) => {
+      const created = prev ?? [];
+      return [...created, ...res.lists.filter(({ rkey }) => !created.some((l) => l.rkey === rkey))];
+    });
   }, [repo, kind, target]);
+
+  useEffect(() => {
+    void load();
+    return () => {
+      loadRef.current++;
+    };
+  }, [load]);
 
   const form = useActionForm({
     defaultValues: { title: "" },
     action: ({ title }) => listActions.createListWithItem(repo, { kind, target }, title),
     onDone: ({ list }: { ok: true; list: ListMembershipRow }) => {
-      setLists((prev) => [list, ...(prev ?? [])]);
+      // A load that finished meanwhile may already have it.
+      setLists((prev) => [list, ...(prev ?? []).filter(({ rkey }) => rkey !== list.rkey)]);
       toast(`Created ${list.title} and added ${targetLabel}`);
     },
     lost: "We couldn't confirm whether the list was created. Reload to check.",
@@ -133,7 +142,15 @@ export default function AddToListPanel({
       </div>
 
       {loadError && (
-        <Banner tone="danger" role="alert">
+        <Banner
+          tone="danger"
+          role="alert"
+          action={
+            <Button variant="secondary" size="sm" onClick={() => void load()}>
+              Try again
+            </Button>
+          }
+        >
           {loadError}
         </Banner>
       )}

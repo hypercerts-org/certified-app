@@ -8,7 +8,7 @@
 
 import { Avatar, Combobox, ComboboxOption } from "@hypercerts-org/ui-react";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { avatarOf } from "@/components/accounts/actor";
 import { useSettled } from "@/hooks/use-settled";
 import { type ActorPickerItem, actorPickerQuery } from "@/lib/query-keys";
@@ -49,8 +49,20 @@ export function ActorPicker({
   const [open, setOpen] = useState(false);
   // What a picked row put in the input: no search for it.
   const [picked, setPicked] = useState<string | null>(null);
-  const query = useSettled(value.trim(), DEBOUNCE_MS);
-  const searching = query.length >= MIN_QUERY && !isAddress(query) && query !== picked;
+  const trimmed = value.trim();
+  const query = useSettled(trimmed, DEBOUNCE_MS);
+  useEffect(() => {
+    if (picked !== null && trimmed !== picked && query !== picked) {
+      setPicked(null);
+    }
+  }, [picked, trimmed, query]);
+  const searching =
+    trimmed.length >= MIN_QUERY &&
+    !isAddress(trimmed) &&
+    trimmed !== picked &&
+    query.length >= MIN_QUERY &&
+    !isAddress(query) &&
+    query !== picked;
 
   const results = useQuery(actorPickerQuery(query, searching));
 
@@ -61,10 +73,7 @@ export function ActorPicker({
       {...field}
       label={label}
       value={value}
-      onValueChange={(next) => {
-        setPicked(null);
-        onChange(next);
-      }}
+      onValueChange={onChange}
       items={items}
       open={open && searching}
       onOpenChange={setOpen}

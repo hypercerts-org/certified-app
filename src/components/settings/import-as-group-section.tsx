@@ -34,7 +34,11 @@ export function TurnAccountIntoGroupRow({ did, handle }: { did: string; handle: 
         (await new Promise<boolean>((resolve) => setAnswer(() => resolve)));
       setAnswer(null);
       if (!goAhead) return { ok: false };
-      const result = await promotePersonalAccountToGroup(input);
+      const result = await promotePersonalAccountToGroup(input).catch(() => ({
+        ok: false as const,
+        message:
+          "We couldn't confirm whether your account was converted. Reload to check before trying again.",
+      }));
       if (result.ok && result.status === "ok") {
         void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
         toast(`@${result.handle || handle || did} is now an organization account`);

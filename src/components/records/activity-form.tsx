@@ -8,7 +8,7 @@
 // (lib/forms/activity-rules, lib/forms/form-rules). The fields and the publish flow are
 // the ones the project form uses (record-form).
 
-import { Button, Heading, Text } from "@hypercerts-org/ui-react";
+import { Button, ErrorMessage, Heading, Text } from "@hypercerts-org/ui-react";
 import { type ActivityDraft, type ContributorDraft, updateActivity } from "@/actions/activity";
 import { Plus, Trash, UserPlus } from "@/components/icons";
 import { LocationField } from "@/components/maps/location-picker";
@@ -216,6 +216,9 @@ export function ActivityForm({
                         </li>
                       ))}
                     </ul>
+                  )}
+                  {list.state.meta.errors[0] && (
+                    <ErrorMessage live>{list.state.meta.errors[0]}</ErrorMessage>
                   )}
                   {kept.contributors > 0 && (
                     <Text size="body-sm" tone="muted">

@@ -77,8 +77,9 @@ async function readCookie(): Promise<AppState | null> {
 export async function acceptHandOff(state: string | null, iss: string | null): Promise<boolean> {
   if (!state || !iss) return false;
   const started = await readCookie();
+  if (!started) return false;
   const saved = await stateStore.get(state);
-  if (!started || !saved || saved.iss !== iss) return false;
+  if (!saved || saved.iss !== iss) return false;
   if (parse(saved.appState)?.nonce !== started.nonce) return false;
   await stateStore.del(state);
   return true;

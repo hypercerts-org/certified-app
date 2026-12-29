@@ -102,7 +102,7 @@ export const IMAGE_CROP_PRESETS: Record<ImageCropPresetId, ImageCropPreset> = {
     recommendation: "1600 × 900 px (16:9)",
     circleGuide: false,
     allowAspectChoice: true,
-    maxBytes: 10_000_000,
+    maxBytes: 5_000_000,
   },
   photo: {
     id: "photo",

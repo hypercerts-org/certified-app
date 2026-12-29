@@ -52,11 +52,11 @@ export function AppPasswordsRow() {
   const [revoking, setRevoking] = useState(false);
   const [closing, setClosing] = useState(false);
 
+  // A password just created stays in view: it can't be shown again.
   const goLocked = useCallback(() => {
     setUnlocked(false);
     setOpen(false);
     setItems(null);
-    setCreated(null);
     setLoadError(null);
   }, []);
 
@@ -113,9 +113,12 @@ export function AppPasswordsRow() {
   const done = async () => {
     setClosing(true);
     try {
-      await lockAccountSession();
-      setOpen(false);
-      setUnlocked(false);
+      const result = await lockAccountSession();
+      if (!result.ok) {
+        toast.error(result.message);
+        return;
+      }
+      goLocked();
       setCreated(null);
       form.reset();
     } catch {
@@ -204,22 +207,6 @@ export function AppPasswordsRow() {
               </form.Form>
             </form.AppForm>
 
-            {created && (
-              <Banner tone="warning">
-                <div className="stack">
-                  <Text size="body-sm" tone="ink">
-                    Copy this password into <strong>{created.name}</strong> now, where it asks for
-                    your password. It won&apos;t be shown again.
-                  </Text>
-                  <CopyableId
-                    value={created.password}
-                    label={`App password for ${created.name}`}
-                    wrap
-                  />
-                </div>
-              </Banner>
-            )}
-
             {loadError ? (
               <div className="stack">
                 <Banner tone="danger">{loadError}</Banner>
@@ -253,6 +240,26 @@ export function AppPasswordsRow() {
               )
             )}
           </div>
+        )}
+        {created && (
+          <Banner
+            tone="warning"
+            action={
+              <SettingsAction onClick={() => setCreated(null)}>I've copied it</SettingsAction>
+            }
+          >
+            <div className="stack">
+              <Text size="body-sm" tone="ink">
+                Copy this password into <strong>{created.name}</strong> now, where it asks for your
+                password. It won&apos;t be shown again.
+              </Text>
+              <CopyableId
+                value={created.password}
+                label={`App password for ${created.name}`}
+                wrap
+              />
+            </div>
+          </Banner>
         )}
       </SettingsRow>
 

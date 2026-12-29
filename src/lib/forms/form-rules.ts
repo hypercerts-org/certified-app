@@ -47,7 +47,7 @@ export type StringFieldLimit = {
 /**
  * TanStack Form validator matching `lexiconValidator` for plain string fields
  * without bundling `@atproto/lex` into the client. Parity with `@hypercerts-org/lexicon`
- * is verified by unit tests in `activity-rules.test.ts`.
+ * is verified by unit tests in `activity-rules.unit.test.ts`.
  *
  * Byte limits are checked before grapheme segmentation so oversized inputs are
  * rejected in O(1) without running `Intl.Segmenter` over megabytes of text.

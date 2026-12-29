@@ -11,10 +11,11 @@ import { signInErrorHref } from "@/server/auth/start-sign-in";
 import { tags } from "@/server/hypercerts/cache";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
+import { StoreUnavailableError } from "@/server/valkey";
 
 class SignInBrowserMismatchError extends Error {}
 
-function backToSignIn(reason: "denied" | "failed", returnTo: string): never {
+function backToSignIn(reason: "denied" | "failed" | "unavailable", returnTo: string): never {
   redirect(signInErrorHref(reason, returnTo));
 }
 
@@ -36,16 +37,16 @@ export async function GET(request: NextRequest) {
       await finishSignInSession(did, tokens);
     });
   } catch (err) {
-    if (
-      err instanceof SignInBrowserMismatchError ||
-      (err instanceof OAuthCallbackError && err.cause instanceof SignInBrowserMismatchError)
-    ) {
+    // The OAuth client wraps what `exchangeCode`'s own callback throws.
+    const cause = err instanceof OAuthCallbackError ? (err.cause ?? err) : err;
+    if (cause instanceof SignInBrowserMismatchError) {
       backToSignIn("failed", "/");
     }
     const denied = err instanceof OAuthCallbackError && err.params.get("error") === "access_denied";
     if (!denied) logError("[auth] callback failed", err);
+    const unavailable = cause instanceof StoreUnavailableError;
     backToSignIn(
-      denied ? "denied" : "failed",
+      denied ? "denied" : unavailable ? "unavailable" : "failed",
       err instanceof OAuthCallbackError ? returnPathFromState(err.state) : "/",
     );
   }

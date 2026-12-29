@@ -318,7 +318,10 @@ export function FollowingLists({
   return (
     <div className="following-lists">
       {accounts.items.length > 0 && (
-        <section className="following-list" aria-labelledby="following-accounts">
+        <section
+          className="following-list"
+          aria-labelledby={both ? "following-accounts" : undefined}
+        >
           {both && (
             <Heading level={2} size="heading" id="following-accounts">
               Accounts
@@ -335,7 +338,10 @@ export function FollowingLists({
         </section>
       )}
       {projects.items.length > 0 && (
-        <section className="following-list" aria-labelledby="following-projects">
+        <section
+          className="following-list"
+          aria-labelledby={both ? "following-projects" : undefined}
+        >
           {both && (
             <Heading level={2} size="heading" id="following-projects">
               Projects

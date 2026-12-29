@@ -13,7 +13,6 @@
 import "server-only";
 
 export { collectionOf, didOf, rkeyOf } from "@/lib/records/at-uri";
-export { safeUrl } from "@/lib/safe-url";
 export {
   type ActivityCard,
   type Contributor,
