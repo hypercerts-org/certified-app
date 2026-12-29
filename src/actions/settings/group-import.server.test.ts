@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   importGroup: vi.fn(),
   clearCachedMemberships: vi.fn(),
   createOrganization: vi.fn(),
+  getIndexedOrganizationCid: vi.fn(),
   getSdkContext: vi.fn(),
   updateTag: vi.fn(),
 }));
@@ -36,6 +37,9 @@ vi.mock("@/server/groups/cgs-members", () => ({
 }));
 vi.mock("@hypercerts-org/sdk/organization", () => ({
   createOrganization: (...args: unknown[]) => mocks.createOrganization(...args),
+}));
+vi.mock("@/server/hypercerts/queries/actors", () => ({
+  getIndexedOrganizationCid: (...args: unknown[]) => mocks.getIndexedOrganizationCid(...args),
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
@@ -68,6 +72,7 @@ beforeEach(() => {
   mocks.readPdsError.mockResolvedValue("PDS error");
   mocks.clearCachedMemberships.mockResolvedValue(undefined);
   mocks.createOrganization.mockResolvedValue({});
+  mocks.getIndexedOrganizationCid.mockResolvedValue("bafyorganization");
   mocks.getSdkContext.mockResolvedValue({});
 });
 
@@ -114,6 +119,21 @@ describe("promotePersonalAccountToGroup", () => {
     expect(mocks.endElevatedSession).toHaveBeenCalledTimes(1);
     expect(mocks.clearCachedMemberships).toHaveBeenCalledWith(ALICE);
     expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${ALICE}`);
+  });
+
+  it("waits for the organization in the index before expiring the profile", async () => {
+    mocks.callElevatedPds.mockResolvedValueOnce(mintedPasswordResponse());
+    mocks.importGroup.mockResolvedValueOnce({ groupDid: ALICE, handle: "alice.certified.one" });
+    const expiredWhenChecked: number[] = [];
+    mocks.getIndexedOrganizationCid.mockImplementation(async () => {
+      expiredWhenChecked.push(mocks.updateTag.mock.calls.length);
+      return expiredWhenChecked.length > 1 ? "bafyorganization" : null;
+    });
+
+    await promotePersonalAccountToGroup({ password: "my-password" });
+
+    expect(expiredWhenChecked).toEqual([0, 0]);
+    expect(mocks.updateTag).toHaveBeenCalledWith(`actor:${ALICE}`);
   });
 
   it("revokes the minted app password on a definite 4xx CGS refusal so no orphan stays behind", async () => {

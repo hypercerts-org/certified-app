@@ -19,7 +19,9 @@ import { CgsAuthError, importGroup } from "@/server/groups/cgs";
 import { clearCachedMemberships } from "@/server/groups/cgs-members";
 import { getCgsErrorMessage, isUnknownCgsOutcome } from "@/server/groups/cgs-messages";
 import { tags } from "@/server/hypercerts/cache";
+import { getIndexedOrganizationCid } from "@/server/hypercerts/queries/actors";
 import { parseInput, text } from "@/server/hypercerts/write/action-input";
+import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import { getSdkContext } from "@/server/hypercerts/write/sdk";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
@@ -131,9 +133,10 @@ export async function promotePersonalAccountToGroup(input: {
     await clearCachedMemberships(session.did).catch((err) =>
       logError("[settings] failed to clear membership cache after import", err),
     );
-    updateTag(tags.memberships(session.did));
-    updateTag(tags.actor(session.did));
-    updateTag(tags.explore());
+    await waitAndExpire(
+      async () => (await getIndexedOrganizationCid(session.did)) !== null,
+      [tags.memberships(session.did), tags.actor(session.did), tags.explore()],
+    );
 
     await trackServerEvent("Create organization", { props: { via: "promote" } });
     return { ok: true, status: "ok", groupDid: imported.groupDid, handle: imported.handle };
