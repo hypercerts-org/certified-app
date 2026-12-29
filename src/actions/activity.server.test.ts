@@ -192,22 +192,28 @@ describe("updateActivity input", () => {
 });
 
 describe("updateActivity field preservation and reference caps", () => {
-  it("preserves a stored image without a preview until explicitly removed", async () => {
-    vi.stubEnv("IMAGE_PROXY_SECRET", "");
-    const image = { $type: "org.hypercerts.defs#uri", uri: "https://example.org/stored.jpg" };
-    const repo = storedActivity({ image });
-    mocks.readRepositoryFor.mockResolvedValue(repo);
-    const edit = await readActivityDraft(
-      { ...repo, did: ORG, listRecords: async () => ({ records: [] }) },
-      "act1",
-    );
-    if (!edit) throw new Error("Missing activity");
-    expect((await update({ ...edit.initial, title: "New" }, edit.kept)).ok).toBe(true);
-    expect(patch().image).toBeUndefined();
-    mocks.sdkUpdateActivity.mockClear();
-    expect((await update({ ...edit.initial, image: null }, edit.kept)).ok).toBe(true);
-    expect(patch().image).toBeNull();
-  });
+  it.each([false, true])(
+    "keeps a stored image until explicitly removed (preview enabled: %s)",
+    async (enabled) => {
+      vi.stubEnv("IMAGE_PROXY_SECRET", enabled ? "fixture-for-signed-previews" : "");
+      const image = { $type: "org.hypercerts.defs#uri", uri: "https://example.org/stored.jpg" };
+      const repo = storedActivity({ image });
+      mocks.readRepositoryFor.mockResolvedValue(repo);
+      const edit = await readActivityDraft(
+        { ...repo, did: ORG, listRecords: async () => ({ records: [] }) },
+        "act1",
+      );
+      if (!edit) throw new Error("Missing activity");
+      expect(edit.initial.image).toEqual({
+        kept: enabled ? expect.stringMatching(/^\/api\/image\?/) : null,
+      });
+      expect((await update({ ...edit.initial, title: "New" }, edit.kept)).ok).toBe(true);
+      expect(patch().image).toBeUndefined();
+      mocks.sdkUpdateActivity.mockClear();
+      expect((await update({ ...edit.initial, image: null }, edit.kept)).ok).toBe(true);
+      expect(patch().image).toBeNull();
+    },
+  );
 
   // The CID the form read guards the write: without it, a save would overwrite
   // a change made somewhere else since.
