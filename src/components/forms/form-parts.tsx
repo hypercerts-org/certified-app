@@ -94,6 +94,10 @@ export function FormDialog({
   const id = useId();
   const form = useFormContext();
   const submitting = useSelector(form.store, (state) => state.isSubmitting);
+  // The toolkit's dialog knows whether it is a sheet once it is mounted: opened before that, on a
+  // form loaded on demand, it would show as a sheet first (docs/toolkit-gaps.md).
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const close = () => {
     if (submitting) return;
     // What was filled in stays, for when the dialog opens again.
@@ -103,7 +107,7 @@ export function FormDialog({
   };
   return (
     <ResponsiveDialog
-      open={open}
+      open={open && mounted}
       onClose={close}
       title={title}
       description={description}
