@@ -6,22 +6,10 @@ import { tags } from "@/server/hypercerts/cache";
 const mocks = vi.hoisted(() => ({
   cacheLife: vi.fn(),
   cacheTag: vi.fn(),
-  getList: vi.fn(),
-  getActorCards: vi.fn(),
-  getRecordTitles: vi.fn(),
-  readPublicRecord: vi.fn(),
   logError: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ cacheLife: mocks.cacheLife, cacheTag: mocks.cacheTag }));
-vi.mock("@/server/hypercerts/queries", () => ({
-  getList: (...args: unknown[]) => mocks.getList(...args),
-  getActorCards: (...args: unknown[]) => mocks.getActorCards(...args),
-  getRecordTitles: (...args: unknown[]) => mocks.getRecordTitles(...args),
-}));
-vi.mock("@/server/hypercerts/write/repo-reads", () => ({
-  readPublicRecord: (...args: unknown[]) => mocks.readPublicRecord(...args),
-}));
 vi.mock("@/server/telemetry/log", () => ({
   logError: (...args: unknown[]) => mocks.logError(...args),
 }));
@@ -175,8 +163,6 @@ describe("workspace history through Views", () => {
       { kind: "update", actor: { label: "Team" }, target: { label: "Survey" }, snippet: "Results" },
       { kind: "activity", target: { label: "Survey" } },
     ]);
-    expect(mocks.getRecordTitles).not.toHaveBeenCalled();
-    expect(mocks.getActorCards).not.toHaveBeenCalled();
 
     await getCombinedWorkspaceHistory(VIEWER, [AUTHOR], page.cursor ?? undefined);
     expect(calls[1]).toMatchObject({ cursor: "next" });

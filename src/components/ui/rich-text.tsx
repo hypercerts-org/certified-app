@@ -5,6 +5,7 @@
 
 import type { ReactNode } from "react";
 import { ExternalLink } from "@/components/icons";
+import { VideoEmbed } from "@/components/ui/video-embed";
 import { isAllowedEmbedHost } from "@/lib/leaflet/embed-url";
 import type { Block, ListItem, RichText as RichTextModel, Span } from "@/lib/records/rich-text";
 import { getDomain } from "@/lib/safe-url";
@@ -106,14 +107,7 @@ function BlockView({ block }: { block: Block }) {
           : "16 / 9";
         return (
           <div className="leaflet-doc__embed" style={{ aspectRatio: ratio }}>
-            <iframe
-              src={block.href}
-              title={`Embedded video from ${getDomain(block.href)}`}
-              loading="lazy"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
-              allowFullScreen
-              referrerPolicy="origin"
-            />
+            <VideoEmbed url={block.href} title={`Embedded video from ${getDomain(block.href)}`} />
           </div>
         );
       }

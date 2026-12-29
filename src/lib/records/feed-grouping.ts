@@ -1,6 +1,6 @@
 // Shared types, filter presets, and render-time endorsement grouping for the
 // network feed (`/feed`), backed by the Hypercerts Feed / Views service
-// (`src/server/external/views-service.ts`). Plain data only — safe in both Server and
+// (`src/server/hypercerts/queries/network-feed.ts`). Plain data only — safe in both Server and
 // Client Components.
 
 import type { AtUri, Did } from "@/lib/records/identifiers";

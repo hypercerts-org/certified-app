@@ -4,8 +4,8 @@ import { cacheLife, cacheTag } from "next/cache";
 import type { EventPage } from "@/lib/query-keys";
 import type { AtUri, Did } from "@/lib/records/identifiers";
 import { isDid } from "@/lib/records/validate";
-import { readEventRow } from "@/server/external/views-response";
-import { callFeed, toActorsByDid } from "@/server/external/views-service";
+import { readEventRow, toActorsByDid } from "@/server/external/views-response";
+import { callFeed } from "@/server/external/views-service";
 import { tags } from "../cache";
 import {
   type ActorCard,

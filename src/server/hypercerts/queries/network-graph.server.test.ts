@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("next/cache", () => ({ cacheLife: mocks.cacheLife, cacheTag: vi.fn() }));
 vi.mock("@/server/external/bluesky", () => ({ getBlueskyProfiles: mocks.getBlueskyProfiles }));
 vi.mock("@/server/external/identity", () => ({ resolveHandleFresh: mocks.resolveHandleFresh }));
-vi.mock("@/server/external/views-service", () => ({
+vi.mock("./trusted-evaluators", () => ({
   TRUSTED_EVALUATORS_URI: "at://did:plc:trustedowner111111111111/org.hypercerts.collection/evals",
   readTrustedEvaluatorDidsFromPds: mocks.readTrustedEvaluatorDidsFromPds,
 }));

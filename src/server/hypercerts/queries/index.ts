@@ -91,6 +91,7 @@ export {
   getLists,
 } from "./lists";
 export { getPlace, getSavedPlaces, type SavedPlace } from "./locations";
+export { getNetworkFeed } from "./network-feed";
 export {
   getNetworkGraphData,
   getNetworkGraphKindData,
@@ -105,7 +106,6 @@ export {
 } from "./projects";
 export { getIndexedActorReaction, getReactions, getReactors } from "./reactions";
 export { getReceipt, type ReceiptDetail } from "./receipt";
-export { getRecordTitles } from "./record-titles";
 export {
   getEndorsement,
   getEndorsements,
@@ -130,6 +130,7 @@ export {
   type TimelineOn,
 } from "./timeline";
 export { getTimelineForVisit } from "./timeline-access";
+export { getTrustedEvaluatorDids, getTrustedEvaluators } from "./trusted-evaluators";
 export {
   getCombinedWorkspaceHistory,
   getWorkspaceHistory,
