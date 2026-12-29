@@ -1,9 +1,13 @@
 // POST /oauth/sign-in: starts a sign-in from the Sign in buttons.
 
 import { connection, type NextRequest, NextResponse } from "next/server";
-import { returnPath } from "@/lib/records/validate";
+import { toReturnPath } from "@/lib/records/validate";
 import { CERTIFIED_PDS_URL } from "@/server/auth/config";
-import { checkSignInRateLimit, signInErrorHref, signInUrl } from "@/server/auth/start-sign-in";
+import {
+  consumeSignInRateLimit,
+  getSignInErrorHref,
+  getSignInUrl,
+} from "@/server/auth/start-sign-in";
 import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 import { PayloadTooLargeError, readTextBody } from "@/server/http/request-body";
 import { isSameOrigin } from "@/server/http/same-origin";
@@ -35,13 +39,13 @@ async function readSignInFields(
 // pages: a browser already signed in at Certified completes a sign-in without
 // a click, so a form forged on another site could replace the visitor's
 // session here, break a sign-in in progress and use up their rate limit.
-function refererReturnPath(request: NextRequest): string {
+function getRefererReturnPath(request: NextRequest): string {
   const referer = request.headers.get("referer");
   if (!referer) return "/";
   try {
     const parsed = new URL(referer);
     if (parsed.origin !== request.nextUrl.origin) return "/";
-    return returnPath(`${parsed.pathname}${parsed.search}`);
+    return toReturnPath(`${parsed.pathname}${parsed.search}`);
   } catch {
     return "/";
   }
@@ -53,10 +57,10 @@ export async function POST(request: NextRequest) {
   if (!isSameOrigin(request)) {
     return new Response(null, { status: 403, headers: PRIVATE_NO_STORE_HEADERS });
   }
-  const limit = await checkSignInRateLimit();
+  const limit = await consumeSignInRateLimit();
   if (limit !== "ok") {
     return NextResponse.redirect(
-      new URL(signInErrorHref(limit, refererReturnPath(request)), request.url),
+      new URL(getSignInErrorHref(limit, getRefererReturnPath(request)), request.url),
       303,
     );
   }
@@ -71,11 +75,11 @@ export async function POST(request: NextRequest) {
     fields = null;
   }
 
-  const returnTo = returnPath(fields?.returnTo);
+  const returnTo = toReturnPath(fields?.returnTo);
   // "Sign in with another account" asks for `prompt=login`, so the sign-in
   // page asks who is signing in rather than returning the current account.
   const prompt = fields?.prompt === "login" ? "login" : undefined;
-  const url = await signInUrl({ server: CERTIFIED_PDS_URL }, returnTo, prompt);
+  const url = await getSignInUrl({ server: CERTIFIED_PDS_URL }, returnTo, prompt);
   // 303: the browser follows with a GET. A 307 would repeat the POST.
   return NextResponse.redirect(new URL(url, request.url), 303);
 }

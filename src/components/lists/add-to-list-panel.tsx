@@ -11,13 +11,13 @@ import type { ListMembershipRow } from "@/actions/list";
 import * as listActions from "@/actions/list";
 import { useActionForm } from "@/components/forms/use-action-form";
 import { Plus, X } from "@/components/icons";
-import { skeletonSlots } from "@/components/records/cards";
-import { plural } from "@/lib/format";
-import { required, textRule } from "@/lib/forms/form-rules";
+import { getSkeletonKeys } from "@/components/records/cards";
+import { getPluralForm } from "@/lib/format";
+import { createRequiredRule, createTextRule } from "@/lib/forms/form-rules";
 import { checkProjectField } from "@/lib/forms/project-rules";
 import { LIST_KINDS, type ListKind } from "@/lib/records/lists";
 
-const nounOf = (kind: ListKind["label"]) =>
+const getKindNoun = (kind: ListKind["label"]) =>
   LIST_KINDS.find((k) => k.label === kind)?.noun ?? "item";
 
 export type AddToListTarget = {
@@ -46,19 +46,22 @@ export default function AddToListPanel({
   const load = useCallback(async () => {
     const current = ++loadRef.current;
     setLoadError(null);
-    const res = await listActions.getListsForItem(repo, { kind, target }).catch(() => ({
+    const result = await listActions.getListsForItem(repo, { kind, target }).catch(() => ({
       ok: false as const,
       message: "Couldn't load your lists right now.",
     }));
     if (loadRef.current !== current) return;
-    if (!res.ok) {
-      setLoadError(res.message);
+    if (!result.ok) {
+      setLoadError(result.message);
       return;
     }
     // A list created meanwhile may not be in the answer yet.
     setLists((prev) => {
       const created = prev ?? [];
-      return [...created, ...res.lists.filter(({ rkey }) => !created.some((l) => l.rkey === rkey))];
+      return [
+        ...created,
+        ...result.lists.filter(({ rkey }) => !created.some((l) => l.rkey === rkey)),
+      ];
     });
   }, [repo, kind, target]);
 
@@ -103,15 +106,15 @@ export default function AddToListPanel({
         ) ?? null,
     );
     try {
-      const res = await listActions
+      const result = await listActions
         .setListMembership(repo, row.rkey, { kind, target }, next)
         .catch(() => ({
           ok: false as const,
           message: "We couldn't confirm whether the list was updated. Reload to check.",
         }));
-      if (!res.ok) {
+      if (!result.ok) {
         setLists((prev) => prev?.map((item) => (item.rkey === row.rkey ? row : item)) ?? null);
-        toast.error(res.message);
+        toast.error(result.message);
         return;
       }
       toast(next ? `Added to ${row.title}` : `Removed from ${row.title}`);
@@ -120,7 +123,7 @@ export default function AddToListPanel({
     }
   };
 
-  const noun = nounOf(kind);
+  const noun = getKindNoun(kind);
 
   return (
     <div className="add-to-list-popover-body">
@@ -157,7 +160,7 @@ export default function AddToListPanel({
 
       {lists === null && !loadError && (
         <div className="stack" aria-hidden>
-          {skeletonSlots(3).map((slot) => (
+          {getSkeletonKeys(3).map((slot) => (
             <Skeleton key={slot} variant="line" />
           ))}
         </div>
@@ -169,7 +172,7 @@ export default function AddToListPanel({
             <li key={row.uri} className="add-to-list-row">
               <Checkbox
                 label={row.title}
-                description={`${row.itemCount} ${plural(row.itemCount, "item", "items")}`}
+                description={`${row.itemCount} ${getPluralForm(row.itemCount, "item", "items")}`}
                 checked={row.included}
                 disabled={busyRkey !== null}
                 onChange={(event) => void toggle(row, event.target.checked)}
@@ -193,8 +196,8 @@ export default function AddToListPanel({
               name="title"
               validators={{
                 // Only once sent: the lists above may be all that is wanted.
-                onSubmit: required("Add a name for the new list."),
-                onDynamic: textRule(checkProjectField.title),
+                onSubmit: createRequiredRule("Add a name for the new list."),
+                onDynamic: createTextRule(checkProjectField.title),
               }}
             >
               {(field) => (

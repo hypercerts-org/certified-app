@@ -4,9 +4,9 @@
 import { Skeleton, Text } from "@hypercerts-org/ui-react";
 import { Suspense } from "react";
 import { Ledger, type LedgerOmit } from "@/components/funding/receipts";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/ui/route-tabs";
-import { formatCount, plural } from "@/lib/format";
+import { formatCount, getPluralForm } from "@/lib/format";
 import { getFundingSummary, getReceipts, type ReceiptFilter } from "@/server/hypercerts/queries";
 import type { Profile } from "@/server/routing/profile-route";
 
@@ -71,18 +71,18 @@ async function FundingStats({
           {summary.otherCurrencyGifts > 0 && (
             <Stat
               value={formatCount(summary.otherCurrencyGifts)}
-              label={plural(summary.otherCurrencyGifts, "In other token", "In other tokens")}
+              label={getPluralForm(summary.otherCurrencyGifts, "In other token", "In other tokens")}
             />
           )}
           <Stat
             value={formatCount(summary.gifts)}
-            label={plural(summary.gifts, "Contribution", "Contributions")}
+            label={getPluralForm(summary.gifts, "Contribution", "Contributions")}
           />
           {!omit.includes("from") && (
             <>
               <Stat
                 value={formatCount(summary.namedDonors)}
-                label={plural(summary.namedDonors, "Named supporter", "Named supporters")}
+                label={getPluralForm(summary.namedDonors, "Named supporter", "Named supporters")}
               />
               <Stat value={formatCount(summary.anonymousGifts)} label="Anonymous" />
             </>
@@ -111,7 +111,7 @@ async function FundingStats({
 function FundingStatsSkeleton() {
   return (
     <div className="funding-stats" aria-hidden>
-      {skeletonSlots(3).map((slot) => (
+      {getSkeletonKeys(3).map((slot) => (
         <Skeleton key={slot} variant="box" className="skeleton-stat" />
       ))}
     </div>
@@ -157,12 +157,12 @@ export function FundingSkeleton() {
   return (
     <div className="funding" aria-hidden>
       <div className="funding-stats">
-        {skeletonSlots(3).map((slot) => (
+        {getSkeletonKeys(3).map((slot) => (
           <Skeleton key={slot} variant="box" className="skeleton-stat" />
         ))}
       </div>
       <div className="ledger-skeleton">
-        {skeletonSlots(5).map((slot) => (
+        {getSkeletonKeys(5).map((slot) => (
           <Skeleton key={slot} variant="line" className="ledger-skeleton-row" />
         ))}
       </div>

@@ -7,13 +7,17 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { ProfileFeed, ProfileFeedSkeleton } from "@/components/feed/profile-feed";
 import { JsonLd } from "@/components/ui/json-ld";
-import { nameOf } from "@/lib/format";
-import { actorSegment } from "@/lib/navigation/routes";
+import { getActorName } from "@/lib/format";
+import { getActorSegment } from "@/lib/navigation/routes";
 import { getActingAs } from "@/server/auth/acting-as";
 import { getProfileFeed } from "@/server/hypercerts/queries";
 import type { ActorCard } from "@/server/hypercerts/views";
-import { getProfileByRoute, indexableAccount } from "@/server/routing/profile-route";
-import { pageMetadata, profileJsonLd, trimMetaDescription } from "@/server/seo/metadata";
+import { getProfileByRoute, isAccountIndexable } from "@/server/routing/profile-route";
+import {
+  buildPageMetadata,
+  buildProfileJsonLd,
+  shortenMetaDescription,
+} from "@/server/seo/metadata";
 
 // The profile's Overview, the left column under the tabs: About (an
 // organization's long description) as the first card, then the feed of what
@@ -25,19 +29,19 @@ export async function generateMetadata({ params }: PageProps<"/[actor]">): Promi
   const profile = await getProfileByRoute(await params);
   if (!profile) notFound();
   const { actor } = profile;
-  const name = nameOf(actor);
+  const name = getActorName(actor);
   const slug = actor.handle ?? actor.did;
   const bio = actor.profile.description || actor.longDescription;
   const fallback = actor.handle
     ? `${name} (@${actor.handle}) on Certified: projects, badges, and endorsements.`
     : `${name} on Certified: projects, badges, and endorsements.`;
-  return pageMetadata({
+  return buildPageMetadata({
     title: actor.handle && name !== `@${actor.handle}` ? `${name} (@${actor.handle})` : name,
-    description: trimMetaDescription(bio, fallback),
-    path: `/${actorSegment(slug)}`,
+    description: shortenMetaDescription(bio, fallback),
+    path: `/${getActorSegment(slug)}`,
     type: "profile",
     routeOgImage: true,
-    noIndex: !(await indexableAccount(actor)),
+    noIndex: !(await isAccountIndexable(actor)),
   });
 }
 
@@ -64,7 +68,7 @@ async function Overview({ params }: Pick<PageProps<"/[actor]">, "params">) {
   };
   return (
     <div className="profile-overview">
-      <JsonLd data={profileJsonLd(actor)} />
+      <JsonLd data={buildProfileJsonLd(actor)} />
       {about && (
         <section className="about-card" aria-labelledby="about-heading">
           <Heading level={2} size="heading" id="about-heading">

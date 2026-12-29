@@ -26,13 +26,18 @@ export const DEFAULT_FEED_KINDS: readonly FeedEventKind[] = [
   "endorsement",
 ];
 
-export const ORG_QUALITY_TIERS = ["high-quality", "standard", "draft", "likely-test"] as const;
+export const ORGANIZATION_QUALITY_TIERS = [
+  "high-quality",
+  "standard",
+  "draft",
+  "likely-test",
+] as const;
 
-export type OrgQualityTier = (typeof ORG_QUALITY_TIERS)[number];
+export type OrganizationQualityTier = (typeof ORGANIZATION_QUALITY_TIERS)[number];
 
 /** Default organization-quality policy: hide draft and likely-test, include unrated. */
-export const DEFAULT_ORG_QUALITY: {
-  allowed: readonly OrgQualityTier[];
+export const DEFAULT_ORGANIZATION_QUALITY: {
+  allowed: readonly OrganizationQualityTier[];
   includeUnrated: boolean;
 } = {
   allowed: ["high-quality", "standard"],

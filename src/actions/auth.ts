@@ -4,26 +4,26 @@
 
 import { updateTag } from "next/cache";
 import { redirect } from "next/navigation";
-import { returnPath, signInHref } from "@/lib/records/validate";
+import { getSignInHref, toReturnPath } from "@/lib/records/validate";
 import { endAppSession } from "@/server/auth/session";
-import { forgetMemberships } from "@/server/groups/cgs-members";
+import { clearCachedMemberships } from "@/server/groups/cgs-members";
 import { tags } from "@/server/hypercerts/cache";
 import { parseInput, text } from "@/server/hypercerts/write/action-input";
 import { logError } from "@/server/telemetry/log";
 
 /**
- * Safe post-sign-out destination. Unlike `returnPath` (which strips `/sign-in`
+ * Safe post-sign-out destination. Unlike `toReturnPath` (which strips `/sign-in`
  * so sign-in pages never nest), signing out may land on `/sign-in` or
  * `/sign-in?returnTo=<safe>` so `<SignInAgain>` does not loop back to the page
  * that prompted re-authentication.
  */
-function signOutPath(value: string): string {
+function getSignOutPath(value: string): string {
   if (value === "/sign-in") return "/sign-in";
   if (value.startsWith("/sign-in?")) {
     const raw = new URL(value, "http://localhost").searchParams.get("returnTo");
-    return raw ? signInHref(returnPath(raw)) : "/sign-in";
+    return raw ? getSignInHref(toReturnPath(raw)) : "/sign-in";
   }
-  return returnPath(value);
+  return toReturnPath(value);
 }
 
 /**
@@ -35,7 +35,7 @@ function signOutPath(value: string): string {
 export async function signOut(form?: FormData): Promise<void> {
   try {
     const session = await endAppSession({ revokeIfLast: true });
-    if (session) await forgetMemberships(session.did);
+    if (session) await clearCachedMemberships(session.did);
   } catch (err) {
     // The cookie is already cleared; a Valkey failure leaves at most an orphaned
     // session record, which expires.
@@ -45,5 +45,5 @@ export async function signOut(form?: FormData): Promise<void> {
   // redirect never observes the previous signed-in state.
   updateTag(tags.session());
   const next = parseInput(text, form?.get("next"));
-  redirect(next ? signOutPath(next) : "/welcome");
+  redirect(next ? getSignOutPath(next) : "/welcome");
 }

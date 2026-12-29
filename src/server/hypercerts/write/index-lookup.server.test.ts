@@ -8,15 +8,15 @@ vi.mock("@/server/telemetry/log", () => ({
   logError: (...args: unknown[]) => mocks.logError(...args),
 }));
 
-import { lookupIndexed } from "./index-lookup";
+import { findIndexed } from "./index-lookup";
 
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe("lookupIndexed", () => {
+describe("findIndexed", () => {
   it("returns found with the value when the index returns a match", async () => {
-    const result = await lookupIndexed(
+    const result = await findIndexed(
       async () => ({ uri: "at://did:plc:abc/app.certified.graph.follow/1" }),
       "[follow] index check failed",
     );
@@ -29,10 +29,10 @@ describe("lookupIndexed", () => {
   });
 
   it("returns absent when the index answers null or undefined", async () => {
-    expect(await lookupIndexed(async () => null, "[follow] index check failed")).toEqual({
+    expect(await findIndexed(async () => null, "[follow] index check failed")).toEqual({
       status: "absent",
     });
-    expect(await lookupIndexed(async () => undefined, "[follow] index check failed")).toEqual({
+    expect(await findIndexed(async () => undefined, "[follow] index check failed")).toEqual({
       status: "absent",
     });
     expect(mocks.logError).not.toHaveBeenCalled();
@@ -40,7 +40,7 @@ describe("lookupIndexed", () => {
 
   it("returns unavailable and logs when the index throws instead of treating failure as absent", async () => {
     const err = new Error("index timeout");
-    const result = await lookupIndexed(
+    const result = await findIndexed(
       async () => {
         throw err;
       },

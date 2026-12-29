@@ -5,21 +5,21 @@ import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { cache } from "react";
 import { SignInAgain } from "@/components/accounts/sign-out-form";
 import type { SwitchIdentity } from "@/components/accounts/switched-toast";
-import { workspaceHref } from "@/lib/navigation/routes";
-import { isDid, signInHref } from "@/lib/records/validate";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
+import { getSignInHref, isDid } from "@/lib/records/validate";
 import { getActingAs } from "@/server/auth/acting-as";
 import { getUser, SessionUnavailableError } from "@/server/auth/dal";
 import { getMemberships } from "@/server/groups/memberships";
 import { getActor } from "@/server/hypercerts/queries";
 import { logError } from "@/server/telemetry/log";
-import { softFail } from "@/server/telemetry/soft-fail";
+import { createFallbackHandler } from "@/server/telemetry/soft-fail";
 
 // Who may open a workspace: your own, or an organization's you belong to.
-// One decision per request (workspaceAccess), read twice:
+// One decision per request (getWorkspaceAccess), read twice:
 //
 // - The workspace layout shows what to do instead (sign in, sign in again,
 //   "not one of your workspaces").
-// - Every workspace page reads its account through workspaceDid() and renders
+// - Every workspace page reads its account through getWorkspaceDid() and renders
 //   nothing unless access is granted. A layout alone doesn't stop the pages
 //   below it from rendering into the response (Next.js authentication
 //   guide), so a page holding private data must never rely on it.
@@ -29,7 +29,7 @@ import { softFail } from "@/server/telemetry/soft-fail";
 
 type Access = "granted" | "signed-out" | "expired" | "not-member" | "unavailable";
 
-const workspaceAccess = cache(async (did: string): Promise<Access> => {
+const getWorkspaceAccess = cache(async (did: string): Promise<Access> => {
   const user = await getUser();
   if (!user) return "signed-out";
   if (did === user.did) return "granted";
@@ -46,7 +46,7 @@ const workspaceAccess = cache(async (did: string): Promise<Access> => {
   }
 });
 
-function didParam(param: string): string {
+function parseDidParam(param: string): string {
   let did: string;
   try {
     did = decodeURIComponent(param);
@@ -61,9 +61,9 @@ function didParam(param: string): string {
  * The workspace's account, from the URL, once access is granted; otherwise
  * null, and the page renders nothing (the layout says why).
  */
-export async function workspaceDid(params: Promise<{ actor: string }>): Promise<string | null> {
-  const did = didParam((await params).actor);
-  return (await workspaceAccess(did)) === "granted" ? did : null;
+export async function getWorkspaceDid(params: Promise<{ actor: string }>): Promise<string | null> {
+  const did = parseDidParam((await params).actor);
+  return (await getWorkspaceAccess(did)) === "granted" ? did : null;
 }
 
 /** Whether the workspace is the signed-in account's own (not an organization's). */
@@ -71,7 +71,7 @@ export async function isOwnWorkspace(did: string): Promise<boolean> {
   return (await getUser())?.did === did;
 }
 
-export type OrgActingAsState =
+export type OrganizationActingAsState =
   | { status: "signed-out" }
   | { status: "not-a-group" }
   | { status: "switch-required"; organization: SwitchIdentity }
@@ -82,24 +82,24 @@ export type OrgActingAsState =
  * organization `did`, so organization-only workspace pages (Members, Activity
  * log) require switching into the organization before showing its roster.
  */
-export async function requireActingAsOrganization(did: string): Promise<OrgActingAsState> {
+export async function requireActingAsOrganization(did: string): Promise<OrganizationActingAsState> {
   const user = await getUser();
   if (!user) return { status: "signed-out" };
   if (did === user.did) return { status: "not-a-group" };
   const actingAs = await getActingAs();
   if (actingAs !== did) {
-    const org = await getActor(did).catch(
-      softFail(null, "[workspace] failed to resolve organization name"),
+    const organization = await getActor(did).catch(
+      createFallbackHandler(null, "[workspace] failed to resolve organization name"),
     );
     return {
       status: "switch-required",
-      organization: org
+      organization: organization
         ? {
-            did: org.did,
-            handle: org.handle,
-            displayName: org.displayName,
-            avatarUrl: org.avatarUrl,
-            isOrganization: org.isOrganization,
+            did: organization.did,
+            handle: organization.handle,
+            displayName: organization.displayName,
+            avatarUrl: organization.avatarUrl,
+            isOrganization: organization.isOrganization,
           }
         : {
             did,
@@ -119,13 +119,13 @@ export async function requireActingAsOrganization(did: string): Promise<OrgActin
  * skeleton (with its real title) shows at once instead of waiting here.
  */
 export async function WorkspaceAccessNotice({ params }: { params: Promise<{ actor: string }> }) {
-  const did = didParam((await params).actor);
-  const here = workspaceHref(did);
-  switch (await workspaceAccess(did)) {
+  const did = parseDidParam((await params).actor);
+  const here = getWorkspaceHref(did);
+  switch (await getWorkspaceAccess(did)) {
     case "granted":
       return null;
     case "signed-out":
-      return redirect(signInHref(here));
+      return redirect(getSignInHref(here));
     case "expired":
       return (
         <SignInAgain path={here}>

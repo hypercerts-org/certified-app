@@ -6,21 +6,21 @@ import "server-only";
 import type { Metadata, ResolvingMetadata } from "next";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
-import { nameOf } from "@/lib/format";
-import { actorSegment } from "@/lib/navigation/routes";
-import { safeDecode } from "@/lib/records/validate";
+import { getActorName } from "@/lib/format";
+import { getActorSegment } from "@/lib/navigation/routes";
+import { decodeOrNull } from "@/lib/records/validate";
 import { getActor, hasPublishedRecords } from "@/server/hypercerts/queries";
 import { isTestAccount } from "@/server/hypercerts/test-accounts";
 import type { ActorDetail } from "@/server/hypercerts/views";
-import { pageMetadata, parentOgImage } from "@/server/seo/metadata";
-import { softFail } from "@/server/telemetry/soft-fail";
+import { buildPageMetadata, getParentOgImage } from "@/server/seo/metadata";
+import { createFallbackHandler } from "@/server/telemetry/soft-fail";
 
 /** An account and its pages' base address (its handle or DID, as written in the URL). */
 export type Profile = { actor: ActorDetail; base: string };
 
 /** The account a profile's address names, or null. */
 export async function getProfileByRoute(segments: { actor: string }): Promise<Profile | null> {
-  const id = safeDecode(segments.actor);
+  const id = decodeOrNull(segments.actor);
   const actor = id ? await getActor(id) : null;
   return actor ? { actor, base: `/${id}` } : null;
 }
@@ -47,11 +47,11 @@ export async function loadProfileTab(params: Promise<{ actor: string }>): Promis
  * Certified. When the API can't tell (an error, a timeout), the page keeps
  * the default and is indexed.
  */
-export async function indexableAccount(actor: ActorDetail): Promise<boolean> {
+export async function isAccountIndexable(actor: ActorDetail): Promise<boolean> {
   if (isTestAccount(actor.did) || actor.unlisted) return false;
   if (actor.hasProfile || actor.isOrganization || actor.hasLocation) return true;
   return hasPublishedRecords(actor.did).catch(
-    softFail(true, "[seo] published records check failed", { did: actor.did }),
+    createFallbackHandler(true, "[seo] published records check failed", { did: actor.did }),
   );
 }
 
@@ -60,10 +60,10 @@ export async function indexableAccount(actor: ActorDetail): Promise<boolean> {
  * badge): not one by a test account or an unlisted organization. When the
  * API can't tell, the page is indexed.
  */
-export async function indexableRecord(authorDid: string): Promise<boolean> {
+export async function isRecordIndexable(authorDid: string): Promise<boolean> {
   if (isTestAccount(authorDid)) return false;
   const author = await getActor(authorDid).catch(
-    softFail(null, "[seo] record author check failed", { did: authorDid }),
+    createFallbackHandler(null, "[seo] record author check failed", { did: authorDid }),
   );
   return !author?.unlisted;
 }
@@ -71,11 +71,11 @@ export async function indexableRecord(authorDid: string): Promise<boolean> {
 /**
  * Page metadata for a profile sub-tab (`"{name}: {section}"`), using cached
  * `getActor` (never geocoding) with a canonical URL and social preview image.
- * Not indexed when the account isn't (`indexableAccount`), when `isEmpty`
+ * Not indexed when the account isn't (`isAccountIndexable`), when `isEmpty`
  * says the tab shows nothing (from the cached counts the rail and tabs read;
  * a failed count keeps it indexed), or ever with `isEmpty: "never-index"`.
  */
-export async function profileTabMetadata(
+export async function buildProfileTabMetadata(
   params: Promise<{ actor: string }>,
   parent: ResolvingMetadata,
   section: string,
@@ -85,23 +85,23 @@ export async function profileTabMetadata(
   const profile = await getProfileByRoute(await params);
   if (!profile) notFound();
   const { actor } = profile;
-  const name = nameOf(actor);
+  const name = getActorName(actor);
   const slug = actor.handle ?? actor.did;
   const [indexable, empty] =
     isEmpty === "never-index"
       ? [false, true]
       : await Promise.all([
-          indexableAccount(actor),
+          isAccountIndexable(actor),
           isEmpty(actor.did).catch(
-            softFail(false, "[seo] tab count failed", { did: actor.did, section }),
+            createFallbackHandler(false, "[seo] tab count failed", { did: actor.did, section }),
           ),
         ]);
-  return pageMetadata({
+  return buildPageMetadata({
     title: `${name}: ${section}`,
     description: `${section} for ${name} on Certified.`,
-    path: `/${actorSegment(slug)}${subpath}`,
+    path: `/${getActorSegment(slug)}${subpath}`,
     type: "profile",
-    image: await parentOgImage(parent),
+    image: await getParentOgImage(parent),
     noIndex: !indexable || empty,
   });
 }

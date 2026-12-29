@@ -3,7 +3,7 @@
 import { Avatar } from "@hypercerts-org/ui-react";
 import Link from "next/link";
 import { Suspense } from "react";
-import { avatarOf } from "@/components/accounts/actor";
+import { toAvatarProps } from "@/components/accounts/actor";
 import { ArrowUpRight } from "@/components/icons";
 import LandingTopBarShell from "@/components/landing/landing-topbar-shell";
 import { getAccount } from "@/components/layout/site-header";
@@ -59,7 +59,7 @@ async function AccountButton() {
   if (account) {
     return (
       <Link href="/workspace" className="lp-pill lp-pill--soft lp-pill--account">
-        <Avatar {...avatarOf(account)} size="sm" />
+        <Avatar {...toAvatarProps(account)} size="sm" />
         Open app
       </Link>
     );

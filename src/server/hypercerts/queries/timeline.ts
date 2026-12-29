@@ -27,7 +27,7 @@ export type TimelineItem = { key: string } & (
 );
 
 /** Uncached: whether attachment `uri` is indexed by the Hypercerts API. */
-export async function attachmentIndexed(uri: string): Promise<boolean> {
+export async function isAttachmentIndexed(uri: string): Promise<boolean> {
   const body = await fetchOrNull(org.hypercerts.context.getAttachment, {
     params: { uri: uri as AtUri },
   });

@@ -19,14 +19,13 @@ export {
 export { getAccountStats } from "./account-stats";
 export {
   type ActivityDetail,
-  activityIndexed,
   getActivityContributors,
   getActivityRecord,
   getIndexedActivityCid,
   getProjectActivities,
+  isActivityIndexed,
 } from "./activities";
 export {
-  didOfSegment,
   getActor,
   getActorCards,
   getActorPlace,
@@ -34,12 +33,11 @@ export {
   getIndexedProfile,
   getUnlisted,
   hasPublishedRecords,
+  resolveSegmentDid,
 } from "./actors";
 export {
   type AwardedBadge,
   type BadgeHolder,
-  badgeAwardIndexed,
-  badgeDefinitionIndexed,
   getAwardedBadges,
   getBadge,
   getBadgeHolders,
@@ -52,6 +50,8 @@ export {
   getRejectedBadges,
   getYourBadges,
   hasAwardsTo,
+  isBadgeAwardIndexed,
+  isBadgeDefinitionIndexed,
 } from "./badges";
 export { getCommentCounts, getComments } from "./comments";
 export {
@@ -60,8 +60,8 @@ export {
   getProjectCount,
 } from "./counts";
 export {
-  evaluationIndexed,
   getActorEvaluations,
+  isEvaluationIndexed,
   type ProfileEvaluation,
 } from "./evaluations";
 export { getProfileFeed } from "./event-pages";
@@ -70,9 +70,9 @@ export {
   EXPLORE_PAGE,
   type ExploreItem,
   type ExploreSort,
-  exploreAccounts,
-  exploreFeatured,
-  exploreProjects,
+  getExploreAccounts,
+  getExploreFeatured,
+  getExploreProjects,
 } from "./explore";
 export {
   getFundingSummary,
@@ -101,7 +101,7 @@ export {
   getProjectPlace,
   getProjectRecord,
   getProjectsWith,
-  projectIndexed,
+  isProjectIndexed,
 } from "./projects";
 export { getIndexedActorReaction, getReactions, getReactors } from "./reactions";
 export { getReceipt, type ReceiptDetail } from "./receipt";
@@ -124,12 +124,12 @@ export {
   type ProjectFollowRow,
 } from "./social";
 export {
-  attachmentIndexed,
   getIndexedAttachmentCid,
+  isAttachmentIndexed,
   type TimelineItem,
   type TimelineOn,
 } from "./timeline";
-export { timelineForVisit } from "./timeline-access";
+export { getTimelineForVisit } from "./timeline-access";
 export {
   getCombinedWorkspaceHistory,
   getWorkspaceHistory,

@@ -10,7 +10,7 @@
 //   `src/server/auth/account-email.ts`, which validates the email, requires
 //   `emailConfirmed === true`, and reports whether the PDS is trusted.
 // - `"use cache"` and `"use cache: remote"` functions do not swallow errors
-//   with `.catch(...)`, `softFail(...)` or a `catch` that throws nothing, which
+//   with `.catch(...)`, `createFallbackHandler(...)` or a `catch` that throws nothing, which
 //   would cache degraded results for every visitor. Deliberate exceptions are
 //   ratchet-locked in security.json. An error swallowed in a function the
 //   cached one calls goes unseen.
@@ -178,7 +178,9 @@ function isCatchCall(node: Node): boolean {
 function isSoftFailCall(node: Node): boolean {
   if (node.type !== "CallExpression") return false;
   const callee = node.callee as Node & { name?: string; property?: { name?: string } };
-  return callee.name === "softFail" || callee.property?.name === "softFail";
+  return (
+    callee.name === "createFallbackHandler" || callee.property?.name === "createFallbackHandler"
+  );
 }
 
 /** A `catch { … }` that throws nothing, whatever the error. */
@@ -209,7 +211,7 @@ function countSwallowedIn(root: unknown): number {
   return count;
 }
 
-/** Counts `.catch(...)`, `softFail(...)` and silent `catch` clauses inside `"use cache"` / `"use cache: remote"` functions. */
+/** Counts `.catch(...)`, `createFallbackHandler(...)` and silent `catch` clauses inside `"use cache"` / `"use cache: remote"` functions. */
 function countCacheSwallowedErrors(source: Source): number {
   if (hasCacheDirectiveInStatements(source.program.body)) {
     return countSwallowedIn(source.program);
@@ -328,7 +330,7 @@ describe("security", { timeout: 30_000 }, () => {
       const limit = allowed[source.file] ?? 0;
       if (count > limit) {
         problems.push(
-          `${source.file}: ${count} \`.catch(...)\`, \`softFail(...)\` or silent \`catch\` inside cached function(s) (allowed ${limit}). ` +
+          `${source.file}: ${count} \`.catch(...)\`, \`createFallbackHandler(...)\` or silent \`catch\` inside cached function(s) (allowed ${limit}). ` +
             `Let errors throw out of \`"use cache"\` / \`"use cache: remote"\` functions and degrade at the uncached caller so transient failures are not cached. ${RAISE_HINT}`,
         );
       } else if (source.file in allowed && count < limit) {

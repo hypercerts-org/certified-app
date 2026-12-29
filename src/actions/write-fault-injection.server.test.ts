@@ -19,10 +19,10 @@ const mocks = vi.hoisted(() => ({
   getIndexedActorReaction: vi.fn(),
 
   // Controllable pre-write PDS reads
-  readRepositoryFor: vi.fn(),
+  getReadRepository: vi.fn(),
   getRecord: vi.fn(),
   findEndorsementDefinition: vi.fn(),
-  awardedBadgeUri: vi.fn(),
+  readAwardedBadgeUri: vi.fn(),
   readOrganizationDetails: vi.fn(),
   readProfileDetails: vi.fn(),
 }));
@@ -103,10 +103,10 @@ vi.mock("@/server/valkey", () => ({
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: async () => ({}),
+  getSdkContext: async () => ({}),
 }));
 vi.mock("@/server/hypercerts/write/latest-commit", () => ({
-  latestCommit: async () => "bafycommit",
+  fetchLatestCommit: async () => "bafycommit",
 }));
 vi.mock("@/server/hypercerts/write/index-wait", () => ({ waitForIndex: async () => true }));
 vi.mock("@/server/hypercerts/write/resolve-target", () => ({
@@ -127,9 +127,9 @@ vi.mock("@/server/external/identity", () => ({
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
 vi.mock("@/server/hypercerts/queries", () => ({
-  activityIndexed: async () => true,
-  attachmentIndexed: async () => true,
-  badgeAwardIndexed: async () => true,
+  isActivityIndexed: async () => true,
+  isAttachmentIndexed: async () => true,
+  isBadgeAwardIndexed: async () => true,
   getIndexedActivityCid: async () => "bafywritten",
   getIndexedActorReaction: (...args: unknown[]) => mocks.getIndexedActorReaction(...args),
   getIndexedAttachmentCid: async () => "bafywritten",
@@ -143,11 +143,11 @@ vi.mock("@/server/hypercerts/queries", () => ({
 }));
 vi.mock("@/server/hypercerts/write/repo-reads", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/repo-reads")>()),
-  awardedBadgeUri: (...args: unknown[]) => mocks.awardedBadgeUri(...args),
+  readAwardedBadgeUri: (...args: unknown[]) => mocks.readAwardedBadgeUri(...args),
   findEndorsementDefinition: (...args: unknown[]) => mocks.findEndorsementDefinition(...args),
   readOrganizationDetails: (...args: unknown[]) => mocks.readOrganizationDetails(...args),
   readProfileDetails: (...args: unknown[]) => mocks.readProfileDetails(...args),
-  readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
+  getReadRepository: (...args: unknown[]) => mocks.getReadRepository(...args),
 }));
 
 import * as activity from "./activity";
@@ -257,7 +257,7 @@ const FAULT_CASES: FaultCase[] = [
   {
     name: "revokeEndorsement (PDS badge URI read fails)",
     injectFault: () => {
-      mocks.awardedBadgeUri.mockRejectedValueOnce(UPSTREAM_ERROR);
+      mocks.readAwardedBadgeUri.mockRejectedValueOnce(UPSTREAM_ERROR);
     },
     run: () => endorsement.revokeEndorsement(ORG, { awardUri: AWARD_URI, subjectDid: OTHER }),
   },
@@ -426,14 +426,14 @@ beforeEach(() => {
   mocks.getIndexedEntityFollow.mockResolvedValue(null);
   mocks.getIndexedActorReaction.mockResolvedValue(null);
   mocks.findEndorsementDefinition.mockResolvedValue(null);
-  mocks.awardedBadgeUri.mockResolvedValue(null);
+  mocks.readAwardedBadgeUri.mockResolvedValue(null);
   mocks.readOrganizationDetails.mockResolvedValue({ additionalLocationUris: [] });
   mocks.readProfileDetails.mockResolvedValue({});
   mocks.getRecord.mockImplementation(async (collection: string) => ({
     cid: "bafy1",
     value: STORED_RECORDS[collection],
   }));
-  mocks.readRepositoryFor.mockImplementation(async (_session: OAuthSession, did: string) => ({
+  mocks.getReadRepository.mockImplementation(async (_session: OAuthSession, did: string) => ({
     did,
     getRecord: (...args: unknown[]) => mocks.getRecord(...args),
   }));

@@ -27,8 +27,8 @@ import {
   toTypes,
 } from "@/components/settings/organization-fields";
 import { useActAs } from "@/hooks/use-act-as";
-import { optionalUrl, textRule } from "@/lib/forms/form-rules";
-import { type ImageChoice, imageProblem } from "@/lib/forms/image-choice";
+import { createOptionalUrlRule, createTextRule } from "@/lib/forms/form-rules";
+import { getImageProblem, type ImageChoice } from "@/lib/forms/image-choice";
 import {
   checkProfileField,
   MAX_ORGANIZATION_LINKS,
@@ -138,7 +138,7 @@ function OrganizationForm({
       <form.Form className="record-form">
         <form.AppField
           name="banner"
-          validators={{ onDynamic: ({ value }) => imageProblem(value, bannerLimits) }}
+          validators={{ onDynamic: ({ value }) => getImageProblem(value, bannerLimits) }}
         >
           {(field) => (
             <field.ImageField
@@ -179,7 +179,7 @@ function OrganizationForm({
             <form.AppField
               name="displayName"
               validators={{
-                onDynamic: textRule(checkProfileField.displayName),
+                onDynamic: createTextRule(checkProfileField.displayName),
               }}
             >
               {(field) => (
@@ -194,7 +194,7 @@ function OrganizationForm({
 
             <form.AppField
               name="about"
-              validators={{ onDynamic: textRule(checkProfileField.description) }}
+              validators={{ onDynamic: createTextRule(checkProfileField.description) }}
             >
               {(field) => (
                 <field.TextField
@@ -236,7 +236,7 @@ function OrganizationForm({
           <aside className="record-form-details">
             <form.AppField
               name="avatar"
-              validators={{ onDynamic: ({ value }) => imageProblem(value, avatarLimits) }}
+              validators={{ onDynamic: ({ value }) => getImageProblem(value, avatarLimits) }}
             >
               {(field) => (
                 <field.ImageField
@@ -261,7 +261,9 @@ function OrganizationForm({
             <form.AppField
               name="website"
               validators={{
-                onDynamic: optionalUrl("Enter a valid website URL (for example, example.org)."),
+                onDynamic: createOptionalUrlRule(
+                  "Enter a valid website URL (for example, example.org).",
+                ),
               }}
             >
               {(field) => (

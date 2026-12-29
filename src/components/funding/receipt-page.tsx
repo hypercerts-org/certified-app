@@ -14,7 +14,7 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { avatarOf, identityOf } from "@/components/accounts/actor";
+import { toAvatarProps, toIdentityProps } from "@/components/accounts/actor";
 import { ReceiptRail } from "@/components/funding/receipt-rail";
 import {
   Activity,
@@ -29,24 +29,24 @@ import { ProfileRailSkeleton } from "@/components/profile/profile-rail";
 import { BackLink } from "@/components/ui/back-link";
 import { IntentLink } from "@/components/ui/intent-link";
 import { PageTitle } from "@/components/ui/page-title";
-import { nameOf } from "@/lib/format";
-import { actorHref, actorSegment } from "@/lib/navigation/routes";
+import { getActorName } from "@/lib/format";
+import { getActorHref, getActorSegment } from "@/lib/navigation/routes";
 import { isEvmAddress } from "@/lib/records/validate";
 import type { ReceiptDetail } from "@/server/hypercerts/queries";
 import { type ActorCard, type ReceiptParty, toWalletTarget } from "@/server/hypercerts/views";
-import { trimMetaDescription } from "@/server/seo/metadata";
+import { shortenMetaDescription } from "@/server/seo/metadata";
 
 /** Canonical path for a receipt, using the recorder's handle when known. */
-export function receiptCanonicalPath(receipt: ReceiptDetail): string {
+export function getReceiptCanonicalPath(receipt: ReceiptDetail): string {
   const slug = receipt.recorder.handle ?? receipt.recorder.did;
-  return `/${actorSegment(slug)}/receipt/${receipt.rkey}`;
+  return `/${getActorSegment(slug)}/receipt/${receipt.rkey}`;
 }
 
 /** Human-readable page title for metadata and sharing. */
-export function receiptPageTitle(receipt: ReceiptDetail): string {
+export function getReceiptPageTitle(receipt: ReceiptDetail): string {
   const kind = receipt.type ? receipt.type.toLowerCase() : "contribution";
   const recipient = receipt.toActor
-    ? nameOf(receipt.toActor)
+    ? getActorName(receipt.toActor)
     : receipt.to.kind === "text"
       ? receipt.to.value
       : null;
@@ -57,19 +57,19 @@ export function receiptPageTitle(receipt: ReceiptDetail): string {
 }
 
 /** Meta description: notes when present, else a plain-language summary. */
-export function receiptPageDescription(receipt: ReceiptDetail): string {
-  const recorder = receipt.platformName ?? nameOf(receipt.recorder);
+export function getReceiptPageDescription(receipt: ReceiptDetail): string {
+  const recorder = receipt.platformName ?? getActorName(receipt.recorder);
   const parts: string[] = [
     receipt.amount
       ? `${receipt.amount} ${receipt.type?.toLowerCase() ?? "funding contribution"}`
       : "Funding receipt",
   ];
-  if (receipt.fromActor) parts.push(`from ${nameOf(receipt.fromActor)}`);
+  if (receipt.fromActor) parts.push(`from ${getActorName(receipt.fromActor)}`);
   else if (receipt.from.kind === "anonymous") parts.push("from an anonymous supporter");
-  if (receipt.toActor) parts.push(`to ${nameOf(receipt.toActor)}`);
+  if (receipt.toActor) parts.push(`to ${getActorName(receipt.toActor)}`);
   if (receipt.forTitle) parts.push(`for ${receipt.forTitle}`);
   if (receipt.dateLabel) parts.push(`on ${receipt.dateLabel}`);
-  return trimMetaDescription(
+  return shortenMetaDescription(
     receipt.notes,
     `${parts.join(" ")}, recorded by ${recorder} on Certified.`,
   );
@@ -88,10 +88,10 @@ function ReceiptPartyCell({
 }) {
   if (actor) {
     return (
-      <IntentLink href={actorHref(actor)} className="receipt-party-link">
-        <Avatar {...avatarOf(actor)} size="md" />
+      <IntentLink href={getActorHref(actor)} className="receipt-party-link">
+        <Avatar {...toAvatarProps(actor)} size="md" />
         <span className="receipt-party-name" dir="auto">
-          {nameOf(actor)}
+          {getActorName(actor)}
         </span>
       </IntentLink>
     );
@@ -135,12 +135,12 @@ function ReceiptPartyCell({
 
 /** The full funding receipt page: header across the top, transfer + notes on the left, rail on the right. */
 export function ReceiptPage({ receipt }: { receipt: ReceiptDetail }) {
-  const canonicalPath = receiptCanonicalPath(receipt);
-  const title = receiptPageTitle(receipt);
-  const recorderIdentity = identityOf(receipt.recorder);
+  const canonicalPath = getReceiptCanonicalPath(receipt);
+  const title = getReceiptPageTitle(receipt);
+  const recorderIdentity = toIdentityProps(receipt.recorder);
   const recorderName = receipt.platformName ?? recorderIdentity.name;
   const fallbackActor = receipt.toActor ?? receipt.fromActor ?? receipt.recorder;
-  const fallbackHref = `${actorHref(fallbackActor)}/funding`;
+  const fallbackHref = `${getActorHref(fallbackActor)}/funding`;
   const showVia = Boolean(receipt.viaActor || receipt.viaText);
   const whenIso = receipt.occurredAt ?? receipt.createdAt ?? undefined;
 
@@ -172,7 +172,7 @@ export function ReceiptPage({ receipt }: { receipt: ReceiptDetail }) {
                 <IdentityLink
                   {...recorderIdentity}
                   name={recorderName}
-                  href={actorHref(receipt.recorder)}
+                  href={getActorHref(receipt.recorder)}
                 />
               </Text>
               {receipt.provenance === "both" && (
@@ -239,8 +239,8 @@ export function ReceiptPage({ receipt }: { receipt: ReceiptDetail }) {
                 <Eyebrow as="span">Facilitated via</Eyebrow>
                 {receipt.viaActor ? (
                   <IdentityLink
-                    {...identityOf(receipt.viaActor)}
-                    href={actorHref(receipt.viaActor)}
+                    {...toIdentityProps(receipt.viaActor)}
+                    href={getActorHref(receipt.viaActor)}
                   />
                 ) : (
                   <Text as="span" size="body-sm" dir="auto">

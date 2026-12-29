@@ -18,7 +18,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { ActorName, avatarOf } from "@/components/accounts/actor";
+import { ActorName, toAvatarProps } from "@/components/accounts/actor";
 import { SignInButton } from "@/components/accounts/sign-in-button";
 import { SignOutForm } from "@/components/accounts/sign-out-form";
 import { SwitchedToast, type SwitchIdentity } from "@/components/accounts/switched-toast";
@@ -37,20 +37,20 @@ import {
 import { useFeedbackDialog } from "@/components/layout/feedback-dialog";
 import { CloseOnRouteChange } from "@/components/ui/close-on-route-change";
 import { LinkPending } from "@/components/ui/link-pending";
-import { workspaceSettingsItem } from "@/components/workspace/workspace-sections";
+import { getWorkspaceSettingsItem } from "@/components/workspace/workspace-sections";
 import { useActAs } from "@/hooks/use-act-as";
-import { nameOf } from "@/lib/format";
+import { getActorName } from "@/lib/format";
 import {
-  actorHref,
-  groupSettingsHref,
+  getActorHref,
+  getGroupSettingsHref,
+  getSettingsSection,
+  getWorkspaceHref,
+  getWorkspaceSection,
   SETTINGS_PATH,
-  settingsSection,
   WORKSPACE_PATH,
-  workspaceHref,
-  workspaceSection,
 } from "@/lib/navigation/routes";
-import { myOrganizationsQuery } from "@/lib/query-keys";
-import { safeDecodePathname } from "@/lib/records/validate";
+import { getMyOrganizationsQueryOptions } from "@/lib/query-keys";
+import { decodePathname } from "@/lib/records/validate";
 
 /** The signed-in account, as the header shows it. */
 export type Account = Identity & {
@@ -68,25 +68,29 @@ export type Account = Identity & {
  * opens instead of loading in; kept for five minutes like the server's cache.
  */
 function useOrganizations() {
-  return useQuery(myOrganizationsQuery());
+  return useQuery(getMyOrganizationsQueryOptions());
 }
 
 /** Starts loading your organizations as soon as the account control shows. */
 function usePrefetchOrganizations() {
-  usePrefetchQuery(myOrganizationsQuery());
+  usePrefetchQuery(getMyOrganizationsQueryOptions());
 }
 
 /** An identity you can act as: you, or an organization you belong to. */
 type Identity = SwitchIdentity;
 
 /** Whom the header shows: the organization you act as, or you. */
-function current(account: Account): Identity {
+function getCurrentIdentity(account: Account): Identity {
   return account.actingAs ?? account;
 }
 
 /** "@you", or "via @you" while acting as an organization. */
-function byline(account: Account): string | null {
-  const you = account.handle ? `@${account.handle}` : account.actingAs ? nameOf(account) : null;
+function getByline(account: Account): string | null {
+  const you = account.handle
+    ? `@${account.handle}`
+    : account.actingAs
+      ? getActorName(account)
+      : null;
   return account.actingAs && you ? `via ${you}` : you;
 }
 
@@ -107,18 +111,18 @@ function useSwitchActingAs(account: Account) {
   // acts as the old one. So the switch is announced once `account`, rendered
   // with that page, has it.
   const [pending, setPending] = useState<{ did: string; announce: () => void } | null>(null);
-  const shown = current(account).did;
+  const shown = getCurrentIdentity(account).did;
   useEffect(() => {
     if (!pending || pending.did !== shown) return;
     setPending(null);
     pending.announce();
   }, [pending, shown]);
 
-  const livePathname = () => safeDecodePathname(window.location.pathname);
+  const livePathname = () => decodePathname(window.location.pathname);
 
   // To the same section of the other workspace (Members ↔ Groups).
   const toWorkspace = (did: string) => {
-    const section = workspaceSection(livePathname());
+    const section = getWorkspaceSection(livePathname());
     const isPersonal = did === account.did;
     const nextSection =
       isPersonal && section === "/members"
@@ -126,23 +130,23 @@ function useSwitchActingAs(account: Account) {
         : !isPersonal && section === "/groups"
           ? "/members"
           : section;
-    router.push(`${workspaceHref(did)}${nextSection}`);
+    router.push(`${getWorkspaceHref(did)}${nextSection}`);
   };
 
   // To the target account's settings, keeping /appearance when switching back to personal.
   const toSettings = (did: string) => {
-    const section = settingsSection(livePathname());
+    const section = getSettingsSection(livePathname());
     if (did === account.did) {
       const nextSection = section === "/appearance" ? section : "";
       router.push(`/settings${nextSection}`);
       return;
     }
-    router.push(groupSettingsHref(did));
+    router.push(getGroupSettingsHref(did));
   };
 
   const announce = (target: Identity, previous: Identity | null, id: string | number) => {
     if (!previous) {
-      toast(`Switched back to ${nameOf(target)}`, { id });
+      toast(`Switched back to ${getActorName(target)}`, { id });
       return;
     }
     const inWorkspace = WORKSPACE_PATH.test(livePathname());
@@ -176,9 +180,9 @@ function useSwitchActingAs(account: Account) {
       if (activeToastRef.current !== undefined) {
         toast.dismiss(activeToastRef.current);
       }
-      const activeId = toast.loading(`Switching to ${nameOf(target)}…`);
+      const activeId = toast.loading(`Switching to ${getActorName(target)}…`);
       activeToastRef.current = activeId;
-      if (!(await actAs(target.did, nameOf(target)))) {
+      if (!(await actAs(target.did, getActorName(target)))) {
         toast.dismiss(activeId);
         return;
       }
@@ -188,14 +192,14 @@ function useSwitchActingAs(account: Account) {
       setPending({ did: target.did, announce: () => announce(target, previous, activeId) });
     });
 
-  return (target: Identity) => switchTo(target, current(account));
+  return (target: Identity) => switchTo(target, getCurrentIdentity(account));
 }
 
 // The account menu: "Act as" (you, then every organization you belong to,
 // then New group) and "Signed in as" (another sign-in, sign out).
 
 /** "You · @handle", "Owner · @handle": the note, then the handle if there is one. */
-function rowSecondary(note: string, handle: string | null): string {
+function formatIdentityNote(note: string, handle: string | null): string {
   return handle ? `${note} · @${handle}` : note;
 }
 
@@ -219,7 +223,7 @@ function ActAsRow({
         disabled={active}
         onClick={() => onSwitch(identity)}
       >
-        <Avatar {...avatarOf(identity)} />
+        <Avatar {...toAvatarProps(identity)} />
         <span className="menu-row-text">
           <Text as="span" tone="ink">
             <ActorName actor={identity} />
@@ -246,7 +250,7 @@ function ActAsList({
 }) {
   const labelId = useId();
   const organizations = useOrganizations();
-  const activeDid = current(account).did;
+  const activeDid = getCurrentIdentity(account).did;
   const you: Identity = account;
   return (
     <>
@@ -256,7 +260,7 @@ function ActAsList({
       <ul className="menu-list" aria-labelledby={labelId}>
         <ActAsRow
           identity={you}
-          secondary={rowSecondary("You", account.handle)}
+          secondary={formatIdentityNote("You", account.handle)}
           active={activeDid === account.did}
           onSwitch={onSwitch}
         />
@@ -275,7 +279,7 @@ function ActAsList({
             <ActAsRow
               key={organization.did}
               identity={organization}
-              secondary={rowSecondary(organization.roleLabel, organization.handle)}
+              secondary={formatIdentityNote(organization.roleLabel, organization.handle)}
               active={activeDid === organization.did}
               onSwitch={onSwitch}
             />
@@ -283,7 +287,7 @@ function ActAsList({
         )}
         <li>
           <Link
-            href={`${workspaceHref(account.did)}/groups/new`}
+            href={`${getWorkspaceHref(account.did)}/groups/new`}
             className="menu-row"
             onClick={onNavigate}
           >
@@ -311,15 +315,15 @@ function AccountMenuContent({
   onFeedback?: () => void;
 }) {
   const youId = useId();
-  const activeIdentity = current(account);
-  const settingsHref = workspaceSettingsItem({
+  const activeIdentity = getCurrentIdentity(account);
+  const settingsHref = getWorkspaceSettingsItem({
     did: activeIdentity.did,
     isGroup: Boolean(account.isGroup ?? account.actingAs),
   }).href;
-  const profileHref = actorHref(activeIdentity);
+  const profileHref = getActorHref(activeIdentity);
 
   const closeIfHere = (href: string) => () => {
-    if (safeDecodePathname(window.location.pathname) === href) onNavigate();
+    if (decodePathname(window.location.pathname) === href) onNavigate();
   };
 
   return (
@@ -413,7 +417,7 @@ function AccountMenuContent({
 function AccountAvatar({ identity }: { identity: Identity }) {
   return (
     <span className="account-avatar">
-      <Avatar key={identity.avatarUrl ?? identity.did} {...avatarOf(identity)} />
+      <Avatar key={identity.avatarUrl ?? identity.did} {...toAvatarProps(identity)} />
       <span className="account-avatar-marker" aria-hidden>
         <ChevronDown size={12} strokeWidth={2.5} />
       </span>
@@ -428,7 +432,7 @@ export function TabletAccountMenu({ account }: { account: Account }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const { openFeedback, feedbackDialog } = useFeedbackDialog();
-  const identity = current(account);
+  const identity = getCurrentIdentity(account);
   return (
     <>
       <CloseOnRouteChange open={open} onClose={close} />
@@ -436,7 +440,7 @@ export function TabletAccountMenu({ account }: { account: Account }) {
         <PopoverTrigger
           className="account-button"
           data-organization={identity.isOrganization || undefined}
-          aria-label={`${nameOf(identity)}, account menu`}
+          aria-label={`${getActorName(identity)}, account menu`}
         >
           <AccountAvatar identity={identity} />
         </PopoverTrigger>
@@ -462,7 +466,7 @@ export function DockAccountButton({ account }: { account: Account }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const { openFeedback, feedbackDialog } = useFeedbackDialog();
-  const identity = current(account);
+  const identity = getCurrentIdentity(account);
   return (
     <>
       <CloseOnRouteChange open={open} onClose={close} />
@@ -470,14 +474,14 @@ export function DockAccountButton({ account }: { account: Account }) {
         type="button"
         className="bottom-nav-item"
         data-organization={identity.isOrganization || undefined}
-        aria-label={`${nameOf(identity)}, account menu`}
+        aria-label={`${getActorName(identity)}, account menu`}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}
       >
         <Avatar
           key={identity.avatarUrl ?? identity.did}
-          {...avatarOf(identity)}
+          {...toAvatarProps(identity)}
           size="sm"
           className="bottom-nav-avatar"
         />
@@ -504,8 +508,8 @@ export function SidebarAccountMenu({ account }: { account: Account }) {
   usePrefetchOrganizations();
   const [open, setOpen] = useState(false);
   const switchTo = useSwitchActingAs(account);
-  const identity = current(account);
-  const subline = byline(account);
+  const identity = getCurrentIdentity(account);
+  const subline = getByline(account);
   return (
     <Popover
       kind="navigation"
@@ -515,12 +519,12 @@ export function SidebarAccountMenu({ account }: { account: Account }) {
     >
       <PopoverTrigger
         className="sidebar-account"
-        aria-label={`${nameOf(identity)}, account menu`}
-        data-tooltip={nameOf(identity)}
+        aria-label={`${getActorName(identity)}, account menu`}
+        data-tooltip={getActorName(identity)}
       >
         <Avatar
           key={identity.avatarUrl ?? identity.did}
-          {...avatarOf(identity)}
+          {...toAvatarProps(identity)}
           size="sm"
           className="sidebar-account-avatar"
         />

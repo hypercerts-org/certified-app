@@ -16,7 +16,7 @@ import {
 } from "@hypercerts-org/ui-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { avatarOf } from "@/components/accounts/actor";
+import { toAvatarProps } from "@/components/accounts/actor";
 import {
   Media,
   Name,
@@ -28,18 +28,18 @@ import {
 } from "@/components/feed/profile-feed";
 import { AlertCircle, Feed, Filter, Inbox } from "@/components/icons";
 import { PostShareButton } from "@/components/profile/profile-actions";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 import { CommentScope, PostCommentButton, PostCommentThread } from "@/components/social/comments";
 import { PostReactions, ReactionScope } from "@/components/social/reaction-button";
 import { Empty } from "@/components/ui/empty";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { PageHeader } from "@/components/ui/page-title";
-import { nameOf } from "@/lib/format";
-import { groupSettingsHref } from "@/lib/navigation/routes";
+import { getActorName } from "@/lib/format";
+import { getGroupSettingsHref } from "@/lib/navigation/routes";
 import { fetchJson, queryKeys, toFeedBatchData } from "@/lib/query-keys";
 import {
   DEFAULT_FEED_KINDS,
-  DEFAULT_ORG_QUALITY,
+  DEFAULT_ORGANIZATION_QUALITY,
   FEED_KIND_GROUPS,
   type FeedEventKind,
   type FeedKindGroupId,
@@ -58,7 +58,7 @@ const VISIBLE_FEED_KINDS = new Set<string>(DEFAULT_FEED_KINDS);
 const MIN_VISIBLE_ITEMS = 8;
 const MAX_AUTO_LOADS = 6;
 
-const DEFAULT_ORG_QUALITY_PARAM = [...DEFAULT_ORG_QUALITY.allowed].sort().join(",");
+const ORGANIZATION_QUALITY_PARAM = [...DEFAULT_ORGANIZATION_QUALITY.allowed].sort().join(",");
 
 function toggleInSet<T>(prev: ReadonlySet<T>, value: T): Set<T> {
   const next = new Set(prev);
@@ -94,7 +94,9 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
             />
           </>
         }
-        body={<AvatarStack avatars={item.subjects.map(avatarOf)} total={item.total} ring="panel" />}
+        body={
+          <AvatarStack avatars={item.subjects.map(toAvatarProps)} total={item.total} ring="panel" />
+        }
       />
     );
   }
@@ -294,7 +296,7 @@ function EvaluatorRow({
   checked: boolean;
   onToggle: () => void;
 }) {
-  const name = nameOf(evaluator);
+  const name = getActorName(evaluator);
   return (
     <li className="feed-evaluator-row">
       <Checkbox
@@ -303,7 +305,7 @@ function EvaluatorRow({
         onChange={onToggle}
         label={
           <span className="feed-evaluator-label">
-            <Avatar {...avatarOf(evaluator)} size="sm" />
+            <Avatar {...toAvatarProps(evaluator)} size="sm" />
             <span className="feed-evaluator-text">
               <span className="ellipsis" dir="auto">
                 {name}
@@ -329,8 +331,8 @@ function EvaluatorList({
   excluded: ReadonlySet<string>;
   onToggle: (did: string) => void;
 }) {
-  const list = use(evaluators);
-  if (list.length === 0) {
+  const trustedList = use(evaluators);
+  if (trustedList.length === 0) {
     return (
       <Text size="body-sm" tone="muted">
         No trusted endorsers right now.
@@ -339,7 +341,7 @@ function EvaluatorList({
   }
   return (
     <ul className="feed-filter-list">
-      {list.map((evaluator) => (
+      {trustedList.map((evaluator) => (
         <EvaluatorRow
           key={evaluator.did}
           evaluator={evaluator}
@@ -355,7 +357,7 @@ function EvaluatorList({
 function EvaluatorListSkeleton() {
   return (
     <ul className="feed-filter-list" aria-hidden>
-      {skeletonSlots(5).map((slot) => (
+      {getSkeletonKeys(5).map((slot) => (
         <li key={slot} className="feed-evaluator-row">
           <span className="feed-evaluator-label">
             <Skeleton variant="box" className="feed-evaluator-check-skeleton" />
@@ -376,12 +378,12 @@ function NoneLink({
   evaluators: Promise<ActorCard[]>;
   onExclude: (dids: string[]) => void;
 }) {
-  const list = use(evaluators);
+  const trustedList = use(evaluators);
   return (
     <button
       type="button"
       className="feed-filter-link"
-      onClick={() => onExclude(list.map((e) => e.did))}
+      onClick={() => onExclude(trustedList.map((e) => e.did))}
     >
       None
     </button>
@@ -450,18 +452,18 @@ function FeedList({
   firstPage: Promise<Page<NetworkFeedEntry> | null>;
   filters: FeedFilters;
 }) {
-  const v = use(viewer);
+  const currentViewer = use(viewer);
   const first = use(firstPage);
-  const viewerDid = v?.viewerDid ?? "";
+  const viewerDid = currentViewer?.viewerDid ?? "";
   const { excludedParam, kindsParam, isDefault } = filters;
 
   const buildUrl = useCallback(
     (cursor?: string) => {
-      const qs = new URLSearchParams();
-      if (excludedParam) qs.set("excludeEvaluators", excludedParam);
-      if (kindsParam) qs.set("kinds", kindsParam);
-      if (cursor) qs.set("cursor", cursor);
-      return `/api/feed?${qs.toString()}`;
+      const query = new URLSearchParams();
+      if (excludedParam) query.set("excludeEvaluators", excludedParam);
+      if (kindsParam) query.set("kinds", kindsParam);
+      if (cursor) query.set("cursor", cursor);
+      return `/api/feed?${query.toString()}`;
     },
     [excludedParam, kindsParam],
   );
@@ -470,8 +472,8 @@ function FeedList({
     queryKey: queryKeys.networkFeed(
       viewerDid,
       excludedParam,
-      DEFAULT_ORG_QUALITY_PARAM,
-      DEFAULT_ORG_QUALITY.includeUnrated,
+      ORGANIZATION_QUALITY_PARAM,
+      DEFAULT_ORGANIZATION_QUALITY.includeUnrated,
       kindsParam,
     ),
     queryFn: ({ pageParam, signal }) =>
@@ -479,7 +481,7 @@ function FeedList({
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.cursor ?? undefined,
     initialData: isDefault && first ? { pages: [first], pageParams: [undefined] } : undefined,
-    enabled: Boolean(v),
+    enabled: Boolean(currentViewer),
     staleTime: 60_000,
   });
 
@@ -488,8 +490,7 @@ function FeedList({
     const entries: NetworkFeedEntry[] = [];
     for (const page of query.data?.pages ?? []) {
       for (const entry of page.items) {
-        if (!VISIBLE_FEED_KINDS.has(entry.kind)) continue;
-        if (seen.has(entry.uri)) continue;
+        if (!VISIBLE_FEED_KINDS.has(entry.kind) || seen.has(entry.uri)) continue;
         seen.add(entry.uri);
         entries.push(entry);
       }
@@ -533,18 +534,18 @@ function FeedList({
     query.fetchNextPage,
   ]);
 
-  const syncHref = v?.asGroup
-    ? `${groupSettingsHref(viewerDid)}#social-graph`
+  const syncHref = currentViewer?.asGroup
+    ? `${getGroupSettingsHref(viewerDid)}#social-graph`
     : "/settings#social-graph";
 
-  if (!v || (query.isError && grouped.length === 0)) {
+  if (!currentViewer || (query.isError && grouped.length === 0)) {
     return (
       <Empty
         icon={AlertCircle}
         title="Couldn't load the feed"
         description="The feed service didn't respond. Try again in a moment."
         action={
-          v ? (
+          currentViewer ? (
             <Button variant="secondary" size="sm" onClick={() => void query.refetch()}>
               Try again
             </Button>

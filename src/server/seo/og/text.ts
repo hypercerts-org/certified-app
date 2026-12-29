@@ -37,7 +37,7 @@ const WIDE_CHAR =
   /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6\u{20000}-\u{3fffd}]/u;
 
 /** A string's width in Latin characters, a wide character counting as two. */
-function textWidth(text: string): number {
+function getTextWidth(text: string): number {
   let width = 0;
   for (const char of text) width += WIDE_CHAR.test(char) ? 2 : 1;
   return width;
@@ -49,16 +49,16 @@ const DANGLING =
 
 /**
  * Sanitizes, collapses whitespace, and trims a string cleanly on a word boundary
- * for OG cards, to at most `maxChars` Latin characters' width (see `textWidth`).
+ * for OG cards, to at most `maxChars` Latin characters' width (see `getTextWidth`).
  */
-export function truncateText(text: string | null | undefined, maxChars: number): string {
+export function shortenToWidth(text: string | null | undefined, maxChars: number): string {
   const clean = sanitizeOgText(text);
   if (!clean) return "";
-  if (textWidth(clean) <= maxChars) return clean;
+  if (getTextWidth(clean) <= maxChars) return clean;
   let cut = "";
   let width = 0;
   for (const char of clean) {
-    width += textWidth(char);
+    width += getTextWidth(char);
     if (cut && width > maxChars - 1) break;
     cut += char;
   }
@@ -68,7 +68,7 @@ export function truncateText(text: string | null | undefined, maxChars: number):
   const atWordEnd = clean[cut.length] === " ";
   const kept = atWordEnd ? cut : lastSpace > floor ? cut.slice(0, lastSpace) : cut;
   // Not ending on a word that leads into the cut ("conservation and…").
-  return cutEnding(kept);
+  return addEllipsis(kept);
 }
 
 /**
@@ -76,7 +76,7 @@ export function truncateText(text: string | null | undefined, maxChars: number):
  * them (`initials` in @hypercerts-org/ui-react, which is client-only): the
  * first letter or digit of each of the first two words.
  */
-export function initialOf(name: string | null | undefined): string {
+export function getInitial(name: string | null | undefined): string {
   const words = sanitizeOgText(name).split(/\s+/).filter(Boolean).slice(0, 2);
   const letters = words.map((word) => word.match(/[\p{L}\p{N}]/u)?.[0] ?? [...word][0] ?? "");
   return letters.join("").toUpperCase() || "C";
@@ -101,7 +101,7 @@ const TITLE_TRACKING = -0.03;
  * A title's width in ems: an accented letter as its base letter, a wide
  * character as a square, and any other letter generously.
  */
-function titleEm(text: string): number {
+function getTitleSize(text: string): number {
   let em = 0;
   for (const char of text) {
     const code = char.normalize("NFD").charCodeAt(0);
@@ -119,17 +119,17 @@ function titleEm(text: string): number {
 const BREAK = new RegExp(`(?<= )|(?<=-)|(?=${WIDE_CHAR.source})|(?<=${WIDE_CHAR.source})`, "u");
 
 /** How many lines `text` takes wrapped to `room` ems. */
-function lineCount(text: string, room: number): number {
+function countLines(text: string, room: number): number {
   let lines = 1;
   let used = 0;
   let gap = 0;
   for (const piece of text.split(BREAK)) {
-    const width = titleEm(piece.trimEnd());
+    const width = getTitleSize(piece.trimEnd());
     if (used > 0 && used + gap + width > room) {
       lines += 1;
       used = width;
     } else used += (used > 0 ? gap : 0) + width;
-    gap = piece.endsWith(" ") ? titleEm(" ") : 0;
+    gap = piece.endsWith(" ") ? getTitleSize(" ") : 0;
   }
   return lines;
 }
@@ -148,35 +148,35 @@ export function fitTitle(title: string, column: number): { text: string; size: n
   const width = column * 0.96;
   let longest = 0;
   for (const piece of pieces) {
-    const em = titleEm(piece.trimEnd());
+    const em = getTitleSize(piece.trimEnd());
     if (em > longest) longest = em;
   }
   const sized = (size: number) =>
     Math.max(30, Math.min(size, longest > 0 ? Math.floor(width / longest) : size));
-  if (lineCount(clean, width / sized(64)) === 1) return { text: clean, size: sized(64) };
-  if (lineCount(clean, width / sized(56)) <= 2) return { text: clean, size: sized(56) };
+  if (countLines(clean, width / sized(64)) === 1) return { text: clean, size: sized(64) };
+  if (countLines(clean, width / sized(56)) <= 2) return { text: clean, size: sized(56) };
   const size = sized(48);
   const room = width / size;
-  if (lineCount(clean, room) <= 2) return { text: clean, size };
+  if (countLines(clean, room) <= 2) return { text: clean, size };
   // Binary search for the longest prefix that fits in two lines with "…".
   let lo = 2;
   let hi = pieces.length - 1;
   let best: string | null = null;
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
-    const candidate = cutEnding(pieces.slice(0, mid).join(""));
-    if (lineCount(candidate, room) <= 2) {
+    const candidate = addEllipsis(pieces.slice(0, mid).join(""));
+    if (countLines(candidate, room) <= 2) {
       best = candidate;
       lo = mid + 1;
     } else {
       hi = mid - 1;
     }
   }
-  return { text: best ?? cutEnding(pieces[0]), size };
+  return { text: best ?? addEllipsis(pieces[0]), size };
 }
 
 /** Ends a cut text with "…", not on a word that leads into the cut or a separator. */
-function cutEnding(kept: string): string {
+function addEllipsis(kept: string): string {
   const trimmed = kept.trimEnd();
   const ending = trimmed.replace(DANGLING, "") || trimmed;
   return `${ending.replace(/[\s·.,;:–—-]+$/, "")}…`;

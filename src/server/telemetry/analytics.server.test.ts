@@ -17,7 +17,7 @@ vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 const {
   ANALYTICS_EVENT_PATH,
   ANALYTICS_INIT_SCRIPT,
-  plausibleConfig,
+  getPlausibleConfig,
   sanitizeAnalyticsUrl,
   trackServerEvent,
 } = await import("./analytics");
@@ -25,30 +25,30 @@ const {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.afterCallbacks.length = 0;
-  // clientIp trusts x-real-ip only where the host sets it.
+  // getClientIp trusts x-real-ip only where the host sets it.
   vi.stubEnv("VERCEL", "1");
   vi.stubEnv("PLAUSIBLE_SCRIPT_URL", "");
 });
 
-describe("plausibleConfig", () => {
+describe("getPlausibleConfig", () => {
   it("parses an HTTPS Plausible v3 script URL and derives /api/event on the same origin", () => {
-    const config = plausibleConfig("https://analytics.hypercerts.org/js/pa-abc123.js");
+    const config = getPlausibleConfig("https://analytics.hypercerts.org/js/pa-abc123.js");
     expect(config?.scriptUrl.href).toBe("https://analytics.hypercerts.org/js/pa-abc123.js");
     expect(config?.eventUrl.href).toBe("https://analytics.hypercerts.org/api/event");
   });
 
   it("allows http only for loopback addresses and rejects non-https remote hosts", () => {
-    expect(plausibleConfig("http://127.0.0.1:8000/js/pa-local.js")?.eventUrl.href).toBe(
+    expect(getPlausibleConfig("http://127.0.0.1:8000/js/pa-local.js")?.eventUrl.href).toBe(
       "http://127.0.0.1:8000/api/event",
     );
-    expect(plausibleConfig("http://analytics.hypercerts.org/js/pa-abc123.js")).toBeNull();
+    expect(getPlausibleConfig("http://analytics.hypercerts.org/js/pa-abc123.js")).toBeNull();
   });
 
   it("returns null when unset, malformed, or not pointing to a .js script", () => {
-    expect(plausibleConfig(undefined)).toBeNull();
-    expect(plausibleConfig("   ")).toBeNull();
-    expect(plausibleConfig("not-a-url")).toBeNull();
-    expect(plausibleConfig("https://analytics.hypercerts.org/api/event")).toBeNull();
+    expect(getPlausibleConfig(undefined)).toBeNull();
+    expect(getPlausibleConfig("   ")).toBeNull();
+    expect(getPlausibleConfig("not-a-url")).toBeNull();
+    expect(getPlausibleConfig("https://analytics.hypercerts.org/api/event")).toBeNull();
   });
 
   it("points the inline init script at the first-party event proxy", () => {

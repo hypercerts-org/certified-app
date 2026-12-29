@@ -8,9 +8,9 @@ import {
   RouteTabs,
   SegmentedLinksSkeleton,
 } from "@/components/ui/route-tabs";
-import { workspaceDid } from "@/components/workspace/workspace-access";
+import { getWorkspaceDid } from "@/components/workspace/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace/workspace-nav";
-import { workspaceHref } from "@/lib/navigation/routes";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
 
 const RECOGNITION_TABS = [
   { label: "Endorsements", path: "/endorsements", nested: true },
@@ -112,9 +112,9 @@ async function WorkspaceSubTabs({
   specs: readonly WorkspaceTabSpec[];
   loadCounts: (did: string) => Promise<(string | undefined)[]>;
 }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null;
-  const base = `${workspaceHref(did)}${section}`;
+  const base = `${getWorkspaceHref(did)}${section}`;
   return (
     <Suspense
       fallback={<ProfileTabs label={label} variant="segmented" tabs={buildTabs(base, specs)} />}
@@ -137,7 +137,7 @@ async function WorkspaceAction({
   params: Promise<{ actor: string }>;
   renderAction: (did: string) => ReactNode;
 }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null;
   return renderAction(did);
 }

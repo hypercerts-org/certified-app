@@ -5,13 +5,13 @@ import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { ProfileBadges, ProfileBadgesSkeleton } from "@/components/badges/badges";
 import { getAccountStats } from "@/server/hypercerts/queries";
-import { loadProfileTab, profileTabMetadata } from "@/server/routing/profile-route";
+import { buildProfileTabMetadata, loadProfileTab } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/badges/issued">,
   parent: ResolvingMetadata,
 ): Promise<Metadata> {
-  return profileTabMetadata(
+  return buildProfileTabMetadata(
     params,
     parent,
     "Badges issued",

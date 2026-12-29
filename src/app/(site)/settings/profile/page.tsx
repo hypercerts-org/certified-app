@@ -4,16 +4,16 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SettingsRowsSkeleton } from "@/components/settings/settings-access";
-import { workspaceHref } from "@/lib/navigation/routes";
-import { signInHref } from "@/lib/records/validate";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
+import { getSignInHref } from "@/lib/records/validate";
 import { getUser } from "@/server/auth/dal";
 
 export const metadata: Metadata = { title: "Profile" };
 
 async function RedirectToWorkspaceProfile(): Promise<never> {
   const user = await getUser();
-  if (!user) redirect(signInHref("/settings/profile"));
-  redirect(`${workspaceHref(user.did)}/profile`);
+  if (!user) redirect(getSignInHref("/settings/profile"));
+  redirect(`${getWorkspaceHref(user.did)}/profile`);
 }
 
 export default function PersonalProfileSettingsPage() {

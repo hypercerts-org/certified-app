@@ -3,8 +3,15 @@
 import "server-only";
 
 import type { app, org } from "@hypercerts-org/api";
-import { safeUrl } from "@/lib/safe-url";
-import { avatarUrl, formatDate, formatMonth, imageUrl, isoDate, plainText } from "./fields";
+import { toSafeUrl } from "@/lib/safe-url";
+import {
+  formatDate,
+  formatMonth,
+  getAvatarUrl,
+  getImageUrl,
+  getPlainText,
+  toIsoDate,
+} from "./fields";
 
 /** A follow record: what unfollowing deletes. */
 export type FollowRef = { uri: string; cid: string };
@@ -44,13 +51,13 @@ export interface ActorDetail extends ActorCard {
   /** The profile record's own fields, without display fallbacks. */
   profile: ProfileFields;
   organizationTypes: string[];
-  /** An organization's links, http(s) only (safeUrl), with their labels ("Donation page"). */
+  /** An organization's links, http(s) only (toSafeUrl), with their labels ("Donation page"). */
   urls: { url: string; label: string | null }[];
   /** An organization's registered name. */
   legalName: string | null;
   /** The contact address an organization chose to show, when it looks like one. */
   publicEmail: string | null;
-  /** The profile's website, if it has one: http(s) only (safeUrl). */
+  /** The profile's website, if it has one: http(s) only (toSafeUrl). */
   website: string | null;
   longDescription: string | null;
   foundedLabel: string | null;
@@ -100,7 +107,7 @@ type LikeView = app.certified.feed.getLikes.LikeView;
 
 /**
  * Without a profile name, show the organization's legal name. With neither,
- * nameOf prefers the handle to the DID.
+ * getActorName prefers the handle to the DID.
  */
 export function toActorCard(
   actor: AnyActorView | ContributorActorView | FollowView | LikeView,
@@ -112,8 +119,9 @@ export function toActorCard(
     did: actor.did,
     handle: rawHandle && rawHandle !== "handle.invalid" ? rawHandle : null,
     displayName: profile?.displayName || organization?.legalName?.trim() || actor.did,
-    description: profile?.description?.trim() || plainText(organization?.longDescription) || null,
-    avatarUrl: avatarUrl(actor.did, profile?.avatar),
+    description:
+      profile?.description?.trim() || getPlainText(organization?.longDescription) || null,
+    avatarUrl: getAvatarUrl(actor.did, profile?.avatar),
     isOrganization: Boolean(organization),
   };
 }
@@ -134,20 +142,20 @@ export function toActorDetail(actor: AnyActorView): ActorDetail {
     },
     organizationTypes: organization?.organizationType ?? [],
     urls: (organization?.urls ?? []).flatMap((link) => {
-      const url = safeUrl(link.url);
+      const url = toSafeUrl(link.url);
       return url ? [{ url, label: link.label?.trim() || null }] : [];
     }),
     legalName: organization?.legalName?.trim() || null,
-    publicEmail: emailAddress(organization?.publicEmail),
-    website: safeUrl(profile?.website),
-    avatarFullUrl: imageUrl(actor.did, profile?.avatar, "avatar"),
-    bannerUrl: imageUrl(actor.did, profile?.banner, "banner"),
+    publicEmail: toEmailAddress(organization?.publicEmail),
+    website: toSafeUrl(profile?.website),
+    avatarFullUrl: getImageUrl(actor.did, profile?.avatar, "avatar"),
+    bannerUrl: getImageUrl(actor.did, profile?.banner, "banner"),
     pronouns: profile?.pronouns || null,
     joinedLabel: formatMonth(profile?.createdAt),
-    longDescription: plainText(organization?.longDescription),
+    longDescription: getPlainText(organization?.longDescription),
     // "Feb 2023", as the staging redesign shows it.
     foundedLabel: formatMonth(organization?.foundedDate),
-    foundedDate: isoDate(organization?.foundedDate),
+    foundedDate: toIsoDate(organization?.foundedDate),
     hasLocation: "location" in actor && Boolean(actor.location?.record),
     hasProfile: Boolean(profile),
     unlisted: isUnlisted(actor),
@@ -159,7 +167,7 @@ export function toActorDetail(actor: AnyActorView): ActorDetail {
  * plain address. Records are written by anyone; this keeps the link from
  * carrying anything else.
  */
-export function emailAddress(value: string | undefined): string | null {
+export function toEmailAddress(value: string | undefined): string | null {
   const text = value?.trim();
   if (!text || text.length > 254) return null;
   // The part before @ without spaces, separators or a query; the domain

@@ -2,20 +2,24 @@
 
 import "server-only";
 
-import { type ExploreKind, type ExploreState, exploreFrom } from "@/lib/navigation/explore-state";
+import {
+  type ExploreKind,
+  type ExploreState,
+  parseExploreState,
+} from "@/lib/navigation/explore-state";
 import {
   EXPLORE_PAGE,
   type ExploreItem,
-  exploreAccounts,
-  exploreFeatured,
-  exploreProjects,
+  getExploreAccounts,
+  getExploreFeatured,
+  getExploreProjects,
 } from "@/server/hypercerts/queries";
 import type { Page } from "@/server/hypercerts/views";
 
-export { exploreFrom };
+export { parseExploreState };
 
-export function explorePreview<K extends ExploreKind>(kind: K, query: string, rows: number) {
-  return explorePage(kind, exploreFrom({ q: query }), undefined, rows);
+export function getExplorePreview<K extends ExploreKind>(kind: K, query: string, rows: number) {
+  return getExplorePage(kind, parseExploreState({ q: query }), undefined, rows);
 }
 
 /**
@@ -23,13 +27,13 @@ export function explorePreview<K extends ExploreKind>(kind: K, query: string, ro
  * an offset); a search leaves Featured for the whole network. The API ranks
  * across pages, so previews only need the rows they show.
  */
-export function explorePage<K extends ExploreKind>(
+export function getExplorePage<K extends ExploreKind>(
   kind: K,
   state: ExploreState,
   cursor?: string,
   previewRows?: number,
 ): Promise<Page<ExploreItem<K>>>;
-export function explorePage(
+export function getExplorePage(
   kind: ExploreKind,
   state: ExploreState,
   cursor?: string,
@@ -37,7 +41,7 @@ export function explorePage(
 ) {
   if (state.featured && !state.query) {
     const offset = Math.max(0, Number.parseInt(cursor ?? "0", 10) || 0);
-    return exploreFeatured(kind, offset, EXPLORE_PAGE, state.sort);
+    return getExploreFeatured(kind, offset, EXPLORE_PAGE, state.sort);
   }
   const options = {
     query: state.query || undefined,
@@ -45,6 +49,6 @@ export function explorePage(
     cursor,
     limit: previewRows ?? EXPLORE_PAGE,
   };
-  if (kind === "projects") return exploreProjects(options);
-  return exploreAccounts({ ...options, type: state.type });
+  if (kind === "projects") return getExploreProjects(options);
+  return getExploreAccounts({ ...options, type: state.type });
 }

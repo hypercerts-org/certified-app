@@ -4,27 +4,27 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getPdsUrl: vi.fn(),
-  safeFetch: vi.fn(),
+  fetchPublicUrl: vi.fn(),
   logError: vi.fn(),
 }));
 
 vi.mock("@/server/external/identity", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/external/identity")>()),
   getPdsUrl: (...args: unknown[]) => mocks.getPdsUrl(...args),
-  safeFetch: (...args: unknown[]) => mocks.safeFetch(...args),
+  fetchPublicUrl: (...args: unknown[]) => mocks.fetchPublicUrl(...args),
 }));
 vi.mock("@/server/telemetry/log", () => ({
   logError: (...args: unknown[]) => mocks.logError(...args),
 }));
 
 import {
-  awardedBadgeUri,
   findEndorsementDefinition,
+  getReadRepository,
   type ReadRepository,
+  readAwardedBadgeUri,
   readOrganizationDetails,
   readProfileDetails,
   readPublicRecord,
-  readRepositoryFor,
   readUpdateDraft,
 } from "./repo-reads";
 
@@ -50,18 +50,18 @@ beforeEach(() => {
   mocks.getPdsUrl.mockRejectedValue(new Error("PDS down"));
 });
 
-describe("awardedBadgeUri", () => {
+describe("readAwardedBadgeUri", () => {
   const BADGE = `at://${ORG}/app.certified.badge.definition/b1`;
 
   it("reads the badge an award points to", async () => {
     const repo = repoFrom({
       "app.certified.badge.award/a1": { cid: "bafya1", value: { badge: { uri: BADGE } } },
     });
-    expect(await awardedBadgeUri(repo, "a1")).toBe(BADGE);
+    expect(await readAwardedBadgeUri(repo, "a1")).toBe(BADGE);
   });
 
   it("returns null when the award does not exist", async () => {
-    expect(await awardedBadgeUri(repoFrom({}), "a1")).toBeNull();
+    expect(await readAwardedBadgeUri(repoFrom({}), "a1")).toBeNull();
   });
 
   it("logs a failed read and returns null so deletion can proceed", async () => {
@@ -71,7 +71,7 @@ describe("awardedBadgeUri", () => {
         throw new Error("PDS down");
       },
     };
-    expect(await awardedBadgeUri(repo, "a1")).toBeNull();
+    expect(await readAwardedBadgeUri(repo, "a1")).toBeNull();
     expect(mocks.logError).toHaveBeenCalledTimes(1);
   });
 });
@@ -154,7 +154,7 @@ describe("findEndorsementDefinition", () => {
   });
 });
 
-describe("readRepositoryFor", () => {
+describe("getReadRepository", () => {
   it("strips foreign-DID URIs from listRecords and rejects mismatched URIs from getRecord", async () => {
     const session = {
       did: USER,
@@ -183,7 +183,7 @@ describe("readRepositoryFor", () => {
       },
     } as unknown as OAuthSession;
 
-    const repo = await readRepositoryFor(session, USER);
+    const repo = await getReadRepository(session, USER);
     const listed = await repo.listRecords("app.certified.badge.definition");
     expect(listed.records.map((r) => r.uri)).toEqual([
       `at://${USER}/app.certified.badge.definition/own1`,
@@ -200,7 +200,7 @@ describe("readRepositoryFor", () => {
         Response.json({ error: "RecordNotFound", message: "missing" }, { status: 400 }),
     } as unknown as OAuthSession;
 
-    const repo = await readRepositoryFor(session, USER);
+    const repo = await getReadRepository(session, USER);
     expect(await repo.getRecord("app.certified.actor.profile", "self")).toBeNull();
   });
 });
@@ -212,10 +212,10 @@ describe("readPublicRecord", () => {
     expect(mocks.getPdsUrl).not.toHaveBeenCalled();
   });
 
-  it("reads a public record from the authority's PDS via safeFetch", async () => {
+  it("reads a public record from the authority's PDS via fetchPublicUrl", async () => {
     const uri = `at://${ORG}/org.hypercerts.collection/list1`;
     mocks.getPdsUrl.mockResolvedValue("https://pds.example");
-    mocks.safeFetch.mockResolvedValue(
+    mocks.fetchPublicUrl.mockResolvedValue(
       Response.json({
         uri,
         cid: VALID_CID,
@@ -229,7 +229,7 @@ describe("readPublicRecord", () => {
       value: { $type: "org.hypercerts.collection", title: "Saved list" },
     });
     expect(mocks.getPdsUrl).toHaveBeenCalledWith(ORG);
-    expect(mocks.safeFetch).toHaveBeenCalledTimes(1);
+    expect(mocks.fetchPublicUrl).toHaveBeenCalledTimes(1);
   });
 
   // The graph keeps "no list" for hours, so an outage must not silently read as absent for strict callers.

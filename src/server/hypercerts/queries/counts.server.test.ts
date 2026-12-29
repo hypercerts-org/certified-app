@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { getBadges, getIssuedBadges, getRecordBadgeCount, getRecordBadges } from "./badges";
 import { getNetworkCounts } from "./counts";
 import { getEndorsers } from "./social";
-import { badgeAwardView, badgeDefinitionView } from "./test-views";
+import { buildBadgeAwardView, buildBadgeDefinitionView } from "./test-views";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("@/server/external/identity", () => ({ getHandle: async () => null }));
@@ -10,7 +10,7 @@ vi.mock("@/server/external/identity", () => ({ getHandle: async () => null }));
 const DID = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
 
 const award = (n: number, title = "Badge", badgeType = "certificate") =>
-  badgeAwardView(`at://${DID}/app.certified.badge.award/${n}`, {
+  buildBadgeAwardView(`at://${DID}/app.certified.badge.award/${n}`, {
     subject: DID,
     badgeUri: `at://${DID}/app.certified.badge.definition/${title}`,
     badge: { title, badgeType },
@@ -20,7 +20,7 @@ describe("count and badge summary queries", () => {
   it("deduplicates endorsers even when several awards count toward the total", async () => {
     const issuer = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
     const badgeAwards = ["first", "second"].map((key) =>
-      badgeAwardView(`at://${issuer}/app.certified.badge.award/${key}`, {
+      buildBadgeAwardView(`at://${issuer}/app.certified.badge.award/${key}`, {
         subject: DID,
         badgeUri: `at://${issuer}/app.certified.badge.definition/${key}`,
         badge: { title: "Endorsement", badgeType: "endorsement" },
@@ -41,7 +41,7 @@ describe("count and badge summary queries", () => {
       requests.push(url);
       return Response.json({
         badgeDefinitions: [2, 15].map((awardCount) => ({
-          ...badgeDefinitionView(`at://${DID}/app.certified.badge.definition/${awardCount}`, {
+          ...buildBadgeDefinitionView(`at://${DID}/app.certified.badge.definition/${awardCount}`, {
             title: `Badge ${awardCount}`,
           }),
           awardCount,

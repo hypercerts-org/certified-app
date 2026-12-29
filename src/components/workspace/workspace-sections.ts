@@ -9,7 +9,7 @@ import {
   Settings,
   Users,
 } from "@/components/icons";
-import { groupSettingsHref, workspaceHref } from "@/lib/navigation/routes";
+import { getGroupSettingsHref, getWorkspaceHref } from "@/lib/navigation/routes";
 
 export type WorkspaceNavItem = {
   readonly label: string;
@@ -23,12 +23,12 @@ export type WorkspaceNavItem = {
 };
 
 /** The Settings item for the active workspace (personal `/settings` or group settings). */
-export function workspaceSettingsItem(options: {
+export function getWorkspaceSettingsItem(options: {
   did?: string;
   isGroup?: boolean;
 }): WorkspaceNavItem {
   const { did, isGroup = false } = options;
-  const settings = did && isGroup ? groupSettingsHref(did) : "/settings";
+  const settings = did && isGroup ? getGroupSettingsHref(did) : "/settings";
   return {
     label: "Settings",
     icon: Settings,
@@ -43,13 +43,13 @@ export function workspaceSettingsItem(options: {
  * - Individual: Overview, Projects, Organizations, Recognition, Profile, Settings
  * - Group:      Overview, Projects, Members, Recognition, Profile, Settings
  */
-export function workspaceNavItems(options: {
+export function getWorkspaceNavItems(options: {
   did?: string;
   isGroup?: boolean;
   includeSettings?: boolean;
 }): readonly WorkspaceNavItem[] {
   const { did, isGroup = false, includeSettings = true } = options;
-  const base = did ? workspaceHref(did) : "/workspace";
+  const base = did ? getWorkspaceHref(did) : "/workspace";
 
   const items: WorkspaceNavItem[] = [
     {
@@ -102,7 +102,7 @@ export function workspaceNavItems(options: {
     },
   );
   if (includeSettings) {
-    items.push(workspaceSettingsItem({ did, isGroup }));
+    items.push(getWorkspaceSettingsItem({ did, isGroup }));
   }
   return items;
 }

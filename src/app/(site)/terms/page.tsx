@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-title";
-import { pageMetadata } from "@/server/seo/metadata";
+import { buildPageMetadata } from "@/server/seo/metadata";
 
 export const ensureStatic = "prefetch";
 
-export const metadata = pageMetadata({
+export const metadata = buildPageMetadata({
   title: "Terms of Service",
   description:
     "Terms of Service for Certified, the identity platform operated by the Hypercerts Foundation. Covers account usage, data ownership, AT Protocol identity, and acceptable use.",

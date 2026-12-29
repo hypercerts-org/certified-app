@@ -16,7 +16,12 @@ import {
   UIProvider,
 } from "@hypercerts-org/ui-react";
 import { type ReactNode, useCallback } from "react";
-import { ActorHandle, ActorName, avatarOf, identityOf } from "@/components/accounts/actor";
+import {
+  ActorHandle,
+  ActorName,
+  toAvatarProps,
+  toIdentityProps,
+} from "@/components/accounts/actor";
 import { PeopleRows } from "@/components/accounts/people-list";
 import { Folder, Users } from "@/components/icons";
 import { FollowControl } from "@/components/profile/profile-actions";
@@ -25,7 +30,7 @@ import { Empty } from "@/components/ui/empty";
 import { IntentLink } from "@/components/ui/intent-link";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { useCursorPages } from "@/hooks/use-cursor-pages";
-import { actorHref, projectHref } from "@/lib/navigation/routes";
+import { getActorHref, getProjectHref } from "@/lib/navigation/routes";
 import type { ProjectFollowRow } from "@/server/hypercerts/queries";
 import type { Page, PersonRow } from "@/server/hypercerts/views";
 
@@ -42,8 +47,8 @@ export function NofollowLinks({ children }: { children: ReactNode }) {
   return <UIProvider link={NofollowLink}>{children}</UIProvider>;
 }
 
-const personKey = (row: PersonRow) => row.uri;
-const projectFollowKey = (row: ProjectFollowRow) => row.follow.uri;
+const getPersonKey = (row: PersonRow) => row.uri;
+const getProjectFollowKey = (row: ProjectFollowRow) => row.follow.uri;
 
 type FollowAccountsTarget =
   | { kind: "followers" | "following"; actor: string }
@@ -77,7 +82,11 @@ export function FollowAccountsList({
     },
     [kind, id],
   );
-  const { items, hasMore, loading, error, loadMore } = useCursorPages(initial, pageUrl, personKey);
+  const { items, hasMore, loading, error, loadMore } = useCursorPages(
+    initial,
+    pageUrl,
+    getPersonKey,
+  );
   if (items.length === 0 && !hasMore) return <Empty icon={Users} title={empty} />;
 
   const showAction = Boolean(actingAs && path);
@@ -110,8 +119,11 @@ export function FollowAccountsList({
                 {items.map((row) => (
                   <tr key={row.uri} className="work-table-row">
                     <td className="work-table-cell-project">
-                      <IntentLink href={actorHref(row.actor)} className="work-table-project-link">
-                        <Avatar {...avatarOf(row.actor)} size="sm" />
+                      <IntentLink
+                        href={getActorHref(row.actor)}
+                        className="work-table-project-link"
+                      >
+                        <Avatar {...toAvatarProps(row.actor)} size="sm" />
                         <span className="explore-account-table-text">
                           <ActorName actor={row.actor} className="work-table-title" />
                           {row.actor.description && (
@@ -191,7 +203,7 @@ function FollowedProjects({
   const { items, hasMore, loading, error, loadMore } = useCursorPages(
     initial,
     pageUrl,
-    projectFollowKey,
+    getProjectFollowKey,
   );
   return (
     <div className="stack">
@@ -219,7 +231,7 @@ function FollowedProjects({
                   <tr key={row.follow.uri} className="work-table-row">
                     <td className="work-table-cell-project">
                       <IntentLink
-                        href={projectHref(row.project)}
+                        href={getProjectHref(row.project)}
                         className="work-table-project-link"
                       >
                         <span className="work-table-thumb" aria-hidden>
@@ -237,8 +249,8 @@ function FollowedProjects({
                     </td>
                     <td className="work-table-cell-owner">
                       <IdentityLink
-                        {...identityOf(row.author)}
-                        href={actorHref(row.author)}
+                        {...toIdentityProps(row.author)}
+                        href={getActorHref(row.author)}
                         className="list-item-who"
                       />
                     </td>
@@ -268,8 +280,8 @@ function FollowedProjects({
                 end={
                   <>
                     <IdentityLink
-                      {...identityOf(row.author)}
-                      href={actorHref(row.author)}
+                      {...toIdentityProps(row.author)}
+                      href={getActorHref(row.author)}
                       className="list-item-who"
                     />
                     {actingAs && (

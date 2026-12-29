@@ -6,11 +6,11 @@ import { Suspense } from "react";
 import { GraphExplorer, GraphExplorerSkeleton } from "@/components/network/graph-explorer";
 import { PageHeader } from "@/components/ui/page-title";
 import { getNetworkGraphData } from "@/server/hypercerts/queries";
-import { pageMetadata } from "@/server/seo/metadata";
+import { buildPageMetadata } from "@/server/seo/metadata";
 
 export const ensureStatic = "prefetch";
 
-export const metadata = pageMetadata({
+export const metadata = buildPageMetadata({
   title: "Graph",
   description: "Explore who vouches for whom across Certified through endorsements and badges.",
   path: "/graph",
@@ -19,8 +19,8 @@ export const metadata = pageMetadata({
 
 async function GraphContent() {
   await connection();
-  const data = await getNetworkGraphData();
-  return <GraphExplorer data={data} />;
+  const graph = await getNetworkGraphData();
+  return <GraphExplorer data={graph} />;
 }
 
 export default function GraphPage() {

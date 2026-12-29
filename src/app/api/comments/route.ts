@@ -1,11 +1,11 @@
 // GET /api/comments: a record's comments, or comment counts for many records.
 
 import { connection, type NextRequest } from "next/server";
-import { cursorParam, isAtUri, subjectsParam } from "@/lib/records/validate";
+import { isAtUri, parseCursorParam, parseSubjectsParam } from "@/lib/records/validate";
 import { getActingAs } from "@/server/auth/acting-as";
 import {
-  apiUnavailable,
-  jsonError,
+  createErrorResponse,
+  createUnavailableResponse,
   PRIVATE_NO_STORE_HEADERS,
   PUBLIC_CACHE_HEADERS,
 } from "@/server/http/api-response";
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
 
   if (searchParams.get("counts") === "1") {
     await connection();
-    const subjects = subjectsParam(searchParams);
+    const subjects = parseSubjectsParam(searchParams);
 
     try {
       if (subjects.length === 0) {
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
       }
       return Response.json({ actor, counts }, { headers: PRIVATE_NO_STORE_HEADERS });
     } catch (err) {
-      return apiUnavailable("[comments] GET /api/comments?counts=1 failed", err, {
+      return createUnavailableResponse("[comments] GET /api/comments?counts=1 failed", err, {
         error: "CommentsUnavailable",
         context: { count: subjects.length },
       });
@@ -45,14 +45,14 @@ export async function GET(request: NextRequest) {
   }
 
   const subject = searchParams.get("subject")?.trim() ?? "";
-  if (!isAtUri(subject)) return jsonError("InvalidSubject", 400);
-  const cursor = cursorParam(searchParams.get("cursor"));
+  if (!isAtUri(subject)) return createErrorResponse("InvalidSubject", 400);
+  const cursor = parseCursorParam(searchParams.get("cursor"));
 
   try {
     const page = await getComments(subject, cursor);
     return Response.json(page, { headers: PUBLIC_CACHE_HEADERS });
   } catch (err) {
-    return apiUnavailable("[comments] GET /api/comments failed", err, {
+    return createUnavailableResponse("[comments] GET /api/comments failed", err, {
       error: "CommentsUnavailable",
       context: { subject },
     });

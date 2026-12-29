@@ -4,7 +4,7 @@ import "server-only";
 
 import { org } from "@hypercerts-org/api";
 import { type ActorCard, toActorCard } from "./actors";
-import { avatarUrl, formatDate, imageUrl, isoDate, plainText } from "./fields";
+import { formatDate, getAvatarUrl, getImageUrl, getPlainText, toIsoDate } from "./fields";
 
 type ActivityView = org.hypercerts.claim.getActivity.ActivityView;
 
@@ -24,7 +24,7 @@ export type ActivityCard = {
   /** When the work started and ended, as ISO dates, for a project's combined timeframe. */
   startDate: string | null;
   endDate: string | null;
-  /** The kinds of work, as words (workScopeWords). */
+  /** The kinds of work, as words (formatWorkScope). */
   scope: string | null;
 };
 
@@ -47,16 +47,16 @@ export function toActivityCard(activity: ActivityView | ActivityProjection): Act
     uri: activity.uri,
     cid: activity.cid,
     title: record.title || "Untitled activity",
-    summary: record.shortDescription || plainText(record.description),
+    summary: record.shortDescription || getPlainText(record.description),
     author: "actorCard" in activity ? activity.actorCard : toActorCard(activity.author),
     createdLabel: formatDate(record.createdAt),
-    createdAt: isoDate(record.createdAt),
+    createdAt: toIsoDate(record.createdAt),
     indexedAt: activity.indexedAt,
-    imageUrl: imageUrl(activity.did, record.image, "card"),
+    imageUrl: getImageUrl(activity.did, record.image, "card"),
     periodLabel: formatPeriod(record.startDate, record.endDate),
-    startDate: isoDate(record.startDate),
-    endDate: isoDate(record.endDate),
-    scope: workScopeWords(record.workScope),
+    startDate: toIsoDate(record.startDate),
+    endDate: toIsoDate(record.endDate),
+    scope: formatWorkScope(record.workScope),
   };
 }
 
@@ -108,7 +108,7 @@ export function toContributors(views: ContributorView[] | undefined): Contributo
     ? weights.reduce((sum, w) => sum + w, 0)
     : 0;
   return list.map((view, i) => {
-    const info = view.contributorInformation;
+    const contributor = view.contributorInformation;
     const { contributorIdentity: identity, contributionDetails: details } = view;
     const inline = org.hypercerts.claim.activity.contributorIdentity.$isTypeOf(identity)
       ? identity.identity.trim() || null
@@ -116,15 +116,17 @@ export function toContributors(views: ContributorView[] | undefined): Contributo
     const actor = view.actor ? toActorCard(view.actor) : null;
     const part = list.length > 1 && total > 0 ? weights[i] / total : null;
     return {
-      key: `${i}:${view.actor?.did ?? info?.uri ?? inline}`,
+      key: `${i}:${view.actor?.did ?? contributor?.uri ?? inline}`,
       actor,
       name:
         actor?.displayName ??
-        (info?.record.displayName?.trim() ||
-          info?.record.identifier?.trim() ||
+        (contributor?.record.displayName?.trim() ||
+          contributor?.record.identifier?.trim() ||
           inline ||
           "Unnamed contributor"),
-      avatarUrl: actor?.avatarUrl ?? (info ? avatarUrl(info.did, info.record.image) : null),
+      avatarUrl:
+        actor?.avatarUrl ??
+        (contributor ? getAvatarUrl(contributor.did, contributor.record.image) : null),
       role:
         details && org.hypercerts.claim.activity.contributorRole.$isTypeOf(details)
           ? details.role.trim() || null
@@ -138,7 +140,7 @@ const MAX_WORK_SCOPE_LENGTH = 2_000;
 
 // upstream: api-workscope-location
 /** Extracts quoted string literals linearly without regex backtracking (O(n)). */
-function extractQuotedTokens(input: string): string[] {
+function getQuotedTokens(input: string): string[] {
   const tokens: string[] = [];
   let i = 0;
   while (i < input.length) {
@@ -172,7 +174,7 @@ function extractQuotedTokens(input: string): string[] {
  * (`scope.hasAny(['forest_protection'])`) whose tags, referenced by URI, the
  * API doesn't resolve: the tokens in the expression are the readable part.
  */
-function workScopeWords(workScope: ActivityView["record"]["workScope"]): string | null {
+function formatWorkScope(workScope: ActivityView["record"]["workScope"]): string | null {
   if (!workScope) return null;
   let tokens: string[] = [];
   const rawExpression = org.hypercerts.workscope.cel.$isTypeOf(workScope)
@@ -185,17 +187,17 @@ function workScopeWords(workScope: ActivityView["record"]["workScope"]): string 
     rawExpression.length > MAX_WORK_SCOPE_LENGTH
       ? rawExpression.slice(0, MAX_WORK_SCOPE_LENGTH)
       : rawExpression;
-  const hasAnyIdx = expression.indexOf("hasAny");
+  const hasAnyIndex = expression.indexOf("hasAny");
   let bracketContent: string | null = null;
-  if (hasAnyIdx !== -1) {
-    const openParen = expression.indexOf("(", hasAnyIdx + 6);
+  if (hasAnyIndex !== -1) {
+    const openParen = expression.indexOf("(", hasAnyIndex + 6);
     const openBracket = openParen !== -1 ? expression.indexOf("[", openParen + 1) : -1;
     const closeBracket = openBracket !== -1 ? expression.indexOf("]", openBracket + 1) : -1;
     if (openBracket !== -1 && closeBracket !== -1) {
       bracketContent = expression.slice(openBracket + 1, closeBracket);
     }
   }
-  if (bracketContent !== null) tokens = extractQuotedTokens(bracketContent);
+  if (bracketContent !== null) tokens = getQuotedTokens(bracketContent);
   else if (!/scope\s*\./.test(expression)) tokens = expression.split(",");
   const words = new Map<string, string>();
   for (const token of tokens) {

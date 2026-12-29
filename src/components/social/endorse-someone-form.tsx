@@ -8,9 +8,9 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import * as endorsementActions from "@/actions/endorsement";
 import { useActionForm } from "@/components/forms/use-action-form";
-import { checkAwardNote } from "@/lib/forms/badge-rules";
-import { required, textRule } from "@/lib/forms/form-rules";
-import { workspaceHref } from "@/lib/navigation/routes";
+import { getAwardNoteProblem } from "@/lib/forms/badge-rules";
+import { createRequiredRule, createTextRule } from "@/lib/forms/form-rules";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
 
 export function EndorseSomeoneForm({
   repo,
@@ -32,7 +32,7 @@ export function EndorseSomeoneForm({
     onDone: () => {
       onClose();
       toast("Endorsement sent");
-      router.push(`${workspaceHref(repo)}/endorsements/given`);
+      router.push(`${getWorkspaceHref(repo)}/endorsements/given`);
     },
     lost: "We couldn't confirm the endorsement. Reload to check.",
   });
@@ -49,7 +49,7 @@ export function EndorseSomeoneForm({
         <form.AppField
           name="target"
           validators={{
-            onDynamic: required("Enter a username, profile link, or Permanent ID."),
+            onDynamic: createRequiredRule("Enter a username, profile link, or Permanent ID."),
           }}
         >
           {(field) => (
@@ -61,7 +61,7 @@ export function EndorseSomeoneForm({
             />
           )}
         </form.AppField>
-        <form.AppField name="note" validators={{ onDynamic: textRule(checkAwardNote) }}>
+        <form.AppField name="note" validators={{ onDynamic: createTextRule(getAwardNoteProblem) }}>
           {(field) => (
             <field.TextField
               label="Note"

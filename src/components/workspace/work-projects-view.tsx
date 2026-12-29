@@ -16,7 +16,7 @@ import { Empty } from "@/components/ui/empty";
 import { IntentLink } from "@/components/ui/intent-link";
 import { type ProjectsViewMode, WorkLanesToolbar } from "@/components/workspace/work-lanes-toolbar";
 import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
-import { projectHref } from "@/lib/navigation/routes";
+import { getProjectHref } from "@/lib/navigation/routes";
 import type { ProjectOwner, ProjectRole, WorkspaceScope } from "@/server/hypercerts/queries";
 import type { ProjectCard } from "@/server/hypercerts/views";
 
@@ -62,12 +62,12 @@ function hasRoleInScope(
   return entry.personal || entry.group;
 }
 
-function ownerDisplayName(owner: ProjectOwner, selfDid?: string): string {
+function getOwnerDisplayName(owner: ProjectOwner, selfDid?: string): string {
   return selfDid && owner.did === selfDid ? "You" : owner.name;
 }
 
-function ownerSortLabel(owner: ProjectOwner | null, selfDid?: string): string {
-  return owner ? ownerDisplayName(owner, selfDid) : "";
+function getOwnerSortLabel(owner: ProjectOwner | null, selfDid?: string): string {
+  return owner ? getOwnerDisplayName(owner, selfDid) : "";
 }
 
 function compareNullableText(a: string | null, b: string | null, dir: SortDirection): number {
@@ -178,8 +178,8 @@ export function WorkProjectsView({
         case "owner":
           return (
             compareNullableText(
-              ownerSortLabel(a.owner, selfDid),
-              ownerSortLabel(b.owner, selfDid),
+              getOwnerSortLabel(a.owner, selfDid),
+              getOwnerSortLabel(b.owner, selfDid),
               sortDirection,
             ) || compareNullableText(a.project.title, b.project.title, "asc")
           );
@@ -264,7 +264,7 @@ export function WorkProjectsView({
             const when = period ?? project.createdLabel;
             return (
               <li key={project.uri} className="work-gallery-card">
-                <IntentLink href={projectHref(project)} className="work-gallery-link">
+                <IntentLink href={getProjectHref(project)} className="work-gallery-link">
                   <span className="work-gallery-cover">
                     {project.coverUrl ? (
                       // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
@@ -274,7 +274,7 @@ export function WorkProjectsView({
                     )}
                     {owner && (
                       <OwnerPill
-                        label={ownerDisplayName(owner, selfDid)}
+                        label={getOwnerDisplayName(owner, selfDid)}
                         isGroup={owner.isGroup}
                         className="work-gallery-owner-overlay"
                       />
@@ -369,7 +369,10 @@ export function WorkProjectsView({
                   return (
                     <tr key={project.uri} className="work-table-row">
                       <td className="work-table-cell-project">
-                        <IntentLink href={projectHref(project)} className="work-table-project-link">
+                        <IntentLink
+                          href={getProjectHref(project)}
+                          className="work-table-project-link"
+                        >
                           <span className="work-table-thumb" aria-hidden>
                             {thumbUrl ? (
                               // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
@@ -387,7 +390,7 @@ export function WorkProjectsView({
                         <td className="work-table-cell-owner">
                           {owner ? (
                             <OwnerPill
-                              label={ownerDisplayName(owner, selfDid)}
+                              label={getOwnerDisplayName(owner, selfDid)}
                               isGroup={owner.isGroup}
                             />
                           ) : (

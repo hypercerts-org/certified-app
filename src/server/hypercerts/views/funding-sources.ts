@@ -60,7 +60,7 @@ export function isTrustedFundingPlatform(did: string | null | undefined): boolea
 }
 
 /** Display name for a built-in partner funding platform, if known. */
-export function trustedFundingPlatformName(did: string | null | undefined): string | null {
+export function getTrustedPlatformName(did: string | null | undefined): string | null {
   return typeof did === "string" && l.isDidString(did)
     ? (BUILTIN_FUNDING_PLATFORM_NAMES.get(did) ?? null)
     : null;
@@ -71,7 +71,7 @@ export function trustedFundingPlatformName(did: string | null | undefined): stri
  * owner on received views, or the donor on given views): the party itself plus
  * curated partner platforms.
  */
-export function trustedFundingAuthors(partyDid: string): l.DidString[] {
+export function getTrustedFundingAuthors(partyDid: string): l.DidString[] {
   if (!l.isDidString(partyDid) || TRUSTED_FUNDING_PLATFORM_SET.has(partyDid)) {
     return [...TRUSTED_FUNDING_PLATFORMS];
   }
@@ -98,7 +98,7 @@ export type FundingProvenance = "platform" | "both" | "sender" | "recipient" | "
 
 // Compare the significant digits and decimal exponent, as SQL numeric does.
 // Only the exponent needs arithmetic. A malformed price is never an unpriced gift.
-function transferAmount(receipt: Receipt): string | null {
+function getTransferAmount(receipt: Receipt): string | null {
   if (!isCountableFundingReceipt(receipt)) return null;
   if (receipt.rawAmount === undefined) return receipt.value === null ? "" : null;
   if (receipt.value === null) return null;
@@ -110,13 +110,13 @@ function transferAmount(receipt: Receipt): string | null {
   return `${coefficient}e${Number(exponent) - fraction.length + digits.length - coefficient.length}`;
 }
 
-function transferKey(receipt: Receipt, recipientDid: string): string | null {
+function getTransferKey(receipt: Receipt, recipientDid: string): string | null {
   const fromDid = receipt.from.kind === "account" ? receipt.from.did : null;
   const toDid = receipt.to.kind === "account" ? receipt.to.did : null;
   if (!fromDid || fromDid === recipientDid || fromDid === toDid) return null;
   if (!toDid && !receipt.forUri) return null;
   const toKey = toDid ?? (receipt.to.kind === "text" ? receipt.to.value.trim().toLowerCase() : "");
-  const amount = transferAmount(receipt);
+  const amount = getTransferAmount(receipt);
   if (amount === null) return null;
   const currency = receipt.currency?.trim().toUpperCase() ?? "";
   return `${fromDid}|${toKey}|${currency}|${amount}|${receipt.forUri ?? ""}`;
@@ -152,7 +152,7 @@ export function classifyFundingReceipts(
 
   for (const receipt of unique) {
     if (TRUSTED_FUNDING_PLATFORM_SET.has(receipt.recorderDid)) continue;
-    const key = transferKey(receipt, recipientDid);
+    const key = getTransferKey(receipt, recipientDid);
     if (!key) continue;
     const fromDid = receipt.from.kind === "account" ? receipt.from.did : null;
     if (receipt.recorderDid === recipientDid) {
@@ -176,7 +176,7 @@ export function classifyFundingReceipts(
       classified.push({ receipt, provenance: "platform" });
       continue;
     }
-    const key = transferKey(receipt, recipientDid);
+    const key = getTransferKey(receipt, recipientDid);
     const fromDid = receipt.from.kind === "account" ? receipt.from.did : null;
     if (receipt.recorderDid === recipientDid) {
       const pairCount = key ? (remainingRecipientPairs.get(key) ?? 0) : 0;

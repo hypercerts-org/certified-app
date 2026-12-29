@@ -3,7 +3,7 @@
 import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
-import { blobCid } from "@/lib/images/blob-image";
+import { getBlobCid } from "@/lib/images/blob-image";
 
 /** Where an account is: from its app.certified.location record. */
 export type Place = {
@@ -19,7 +19,7 @@ export type Place = {
   point: { lat: number; lng: number } | null;
 };
 
-/** What is read of a location record: as the API returns it, or as `plainLocation` keeps it. */
+/** What is read of a location record: as the API returns it, or as `toPlainLocation` keeps it. */
 type LocationRecord = {
   name?: string;
   locationType?: string;
@@ -32,15 +32,15 @@ type PlainLocationBlob = { $type: "org.hypercerts.defs#smallBlob"; blob: { ref: 
  * The CID of the blob a location record keeps its value in
  * ("org.hypercerts.defs#smallBlob"), or null when the value is inline.
  */
-export function locationBlobCid(record: LocationRecord): string | null {
+export function getLocationBlobCid(record: LocationRecord): string | null {
   const { location } = record;
   return location && org.hypercerts.defs.smallBlob.$isTypeOf(location)
-    ? blobCid(location.blob)
+    ? getBlobCid(location.blob)
     : null;
 }
 
 /** The value a location record keeps inline ("app.certified.location#string"), or null. */
-function inlineValue({ location }: LocationRecord): string | null {
+function getInlineValue({ location }: LocationRecord): string | null {
   return location && app.certified.location.string.$isTypeOf(location)
     ? location.string || null
     : null;
@@ -50,9 +50,9 @@ function inlineValue({ location }: LocationRecord): string | null {
  * Plain-JSON subset of a location record, safe to return from `"use cache"`
  * where `@atproto/lex` CID instances lose their prototype on serialization.
  */
-export function plainLocation(record: LocationRecord): LocationRecord {
-  const cid = locationBlobCid(record);
-  const inline = inlineValue(record);
+export function toPlainLocation(record: LocationRecord): LocationRecord {
+  const cid = getLocationBlobCid(record);
+  const inline = getInlineValue(record);
   return {
     name: record.name,
     locationType: record.locationType,
@@ -67,7 +67,7 @@ export function plainLocation(record: LocationRecord): LocationRecord {
 /**
  * A location record as a Place, or null without a name. The value is the
  * record's inline string, or `blobText` when the record keeps it in a blob
- * (locationBlobCid; the caller reads it). The point is read from the two
+ * (getLocationBlobCid; the caller reads it). The point is read from the two
  * formats that hold one (Location Protocol types): "coordinate-decimal",
  * "lat, lng" in WGS 84, and "geojson-point", a GeoJSON Point ([lng, lat]).
  * Anything else, or out of range, has no point: the name still shows.
@@ -81,7 +81,7 @@ export function toPlace(record: LocationRecord, blobText: string | null = null):
     .filter(Boolean)
     .slice(-2)
     .join(", ");
-  const value = inlineValue(record) ?? blobText?.trim() ?? null;
+  const value = getInlineValue(record) ?? blobText?.trim() ?? null;
   return { name, short, point: value ? parsePoint(record.locationType, value) : null };
 }
 

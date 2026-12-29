@@ -91,7 +91,7 @@ void main(){
 }
 `;
 
-function hexToRgb(hex: string): [number, number, number] {
+function toRgb(hex: string): [number, number, number] {
   const n = Number.parseInt(hex.slice(1), 16);
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
@@ -199,15 +199,15 @@ function mountField(
     new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
     gl.STATIC_DRAW,
   );
-  const loc = gl.getAttribLocation(prog, "p");
-  gl.enableVertexAttribArray(loc);
-  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const positionAttribute = gl.getAttribLocation(prog, "p");
+  gl.enableVertexAttribArray(positionAttribute);
+  gl.vertexAttribPointer(positionAttribute, 2, gl.FLOAT, false, 0, 0);
 
-  const uRes = gl.getUniformLocation(prog, "u_res");
+  const resolutionUniform = gl.getUniformLocation(prog, "u_res");
   const uTime = gl.getUniformLocation(prog, "u_time");
   const uniformNames = ["c0", "c1", "c2", "c3"] as const;
   for (let i = 0; i < uniformNames.length; i++) {
-    gl.uniform3fv(gl.getUniformLocation(prog, uniformNames[i]), hexToRgb(cols[i]));
+    gl.uniform3fv(gl.getUniformLocation(prog, uniformNames[i]), toRgb(cols[i]));
   }
   gl.uniform1f(gl.getUniformLocation(prog, "u_seed"), seed);
   gl.uniform1f(gl.getUniformLocation(prog, "u_grain"), grain);
@@ -247,7 +247,7 @@ function mountField(
     canvas.width = w;
     canvas.height = h;
     gl.viewport(0, 0, w, h);
-    gl.uniform2f(uRes, w, h);
+    gl.uniform2f(resolutionUniform, w, h);
   };
 
   const onLost = (e: Event) => {

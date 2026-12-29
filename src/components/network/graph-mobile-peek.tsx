@@ -5,9 +5,9 @@
 
 import { Avatar, Badge, Banner, Button } from "@hypercerts-org/ui-react";
 import type { ReactNode, RefObject } from "react";
-import { avatarOf } from "@/components/accounts/actor";
+import { toAvatarProps } from "@/components/accounts/actor";
 import { Evaluation, Focus, Loader, Minimize, X } from "@/components/icons";
-import { degreeShortLabel } from "@/components/network/graph-meta";
+import { getDegreeLabel } from "@/components/network/graph-meta";
 import { formatCount } from "@/lib/format";
 import type {
   GraphBadgeKind,
@@ -53,7 +53,7 @@ export function SearchOptionContent({
 }) {
   return (
     <>
-      <Avatar {...avatarOf(node)} size="sm" />
+      <Avatar {...toAvatarProps(node)} size="sm" />
       <span className="network-search-option-copy">
         <span className="network-search-option-name">{node.displayName}</span>
         <span className="network-search-option-handle">
@@ -119,11 +119,11 @@ export function GraphMobileTopBar({
             className="network-mobile-pill-main"
             onClick={(e) => onOpenFilters(e.currentTarget)}
             aria-expanded={filtersOpen}
-            aria-label={`Focused on ${focusRootNode.displayName}, ${degreeShortLabel(focusDepth)}. Open focus filters`}
+            aria-label={`Focused on ${focusRootNode.displayName}, ${getDegreeLabel(focusDepth)}. Open focus filters`}
           >
-            <Avatar {...avatarOf(focusRootNode)} size="sm" />
+            <Avatar {...toAvatarProps(focusRootNode)} size="sm" />
             <span className="network-mobile-pill-label">{focusRootNode.displayName}</span>
-            <span className="network-mobile-pill-meta">{degreeShortLabel(focusDepth)}</span>
+            <span className="network-mobile-pill-meta">{getDegreeLabel(focusDepth)}</span>
           </button>
           <button
             type="button"
@@ -203,7 +203,7 @@ export function GraphMobilePeekCard({
 
   if (nodePeek) {
     ariaLabel = `Selected account: ${nodePeek.node.displayName}`;
-    leading = <Avatar {...avatarOf(nodePeek.node)} size="sm" />;
+    leading = <Avatar {...toAvatarProps(nodePeek.node)} size="sm" />;
     title = nodePeek.node.displayName;
     if (nodePeek.trusted) {
       badge = (

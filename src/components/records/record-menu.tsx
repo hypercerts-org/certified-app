@@ -23,10 +23,10 @@ import { Copy, ListPlus, MessageSquarePlus, Pencil, Trash } from "@/components/i
 import { AddToListPopover } from "@/components/lists/add-to-list-popover";
 import { copyToClipboard, ShareButton } from "@/components/profile/profile-actions";
 import { ReactionButton } from "@/components/social/reaction-button";
-import { newUpdateHref } from "@/lib/navigation/routes";
+import { getNewUpdateHref } from "@/lib/navigation/routes";
 import type { ListKind } from "@/lib/records/lists";
 import { NO_REACTIONS, type Reactions } from "@/lib/records/reactions";
-import { signInHref } from "@/lib/records/validate";
+import { getSignInHref } from "@/lib/records/validate";
 
 export function RecordMenu({
   uri,
@@ -75,18 +75,20 @@ export function RecordMenu({
     setDeleting(true);
     try {
       const action = what === "project" ? deleteProject : deleteActivity;
-      const res = await action(uri).catch(() => ({
+      const result = await action(uri).catch(() => ({
         ok: false as const,
         message: `We couldn't confirm whether the ${what} was deleted. Reload to check.`,
       }));
-      if (!res.ok) {
-        toast.error(res.message);
+      if (!result.ok) {
+        toast.error(result.message);
         return;
       }
       setConfirming(false);
       const label = `${what.charAt(0).toUpperCase()}${what.slice(1)}`;
-      toast(res.indexed ? `${label} deleted` : `${label} deleted — it may take a moment to clear`);
-      router.push(res.href);
+      toast(
+        result.indexed ? `${label} deleted` : `${label} deleted — it may take a moment to clear`,
+      );
+      router.push(result.href);
     } finally {
       setDeleting(false);
     }
@@ -140,7 +142,7 @@ export function RecordMenu({
               <MenuItem
                 onClick={() => {
                   if (actor === null) {
-                    router.push(signInHref(path));
+                    router.push(getSignInHref(path));
                     return;
                   }
                   if (actor) setListOpen(true);
@@ -154,7 +156,7 @@ export function RecordMenu({
                 Copy Permanent ID
               </MenuItem>
               {postUpdateRepo && (
-                <MenuItem onClick={() => router.push(newUpdateHref(postUpdateRepo, uri))}>
+                <MenuItem onClick={() => router.push(getNewUpdateHref(postUpdateRepo, uri))}>
                   <MessageSquarePlus size={16} aria-hidden />
                   Post update
                 </MenuItem>

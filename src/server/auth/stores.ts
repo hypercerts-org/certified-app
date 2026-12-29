@@ -7,7 +7,7 @@ import type {
   NodeSavedState,
   NodeSavedStateStore,
 } from "@atproto/oauth-client-node";
-import { store, storeKey } from "@/server/valkey";
+import { getStoreKey, runValkeyCommand } from "@/server/valkey";
 
 const MAX_STATE_BYTES = 16 * 1024;
 const MAX_SESSION_BYTES = 32 * 1024;
@@ -17,7 +17,7 @@ const MAX_SESSION_BYTES = 32 * 1024;
  * When `maxBytes` is set, writes larger than that UTF-8 byte limit reject
  * before reaching Valkey.
  */
-export function jsonStore<T>(prefix: string, ttlSeconds: number, maxBytes?: number) {
+export function createJsonStore<T>(prefix: string, ttlSeconds: number, maxBytes?: number) {
   /** The arguments of the Valkey `SET` that stores `value`, to run alone or in a transaction. */
   const setArgs = (key: string, value: T) => {
     const raw = JSON.stringify(value);
@@ -25,26 +25,26 @@ export function jsonStore<T>(prefix: string, ttlSeconds: number, maxBytes?: numb
       throw new Error(`Valkey value for "${prefix}" exceeds ${maxBytes} bytes`);
     }
     const expiration = { type: "EX", value: ttlSeconds } as const;
-    return [storeKey(prefix + key), raw, { expiration }] as const;
+    return [getStoreKey(prefix + key), raw, { expiration }] as const;
   };
   return {
     setArgs,
     async get(key: string): Promise<T | undefined> {
-      const raw = await store((r) => r.get(storeKey(prefix + key)));
+      const raw = await runValkeyCommand((r) => r.get(getStoreKey(prefix + key)));
       return raw ? (JSON.parse(raw) as T) : undefined;
     },
     async set(key: string, value: T): Promise<void> {
       const args = setArgs(key, value);
-      await store((r) => r.set(...args));
+      await runValkeyCommand((r) => r.set(...args));
     },
     async del(key: string): Promise<void> {
-      await store((r) => r.del(storeKey(prefix + key)));
+      await runValkeyCommand((r) => r.del(getStoreKey(prefix + key)));
     },
   };
 }
 
 /** An authorization only has to survive the round trip to the server. */
-export const stateStore: NodeSavedStateStore = jsonStore<NodeSavedState>(
+export const stateStore: NodeSavedStateStore = createJsonStore<NodeSavedState>(
   "oauth:state:",
   10 * 60,
   MAX_STATE_BYTES,
@@ -56,7 +56,7 @@ export const stateStore: NodeSavedStateStore = jsonStore<NodeSavedState>(
  * previous set (finishSignInSession in ./session). Renewed on every token
  * refresh, so only idle sessions expire.
  */
-export const sessionStore = jsonStore<NodeSavedSession>(
+export const sessionStore = createJsonStore<NodeSavedSession>(
   "oauth:session:",
   30 * 24 * 60 * 60,
   MAX_SESSION_BYTES,

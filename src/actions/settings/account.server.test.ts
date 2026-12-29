@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   getOAuthSessionWithId: vi.fn(),
-  establishElevatedSession: vi.fn(),
+  startElevatedSession: vi.fn(),
   endElevatedSession: vi.fn(),
   callElevatedPds: vi.fn(),
   callOAuthPds: vi.fn(),
@@ -23,7 +23,7 @@ vi.mock("@/server/auth/dal", () => ({
   SessionUnavailableError: class SessionUnavailableError extends Error {},
 }));
 vi.mock("@/server/auth/elevated-session", () => ({
-  establishElevatedSession: (...args: unknown[]) => mocks.establishElevatedSession(...args),
+  startElevatedSession: (...args: unknown[]) => mocks.startElevatedSession(...args),
   endElevatedSession: (...args: unknown[]) => mocks.endElevatedSession(...args),
   callElevatedPds: (...args: unknown[]) => mocks.callElevatedPds(...args),
   callOAuthPds: (...args: unknown[]) => mocks.callOAuthPds(...args),
@@ -183,7 +183,7 @@ describe("personal account settings", () => {
   });
 
   it("maps elevated session rate limits and closes personal elevated sessions", async () => {
-    mocks.establishElevatedSession.mockResolvedValueOnce({ status: "rateLimited" });
+    mocks.startElevatedSession.mockResolvedValueOnce({ status: "rateLimited" });
 
     const limited = await unlockAccountSession({ password: "secret" });
     expect(limited).toMatchObject({ ok: true, status: "rateLimited" });
@@ -274,7 +274,7 @@ describe("group account settings", () => {
     expect(await updateAccountEmail({ email: "team@example.org" }, GROUP)).toMatchObject({
       ok: false,
     });
-    expect(mocks.establishElevatedSession).not.toHaveBeenCalled();
+    expect(mocks.startElevatedSession).not.toHaveBeenCalled();
     expect(mocks.callElevatedPds).not.toHaveBeenCalled();
   });
 

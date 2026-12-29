@@ -8,7 +8,7 @@ import { type ComponentProps, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import type { TextField } from "@/components/forms/fields";
 import { useActionForm } from "@/components/forms/use-action-form";
-import { textRule } from "@/lib/forms/form-rules";
+import { createTextRule } from "@/lib/forms/form-rules";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 
 export function NotSet({ label = "Not set" }: { label?: string }) {
@@ -131,7 +131,7 @@ export function TextRow({
       values={{ text: value }}
       save={({ text }) => save(text)}
       fields={(form) => (
-        <form.AppField name="text" validators={{ onDynamic: check && textRule(check) }}>
+        <form.AppField name="text" validators={{ onDynamic: check && createTextRule(check) }}>
           {(field) => (
             <field.TextField
               label={fieldLabel}

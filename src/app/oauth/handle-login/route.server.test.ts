@@ -13,9 +13,9 @@ const mocks = vi.hoisted(() => ({
     throw new RedirectSignal(url);
   }),
   acceptHandOff: vi.fn(),
-  pendingReturnTo: vi.fn(),
-  checkSignInRateLimit: vi.fn(),
-  signInUrl: vi.fn(),
+  readPendingReturnTo: vi.fn(),
+  consumeSignInRateLimit: vi.fn(),
+  getSignInUrl: vi.fn(),
   logError: vi.fn(),
 }));
 
@@ -26,14 +26,14 @@ vi.mock("next/server", async (importOriginal) => {
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("@/server/auth/sign-in-state", () => ({
   acceptHandOff: mocks.acceptHandOff,
-  pendingReturnTo: mocks.pendingReturnTo,
+  readPendingReturnTo: mocks.readPendingReturnTo,
 }));
 vi.mock("@/server/auth/start-sign-in", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/auth/start-sign-in")>();
   return {
     ...actual,
-    checkSignInRateLimit: mocks.checkSignInRateLimit,
-    signInUrl: mocks.signInUrl,
+    consumeSignInRateLimit: mocks.consumeSignInRateLimit,
+    getSignInUrl: mocks.getSignInUrl,
   };
 });
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
@@ -55,10 +55,10 @@ beforeEach(() => {
   mocks.redirect.mockImplementation((url: string): never => {
     throw new RedirectSignal(url);
   });
-  mocks.pendingReturnTo.mockResolvedValue("/workspace");
+  mocks.readPendingReturnTo.mockResolvedValue("/workspace");
   mocks.acceptHandOff.mockResolvedValue(true);
-  mocks.checkSignInRateLimit.mockResolvedValue("ok");
-  mocks.signInUrl.mockResolvedValue("https://bsky.social/oauth/authorize?state=s2");
+  mocks.consumeSignInRateLimit.mockResolvedValue("ok");
+  mocks.getSignInUrl.mockResolvedValue("https://bsky.social/oauth/authorize?state=s2");
 });
 
 describe("GET /oauth/handle-login", () => {
@@ -73,8 +73,8 @@ describe("GET /oauth/handle-login", () => {
 
     expect(dest).toBe("/sign-in/error?reason=failed&returnTo=%2Fworkspace");
     expect(mocks.acceptHandOff).toHaveBeenCalledExactlyOnceWith("forged", "https://certified.one");
-    expect(mocks.checkSignInRateLimit).not.toHaveBeenCalled();
-    expect(mocks.signInUrl).not.toHaveBeenCalled();
+    expect(mocks.consumeSignInRateLimit).not.toHaveBeenCalled();
+    expect(mocks.getSignInUrl).not.toHaveBeenCalled();
   });
 
   it("redirects to unavailable when Valkey fails during hand-off verification", async () => {
@@ -89,8 +89,8 @@ describe("GET /oauth/handle-login", () => {
       "[auth] hand-off check failed",
       expect.any(StoreUnavailableError),
     );
-    expect(mocks.checkSignInRateLimit).not.toHaveBeenCalled();
-    expect(mocks.signInUrl).not.toHaveBeenCalled();
+    expect(mocks.consumeSignInRateLimit).not.toHaveBeenCalled();
+    expect(mocks.getSignInUrl).not.toHaveBeenCalled();
   });
 
   it.each(["", "not a handle", "singlelabel", "https://evil.example", "@"])(
@@ -101,22 +101,22 @@ describe("GET /oauth/handle-login", () => {
       );
 
       expect(dest).toBe("/sign-in/error?reason=handle&returnTo=%2Fworkspace");
-      expect(mocks.checkSignInRateLimit).not.toHaveBeenCalled();
-      expect(mocks.signInUrl).not.toHaveBeenCalled();
+      expect(mocks.consumeSignInRateLimit).not.toHaveBeenCalled();
+      expect(mocks.getSignInUrl).not.toHaveBeenCalled();
     },
   );
 
   it.each(["busy", "unavailable"])(
     "doesn't start OAuth when the sign-in rate limit answers %s",
     async (limit) => {
-      mocks.checkSignInRateLimit.mockResolvedValueOnce(limit);
+      mocks.consumeSignInRateLimit.mockResolvedValueOnce(limit);
 
       const dest = await runGet(
         "https://certified.app/oauth/handle-login?state=s1&iss=https://certified.one&handle=alice.bsky.social",
       );
 
       expect(dest).toBe(`/sign-in/error?reason=${limit}&returnTo=%2Fworkspace`);
-      expect(mocks.signInUrl).not.toHaveBeenCalled();
+      expect(mocks.getSignInUrl).not.toHaveBeenCalled();
     },
   );
 
@@ -126,7 +126,7 @@ describe("GET /oauth/handle-login", () => {
     );
 
     expect(dest).toBe("https://bsky.social/oauth/authorize?state=s2");
-    expect(mocks.signInUrl).toHaveBeenCalledExactlyOnceWith(
+    expect(mocks.getSignInUrl).toHaveBeenCalledExactlyOnceWith(
       { handle: "alice.bsky.social" },
       "/workspace",
     );

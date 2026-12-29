@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atUriDestination, parseAtUriPath } from "./at-uri-path";
+import { getAtUriDestination, parseAtUriPath } from "./at-uri-path";
 
 const SAMPLE_DID = "did:plc:4e6f7ttsgwnupd7w3rhpkxvc";
 
@@ -161,45 +161,45 @@ describe("parseAtUriPath", () => {
   });
 });
 
-describe("atUriDestination", () => {
+describe("getAtUriDestination", () => {
   it("builds canonical handle or DID paths for every supported record and tab kind", () => {
     expect(
-      atUriDestination(
+      getAtUriDestination(
         { kind: "profile", authority: SAMPLE_DID, authorityKind: "did" },
         "forest.certified.one",
       ),
     ).toBe("/forest.certified.one");
 
     expect(
-      atUriDestination(
+      getAtUriDestination(
         { kind: "projects", authority: SAMPLE_DID, authorityKind: "did" },
         "forest.certified.one",
       ),
     ).toBe("/forest.certified.one/projects");
 
     expect(
-      atUriDestination(
+      getAtUriDestination(
         { kind: "badges-issued", authority: SAMPLE_DID, authorityKind: "did" },
         "forest.certified.one",
       ),
     ).toBe("/forest.certified.one/badges/issued");
 
     expect(
-      atUriDestination(
+      getAtUriDestination(
         { kind: "following", authority: SAMPLE_DID, authorityKind: "did" },
         "forest.certified.one",
       ),
     ).toBe("/forest.certified.one/following");
 
     expect(
-      atUriDestination(
+      getAtUriDestination(
         { kind: "funding", authority: SAMPLE_DID, authorityKind: "did" },
         "forest.certified.one",
       ),
     ).toBe("/forest.certified.one/funding");
 
     expect(
-      atUriDestination(
+      getAtUriDestination(
         {
           kind: "receipt",
           authority: SAMPLE_DID,
@@ -212,14 +212,14 @@ describe("atUriDestination", () => {
     ).toBe("/forest.certified.one/receipt/3mm6gvnxpsn2o");
 
     expect(
-      atUriDestination(
+      getAtUriDestination(
         { kind: "evaluations", authority: SAMPLE_DID, authorityKind: "did" },
         "forest.certified.one",
       ),
     ).toBe("/forest.certified.one/evaluations");
 
     expect(
-      atUriDestination(
+      getAtUriDestination(
         {
           kind: "activity",
           authority: SAMPLE_DID,
@@ -232,7 +232,7 @@ describe("atUriDestination", () => {
     ).toBe("/forest.certified.one/activity/3mm6gvnxpsn2o");
 
     expect(
-      atUriDestination(
+      getAtUriDestination(
         {
           kind: "badge",
           authority: SAMPLE_DID,
@@ -251,10 +251,10 @@ describe("atUriDestination", () => {
       collection: "org.hypercerts.collection",
       rkey: "3mmeoo5h2ws2q",
     };
-    expect(atUriDestination(collection, "forest.certified.one", "project")).toBe(
+    expect(getAtUriDestination(collection, "forest.certified.one", "project")).toBe(
       "/forest.certified.one/project/3mmeoo5h2ws2q",
     );
-    expect(atUriDestination(collection, SAMPLE_DID, "list")).toBe(
+    expect(getAtUriDestination(collection, SAMPLE_DID, "list")).toBe(
       `/${SAMPLE_DID}/lists/3mmeoo5h2ws2q`,
     );
   });

@@ -10,7 +10,7 @@ const GIF_HEADER_BYTES = 6;
  * Sniffs PNG, JPEG, WebP, or GIF magic bytes so proxied images never trust
  * upstream Content-Type headers. Rejects SVG, HTML, and any non-image bytes.
  */
-export function detectImageMime(
+export function getImageMime(
   bytes: Uint8Array,
 ): "image/png" | "image/jpeg" | "image/webp" | "image/gif" | null {
   if (

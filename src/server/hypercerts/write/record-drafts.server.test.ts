@@ -13,7 +13,7 @@ vi.mock("@/server/hypercerts/queries", () => ({
   getPlace: (...args: unknown[]) => mocks.getPlace(...args),
 }));
 
-import { keptContributors, readActivityDraft, readProjectDraft } from "./record-drafts";
+import { getKeptContributors, readActivityDraft, readProjectDraft } from "./record-drafts";
 import type { ReadRepository } from "./repo-reads";
 
 const DID = "did:plc:abc123";
@@ -222,9 +222,9 @@ describe("readProjectDraft", () => {
   });
 });
 
-describe("keptContributors", () => {
+describe("getKeptContributors", () => {
   it("preserves linked and mixed contributors the form cannot edit while dropping inline and empty entries", () => {
-    const kept = keptContributors({
+    const kept = getKeptContributors({
       contributors: [
         // Inline: edited by the form, rewritten from form rows on save.
         {

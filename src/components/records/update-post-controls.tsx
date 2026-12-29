@@ -18,7 +18,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import * as updateActions from "@/actions/update";
 import { Pencil, Plus, Trash } from "@/components/icons";
-import { editUpdateHref, newUpdateHref } from "@/lib/navigation/routes";
+import { getEditUpdateHref, getNewUpdateHref } from "@/lib/navigation/routes";
 
 /** Button that links to the dedicated "Post an update" page for a project or activity. */
 export function PostUpdateButton({
@@ -31,7 +31,7 @@ export function PostUpdateButton({
   variant?: "primary" | "secondary";
 }) {
   return (
-    <Button variant={variant} size="sm" href={newUpdateHref(repo, subjectUri)}>
+    <Button variant={variant} size="sm" href={getNewUpdateHref(repo, subjectUri)}>
       <Plus size={15} aria-hidden />
       Post update
     </Button>
@@ -58,17 +58,17 @@ export function UpdateOwnerMenu({
     if (deleting) return;
     setDeleting(true);
     try {
-      const res = await updateActions.deleteUpdate({ repo, rkey, subjectUri }).catch(() => ({
+      const result = await updateActions.deleteUpdate({ repo, rkey, subjectUri }).catch(() => ({
         ok: false as const,
         reason: "unknown" as const,
         message: "We couldn't confirm whether the update was deleted. Reload to check.",
       }));
-      if (!res.ok) {
-        toast.error(res.message);
+      if (!result.ok) {
+        toast.error(result.message);
         return;
       }
       setConfirming(false);
-      toast(res.indexed ? "Update deleted" : "Update deleted — it may take a moment to clear");
+      toast(result.indexed ? "Update deleted" : "Update deleted — it may take a moment to clear");
     } finally {
       setDeleting(false);
     }
@@ -81,7 +81,7 @@ export function UpdateOwnerMenu({
           <MenuButton label={`More actions for update ${title}`} tooltip="More actions" size="sm" />
         </MenuTrigger>
         <MenuContent label="Update actions" align="end">
-          <MenuItem onClick={() => router.push(editUpdateHref(repo, rkey, subjectUri))}>
+          <MenuItem onClick={() => router.push(getEditUpdateHref(repo, rkey, subjectUri))}>
             <Pencil size={16} aria-hidden />
             Edit update
           </MenuItem>

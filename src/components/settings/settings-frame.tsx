@@ -3,7 +3,7 @@
 import { Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
 import Link from "next/link";
 import { type ButtonHTMLAttributes, type ReactNode, useId } from "react";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 
 /** Full-width settings sub-page wrapper. */
 export function SettingsSection({
@@ -137,7 +137,7 @@ export function SettingsAction({
 export function SettingsRowsSkeleton({ rows = 4 }: { rows?: number }) {
   return (
     <div className="settings-rows" aria-hidden>
-      {skeletonSlots(rows).map((slot) => (
+      {getSkeletonKeys(rows).map((slot) => (
         <div key={slot} className="settings-row">
           <div className="settings-row-label">
             <Skeleton variant="line" className="skeleton-label" />

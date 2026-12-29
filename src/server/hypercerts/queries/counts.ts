@@ -7,7 +7,7 @@ import { unstable_rethrow } from "next/navigation";
 import { logError } from "@/server/telemetry/log";
 import { ENDORSEMENT_BADGE_TYPE } from "../views";
 import { getAccountStats } from "./account-stats";
-import { api, requestOptions } from "./client";
+import { api, getRequestOptions } from "./client";
 
 /** A count of records; `capped` when there are more than were counted. */
 export type Count = { value: number; capped: boolean };
@@ -52,19 +52,19 @@ function fetchNetworkCount(kind: NetworkKind) {
       return api.call(
         app.certified.actor.searchActors,
         { ...page, search: "", excludeUnlisted: true },
-        requestOptions(),
+        getRequestOptions(),
       );
     case "organizations":
       return api.call(
         app.certified.actor.listOrganizations,
         { ...page, excludeUnlisted: true },
-        requestOptions(),
+        getRequestOptions(),
       );
     case "projects":
       return api.call(
         org.hypercerts.collection.listCollections,
         { ...page, types: ["project"] },
-        requestOptions(),
+        getRequestOptions(),
       );
     case "badges":
     case "endorsements":
@@ -75,7 +75,7 @@ function fetchNetworkCount(kind: NetworkKind) {
           badgeTypes: kind === "endorsements" ? [ENDORSEMENT_BADGE_TYPE] : undefined,
           responses: ["accepted", "unanswered"],
         },
-        requestOptions(),
+        getRequestOptions(),
       );
   }
 }

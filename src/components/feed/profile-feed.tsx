@@ -5,24 +5,24 @@
 
 import { Avatar, AvatarStack, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { type ReactNode, useCallback } from "react";
-import { avatarOf, identityOf } from "@/components/accounts/actor";
+import { toAvatarProps, toIdentityProps } from "@/components/accounts/actor";
 import { Activity } from "@/components/icons";
 import { PostShareButton } from "@/components/profile/profile-actions";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 import { UpdateBody } from "@/components/records/record-context";
-import { activityMeta, projectMeta } from "@/components/records/records";
+import { formatActivityMeta, formatProjectMeta } from "@/components/records/records";
 import { PostCommentButton, PostCommentThread } from "@/components/social/comments";
 import { PostReactions } from "@/components/social/reaction-button";
 import { Empty } from "@/components/ui/empty";
 import { IntentLink } from "@/components/ui/intent-link";
 import { useCursorPages } from "@/hooks/use-cursor-pages";
-import { formatCount, plural } from "@/lib/format";
+import { formatCount, getPluralForm } from "@/lib/format";
 import {
-  activityHref,
-  actorHref,
-  badgeHref,
-  projectHref,
-  receiptHref,
+  getActivityHref,
+  getActorHref,
+  getBadgeHref,
+  getProjectHref,
+  getReceiptHref,
 } from "@/lib/navigation/routes";
 import type { EventPage } from "@/lib/query-keys";
 import type { ActorCard, FeedLink, FeedRow, FeedTarget } from "@/server/hypercerts/views";
@@ -31,8 +31,8 @@ import { EventList } from "./event-list";
 export function Name({ actor }: { actor: ActorCard }) {
   return (
     <IdentityLink
-      {...identityOf(actor)}
-      href={actorHref(actor)}
+      {...toIdentityProps(actor)}
+      href={getActorHref(actor)}
       avatar={false}
       className="post-name"
     />
@@ -68,13 +68,14 @@ export function Names({
           {item}
         </span>
       ))}
-      {rest > 0 && ` and ${formatCount(rest)} ${plural(rest, others.replace(/s$/, ""), others)}`}
+      {rest > 0 &&
+        ` and ${formatCount(rest)} ${getPluralForm(rest, others.replace(/s$/, ""), others)}`}
     </>
   );
 }
 
 function Face({ actor, size = "md" }: { actor: ActorCard; size?: "sm" | "md" }) {
-  return <Avatar {...avatarOf(actor)} size={size} />;
+  return <Avatar {...toAvatarProps(actor)} size={size} />;
 }
 
 /** A record the post is about: its title, a line under it and its summary. */
@@ -150,7 +151,7 @@ const FUNDING_TAB: Record<"received" | "given" | "recorded", string> = {
   recorded: "",
 };
 
-const targetKey = (target: FeedTarget) =>
+const getTargetKey = (target: FeedTarget) =>
   target.kind === "account"
     ? target.actor.did
     : target.kind === "wallet"
@@ -177,8 +178,8 @@ function TargetName({ target }: { target: FeedTarget }) {
   return <PageLink link={target} />;
 }
 
-function targetNames(targets: FeedTarget[]) {
-  return targets.map((target) => <TargetName key={targetKey(target)} target={target} />);
+function renderTargetNames(targets: FeedTarget[]) {
+  return targets.map((target) => <TargetName key={getTargetKey(target)} target={target} />);
 }
 
 /**
@@ -192,7 +193,7 @@ function TargetFaces({ targets, total }: { targets: FeedTarget[]; total: number 
       total={total}
       avatars={targets.flatMap((target) =>
         target.kind === "account"
-          ? [avatarOf(target.actor)]
+          ? [toAvatarProps(target.actor)]
           : target.kind === "record"
             ? [{ name: target.title, src: target.imageUrl, shape: "square" as const }]
             : [],
@@ -225,7 +226,7 @@ type Parts = {
 export type FeedSubject = { label: string; href: string };
 
 /** Who acted, what they did, and what it was about. */
-function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
+function getRowParts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
   const me = subject ? subject.label : <Name actor={owner} />;
   switch (row.kind) {
     case "update":
@@ -255,7 +256,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         footer: <PostCommentThread subject={row.update.uri} />,
       };
     case "activity": {
-      const href = activityHref(row.activity.uri);
+      const href = getActivityHref(row.activity.uri);
       return {
         who: owner,
         line: <>{me} published an activity</>,
@@ -263,7 +264,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
           <RecordText
             href={href}
             title={row.activity.title}
-            meta={activityMeta(row.activity)}
+            meta={formatActivityMeta(row.activity)}
             text={row.activity.summary}
           />
         ),
@@ -279,7 +280,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
       };
     }
     case "project": {
-      const href = projectHref(row.project);
+      const href = getProjectHref(row.project);
       return {
         who: owner,
         line: <>{me} started a project</>,
@@ -287,7 +288,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
           <RecordText
             href={href}
             title={row.project.title}
-            meta={projectMeta(row.project)}
+            meta={formatProjectMeta(row.project)}
             text={row.project.summary}
           />
         ),
@@ -321,7 +322,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         ),
         body:
           row.count > 1 ? (
-            <AvatarStack avatars={row.subjects.map(avatarOf)} total={row.count} ring="panel" />
+            <AvatarStack avatars={row.subjects.map(toAvatarProps)} total={row.count} ring="panel" />
           ) : (
             <Note note={row.note} />
           ),
@@ -343,7 +344,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         line: (
           <>
             <Name actor={row.badge.issuer} /> awarded {me} the badge{" "}
-            <IntentLink href={badgeHref(row.badge)} className="post-name" dir="auto">
+            <IntentLink href={getBadgeHref(row.badge)} className="post-name" dir="auto">
               {row.badge.title}
             </IntentLink>
           </>
@@ -356,7 +357,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
           <>
             {me} awarded <PageLink link={row.badge} /> to{" "}
             <Names
-              items={targetNames(row.recipients)}
+              items={renderTargetNames(row.recipients)}
               count={row.count}
               others={row.recipients.length ? "others" : "recipients"}
             />
@@ -381,7 +382,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         ),
         body:
           row.count > 1 ? (
-            <AvatarStack avatars={row.actors.map(avatarOf)} total={row.count} ring="panel" />
+            <AvatarStack avatars={row.actors.map(toAvatarProps)} total={row.count} ring="panel" />
           ) : undefined,
       };
     case "following":
@@ -399,7 +400,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         ),
         body:
           row.count > 1 ? (
-            <AvatarStack avatars={row.actors.map(avatarOf)} total={row.count} ring="panel" />
+            <AvatarStack avatars={row.actors.map(toAvatarProps)} total={row.count} ring="panel" />
           ) : undefined,
       };
     case "projectsFollowed":
@@ -407,7 +408,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
         who: owner,
         line: (
           <>
-            {me} followed {plural(row.count, "the project ", "the projects ")}
+            {me} followed {getPluralForm(row.count, "the project ", "the projects ")}
             <Names
               items={row.projects.map((project) => <PageLink key={project.href} link={project} />)}
               count={row.count}
@@ -417,8 +418,8 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
       };
     case "gifts": {
       const [main, ...others] = row.totals;
-      const tab = `${subject?.href ?? actorHref(owner)}/funding${FUNDING_TAB[row.direction]}`;
-      const targets = targetNames(row.targets);
+      const tab = `${subject?.href ?? getActorHref(owner)}/funding${FUNDING_TAB[row.direction]}`;
+      const targets = renderTargetNames(row.targets);
       // Received: from the donors; given and recorded: to what it was for.
       const named =
         targets.length > 0 ? (
@@ -428,7 +429,7 @@ function parts(row: FeedRow, owner: ActorCard, subject?: FeedSubject): Parts {
           </>
         ) : null;
       const singleReceiptUri = row.count === 1 && row.key.startsWith("at://") ? row.key : null;
-      const receiptPath = singleReceiptUri ? receiptHref(singleReceiptUri) : tab;
+      const receiptPath = singleReceiptUri ? getReceiptHref(singleReceiptUri) : tab;
       return {
         who: owner,
         line: (
@@ -484,7 +485,7 @@ export type PostProvenance = {
   icon?: ReactNode;
 };
 
-function feedTagFor(row: FeedRow): { tone: ProvenanceTone; label: string } | undefined {
+function getFeedTag(row: FeedRow): { tone: ProvenanceTone; label: string } | undefined {
   switch (row.kind) {
     case "update":
       return { tone: "pine", label: "Update" };
@@ -540,7 +541,7 @@ export function Post({
           </div>
         )}
         <div className="post-head">
-          <IntentLink href={actorHref(who)} className="post-avatar" tabIndex={-1} aria-hidden>
+          <IntentLink href={getActorHref(who)} className="post-avatar" tabIndex={-1} aria-hidden>
             <Face actor={who} />
           </IntentLink>
           <div className="post-byline">
@@ -569,10 +570,12 @@ export function FeedPost({
   subject?: FeedSubject;
   provenance?: PostProvenance;
 }) {
-  return <Post {...parts(row, owner, subject)} dateLabel={row.dateLabel} provenance={provenance} />;
+  return (
+    <Post {...getRowParts(row, owner, subject)} dateLabel={row.dateLabel} provenance={provenance} />
+  );
 }
 
-function feedLikeSubject(row: FeedRow): string | null {
+function getFeedLikeSubject(row: FeedRow): string | null {
   if (row.kind === "update") return row.update.uri;
   if (row.kind === "activity") return row.activity.uri;
   if (row.kind === "project") return row.project.uri;
@@ -597,14 +600,14 @@ export function ProfileFeed({ owner, initial }: { owner: ActorCard; initial: Eve
     );
   }
   const likeSubjects = items.flatMap((row) => {
-    const uri = feedLikeSubject(row);
+    const uri = getFeedLikeSubject(row);
     return uri ? [uri] : [];
   });
   return (
     <EventList likes={likeSubjects} seed={initial.seed} pages={pages}>
       <ul className="post-feed">
         {items.map((row) => (
-          <FeedPost key={row.key} row={row} owner={owner} provenance={feedTagFor(row)} />
+          <FeedPost key={row.key} row={row} owner={owner} provenance={getFeedTag(row)} />
         ))}
       </ul>
     </EventList>
@@ -615,7 +618,7 @@ export function ProfileFeed({ owner, initial }: { owner: ActorCard; initial: Eve
 export function ProfileFeedSkeleton() {
   return (
     <div className="post-feed" aria-hidden>
-      {skeletonSlots(3).map((slot) => (
+      {getSkeletonKeys(3).map((slot) => (
         <div key={slot} className="post-card">
           <div className="post-main">
             <div className="post-head">

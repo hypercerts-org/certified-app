@@ -12,17 +12,17 @@ const mocks = vi.hoisted(() => ({
   StoreUnavailableError: class StoreUnavailableError extends Error {},
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   registerGroup: vi.fn(),
-  destroyGroup: vi.fn(),
+  deleteGroup: vi.fn(),
   acceptOwnershipTransfer: vi.fn(),
   proposeOwnershipTransfer: vi.fn(),
   cancelOwnershipTransfer: vi.fn(),
-  queryGroupAuditLog: vi.fn(),
+  fetchGroupAuditLog: vi.fn(),
   readActingAs: vi.fn<() => Promise<string | null>>(),
   setActingAs: vi.fn(),
-  forgetMemberships: vi.fn(),
-  forgetGroupMembers: vi.fn(),
+  clearCachedMemberships: vi.fn(),
+  clearCachedGroupMembers: vi.fn(),
   getGroupMembersFresh: vi.fn(),
-  sdkContext: vi.fn(),
+  getSdkContext: vi.fn(),
   addGroupMember: vi.fn(),
   removeGroupMember: vi.fn(),
   setGroupMemberRole: vi.fn(),
@@ -32,13 +32,13 @@ const mocks = vi.hoisted(() => ({
   resolveAccountDid: vi.fn(),
   updateTag: vi.fn(),
   countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(),
-  uncountInWindow: vi.fn<(...args: unknown[]) => Promise<void>>(),
+  undoCountInWindow: vi.fn<(...args: unknown[]) => Promise<void>>(),
 }));
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
 vi.mock("@/server/valkey", () => ({
   countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
-  uncountInWindow: (...args: unknown[]) => mocks.uncountInWindow(...args),
+  undoCountInWindow: (...args: unknown[]) => mocks.undoCountInWindow(...args),
   StoreUnavailableError: mocks.StoreUnavailableError,
 }));
 vi.mock("@/server/auth/dal", () => ({
@@ -52,15 +52,15 @@ vi.mock("@/server/auth/session", () => ({
 vi.mock("@/server/groups/cgs", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/groups/cgs")>()),
   registerGroup: (...args: unknown[]) => mocks.registerGroup(...args),
-  destroyGroup: (...args: unknown[]) => mocks.destroyGroup(...args),
+  deleteGroup: (...args: unknown[]) => mocks.deleteGroup(...args),
   acceptOwnershipTransfer: (...args: unknown[]) => mocks.acceptOwnershipTransfer(...args),
   proposeOwnershipTransfer: (...args: unknown[]) => mocks.proposeOwnershipTransfer(...args),
   cancelOwnershipTransfer: (...args: unknown[]) => mocks.cancelOwnershipTransfer(...args),
-  queryGroupAuditLog: (...args: unknown[]) => mocks.queryGroupAuditLog(...args),
+  fetchGroupAuditLog: (...args: unknown[]) => mocks.fetchGroupAuditLog(...args),
 }));
 vi.mock("@/server/groups/cgs-members", () => ({
-  forgetMemberships: (...args: unknown[]) => mocks.forgetMemberships(...args),
-  forgetGroupMembers: (...args: unknown[]) => mocks.forgetGroupMembers(...args),
+  clearCachedMemberships: (...args: unknown[]) => mocks.clearCachedMemberships(...args),
+  clearCachedGroupMembers: (...args: unknown[]) => mocks.clearCachedGroupMembers(...args),
   getGroupMembersFresh: (...args: unknown[]) => mocks.getGroupMembersFresh(...args),
 }));
 vi.mock("@hypercerts-org/sdk/group", async (importOriginal) => ({
@@ -87,7 +87,7 @@ vi.mock("@/server/telemetry/analytics", () => ({ trackServerEvent: vi.fn(async (
 vi.mock("@/server/telemetry/log", () => ({ logError: () => {} }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+  getSdkContext: (...args: unknown[]) => mocks.getSdkContext(...args),
 }));
 vi.mock("@/server/hypercerts/write/resolve-target", () => ({
   resolveAccountDid: (...args: unknown[]) => mocks.resolveAccountDid(...args),
@@ -99,7 +99,7 @@ import {
   cancelGroupOwnershipTransfer,
   changeMemberRole,
   createGroup,
-  destroyGroupAccount,
+  deleteGroupAccount,
   getGroupAuditLog,
   type NewOrganization,
   proposeGroupOwnershipTransfer,
@@ -138,9 +138,9 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.getOAuthSession.mockResolvedValue(SESSION);
   mocks.countInWindow.mockResolvedValue(1);
-  mocks.uncountInWindow.mockResolvedValue(undefined);
-  mocks.forgetMemberships.mockResolvedValue(undefined);
-  mocks.forgetGroupMembers.mockResolvedValue(undefined);
+  mocks.undoCountInWindow.mockResolvedValue(undefined);
+  mocks.clearCachedMemberships.mockResolvedValue(undefined);
+  mocks.clearCachedGroupMembers.mockResolvedValue(undefined);
   mocks.registerGroup.mockResolvedValue({
     groupDid: ORG,
     handle: "forest-co.certified.one",
@@ -167,9 +167,9 @@ beforeEach(() => {
   mocks.getGroupMembersFresh.mockResolvedValue([]);
   mocks.readActingAs.mockResolvedValue(null);
   mocks.setActingAs.mockResolvedValue(undefined);
-  mocks.destroyGroup.mockResolvedValue({ groupDid: ORG });
+  mocks.deleteGroup.mockResolvedValue({ groupDid: ORG });
   mocks.acceptOwnershipTransfer.mockResolvedValue({ groupDid: ORG, previousOwner: MEMBER });
-  mocks.sdkContext.mockResolvedValue(SDK_CONTEXT);
+  mocks.getSdkContext.mockResolvedValue(SDK_CONTEXT);
   mocks.addGroupMember.mockResolvedValue({ memberDid: MEMBER, role: "admin" });
   mocks.removeGroupMember.mockResolvedValue(undefined);
   mocks.setGroupMemberRole.mockResolvedValue({ memberDid: MEMBER, role: "member" });
@@ -193,7 +193,7 @@ describe("createGroup", () => {
       handle: "forest-co",
       email: "team@forest.example",
     });
-    expect(mocks.forgetMemberships).toHaveBeenCalledWith(USER);
+    expect(mocks.clearCachedMemberships).toHaveBeenCalledWith(USER);
     expect(mocks.createOrganization).toHaveBeenCalledWith(
       SDK_CONTEXT,
       {
@@ -371,7 +371,7 @@ describe("createGroup", () => {
       ok: false,
       message: "That username is already taken. Try another.",
     });
-    expect(mocks.uncountInWindow).toHaveBeenCalledExactlyOnceWith(
+    expect(mocks.undoCountInWindow).toHaveBeenCalledExactlyOnceWith(
       `write:group-create:${USER}`,
       3600,
     );
@@ -383,7 +383,7 @@ describe("createGroup", () => {
 
     expect(await createGroup(attempt)).toMatchObject({ ok: false });
     expect(await createGroup(attempt)).toMatchObject({ ok: true });
-    expect(mocks.uncountInWindow).not.toHaveBeenCalled();
+    expect(mocks.undoCountInWindow).not.toHaveBeenCalled();
   });
 
   it("clears the creator's memberships when registration has a 503 unknown outcome", async () => {
@@ -395,7 +395,7 @@ describe("createGroup", () => {
       ok: false,
       message: expect.stringContaining("Reload"),
     });
-    expect(mocks.forgetMemberships).toHaveBeenCalledExactlyOnceWith(USER);
+    expect(mocks.clearCachedMemberships).toHaveBeenCalledExactlyOnceWith(USER);
     expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${USER}`);
   });
 });
@@ -410,8 +410,8 @@ describe("group member management", () => {
       memberDid: MEMBER,
       role: "admin",
     });
-    expect(mocks.forgetMemberships).toHaveBeenCalledWith(MEMBER);
-    expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
+    expect(mocks.clearCachedMemberships).toHaveBeenCalledWith(MEMBER);
+    expect(mocks.clearCachedGroupMembers).toHaveBeenCalledWith(ORG);
     expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${MEMBER}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`group-members:${ORG}`);
   });
@@ -425,8 +425,8 @@ describe("group member management", () => {
       memberDid: MEMBER,
       role: "member",
     });
-    expect(mocks.forgetMemberships).toHaveBeenCalledWith(MEMBER);
-    expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
+    expect(mocks.clearCachedMemberships).toHaveBeenCalledWith(MEMBER);
+    expect(mocks.clearCachedGroupMembers).toHaveBeenCalledWith(ORG);
   });
 
   it("removes a member and clears caches", async () => {
@@ -435,8 +435,8 @@ describe("group member management", () => {
       repo: ORG,
       memberDid: MEMBER,
     });
-    expect(mocks.forgetMemberships).toHaveBeenCalledWith(MEMBER);
-    expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
+    expect(mocks.clearCachedMemberships).toHaveBeenCalledWith(MEMBER);
+    expect(mocks.clearCachedGroupMembers).toHaveBeenCalledWith(ORG);
   });
 
   it("refuses adding a group as its own member", async () => {
@@ -459,8 +459,8 @@ describe("group member management", () => {
       );
       expect(await removeMember(ORG, MEMBER)).toEqual({ ok: false, message });
     }
-    expect(mocks.forgetGroupMembers).not.toHaveBeenCalled();
-    expect(mocks.forgetMemberships).not.toHaveBeenCalled();
+    expect(mocks.clearCachedGroupMembers).not.toHaveBeenCalled();
+    expect(mocks.clearCachedMemberships).not.toHaveBeenCalled();
   });
 
   it("maps CGS refusal error codes on changeMemberRole without clearing caches", async () => {
@@ -478,8 +478,8 @@ describe("group member management", () => {
         message,
       });
     }
-    expect(mocks.forgetGroupMembers).not.toHaveBeenCalled();
-    expect(mocks.forgetMemberships).not.toHaveBeenCalled();
+    expect(mocks.clearCachedGroupMembers).not.toHaveBeenCalled();
+    expect(mocks.clearCachedMemberships).not.toHaveBeenCalled();
   });
 
   it("maps CGS refusal error codes and 401 unauthorized on addMember without clearing caches", async () => {
@@ -498,8 +498,8 @@ describe("group member management", () => {
         message,
       });
     }
-    expect(mocks.forgetGroupMembers).not.toHaveBeenCalled();
-    expect(mocks.forgetMemberships).not.toHaveBeenCalled();
+    expect(mocks.clearCachedGroupMembers).not.toHaveBeenCalled();
+    expect(mocks.clearCachedMemberships).not.toHaveBeenCalled();
   });
 
   it("treats ServiceAuthError as a definite failure without clearing caches", async () => {
@@ -527,8 +527,8 @@ describe("group member management", () => {
       message: "Couldn't update that role right now. Please try again.",
     });
 
-    expect(mocks.forgetGroupMembers).not.toHaveBeenCalled();
-    expect(mocks.forgetMemberships).not.toHaveBeenCalled();
+    expect(mocks.clearCachedGroupMembers).not.toHaveBeenCalled();
+    expect(mocks.clearCachedMemberships).not.toHaveBeenCalled();
   });
 
   it("clears group and member caches when addMember fails with WriteOutcomeUnknownError", async () => {
@@ -540,8 +540,8 @@ describe("group member management", () => {
       ok: false,
       message: "We couldn't confirm whether the change succeeded. Reload to check.",
     });
-    expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
-    expect(mocks.forgetMemberships).toHaveBeenCalledWith(MEMBER);
+    expect(mocks.clearCachedGroupMembers).toHaveBeenCalledWith(ORG);
+    expect(mocks.clearCachedMemberships).toHaveBeenCalledWith(MEMBER);
     expect(mocks.updateTag).toHaveBeenCalledWith(`group-members:${ORG}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${MEMBER}`);
   });
@@ -555,8 +555,8 @@ describe("group member management", () => {
       ok: false,
       message: "We couldn't confirm whether the change succeeded. Reload to check.",
     });
-    expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
-    expect(mocks.forgetMemberships).toHaveBeenCalledWith(MEMBER);
+    expect(mocks.clearCachedGroupMembers).toHaveBeenCalledWith(ORG);
+    expect(mocks.clearCachedMemberships).toHaveBeenCalledWith(MEMBER);
     expect(mocks.updateTag).toHaveBeenCalledWith(`group-members:${ORG}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${MEMBER}`);
   });
@@ -570,8 +570,8 @@ describe("group member management", () => {
       ok: false,
       message: "We couldn't confirm whether the change succeeded. Reload to check.",
     });
-    expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
-    expect(mocks.forgetMemberships).toHaveBeenCalledWith(MEMBER);
+    expect(mocks.clearCachedGroupMembers).toHaveBeenCalledWith(ORG);
+    expect(mocks.clearCachedMemberships).toHaveBeenCalledWith(MEMBER);
     expect(mocks.updateTag).toHaveBeenCalledWith(`group-members:${ORG}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${MEMBER}`);
   });
@@ -595,7 +595,7 @@ describe("group input", () => {
     ["proposeGroupOwnershipTransfer", () => proposeGroupOwnershipTransfer(ORG, "not-a-did")],
     ["acceptGroupOwnershipTransfer", () => acceptGroupOwnershipTransfer("not-a-did")],
     ["cancelGroupOwnershipTransfer", () => cancelGroupOwnershipTransfer("not-a-did")],
-    ["destroyGroupAccount", () => destroyGroupAccount("not-a-did")],
+    ["deleteGroupAccount", () => deleteGroupAccount("not-a-did")],
   ])("%s: refuses malformed input before reading the session", async (_name, act) => {
     expect(await act()).toMatchObject({ ok: false });
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
@@ -607,14 +607,14 @@ describe("group input", () => {
 
     expect(await createGroup(organization())).toEqual(ended);
     expect(await removeMember(ORG, MEMBER)).toEqual(ended);
-    expect(await destroyGroupAccount(ORG)).toEqual(ended);
+    expect(await deleteGroupAccount(ORG)).toEqual(ended);
     expect(mocks.registerGroup).not.toHaveBeenCalled();
     expect(mocks.removeGroupMember).not.toHaveBeenCalled();
-    expect(mocks.destroyGroup).not.toHaveBeenCalled();
+    expect(mocks.deleteGroup).not.toHaveBeenCalled();
   });
 });
 
-describe("destroyGroupAccount", () => {
+describe("deleteGroupAccount", () => {
   it("stops acting as the group and clears every former member's caches", async () => {
     mocks.getGroupMembersFresh.mockResolvedValueOnce([
       { did: USER, role: "owner" },
@@ -622,12 +622,12 @@ describe("destroyGroupAccount", () => {
     ]);
     mocks.readActingAs.mockResolvedValueOnce(ORG);
 
-    expect(await destroyGroupAccount(ORG)).toEqual({ ok: true });
+    expect(await deleteGroupAccount(ORG)).toEqual({ ok: true });
 
-    expect(mocks.destroyGroup).toHaveBeenCalledExactlyOnceWith(SESSION, ORG);
+    expect(mocks.deleteGroup).toHaveBeenCalledExactlyOnceWith(SESSION, ORG);
     expect(mocks.setActingAs).toHaveBeenCalledExactlyOnceWith(null);
-    expect(mocks.forgetGroupMembers).toHaveBeenCalledExactlyOnceWith(ORG);
-    expect(mocks.forgetMemberships.mock.calls.flat()).toEqual([USER, MEMBER]);
+    expect(mocks.clearCachedGroupMembers).toHaveBeenCalledExactlyOnceWith(ORG);
+    expect(mocks.clearCachedMemberships.mock.calls.flat()).toEqual([USER, MEMBER]);
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
       `memberships:${USER}`,
       `memberships:${MEMBER}`,
@@ -639,7 +639,7 @@ describe("destroyGroupAccount", () => {
   it("keeps acting as another organization", async () => {
     mocks.readActingAs.mockResolvedValueOnce("did:plc:other1111111111111111111");
 
-    expect(await destroyGroupAccount(ORG)).toEqual({ ok: true });
+    expect(await deleteGroupAccount(ORG)).toEqual({ ok: true });
     expect(mocks.setActingAs).not.toHaveBeenCalled();
   });
 });
@@ -674,8 +674,8 @@ describe("ownership transfer", () => {
     expect(await acceptGroupOwnershipTransfer(ORG)).toEqual({ ok: true });
 
     expect(mocks.acceptOwnershipTransfer).toHaveBeenCalledExactlyOnceWith(SESSION, ORG);
-    expect(mocks.forgetGroupMembers).toHaveBeenCalledExactlyOnceWith(ORG);
-    expect(mocks.forgetMemberships.mock.calls.flat()).toEqual([USER, MEMBER]);
+    expect(mocks.clearCachedGroupMembers).toHaveBeenCalledExactlyOnceWith(ORG);
+    expect(mocks.clearCachedMemberships.mock.calls.flat()).toEqual([USER, MEMBER]);
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
       `memberships:${USER}`,
       `memberships:${MEMBER}`,
@@ -686,14 +686,14 @@ describe("ownership transfer", () => {
 
 describe("getGroupAuditLog", () => {
   it("asks CGS for the page at the cursor and returns the next one", async () => {
-    mocks.queryGroupAuditLog.mockResolvedValueOnce({ entries: [], cursor: "page-3" });
+    mocks.fetchGroupAuditLog.mockResolvedValueOnce({ entries: [], cursor: "page-3" });
 
     expect(await getGroupAuditLog(ORG, "page-2")).toEqual({
       ok: true,
       entries: [],
       cursor: "page-3",
     });
-    expect(mocks.queryGroupAuditLog).toHaveBeenCalledExactlyOnceWith(SESSION, ORG, {
+    expect(mocks.fetchGroupAuditLog).toHaveBeenCalledExactlyOnceWith(SESSION, ORG, {
       limit: 50,
       cursor: "page-2",
     });
@@ -701,20 +701,20 @@ describe("getGroupAuditLog", () => {
 });
 
 describe("group lifecycle unknown outcomes", () => {
-  it("clears affected members' caches when destroyGroupAccount has a 503 unknown outcome", async () => {
+  it("clears affected members' caches when deleteGroupAccount has a 503 unknown outcome", async () => {
     mocks.getGroupMembersFresh.mockResolvedValueOnce([
       { did: USER, role: "owner" },
       { did: MEMBER, role: "member" },
     ]);
-    mocks.destroyGroup.mockRejectedValueOnce(cgsError(503, "Unavailable"));
+    mocks.deleteGroup.mockRejectedValueOnce(cgsError(503, "Unavailable"));
 
-    expect(await destroyGroupAccount(ORG)).toEqual({
+    expect(await deleteGroupAccount(ORG)).toEqual({
       ok: false,
       message: "We couldn't confirm whether the change succeeded. Reload to check.",
     });
-    expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
-    expect(mocks.forgetMemberships).toHaveBeenCalledWith(USER);
-    expect(mocks.forgetMemberships).toHaveBeenCalledWith(MEMBER);
+    expect(mocks.clearCachedGroupMembers).toHaveBeenCalledWith(ORG);
+    expect(mocks.clearCachedMemberships).toHaveBeenCalledWith(USER);
+    expect(mocks.clearCachedMemberships).toHaveBeenCalledWith(MEMBER);
     expect(mocks.updateTag).toHaveBeenCalledWith(`group-members:${ORG}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${USER}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${MEMBER}`);
@@ -731,9 +731,9 @@ describe("group lifecycle unknown outcomes", () => {
       ok: false,
       message: "We couldn't confirm whether the change succeeded. Reload to check.",
     });
-    expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
-    expect(mocks.forgetMemberships).toHaveBeenCalledWith(USER);
-    expect(mocks.forgetMemberships).toHaveBeenCalledWith(MEMBER);
+    expect(mocks.clearCachedGroupMembers).toHaveBeenCalledWith(ORG);
+    expect(mocks.clearCachedMemberships).toHaveBeenCalledWith(USER);
+    expect(mocks.clearCachedMemberships).toHaveBeenCalledWith(MEMBER);
     expect(mocks.updateTag).toHaveBeenCalledWith(`group-members:${ORG}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${USER}`);
     expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${MEMBER}`);

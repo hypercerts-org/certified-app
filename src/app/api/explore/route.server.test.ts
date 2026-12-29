@@ -3,13 +3,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
 
 const mocks = vi.hoisted(() => ({
-  explorePage: vi.fn(),
+  getExplorePage: vi.fn(),
   logError: vi.fn(),
 }));
 
 vi.mock("@/server/hypercerts/queries/explore-page", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/queries/explore-page")>()),
-  explorePage: mocks.explorePage,
+  getExplorePage: mocks.getExplorePage,
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
@@ -21,19 +21,19 @@ beforeEach(() => {
 
 describe("GET /api/explore", () => {
   it.each(["", "activities", "badges", "users"])(
-    "rejects unsupported kind %j with 400 before calling explorePage",
+    "rejects unsupported kind %j with 400 before calling getExplorePage",
     async (kind) => {
       const query = kind ? `?kind=${encodeURIComponent(kind)}` : "";
       const res = await GET(new NextRequest(`http://localhost:3000/api/explore${query}`));
       expect(res.status).toBe(400);
       expect(await res.json()).toEqual({ error: "InvalidKind" });
-      expect(mocks.explorePage).not.toHaveBeenCalled();
+      expect(mocks.getExplorePage).not.toHaveBeenCalled();
     },
   );
 
   it("returns projects and accounts pages with public cache headers and parsed explore state", async () => {
     const page = { items: [{ uri: "p1" }], cursor: "next" };
-    mocks.explorePage.mockResolvedValueOnce(page);
+    mocks.getExplorePage.mockResolvedValueOnce(page);
 
     const res = await GET(
       new NextRequest(
@@ -43,21 +43,21 @@ describe("GET /api/explore", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(PUBLIC_CACHE_HEADERS["Cache-Control"]);
     expect(await res.json()).toEqual(page);
-    expect(mocks.explorePage).toHaveBeenCalledExactlyOnceWith(
+    expect(mocks.getExplorePage).toHaveBeenCalledExactlyOnceWith(
       "projects",
       expect.objectContaining({ query: "solar", sort: "oldest" }),
       "c1",
     );
   });
 
-  it("drops oversized cursors before querying explorePage", async () => {
-    mocks.explorePage.mockResolvedValueOnce({ items: [], cursor: null });
+  it("drops oversized cursors before querying getExplorePage", async () => {
+    mocks.getExplorePage.mockResolvedValueOnce({ items: [], cursor: null });
 
     const res = await GET(
       new NextRequest(`http://localhost:3000/api/explore?kind=accounts&cursor=${"x".repeat(8193)}`),
     );
     expect(res.status).toBe(200);
-    expect(mocks.explorePage).toHaveBeenCalledExactlyOnceWith(
+    expect(mocks.getExplorePage).toHaveBeenCalledExactlyOnceWith(
       "accounts",
       expect.any(Object),
       undefined,
@@ -65,7 +65,7 @@ describe("GET /api/explore", () => {
   });
 
   it("returns uncached 503 when upstream fails", async () => {
-    mocks.explorePage.mockRejectedValueOnce(new Error("api outage"));
+    mocks.getExplorePage.mockRejectedValueOnce(new Error("api outage"));
 
     const res = await GET(new NextRequest("http://localhost:3000/api/explore?kind=projects"));
     expect(res.status).toBe(503);

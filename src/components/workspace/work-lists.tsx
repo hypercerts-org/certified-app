@@ -2,7 +2,7 @@
 // with derived activity timeframes for Gallery, List, and Map views.
 
 import { Skeleton } from "@hypercerts-org/ui-react";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 import { WorkLanesToolbarSkeleton } from "@/components/workspace/work-lanes-toolbar";
 import {
   type ProjectLane,
@@ -62,7 +62,7 @@ export function WorkLanesSkeleton() {
     <div className="work-lanes" aria-hidden>
       <WorkLanesToolbarSkeleton />
       <div className="work-gallery-grid">
-        {skeletonSlots(6).map((slot) => (
+        {getSkeletonKeys(6).map((slot) => (
           <div key={slot} className="work-gallery-card">
             <div className="work-gallery-cover">
               <Skeleton variant="box" className="work-gallery-cover-skeleton" />

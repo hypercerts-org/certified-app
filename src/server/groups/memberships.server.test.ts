@@ -34,7 +34,7 @@ vi.mock("@/server/telemetry/log", () => ({
   logError: (...args: unknown[]) => mocks.logError(...args),
 }));
 
-import { getGroupMembers, getMemberships, mayEditAccount } from "./memberships";
+import { canEditAccount, getGroupMembers, getMemberships } from "./memberships";
 
 const USER = "did:plc:user11111111111111111111";
 const ORG_ADMIN = "did:plc:admn11111111111111111111";
@@ -107,14 +107,14 @@ describe("getMemberships & getGroupMembers display-cache bridge", () => {
   });
 });
 
-describe("mayEditAccount", () => {
+describe("canEditAccount", () => {
   it("allows own account and org admins/owners, denying regular members and signed-out visitors", async () => {
-    expect(await mayEditAccount(USER)).toBe(true);
-    expect(await mayEditAccount(ORG_ADMIN)).toBe(true);
-    expect(await mayEditAccount(ORG_OWNER)).toBe(true);
-    expect(await mayEditAccount(ORG_MEMBER)).toBe(false);
+    expect(await canEditAccount(USER)).toBe(true);
+    expect(await canEditAccount(ORG_ADMIN)).toBe(true);
+    expect(await canEditAccount(ORG_OWNER)).toBe(true);
+    expect(await canEditAccount(ORG_MEMBER)).toBe(false);
 
     mocks.getUser.mockResolvedValueOnce(null);
-    expect(await mayEditAccount(USER)).toBe(false);
+    expect(await canEditAccount(USER)).toBe(false);
   });
 });

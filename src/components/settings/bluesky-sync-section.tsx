@@ -20,10 +20,10 @@ import {
   revalidateBlueskySync,
 } from "@/actions/settings/bluesky-sync";
 import type { SocialGraphComparison } from "@/actions/settings/types";
-import { ActorName, avatarOf } from "@/components/accounts/actor";
+import { ActorName, toAvatarProps } from "@/components/accounts/actor";
 import { Users, X } from "@/components/icons";
 import { StatRow } from "@/components/ui/stat-row";
-import { nameOf, plural } from "@/lib/format";
+import { getActorName, getPluralForm } from "@/lib/format";
 import type { ActorCard } from "@/server/hypercerts/views";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 
@@ -69,16 +69,16 @@ export function BlueskySyncSection({
     setLoading(true);
     setError(null);
     try {
-      const res = await compareSocialGraph(repoDid).catch(() => ({
+      const result = await compareSocialGraph(repoDid).catch(() => ({
         ok: false as const,
         message: "Couldn't compare follows right now. Try again.",
       }));
       if (seq !== loadSeqRef.current) return false;
-      if (!res.ok) {
-        setError(res.message);
+      if (!result.ok) {
+        setError(result.message);
         return false;
       }
-      setData(res);
+      setData(result);
       setSyncedInRun(0);
       return true;
     } finally {
@@ -108,13 +108,13 @@ export function BlueskySyncSection({
   const filtered: ActorCard[] = useMemo(() => {
     const candidates =
       !data || !direction ? [] : direction === "import" ? data.onlyBluesky : data.onlyCertified;
-    const q = query.trim().toLowerCase();
-    if (!q) return candidates;
-    return candidates.filter((actor) => {
-      const name = nameOf(actor).toLowerCase();
-      const handle = actor.handle?.toLowerCase() ?? "";
-      return name.includes(q) || handle.includes(q) || actor.did.toLowerCase().includes(q);
-    });
+    const searchText = query.trim().toLowerCase();
+    if (!searchText) return candidates;
+    return candidates.filter((actor) =>
+      [getActorName(actor), actor.handle ?? "", actor.did].some((text) =>
+        text.toLowerCase().includes(searchText),
+      ),
+    );
   }, [data, direction, query]);
 
   const openPanel = (dir: Direction) => {
@@ -172,7 +172,7 @@ export function BlueskySyncSection({
       for (let i = 0; i < dids.length; i += CHUNK_SIZE) {
         if (cancelRef.current || repoSeq !== repoSeqRef.current) break;
         const batch = dids.slice(i, i + CHUNK_SIZE);
-        const res = await (direction === "import"
+        const result = await (direction === "import"
           ? importBlueskyFollows(repoDid, batch, { skipRevalidate: true })
           : exportCertifiedFollowsToBluesky(batch)
         ).catch(() => ({
@@ -181,20 +181,20 @@ export function BlueskySyncSection({
           message: "We couldn't confirm whether this follow synced. Reload to check.",
         }));
         const here = repoSeq === repoSeqRef.current;
-        if (!res.ok) {
-          if ("unknown" in res && res.unknown) unknown += batch.length;
+        if (!result.ok) {
+          if ("unknown" in result && result.unknown) unknown += batch.length;
           else failed += batch.length;
-          if (here) toast.error(res.message);
+          if (here) toast.error(result.message);
           break;
         }
-        imported += res.imported;
-        failed += res.failed;
-        unknown += res.unknown ?? 0;
-        if (res.imported > 0) {
+        imported += result.imported;
+        failed += result.failed;
+        unknown += result.unknown ?? 0;
+        if (result.imported > 0) {
           importedDids.push(
-            ...batch.filter((did) => !res.errors.some((e) => e.subjectDid === did)),
+            ...batch.filter((did) => !result.errors.some((e) => e.subjectDid === did)),
           );
-          if (here) setSyncedInRun((prev) => prev + res.imported);
+          if (here) setSyncedInRun((prev) => prev + result.imported);
         }
         if (here)
           setProgress({ done: Math.min(i + batch.length, dids.length), total: dids.length });
@@ -208,8 +208,8 @@ export function BlueskySyncSection({
       if (imported > 0) {
         toast(
           direction === "import"
-            ? `Imported ${imported} ${plural(imported, "follow", "follows")} into Certified`
-            : `Added ${imported} ${plural(imported, "follow", "follows")} on Bluesky`,
+            ? `Imported ${imported} ${getPluralForm(imported, "follow", "follows")} into Certified`
+            : `Added ${imported} ${getPluralForm(imported, "follow", "follows")} on Bluesky`,
         );
         void load().then((ok) => {
           if (ok && repoSeq === repoSeqRef.current) refreshedRef.current = true;
@@ -353,7 +353,7 @@ export function BlueskySyncSection({
                   <strong>
                     {result.imported} of {result.total}
                   </strong>{" "}
-                  {plural(result.imported, "follow", "follows")}.
+                  {getPluralForm(result.imported, "follow", "follows")}.
                   {result.failed > 0 ? ` ${result.failed} failed.` : ""}
                   {result.unknown > 0
                     ? ` ${result.unknown} couldn't be confirmed — reload to check.`
@@ -406,7 +406,7 @@ export function BlueskySyncSection({
                       disabled={syncing}
                       label={
                         <span className="settings-sync-actor">
-                          <Avatar {...avatarOf(actor)} size="sm" />
+                          <Avatar {...toAvatarProps(actor)} size="sm" />
                           <span className="settings-sync-actor-text">
                             <ActorName actor={actor} />
                             {actor.handle && (

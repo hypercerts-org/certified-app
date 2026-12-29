@@ -16,7 +16,7 @@ export type LocationChoice =
 /** The lexicon's limit on a location's name. */
 export const LOCATION_NAME_MAX = 100;
 
-const inRange = (point: Point) =>
+const isPointInRange = (point: Point) =>
   Number.isFinite(point.lat) &&
   Number.isFinite(point.lng) &&
   Math.abs(point.lat) <= 90 &&
@@ -27,34 +27,34 @@ const inRange = (point: Point) =>
  * a published place must be the account's own; a new one needs a name and a
  * point on the globe.
  */
-export function locationProblem(choice: unknown, repo: string): string | undefined {
-  const c = choice as LocationChoice | null;
-  if (c === null) return undefined;
-  if (c?.kind === "saved") {
-    return typeof c.uri === "string" &&
-      isAtUri(c.uri) &&
-      c.uri.startsWith(`at://${repo}/app.certified.location/`)
+export function getLocationProblem(choice: unknown, repo: string): string | undefined {
+  const location = choice as LocationChoice | null;
+  if (location === null) return undefined;
+  if (location?.kind === "saved") {
+    return typeof location.uri === "string" &&
+      isAtUri(location.uri) &&
+      location.uri.startsWith(`at://${repo}/app.certified.location/`)
       ? undefined
       : "Choose one of this account's locations.";
   }
-  if (c?.kind === "new") {
-    const name = typeof c.name === "string" ? c.name.trim() : "";
+  if (location?.kind === "new") {
+    const name = typeof location.name === "string" ? location.name.trim() : "";
     if (!name) return "Give the location a name.";
     if (name.length > LOCATION_NAME_MAX) {
       return `Keep the name to ${LOCATION_NAME_MAX} characters.`;
     }
-    return c.point && inRange(c.point) ? undefined : "Put the pin on the map.";
+    return location.point && isPointInRange(location.point) ? undefined : "Put the pin on the map.";
   }
   return "Choose a location again.";
 }
 
 /** How a record refers to `choice`: a published place by its URI, a new one by its data. */
-export function locationRef(choice: LocationChoice) {
-  return choice.kind === "saved" ? { uri: choice.uri } : newLocationRecord(choice);
+export function toLocationInput(choice: LocationChoice) {
+  return choice.kind === "saved" ? { uri: choice.uri } : toNewLocationRecord(choice);
 }
 
 /** A new place's data, as the record holds it. */
-function newLocationRecord(choice: Extract<LocationChoice, { kind: "new" }>) {
+function toNewLocationRecord(choice: Extract<LocationChoice, { kind: "new" }>) {
   return {
     lpVersion: "1.0",
     // WGS 84 with latitude first, as "lat, lng" is written (and as the

@@ -12,14 +12,16 @@ const mocks = vi.hoisted(() => ({
   }),
   updateTag: vi.fn(),
   endAppSession: vi.fn(),
-  forgetMemberships: vi.fn(),
+  clearCachedMemberships: vi.fn(),
   logError: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 vi.mock("next/cache", () => ({ updateTag: mocks.updateTag }));
 vi.mock("@/server/auth/session", () => ({ endAppSession: mocks.endAppSession }));
-vi.mock("@/server/groups/cgs-members", () => ({ forgetMemberships: mocks.forgetMemberships }));
+vi.mock("@/server/groups/cgs-members", () => ({
+  clearCachedMemberships: mocks.clearCachedMemberships,
+}));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
 const { signOut } = await import("./auth");
@@ -45,7 +47,7 @@ beforeEach(() => {
     did: "did:plc:user11111111111111111111",
     createdAt: "2026-06-15T12:00:00.000Z",
   });
-  mocks.forgetMemberships.mockResolvedValue(undefined);
+  mocks.clearCachedMemberships.mockResolvedValue(undefined);
 });
 
 describe("signOut", () => {
@@ -54,7 +56,7 @@ describe("signOut", () => {
 
     expect(dest).toBe("/welcome");
     expect(mocks.endAppSession).toHaveBeenCalledExactlyOnceWith({ revokeIfLast: true });
-    expect(mocks.forgetMemberships).toHaveBeenCalledExactlyOnceWith(
+    expect(mocks.clearCachedMemberships).toHaveBeenCalledExactlyOnceWith(
       "did:plc:user11111111111111111111",
     );
     expect(mocks.updateTag).toHaveBeenCalledExactlyOnceWith("session");
@@ -64,14 +66,14 @@ describe("signOut", () => {
     mocks.endAppSession.mockResolvedValueOnce(null);
 
     expect(await runSignOut()).toBe("/welcome");
-    expect(mocks.forgetMemberships).not.toHaveBeenCalled();
+    expect(mocks.clearCachedMemberships).not.toHaveBeenCalled();
     expect(mocks.updateTag).toHaveBeenCalledExactlyOnceWith("session");
   });
 
   // The cookie is cleared first: a Valkey outage must not leave a signed-in page.
   it.each([
     ["ending the session", mocks.endAppSession],
-    ["forgetting the memberships", mocks.forgetMemberships],
+    ["forgetting the memberships", mocks.clearCachedMemberships],
   ])("still redirects and flushes the session tag if %s fails", async (_step, cleanup) => {
     cleanup.mockRejectedValueOnce(new Error("Valkey down"));
 

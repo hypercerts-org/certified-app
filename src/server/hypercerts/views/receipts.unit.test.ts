@@ -4,15 +4,15 @@ import {
   classifyFundingReceipts,
   formatMoney,
   GAINFOREST_DID,
+  getTrustedPlatformName,
   isOtherCurrencyReceipt,
   isTrustedFundingReceipt,
   isUnlistedTokenTicker,
   isValidCurrencyCode,
   MAEARTH_DID,
+  sumByCurrency,
   toReceipt,
-  totalsByCurrency,
   toWalletTarget,
-  trustedFundingPlatformName,
 } from "./index";
 
 const account = (did: string) => ({ $type: "app.certified.defs#did", did });
@@ -154,7 +154,7 @@ describe("counterparty matching", () => {
   });
 });
 
-describe("totalsByCurrency", () => {
+describe("sumByCurrency", () => {
   it("adds up each currency, largest first, ignoring negative or invalid amounts/currencies (F3)", () => {
     const receipts = [
       toReceipt(view({ amount: "100", currency: "USD" })),
@@ -165,7 +165,7 @@ describe("totalsByCurrency", () => {
       toReceipt(view({ amount: "1", currency: "USDC" })),
       toReceipt(view({})),
     ];
-    expect(totalsByCurrency(receipts)).toEqual([
+    expect(sumByCurrency(receipts)).toEqual([
       { currency: "USD", amount: "$125.50" },
       { currency: "USDC", amount: "1 USDC" },
     ]);
@@ -179,7 +179,7 @@ describe("totalsByCurrency", () => {
     expect(isTrustedFundingReceipt({ recorderDid: MAEARTH_DID }, recipient)).toBe(true);
     expect(isTrustedFundingReceipt({ recorderDid: GAINFOREST_DID }, recipient)).toBe(true);
     expect(isTrustedFundingReceipt({ recorderDid: BIOME_TRUST_DID }, recipient)).toBe(true);
-    expect(trustedFundingPlatformName(BIOME_TRUST_DID)).toBe("Biome Trust");
+    expect(getTrustedPlatformName(BIOME_TRUST_DID)).toBe("Biome Trust");
     expect(isTrustedFundingReceipt({ recorderDid: attacker }, recipient)).toBe(false);
   });
 
@@ -258,9 +258,9 @@ describe("totalsByCurrency", () => {
       ["at://rec/r/dup2", "recipient"],
       ["at://rec/r/self", "recipient"],
     ]);
-    expect(
-      totalsByCurrency([selfTransfer, makeReceipt("at://ma/r/1", MAEARTH_DID, "100")]),
-    ).toEqual([{ currency: "USD", amount: "$1,099.00" }]);
+    expect(sumByCurrency([selfTransfer, makeReceipt("at://ma/r/1", MAEARTH_DID, "100")])).toEqual([
+      { currency: "USD", amount: "$1,099.00" },
+    ]);
   });
 
   it("distinguishes clean unlisted token tickers from known currencies and malformed strings (#343)", () => {

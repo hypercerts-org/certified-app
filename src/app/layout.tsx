@@ -18,11 +18,11 @@ import type { ReactNode } from "react";
 
 import { Providers } from "@/components/layout/providers";
 import { THEME_INIT_SCRIPT } from "@/lib/look/theme";
-import { metadataBaseUrl, SITE_NAME } from "@/server/seo/metadata";
+import { getMetadataBaseUrl, SITE_NAME } from "@/server/seo/metadata";
 import {
   ANALYTICS_INIT_SCRIPT,
   ANALYTICS_SCRIPT_PATH,
-  plausibleConfig,
+  getPlausibleConfig,
 } from "@/server/telemetry/analytics";
 
 import "./globals.css";
@@ -120,7 +120,7 @@ const DEFAULT_DESCRIPTION =
   "Personal and organization accounts for projects, funding history, badges, and endorsements — synced across Ma Earth, GainForest, Silvi, and Simocracy.";
 
 export const metadata: Metadata = {
-  metadataBase: metadataBaseUrl(),
+  metadataBase: getMetadataBaseUrl(),
   title: { default: SITE_NAME, template: `%s | ${SITE_NAME}` },
   description: DEFAULT_DESCRIPTION,
   openGraph: {
@@ -140,7 +140,7 @@ export const metadata: Metadata = {
 // Root layout: theme, design system and providers only. Site chrome lives
 // in the (site) route group.
 export default function RootLayout({ children }: { children: ReactNode }) {
-  const analyticsEnabled = Boolean(plausibleConfig());
+  const analyticsEnabled = Boolean(getPlausibleConfig());
 
   return (
     <html lang="en" data-hc-theme="certified" suppressHydrationWarning className={fontVariables}>

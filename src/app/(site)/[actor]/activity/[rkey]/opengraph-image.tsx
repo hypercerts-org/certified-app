@@ -2,18 +2,23 @@
 
 import { cacheLife } from "next/cache";
 import { Activity } from "@/components/icons";
-import { nameOf } from "@/lib/format";
+import { getActorName } from "@/lib/format";
 import { getActivityByRoute, withAuthorHandle } from "@/server/routing/record-params";
 import { fetchOgImageDataUrl } from "@/server/seo/og/assets";
 import { renderEntityCard } from "@/server/seo/og/card";
-import { noCardResponse, ogRateLimitedResponse, pngBytes, pngResponse } from "@/server/seo/og/png";
+import {
+  createNoCardResponse,
+  createPngResponse,
+  getPngBytes,
+  getRateLimitedResponse,
+} from "@/server/seo/og/png";
 import { OG_CONTENT_TYPE, OG_SIZE } from "@/server/seo/og/text";
 
 export const alt = "Certified activity";
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
 
-async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> {
+async function renderActivityCard(actor: string, rkey: string): Promise<Uint8Array | null> {
   "use cache";
   const activityRoute = await getActivityByRoute({ actor, rkey });
   if (!activityRoute) {
@@ -30,7 +35,7 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
   ]);
 
   cacheLife("public");
-  return pngBytes(
+  return getPngBytes(
     renderEntityCard({
       kind: "ACTIVITY",
       accent: "pine",
@@ -41,7 +46,7 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
       bannerAspect: 21 / 9,
       kindIcon: Activity,
       footerActor: {
-        name: nameOf(author),
+        name: getActorName(author),
         avatarDataUrl: authorAvatarDataUrl,
         isOrganization: activity.author.isOrganization,
       },
@@ -54,9 +59,9 @@ export default async function ActivityOpenGraphImage({
 }: {
   params: Promise<{ actor: string; rkey: string }>;
 }) {
-  const limited = await ogRateLimitedResponse();
+  const limited = await getRateLimitedResponse();
   if (limited) return limited;
   const { actor, rkey } = await params;
-  const bytes = await cardPng(actor, rkey);
-  return bytes ? pngResponse(bytes) : noCardResponse();
+  const bytes = await renderActivityCard(actor, rkey);
+  return bytes ? createPngResponse(bytes) : createNoCardResponse();
 }

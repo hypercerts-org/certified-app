@@ -71,7 +71,7 @@ export type OgFontLoader = {
   clear: () => void;
 };
 
-function ensureResvg(): Promise<void> {
+function loadResvg(): Promise<void> {
   const store = globalThis as Record<symbol, Promise<void> | undefined>;
   if (store[RESVG_READY_KEY] === undefined) {
     store[RESVG_READY_KEY] = (async () => {
@@ -85,7 +85,7 @@ function ensureResvg(): Promise<void> {
   return store[RESVG_READY_KEY];
 }
 
-function extractAllowedFontUrl(css: string): string | null {
+function getAllowedFontUrl(css: string): string | null {
   const match = css.match(/src:\s*url\(([^)]+)\)\s*format\(['"](?:opentype|truetype)['"]\)/i);
   if (!match) return null;
   const raw = match[1].trim().replace(/^['"]|['"]$/g, "");
@@ -110,7 +110,7 @@ function normalizeSegment(segment: string): string {
  * `"ja-JP|zh-CN|zh-TW|zh-HK"` for Han characters) into an ordered, deduplicated
  * list of candidate Google Font families.
  */
-export function familiesForLanguageCode(languageCode: string): string[] {
+export function getFontFamilies(languageCode: string): string[] {
   if (languageCode === "emoji") return [];
   const families: string[] = [];
   const seen = new Set<string>();
@@ -178,30 +178,30 @@ export function createOgFontLoader(options: OgFontLoaderOptions = {}): OgFontLoa
     cssUrl.searchParams.set("text", text);
     if (cssUrl.hostname !== ALLOWED_CSS_HOST) return null;
 
-    const cssRes = await fetchImpl(cssUrl.toString(), {
+    const cssResponse = await fetchImpl(cssUrl.toString(), {
       redirect: "error",
       signal: AbortSignal.timeout(timeoutMs),
       headers: { "User-Agent": FONT_USER_AGENT },
     });
-    if (!cssRes.ok) {
-      await cancelBody(cssRes);
+    if (!cssResponse.ok) {
+      await cancelBody(cssResponse);
       return null;
     }
-    const cssBuf = await readBoundedBytes(cssRes, MAX_CSS_BYTES);
+    const cssBuf = await readBoundedBytes(cssResponse, MAX_CSS_BYTES);
     if (!cssBuf) return null;
-    const fontUrl = extractAllowedFontUrl(new TextDecoder().decode(cssBuf));
+    const fontUrl = getAllowedFontUrl(new TextDecoder().decode(cssBuf));
     if (!fontUrl) return null;
 
-    const fontRes = await fetchImpl(fontUrl, {
+    const fontResponse = await fetchImpl(fontUrl, {
       redirect: "error",
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!fontRes.ok) {
-      await cancelBody(fontRes);
+    if (!fontResponse.ok) {
+      await cancelBody(fontResponse);
       return null;
     }
-    const data = await readBoundedBytes(fontRes, maxSingleFontBytes);
-    if (!data) return null;
+    const fontBytes = await readBoundedBytes(fontResponse, maxSingleFontBytes);
+    if (!fontBytes) return null;
 
     // Case-safe ASCII hash per subset so Satori's `.toLowerCase()` font-name
     // key neither shadows later subsets of the same family (e.g. kana vs kanji)
@@ -209,7 +209,7 @@ export function createOgFontLoader(options: OgFontLoaderOptions = {}): OgFontLoa
     const subsetHash = createHash("sha256").update(text).digest("hex").slice(0, 16);
     return {
       name: `fallback-${family}-${subsetHash}`,
-      data,
+      data: fontBytes,
       weight: 400,
       style: "normal",
     };
@@ -257,7 +257,7 @@ export function createOgFontLoader(options: OgFontLoaderOptions = {}): OgFontLoa
       const normalized = normalizeSegment(segment);
       if (!normalized) return [];
 
-      const families = familiesForLanguageCode(languageCode);
+      const families = getFontFamilies(languageCode);
       if (families.length === 0) return [];
 
       const loaded = await Promise.all(families.map((family) => getFamily(family, normalized)));
@@ -318,7 +318,7 @@ export async function renderOgPng(
   element: ReactElement,
   options: RenderOgOptions = {},
 ): Promise<Uint8Array> {
-  const [svg] = await Promise.all([renderOgSvg(element, options), ensureResvg()]);
+  const [svg] = await Promise.all([renderOgSvg(element, options), loadResvg()]);
 
   // `@resvg/resvg-wasm` does not register `Resvg` with a FinalizationRegistry
   // and `RenderedImage` holds a ~3 MB RGBA WASM buffer, so free both explicitly

@@ -2,12 +2,12 @@
 
 import { IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
 import type { ReactNode } from "react";
-import { identityOf } from "@/components/accounts/actor";
+import { toIdentityProps } from "@/components/accounts/actor";
 import { type CertifiedIcon, Users } from "@/components/icons";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 import { Empty } from "@/components/ui/empty";
-import { endorsementLine } from "@/lib/format";
-import { actorHref } from "@/lib/navigation/routes";
+import { formatEndorsement } from "@/lib/format";
+import { getActorHref } from "@/lib/navigation/routes";
 import type { PeoplePage } from "@/server/hypercerts/queries";
 import type { PersonRow } from "@/server/hypercerts/views";
 
@@ -16,9 +16,9 @@ export function PersonRowItem({ row, action }: { row: PersonRow; action?: ReactN
   return (
     <li className="people-row">
       <IdentityRow
-        {...identityOf(row.actor)}
-        href={actorHref(row.actor)}
-        secondary={endorsementLine(row)}
+        {...toIdentityProps(row.actor)}
+        href={getActorHref(row.actor)}
+        secondary={formatEndorsement(row)}
       />
       {(row.dateLabel || action) && (
         <span className="people-row-end">
@@ -88,7 +88,7 @@ export function PeopleList({
 export function PeopleListSkeleton({ rows = 6 }: { rows?: number }) {
   return (
     <div className="people-list divided" aria-hidden>
-      {skeletonSlots(rows).map((slot) => (
+      {getSkeletonKeys(rows).map((slot) => (
         <div key={slot} className="people-row">
           <div className="skeleton-identity">
             <Skeleton variant="box" className="skeleton-person-avatar" />

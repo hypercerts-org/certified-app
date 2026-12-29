@@ -12,7 +12,7 @@ export const ensureStatic = "shell";
  * A workspace: the open section, with workspace navigation in the desktop
  * sidebar (`>= 64rem`), tablet top bar (`48rem–63.99rem`), and phone floating
  * dock (`< 48rem`). The layout shows why a workspace can't be opened; each
- * page checks access itself via `workspaceDid` and renders nothing without it.
+ * page checks access itself via `getWorkspaceDid` and renders nothing without it.
  */
 export default function WorkspaceLayout({ children, params }: LayoutProps<"/[actor]/workspace">) {
   return (

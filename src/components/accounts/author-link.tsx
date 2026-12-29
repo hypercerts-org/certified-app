@@ -7,15 +7,15 @@
 import { IdentityLink } from "@hypercerts-org/ui-react";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { identityOf } from "@/components/accounts/actor";
-import { actorHref } from "@/lib/navigation/routes";
+import { toIdentityProps } from "@/components/accounts/actor";
+import { getActorHref } from "@/lib/navigation/routes";
 import { getHandle } from "@/server/external/identity";
 import type { ActorCard } from "@/server/hypercerts/views";
 
 /** The author's link: by DID at once, then by its handle once that is checked. */
 export function AuthorLink({ author }: { author: ActorCard }) {
   return (
-    <Suspense fallback={<IdentityLink {...identityOf(author)} href={actorHref(author)} />}>
+    <Suspense fallback={<IdentityLink {...toIdentityProps(author)} href={getActorHref(author)} />}>
       <AuthorLinkWithHandle author={author} />
     </Suspense>
   );
@@ -25,5 +25,5 @@ async function AuthorLinkWithHandle({ author }: { author: ActorCard }) {
   await connection(); // per visit: not in the cached page
   const handle = author.handle ?? (await getHandle(author.did));
   const card = { ...author, handle };
-  return <IdentityLink {...identityOf(card)} href={actorHref(card)} />;
+  return <IdentityLink {...toIdentityProps(card)} href={getActorHref(card)} />;
 }

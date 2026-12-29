@@ -2,7 +2,7 @@
 
 import { cacheLife } from "next/cache";
 import { Funding } from "@/components/icons";
-import { nameOf } from "@/lib/format";
+import { getActorName } from "@/lib/format";
 import { getReceiptByRoute } from "@/server/routing/record-params";
 import { fetchOgImageDataUrl } from "@/server/seo/og/assets";
 import { renderEntityCard } from "@/server/seo/og/card";
@@ -13,7 +13,7 @@ export const alt = "Certified funding receipt";
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
 
-async function receiptCardPng(actor: string, rkey: string): Promise<Uint8Array | null> {
+async function renderReceiptCard(actor: string, rkey: string): Promise<Uint8Array | null> {
   "use cache";
   const receiptRoute = await getReceiptByRoute({ actor, rkey });
   if (!receiptRoute) {
@@ -23,7 +23,7 @@ async function receiptCardPng(actor: string, rkey: string): Promise<Uint8Array |
   const { receipt } = receiptRoute;
   const recorderAvatarDataUrl = await fetchOgImageDataUrl(receipt.recorder.avatarUrl);
   const recipient = receipt.toActor
-    ? nameOf(receipt.toActor)
+    ? getActorName(receipt.toActor)
     : receipt.to.kind === "text"
       ? receipt.to.value
       : null;
@@ -41,7 +41,7 @@ async function receiptCardPng(actor: string, rkey: string): Promise<Uint8Array |
     subtitle: subtitle || null,
     kindIcon: Funding,
     footerActor: {
-      name: receipt.platformName ?? nameOf(receipt.recorder),
+      name: receipt.platformName ?? getActorName(receipt.recorder),
       avatarDataUrl: recorderAvatarDataUrl,
       isOrganization: receipt.recorder.isOrganization,
     },
@@ -55,6 +55,6 @@ export default async function ReceiptOpenGraphImage({
 }) {
   return serveOgCard(async () => {
     const { actor, rkey } = await params;
-    return receiptCardPng(actor, rkey);
+    return renderReceiptCard(actor, rkey);
   });
 }

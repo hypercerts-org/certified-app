@@ -22,9 +22,9 @@ export async function waitForIndex(
   timeoutMs = TIMEOUT_MS,
 ): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
-  for (let delay = 150; ; delay = Math.min(delay * 2, 800)) {
+  for (let delayMs = 150; ; delayMs = Math.min(delayMs * 2, 800)) {
     if (await indexed().catch(() => false)) return true;
-    if (Date.now() + delay > deadline) return false;
-    await new Promise((resolve) => setTimeout(resolve, delay));
+    if (Date.now() + delayMs > deadline) return false;
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
   }
 }

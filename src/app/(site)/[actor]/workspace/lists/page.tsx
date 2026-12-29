@@ -7,13 +7,13 @@ import { ListChecks } from "@/components/icons";
 import { NewListDialog } from "@/components/lists/list-dialogs";
 import { ListGroupsSkeleton } from "@/components/profile/profile-lists";
 import { Empty } from "@/components/ui/empty";
-import { workspaceDid } from "@/components/workspace/workspace-access";
+import { getWorkspaceDid } from "@/components/workspace/workspace-access";
 import { WorkspaceListsTable } from "@/components/workspace/workspace-endorsements";
 import {
   RecognitionTabs,
   WorkspaceSectionHead,
 } from "@/components/workspace/workspace-section-head";
-import { workspaceHref } from "@/lib/navigation/routes";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
 import { getLists } from "@/server/hypercerts/queries";
 
 // Workspace → Lists: the account's lists as its profile shows them, grouped by
@@ -23,7 +23,7 @@ import { getLists } from "@/server/hypercerts/queries";
 export const metadata: Metadata = { title: "Lists", robots: { index: false } };
 
 async function Lists({ params }: { params: Promise<{ actor: string }> }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
   const { lists, more } = await getLists(did);
   if (lists.length === 0) {
@@ -37,7 +37,7 @@ async function Lists({ params }: { params: Promise<{ actor: string }> }) {
   }
   return (
     <>
-      <WorkspaceListsTable lists={lists} base={`${workspaceHref(did)}/lists`} showType />
+      <WorkspaceListsTable lists={lists} base={`${getWorkspaceHref(did)}/lists`} showType />
       {more && (
         <Text size="body-sm" tone="muted">
           Showing the latest {lists.length}.
@@ -48,7 +48,7 @@ async function Lists({ params }: { params: Promise<{ actor: string }> }) {
 }
 
 async function NewListAction({ params }: { params: Promise<{ actor: string }> }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null;
   return <NewListDialog repo={did} />;
 }

@@ -1,6 +1,10 @@
 import { FIXED_NOW_MS } from "@test/clock";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { commentsBatchQuery, reactionsBatchQuery, toFeedBatchData } from "@/lib/query-keys";
+import {
+  getCommentsBatchQueryOptions,
+  getReactionsBatchQueryOptions,
+  toFeedBatchData,
+} from "@/lib/query-keys";
 import { groupNetworkFeed } from "@/lib/records/feed-grouping";
 import { signImageProxyUrl } from "@/server/external/image-proxy";
 import { tags } from "@/server/hypercerts/cache";
@@ -158,23 +162,23 @@ describe("getNetworkFeed", () => {
     const page = await getNetworkFeed({ viewerDid: VIEWER });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const data = toFeedBatchData(page.items, VIEWER, FIXED_NOW_MS);
-    expect(reactionsBatchQuery([UPDATE_URI], data).initialData).toEqual({
+    expect(getReactionsBatchQueryOptions([UPDATE_URI], data).initialData).toEqual({
       actor: VIEWER,
       reactions: {
         [UPDATE_URI]: { like: { count: 3, uri: row.viewerLike }, repost: { count: 1, uri: null } },
       },
     });
-    expect(commentsBatchQuery([UPDATE_URI], data).initialData).toEqual({
+    expect(getCommentsBatchQueryOptions([UPDATE_URI], data).initialData).toEqual({
       actor: VIEWER,
       counts: { [UPDATE_URI]: 0 },
     });
     const switched = toFeedBatchData(page.items, AUTHOR, FIXED_NOW_MS);
-    expect(reactionsBatchQuery([UPDATE_URI], switched).initialData).toBeUndefined();
-    expect(reactionsBatchQuery([UPDATE_URI], switched).queryKey).not.toEqual(
-      reactionsBatchQuery([UPDATE_URI], data).queryKey,
+    expect(getReactionsBatchQueryOptions([UPDATE_URI], switched).initialData).toBeUndefined();
+    expect(getReactionsBatchQueryOptions([UPDATE_URI], switched).queryKey).not.toEqual(
+      getReactionsBatchQueryOptions([UPDATE_URI], data).queryKey,
     );
-    expect(commentsBatchQuery([UPDATE_URI, CERT_URI], data).initialData).toBeUndefined();
-    expect(reactionsBatchQuery([UPDATE_URI, CERT_URI], data).initialData).toBeUndefined();
+    expect(getCommentsBatchQueryOptions([UPDATE_URI, CERT_URI], data).initialData).toBeUndefined();
+    expect(getReactionsBatchQueryOptions([UPDATE_URI, CERT_URI], data).initialData).toBeUndefined();
   });
 
   it.each([

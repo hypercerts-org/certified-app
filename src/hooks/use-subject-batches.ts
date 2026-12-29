@@ -3,7 +3,7 @@
 import { type UseQueryOptions, type UseQueryResult, useQueries } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { chunkNewSubjects, HttpError } from "@/lib/query-keys";
+import { HttpError, splitNewSubjects } from "@/lib/query-keys";
 
 // upstream: feed-counts
 /**
@@ -15,10 +15,10 @@ export function useSubjectBatches<T, K extends readonly unknown[]>(
   subjects: string[],
   queryFor: (batch: string[]) => UseQueryOptions<T, Error, T, K>,
 ): (subject: string) => Pick<UseQueryResult<T>, "data" | "isError"> | undefined {
-  const [batches, setBatches] = useState<string[][]>(() => chunkNewSubjects(subjects, new Set()));
+  const [batches, setBatches] = useState<string[][]>(() => splitNewSubjects(subjects, new Set()));
 
   const seen = useMemo(() => new Set(batches.flat()), [batches]);
-  const extra = useMemo(() => chunkNewSubjects(subjects, seen), [subjects, seen]);
+  const extra = useMemo(() => splitNewSubjects(subjects, seen), [subjects, seen]);
   const activeBatches = useMemo(
     () => (extra.length > 0 ? [...batches, ...extra] : batches),
     [batches, extra],
@@ -26,7 +26,7 @@ export function useSubjectBatches<T, K extends readonly unknown[]>(
   useEffect(() => {
     if (extra.length === 0) return;
     setBatches((prev) => {
-      const added = chunkNewSubjects(subjects, new Set(prev.flat()));
+      const added = splitNewSubjects(subjects, new Set(prev.flat()));
       return added.length > 0 ? [...prev, ...added] : prev;
     });
   }, [subjects, extra.length]);
@@ -46,7 +46,7 @@ export function useSubjectBatches<T, K extends readonly unknown[]>(
   const subjectBatch = useMemo(() => {
     const map = new Map<string, number>();
     activeBatches.forEach((batch, i) => {
-      for (const s of batch) map.set(s, i);
+      for (const subject of batch) map.set(subject, i);
     });
     return map;
   }, [activeBatches]);
@@ -55,8 +55,8 @@ export function useSubjectBatches<T, K extends readonly unknown[]>(
     (subject: string) => {
       // A failed refetch retains old data. Don't offer writes as a stale actor.
       if (viewerError) return { data: undefined, isError: true };
-      const idx = subjectBatch.get(subject);
-      return idx === undefined ? undefined : results[idx];
+      const index = subjectBatch.get(subject);
+      return index === undefined ? undefined : results[index];
     },
     [subjectBatch, results, viewerError],
   );

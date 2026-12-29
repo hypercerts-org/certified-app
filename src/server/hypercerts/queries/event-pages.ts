@@ -7,14 +7,14 @@ import { callFeed, toActorsByDid } from "@/server/external/views-service";
 import { tags } from "../cache";
 import {
   type ActorCard,
-  collectionOf,
-  didOf,
   type FeedRecipient,
   type FeedRow,
   type FeedTarget,
   formatDate,
   formatMoney,
-  imageUrl,
+  getCollectionFromUri,
+  getDidFromUri,
+  getImageUrl,
   isCountableFundingReceipt,
   isTrustedFundingPlatform,
   isValidCurrencyCode,
@@ -27,21 +27,21 @@ import {
   toProjectCard,
   toWalletTarget,
 } from "../views";
-import { type EventRecord, eventLink, toEventRecord } from "../views/events";
-import { blobBases, needsBlobBase } from "./client";
+import { type EventRecord, getEventLink, toEventRecord } from "../views/events";
+import { getBlobBases, hasNonImageBlob } from "./client";
 import type { TimelineItem } from "./timeline";
 
 const prefix = "views_";
 const named = 3;
 
-async function events(
+async function getEvents(
   scope: "profile" | "timeline",
   target: string,
   cursor?: string,
   viewer?: string,
 ) {
   const profile = scope === "profile";
-  const owner = profile ? target : didOf(target);
+  const owner = profile ? target : getDidFromUri(target);
   const page = await callFeed(
     `certified-${scope}`,
     viewer,
@@ -60,9 +60,9 @@ async function events(
     const record = toEventRecord(raw);
     if (!record) continue;
     records.set(record.uri, record);
-    if (needsBlobBase(record.content)) files.add(didOf(record.uri));
+    if (hasNonImageBlob(record.content)) files.add(getDidFromUri(record.uri));
   }
-  const bases = files.size ? await blobBases([...files]) : null;
+  const bases = files.size ? await getBlobBases([...files]) : null;
   const cards = toActorsByDid(page.actors);
   const actor = (did: string): ActorCard =>
     cards.get(did) ?? {
@@ -76,17 +76,17 @@ async function events(
   const rows = page.feed.map((raw) => {
     const row = readEventRow(raw, profile ? target : undefined);
     const { kind, uri, subjects, actors, count, summary } = row;
-    const did = didOf(uri);
+    const did = getDidFromUri(uri);
     if (viewer && !summary && page.engagement.has(uri))
       cacheTag(tags.likes(uri), tags.reposts(uri), tags.context(uri));
     const record: Partial<EventRecord> = records.get(uri) ?? {};
     const context = row.context?.uri;
     const about = kind === "gift-received" ? context : subjects[0]?.uri;
-    const on = about && about !== target ? eventLink(about, records.get(about)) : null;
+    const on = about && about !== target ? getEventLink(about, records.get(about)) : null;
     if (!profile && about && on)
       cacheTag(tags.context(about), tags.badges(about), tags.funding(about));
     const badge: (Partial<EventRecord> & { uri: string }) | undefined =
-      context && collectionOf(context) === "app.certified.badge.definition"
+      context && getCollectionFromUri(context) === "app.certified.badge.definition"
         ? (records.get(context) ?? { uri: context })
         : undefined;
     const targets = (kind === "follower" ? actors : subjects)
@@ -95,7 +95,7 @@ async function events(
         if (ref.did) return [{ kind: "account", actor: actor(ref.did) }];
         if (!ref.uri) return [];
         const item = records.get(ref.uri);
-        const link = eventLink(ref.uri, item);
+        const link = getEventLink(ref.uri, item);
         if (!link) return [];
         const image = item?.image ?? item?.banner ?? item?.avatar;
         return [
@@ -103,7 +103,7 @@ async function events(
             kind: "record",
             uri: ref.uri,
             ...link,
-            imageUrl: imageUrl(didOf(ref.uri), image, "card"),
+            imageUrl: getImageUrl(getDidFromUri(ref.uri), image, "card"),
           },
         ];
       });
@@ -128,10 +128,10 @@ async function events(
     ...(viewer && { seed: { viewer, at: Date.now(), rows: [...page.engagement] } }),
   };
 }
-type Event = Awaited<ReturnType<typeof events>>["rows"][number];
+type Event = Awaited<ReturnType<typeof getEvents>>["rows"][number];
 
 /** Counts and currency sums cover the whole UTC day, even when only three names are shown. */
-function gifts({
+function toGiftsRow({
   kind,
   actors,
   owner,
@@ -178,13 +178,13 @@ function gifts({
   };
 }
 
-function awardCard({ view, badge, kind }: Event) {
+function toAwardCard({ view, badge, kind }: Event) {
   if (!badge) throw new Error("Missing badge definition");
   const card = toBadgeCard({
     ...view,
     badge: {
       uri: badge.uri,
-      did: didOf(badge.uri),
+      did: getDidFromUri(badge.uri),
       record: {
         title: badge.title?.trim() || "Badge",
         badgeType: badge.badgeType ?? "",
@@ -198,7 +198,7 @@ function awardCard({ view, badge, kind }: Event) {
   return card;
 }
 
-function published({ view }: Event) {
+function toPublishedCard({ view }: Event) {
   return toActivityCard({
     ...view,
     record: { ...view.record, description: view.record.activityDescription },
@@ -207,14 +207,14 @@ function published({ view }: Event) {
   });
 }
 
-function profilePost(item: Event): FeedRow {
+function toProfilePost(item: Event): FeedRow {
   const { kind, base, count, view, on, blobBase, targets, badge } = item;
   const actors = targets.flatMap((target) => (target.kind === "account" ? [target.actor] : []));
   const label = badge?.title ?? null;
   const note = view.record.note ?? null;
   switch (kind) {
     case "activity":
-      return { ...base, kind, activity: published(item) };
+      return { ...base, kind, activity: toPublishedCard(item) };
     case "project":
       return { ...base, kind, project: toProjectCard(view) };
     case "update":
@@ -241,16 +241,16 @@ function profilePost(item: Event): FeedRow {
     case "endorsed-by":
       return { ...base, kind: "endorsedBy", badge: label, note, issuer: view.actorCard };
     case "awarded": {
-      const link = eventLink(badge?.uri, badge);
+      const link = getEventLink(badge?.uri, badge);
       if (link) return { ...base, kind, count, badge: link, recipients: targets };
       break;
     }
     case "badge":
-      return { ...base, kind, badge: awardCard(item) };
+      return { ...base, kind, badge: toAwardCard(item) };
     case "gift-given":
     case "gift-recorded":
     case "gift-received":
-      return gifts(item);
+      return toGiftsRow(item);
   }
   throw new Error("Invalid profile event");
 }
@@ -263,11 +263,11 @@ export async function getProfileFeed(
   "use cache";
   cacheLife("public");
   cacheTag(tags.feed(did));
-  const { rows, ...page } = await events("profile", did, cursor, viewer);
-  return { ...page, items: rows.map(profilePost) };
+  const { rows, ...page } = await getEvents("profile", did, cursor, viewer);
+  return { ...page, items: rows.map(toProfilePost) };
 }
 
-function timelinePost(item: Event): TimelineItem {
+function toTimelinePost(item: Event): TimelineItem {
   const {
     kind,
     base: { key },
@@ -281,7 +281,7 @@ function timelinePost(item: Event): TimelineItem {
       return { key, kind: "projectCreated", title: project.title, dateLabel: project.createdLabel };
     }
     case "activity":
-      return { key, kind, activity: published(item) };
+      return { key, kind, activity: toPublishedCard(item) };
     case "update":
       return { key, kind, on, update: toAttachment(view, blobBase) };
     case "attachment":
@@ -292,9 +292,9 @@ function timelinePost(item: Event): TimelineItem {
       return { key, kind, on, measurement: toMeasurement(view) };
     case "badge":
     case "badge-unanswered":
-      return { key, kind: "badge", on, badge: awardCard(item) };
+      return { key, kind: "badge", on, badge: toAwardCard(item) };
     case "gift-received":
-      return { key, kind: "gifts", row: gifts(item), on };
+      return { key, kind: "gifts", row: toGiftsRow(item), on };
     default:
       throw new Error("Invalid timeline event");
   }
@@ -309,11 +309,11 @@ export async function getTimelinePage(
   cacheLife("public");
   cacheTag(
     tags.project(uri),
-    tags.activities(didOf(uri)),
+    tags.activities(getDidFromUri(uri)),
     tags.context(uri),
     tags.badges(uri),
     tags.funding(uri),
   );
-  const { rows, ...page } = await events("timeline", uri, cursor, viewer);
-  return { ...page, items: rows.map(timelinePost) };
+  const { rows, ...page } = await getEvents("timeline", uri, cursor, viewer);
+  return { ...page, items: rows.map(toTimelinePost) };
 }

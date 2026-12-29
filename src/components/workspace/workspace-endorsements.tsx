@@ -4,7 +4,7 @@
 
 import { Avatar, Badge, Button, Card, Text } from "@hypercerts-org/ui-react";
 import type { ReactNode } from "react";
-import { ActorName, avatarOf } from "@/components/accounts/actor";
+import { ActorName, toAvatarProps } from "@/components/accounts/actor";
 import { PeopleListSkeleton } from "@/components/accounts/people-list";
 import { ChevronRight, ListChecks, ThumbsUp } from "@/components/icons";
 import {
@@ -15,8 +15,8 @@ import {
 } from "@/components/social/endorsement-controls";
 import { Empty } from "@/components/ui/empty";
 import { IntentLink } from "@/components/ui/intent-link";
-import { endorsementLine, formatCount, nameOf } from "@/lib/format";
-import { actorHref, workspaceHref } from "@/lib/navigation/routes";
+import { formatCount, formatEndorsement, getActorName } from "@/lib/format";
+import { getActorHref, getWorkspaceHref } from "@/lib/navigation/routes";
 import type { PeoplePage } from "@/server/hypercerts/queries";
 import type { ListCard, PersonRow } from "@/server/hypercerts/views";
 
@@ -30,12 +30,12 @@ function EndorsementTableRow({
   action: ReactNode;
 }) {
   const { actor } = row;
-  const secondary = endorsementLine(row);
+  const secondary = formatEndorsement(row);
   return (
     <tr className="work-table-row">
       <td className="work-table-cell-project">
-        <IntentLink href={actorHref(actor)} className="work-table-project-link">
-          <Avatar {...avatarOf(actor)} size="sm" />
+        <IntentLink href={getActorHref(actor)} className="work-table-project-link">
+          <Avatar {...toAvatarProps(actor)} size="sm" />
           <span className="explore-account-table-text">
             <ActorName actor={actor} className="work-table-title" />
             {secondary && (
@@ -156,7 +156,7 @@ export function GivenEndorsements({
     />
   );
   if (page.rows.length === 0) return empty;
-  const listBase = `${workspaceHref(repo)}/lists`;
+  const listBase = `${getWorkspaceHref(repo)}/lists`;
   return (
     <>
       <GivenEndorsementRows
@@ -193,7 +193,7 @@ export function GivenEndorsements({
                     repo={repo}
                     awardUri={row.uri}
                     subjectDid={row.actor.did}
-                    subjectName={nameOf(row.actor)}
+                    subjectName={getActorName(row.actor)}
                   />
                 }
               />

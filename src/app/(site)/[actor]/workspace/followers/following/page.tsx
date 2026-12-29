@@ -6,15 +6,15 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { PeopleListSkeleton } from "@/components/accounts/people-list";
 import { FollowingLists } from "@/components/social/follow-lists";
-import { workspaceDid } from "@/components/workspace/workspace-access";
-import { workspaceHref } from "@/lib/navigation/routes";
+import { getWorkspaceDid } from "@/components/workspace/workspace-access";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
 import { getActingAs } from "@/server/auth/acting-as";
 import { getFollowedProjects, getFollows } from "@/server/hypercerts/queries";
 
 export const metadata: Metadata = { title: "Following", robots: { index: false } };
 
 async function Following({ params }: { params: Promise<{ actor: string }> }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
   const [accounts, projects, actingAs] = await Promise.all([
     getFollows(did, "following"),
@@ -35,7 +35,7 @@ async function Following({ params }: { params: Promise<{ actor: string }> }) {
         accounts={accounts}
         projects={projects}
         actingAs={asThis ? did : null}
-        path={`${workspaceHref(did)}/followers/following`}
+        path={`${getWorkspaceHref(did)}/followers/following`}
         variant="table"
       />
     </>

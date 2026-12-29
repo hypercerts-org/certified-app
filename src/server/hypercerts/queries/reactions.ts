@@ -9,11 +9,11 @@ import { type ActorCard, type Page, toActorCard } from "../views";
 import {
   type AtUri,
   api,
-  chunks,
   type Did,
   fetchOrNull,
-  requestOptions,
-  uniqueSubjects,
+  getRequestOptions,
+  getUniqueSubjects,
+  splitIntoChunks,
   withHandles,
 } from "./client";
 
@@ -32,13 +32,13 @@ async function fetchReactionCounts(unique: string[]): Promise<Record<string, Rea
 
   const counts: Record<string, ReactionCounts> = {};
   await Promise.all(
-    chunks(unique).map(async (batch) => {
-      const res = await api.call(
+    splitIntoChunks(unique).map(async (batch) => {
+      const body = await api.call(
         app.certified.feed.getReactionCounts,
         { subjects: batch as AtUri[] },
-        requestOptions(),
+        getRequestOptions(),
       );
-      for (const item of res.counts) {
+      for (const item of body.counts) {
         counts[item.subject] = { like: item.likeCount, repost: item.repostCount };
       }
     }),
@@ -57,13 +57,13 @@ async function fetchActorReactions(
 
   const reactions: Record<string, ActorReactions> = {};
   await Promise.all(
-    chunks(unique).map(async (batch) => {
-      const res = await api.call(
+    splitIntoChunks(unique).map(async (batch) => {
+      const body = await api.call(
         app.certified.feed.getActorReactions,
         { actor: actor as Did, subjects: batch as AtUri[] },
-        requestOptions(),
+        getRequestOptions(),
       );
-      for (const row of res.results) {
+      for (const row of body.results) {
         reactions[row.subject] = { like: row.like?.uri ?? null, repost: row.repost?.uri ?? null };
       }
     }),
@@ -82,7 +82,7 @@ export async function getReactions(
   subjects: string[],
   actor: Promise<string | null>,
 ): Promise<Record<string, Reactions>> {
-  const unique = uniqueSubjects(subjects);
+  const unique = getUniqueSubjects(subjects);
   if (unique.length === 0) return {};
   const [counts, own] = await Promise.all([
     fetchReactionCounts(unique),
@@ -130,17 +130,17 @@ export async function getReactors(
   };
   const { actors, total, next } =
     kind === "like"
-      ? await api.call(app.certified.feed.getLikes, params, requestOptions()).then((res) => ({
-          actors: res.likes.map(toActorCard),
-          total: res.likeCount,
-          next: res.cursor,
+      ? await api.call(app.certified.feed.getLikes, params, getRequestOptions()).then((body) => ({
+          actors: body.likes.map(toActorCard),
+          total: body.likeCount,
+          next: body.cursor,
         }))
-      : await api.call(app.certified.feed.getReposts, params, requestOptions()).then((res) => ({
-          actors: res.reposts.map((view) =>
+      : await api.call(app.certified.feed.getReposts, params, getRequestOptions()).then((body) => ({
+          actors: body.reposts.map((view) =>
             toActorCard({ did: view.did, profile: view.profile, organization: view.organization }),
           ),
-          total: res.repostCount,
-          next: res.cursor,
+          total: body.repostCount,
+          next: body.cursor,
         }));
   return { items: await withHandles(actors), total, cursor: next ?? null };
 }

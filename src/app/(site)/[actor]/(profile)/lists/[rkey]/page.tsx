@@ -7,12 +7,12 @@ import { Suspense } from "react";
 import { ListItemList } from "@/components/lists/list-item-list";
 import { ListItemsSkeleton } from "@/components/lists/list-items";
 import { BackLink } from "@/components/ui/back-link";
-import { nameOf } from "@/lib/format";
-import { actorSegment } from "@/lib/navigation/routes";
+import { getActorName } from "@/lib/format";
+import { getActorSegment } from "@/lib/navigation/routes";
 import { getListItems } from "@/server/hypercerts/queries";
-import { indexableAccount, loadProfileTab } from "@/server/routing/profile-route";
+import { isAccountIndexable, loadProfileTab } from "@/server/routing/profile-route";
 import { getListByRoute } from "@/server/routing/record-params";
-import { pageMetadata, trimMetaDescription } from "@/server/seo/metadata";
+import { buildPageMetadata, shortenMetaDescription } from "@/server/seo/metadata";
 
 export async function generateMetadata({
   params,
@@ -20,17 +20,17 @@ export async function generateMetadata({
   const listRoute = await getListByRoute(await params);
   if (!listRoute) notFound();
   const { owner: actor, list } = listRoute;
-  const owner = nameOf(actor);
+  const owner = getActorName(actor);
   const slug = actor.handle ?? actor.did;
-  return pageMetadata({
+  return buildPageMetadata({
     title: `${list.title} (${owner})`,
-    description: trimMetaDescription(
+    description: shortenMetaDescription(
       list.description ?? list.summary,
       `${list.kind} list curated by ${owner} on Certified.`,
     ),
-    path: `/${actorSegment(slug)}/lists/${encodeURIComponent(list.rkey)}`,
+    path: `/${getActorSegment(slug)}/lists/${encodeURIComponent(list.rkey)}`,
     routeOgImage: true,
-    noIndex: list.itemCount === 0 || !(await indexableAccount(actor)),
+    noIndex: list.itemCount === 0 || !(await isAccountIndexable(actor)),
   });
 }
 

@@ -5,7 +5,7 @@ import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { ProfileBadges, ProfileBadgesSkeleton } from "@/components/badges/badges";
 import { hasAwardsTo } from "@/server/hypercerts/queries";
-import { loadProfileTab, profileTabMetadata } from "@/server/routing/profile-route";
+import { buildProfileTabMetadata, loadProfileTab } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/badges">,
@@ -13,7 +13,7 @@ export function generateMetadata(
 ): Promise<Metadata> {
   // One award of any kind is asked for, so an account holding only
   // endorsements (shown on Endorsements, not here) keeps this tab indexed.
-  return profileTabMetadata(
+  return buildProfileTabMetadata(
     params,
     parent,
     "Badges",

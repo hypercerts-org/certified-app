@@ -1,7 +1,7 @@
 // Converts a stored Leaflet document to the rich text editor's format (TipTap
 // JSON).
 
-import { spansOf } from "@/lib/records/rich-text";
+import { toSpans } from "@/lib/records/rich-text";
 import {
   BLOCK_HEADER,
   BLOCK_IFRAME,
@@ -42,7 +42,7 @@ interface TipTapDoc {
 const MAX_LIST_DEPTH = 8;
 
 /** Hydrate a TipTap JSON document from a Leaflet `linearDocument`. */
-export function linearDocumentToTipTap(doc: LinearDocument | null): TipTapDoc {
+export function toTipTapDocument(doc: LinearDocument | null): TipTapDoc {
   if (!doc || !Array.isArray(doc.blocks) || doc.blocks.length === 0) {
     return { type: "doc", content: [{ type: "paragraph" }] };
   }
@@ -50,40 +50,40 @@ export function linearDocumentToTipTap(doc: LinearDocument | null): TipTapDoc {
   const content: TipTapNode[] = [];
   for (const entry of doc.blocks) {
     if (!entry || typeof entry !== "object") continue;
-    const node = blockToNode(entry.block);
+    const node = toTipTapNode(entry.block);
     if (node) content.push(node);
   }
   if (content.length === 0) content.push({ type: "paragraph" });
   return { type: "doc", content };
 }
 
-function blockToNode(block: LinearBlock | undefined): TipTapNode | null {
+function toTipTapNode(block: LinearBlock | undefined): TipTapNode | null {
   if (!block || typeof block !== "object") return null;
   const type = (block as unknown as Record<string, unknown>).$type;
   if (type === BLOCK_HEADER) {
-    const h = block as HeaderBlock;
+    const header = block as HeaderBlock;
     const level =
-      typeof h.level === "number" && h.level >= 1
-        ? Math.min(3, Math.max(1, Math.floor(h.level)))
+      typeof header.level === "number" && header.level >= 1
+        ? Math.min(3, Math.max(1, Math.floor(header.level)))
         : 1;
     return {
       type: "heading",
       attrs: { level },
-      content: textWithFacetsToInline(h.plaintext, h.facets),
+      content: toInlineNodes(header.plaintext, header.facets),
     };
   }
   if (type === BLOCK_TEXT) {
-    const p = block as TextBlock;
+    const paragraph = block as TextBlock;
     return {
       type: "paragraph",
-      content: textWithFacetsToInline(p.plaintext, p.facets),
+      content: toInlineNodes(paragraph.plaintext, paragraph.facets),
     };
   }
   if (type === BLOCK_UL) {
     const ul = block as UnorderedListBlock;
     return {
       type: "bulletList",
-      content: listItemsToNodes(ul.children, "bullet", 0),
+      content: toListItemNodes(ul.children, "bullet", 0),
     };
   }
   if (type === BLOCK_OL) {
@@ -94,42 +94,42 @@ function blockToNode(block: LinearBlock | undefined): TipTapNode | null {
         typeof ol.startIndex === "number" && ol.startIndex !== 1
           ? { start: Math.floor(ol.startIndex) }
           : undefined,
-      content: listItemsToNodes(ol.children, "ordered", 0),
+      content: toListItemNodes(ol.children, "ordered", 0),
     };
   }
   if (type === BLOCK_IMAGE) {
-    const img = block as ImageBlock;
-    const cid = img.image?.ref?.$link;
+    const image = block as ImageBlock;
+    const cid = image.image?.ref?.$link;
     if (!cid) return null;
     return {
       type: "leafletImage",
       attrs: {
         blobCid: cid,
-        blobMimeType: img.image?.mimeType ?? "image/jpeg",
-        blobSize: typeof img.image?.size === "number" ? img.image.size : 0,
-        alt: typeof img.alt === "string" ? img.alt : "",
-        width: img.aspectRatio?.width ?? 0,
-        height: img.aspectRatio?.height ?? 0,
-        fullBleed: img.fullBleed === true,
+        blobMimeType: image.image?.mimeType ?? "image/jpeg",
+        blobSize: typeof image.image?.size === "number" ? image.image.size : 0,
+        alt: typeof image.alt === "string" ? image.alt : "",
+        width: image.aspectRatio?.width ?? 0,
+        height: image.aspectRatio?.height ?? 0,
+        fullBleed: image.fullBleed === true,
       },
     };
   }
   if (type === BLOCK_IFRAME) {
-    const f = block as IframeBlock;
-    if (!f.url) return null;
+    const iframe = block as IframeBlock;
+    if (!iframe.url) return null;
     return {
       type: "leafletIframe",
       attrs: {
-        url: f.url,
-        aspectWidth: f.aspectRatio?.width ?? 16,
-        aspectHeight: f.aspectRatio?.height ?? 9,
+        url: iframe.url,
+        aspectWidth: iframe.aspectRatio?.width ?? 16,
+        aspectHeight: iframe.aspectRatio?.height ?? 9,
       },
     };
   }
   return null;
 }
 
-function listItemsToNodes(
+function toListItemNodes(
   items: LeafletListItem[] | undefined,
   listKind: "bullet" | "ordered",
   depth: number,
@@ -140,11 +140,11 @@ function listItemsToNodes(
     if (!item || typeof item !== "object") continue;
     const paragraph: TipTapNode = {
       type: "paragraph",
-      content: textWithFacetsToInline(item.content?.plaintext ?? "", item.content?.facets),
+      content: toInlineNodes(item.content?.plaintext ?? "", item.content?.facets),
     };
     const itemContent: TipTapNode[] = [paragraph];
     if (Array.isArray(item.children) && item.children.length > 0) {
-      const nested = listItemsToNodes(item.children, listKind, depth + 1);
+      const nested = toListItemNodes(item.children, listKind, depth + 1);
       if (nested.length > 0) {
         itemContent.push({
           type: listKind === "ordered" ? "orderedList" : "bulletList",
@@ -156,7 +156,7 @@ function listItemsToNodes(
       Array.isArray(item.orderedListChildren.children) &&
       item.orderedListChildren.children.length > 0
     ) {
-      const nested = listItemsToNodes(item.orderedListChildren.children, "ordered", depth + 1);
+      const nested = toListItemNodes(item.orderedListChildren.children, "ordered", depth + 1);
       if (nested.length > 0) {
         itemContent.push({
           type: "orderedList",
@@ -168,7 +168,7 @@ function listItemsToNodes(
       Array.isArray(item.unorderedListChildren.children) &&
       item.unorderedListChildren.children.length > 0
     ) {
-      const nested = listItemsToNodes(item.unorderedListChildren.children, "bullet", depth + 1);
+      const nested = toListItemNodes(item.unorderedListChildren.children, "bullet", depth + 1);
       if (nested.length > 0) {
         itemContent.push({
           type: "bulletList",
@@ -181,13 +181,13 @@ function listItemsToNodes(
   return nodes;
 }
 
-function textWithFacetsToInline(text: string, facets: Facet[] | undefined): TipTapNode[] {
+function toInlineNodes(text: string, facets: Facet[] | undefined): TipTapNode[] {
   if (typeof text !== "string" || text.length === 0) return [];
   if (!Array.isArray(facets) || facets.length === 0) return splitOnNewlines(text);
 
   const nodes: TipTapNode[] = [];
   // Keep linear O(M log M) sweep without truncating user-authored content on edit/save.
-  for (const span of spansOf(text, facets, { unbounded: true })) {
+  for (const span of toSpans(text, facets, { unbounded: true })) {
     if (!span.text) continue;
     const marks: TipTapMark[] = [];
     if (span.bold) marks.push({ type: "bold" });

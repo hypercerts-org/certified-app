@@ -6,11 +6,15 @@ import { Banner, Text } from "@hypercerts-org/ui-react";
 import { useSelector } from "@tanstack/react-form";
 import { toast } from "sonner";
 import * as badgeActions from "@/actions/badge";
-import { AccountsField, entries, type PickedAccount } from "@/components/badges/accounts-field";
+import {
+  AccountsField,
+  type PickedAccount,
+  splitEntries,
+} from "@/components/badges/accounts-field";
 import { useActionForm } from "@/components/forms/use-action-form";
-import { plural } from "@/lib/format";
-import { checkAwardNote, MAX_RECIPIENTS } from "@/lib/forms/badge-rules";
-import { optionalUrl, textRule } from "@/lib/forms/form-rules";
+import { getPluralForm } from "@/lib/format";
+import { getAwardNoteProblem, MAX_RECIPIENTS } from "@/lib/forms/badge-rules";
+import { createOptionalUrlRule, createTextRule } from "@/lib/forms/form-rules";
 
 type AwardDraft = {
   mode: "search" | "paste";
@@ -34,11 +38,11 @@ const EMPTY: AwardDraft = {
 };
 
 /** Everyone the badge goes to, also what is typed but not added yet. */
-const recipientsOf = ({ mode, accounts, typed, pasted }: AwardDraft) => [
+const getRecipients = ({ mode, accounts, typed, pasted }: AwardDraft) => [
   ...new Set(
     mode === "paste"
-      ? entries(pasted)
-      : [...accounts.map((account) => account.value), ...entries(typed)],
+      ? splitEntries(pasted)
+      : [...accounts.map((account) => account.value), ...splitEntries(typed)],
   ),
 ];
 
@@ -63,7 +67,7 @@ export function AwardBadgeForm({
     action: (draft) =>
       badgeActions.awardBadgeToSubjects(repo, {
         definitionUri,
-        subjects: recipientsOf(draft),
+        subjects: getRecipients(draft),
         note: draft.note,
         url: draft.url,
         validUntil: draft.validUntil,
@@ -71,12 +75,16 @@ export function AwardBadgeForm({
     onDone: ({ count }: Awarded) => {
       onClose();
       toast(
-        plural(count, `Awarded "${badgeTitle}"`, `Awarded "${badgeTitle}" to ${count} recipients`),
+        getPluralForm(
+          count,
+          `Awarded "${badgeTitle}"`,
+          `Awarded "${badgeTitle}" to ${count} recipients`,
+        ),
       );
     },
     lost: "We couldn't confirm whether the badge was awarded. Reload to check.",
   });
-  const count = useSelector(form.store, (state) => recipientsOf(state.values).length);
+  const count = useSelector(form.store, (state) => getRecipients(state.values).length);
   const { mode, accounts } = useSelector(form.store, (state) => state.values);
 
   return (
@@ -119,7 +127,7 @@ export function AwardBadgeForm({
             name="accounts"
             validators={{
               onChangeListenTo: ["typed"],
-              onDynamic: () => recipientsProblem(recipientsOf(form.state.values).length),
+              onDynamic: () => getRecipientsProblem(getRecipients(form.state.values).length),
             }}
           >
             {(field) => (
@@ -148,7 +156,9 @@ export function AwardBadgeForm({
           <>
             <form.AppField
               name="pasted"
-              validators={{ onDynamic: ({ value }) => recipientsProblem(entries(value).length) }}
+              validators={{
+                onDynamic: ({ value }) => getRecipientsProblem(splitEntries(value).length),
+              }}
             >
               {(field) => (
                 <field.TextField
@@ -162,7 +172,7 @@ export function AwardBadgeForm({
             <Text size="body-sm" tone="muted" aria-live="polite">
               {count === 0
                 ? "No recipients entered yet."
-                : `${count} ${plural(count, "recipient", "recipients")} to award.`}
+                : `${count} ${getPluralForm(count, "recipient", "recipients")} to award.`}
             </Text>
           </>
         )}
@@ -174,7 +184,7 @@ export function AwardBadgeForm({
           </Banner>
         )}
 
-        <form.AppField name="note" validators={{ onDynamic: textRule(checkAwardNote) }}>
+        <form.AppField name="note" validators={{ onDynamic: createTextRule(getAwardNoteProblem) }}>
           {(field) => (
             <field.TextField
               label="Note"
@@ -188,7 +198,7 @@ export function AwardBadgeForm({
         <form.AppField
           name="url"
           validators={{
-            onDynamic: optionalUrl("Enter a valid URL (for example, example.org)."),
+            onDynamic: createOptionalUrlRule("Enter a valid URL (for example, example.org)."),
           }}
         >
           {(field) => (
@@ -213,7 +223,7 @@ export function AwardBadgeForm({
   );
 }
 
-const recipientsProblem = (count: number) => {
+const getRecipientsProblem = (count: number) => {
   if (count === 0)
     return "Add at least one recipient username, profile or project link, or Permanent ID.";
   if (count > MAX_RECIPIENTS) return `You can award up to ${MAX_RECIPIENTS} recipients at once.`;

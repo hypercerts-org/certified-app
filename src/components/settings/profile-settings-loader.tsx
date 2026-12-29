@@ -8,7 +8,7 @@ import { ProfileSettings } from "@/components/settings/profile-settings";
 import { SettingsSection } from "@/components/settings/settings-frame";
 import { getActorPlace, getSavedPlaces } from "@/server/hypercerts/queries";
 import {
-  editableRepository,
+  getEditableRepository,
   readOrganizationDetails,
   readProfileDetails,
 } from "@/server/hypercerts/write/repo-reads";
@@ -27,7 +27,7 @@ export async function ProfileSettingsLoader({
   handlePromise: Promise<string | null>;
 }) {
   try {
-    const repository = await editableRepository(session, repo);
+    const repository = await getEditableRepository(session, repo);
     if (!repository) {
       return (
         <SettingsSection>

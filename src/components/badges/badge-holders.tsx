@@ -7,18 +7,18 @@
 
 import { IdentityLink } from "@hypercerts-org/ui-react";
 import { useCallback } from "react";
-import { identityOf } from "@/components/accounts/actor";
+import { toIdentityProps } from "@/components/accounts/actor";
 import { PersonRowItem, RowDate } from "@/components/accounts/people-list";
 import { Badge } from "@/components/icons";
 import { ActivityRow, ProjectRow } from "@/components/records/records";
 import { Empty } from "@/components/ui/empty";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { useCursorPages } from "@/hooks/use-cursor-pages";
-import { actorHref } from "@/lib/navigation/routes";
+import { getActorHref } from "@/lib/navigation/routes";
 import type { BadgeHolder } from "@/server/hypercerts/queries";
 import type { Page } from "@/server/hypercerts/views";
 
-const rowKey = (holder: BadgeHolder) => holder.uri;
+const getHolderKey = (holder: BadgeHolder) => holder.uri;
 
 function HolderRow({ holder }: { holder: BadgeHolder }) {
   if (holder.kind === "account") return <PersonRowItem row={holder.row} />;
@@ -27,7 +27,11 @@ function HolderRow({ holder }: { holder: BadgeHolder }) {
   const end = (
     <>
       {author && (
-        <IdentityLink {...identityOf(author)} href={actorHref(author)} className="list-item-who" />
+        <IdentityLink
+          {...toIdentityProps(author)}
+          href={getActorHref(author)}
+          className="list-item-who"
+        />
       )}
       {date && <RowDate dateLabel={date} />}
     </>
@@ -58,7 +62,11 @@ export function BadgeHolderList({
     (cursor: string) => `/api/badges/holders?${new URLSearchParams({ badge, response, cursor })}`,
     [badge, response],
   );
-  const { items, hasMore, loading, error, loadMore } = useCursorPages(initial, pageUrl, rowKey);
+  const { items, hasMore, loading, error, loadMore } = useCursorPages(
+    initial,
+    pageUrl,
+    getHolderKey,
+  );
   if (items.length === 0 && !hasMore) return <Empty icon={Badge} title={empty} />;
   return (
     <div className="stack">

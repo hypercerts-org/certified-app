@@ -5,8 +5,12 @@ import { l } from "@atproto/lex";
 import { redirect } from "next/navigation";
 import { connection, type NextRequest } from "next/server";
 import { normalizeHandle } from "@/lib/records/validate";
-import { acceptHandOff, pendingReturnTo } from "@/server/auth/sign-in-state";
-import { checkSignInRateLimit, signInErrorHref, signInUrl } from "@/server/auth/start-sign-in";
+import { acceptHandOff, readPendingReturnTo } from "@/server/auth/sign-in-state";
+import {
+  consumeSignInRateLimit,
+  getSignInErrorHref,
+  getSignInUrl,
+} from "@/server/auth/start-sign-in";
 import { logError } from "@/server/telemetry/log";
 
 // Certified's sign-in page hands a sign-in over here when someone chooses
@@ -19,24 +23,24 @@ import { logError } from "@/server/telemetry/log";
 // account (login CSRF). So the hand-off must carry the `state` and `iss` of a
 // sign-in this browser started at Certified; the handle is checked only after.
 
-function handleOf(value: unknown): string | null {
+function toHandleOrNull(value: unknown): string | null {
   const handle = typeof value === "string" ? normalizeHandle(value) : "";
   return l.isHandleString(handle) ? handle : null;
 }
 
 export async function GET(request: NextRequest) {
   await connection();
-  const returnTo = await pendingReturnTo();
+  const returnTo = await readPendingReturnTo();
   const params = request.nextUrl.searchParams;
   const accepted = await acceptHandOff(params.get("state"), params.get("iss")).catch((err) => {
     logError("[auth] hand-off check failed", err);
     return null;
   });
-  if (accepted === null) redirect(signInErrorHref("unavailable", returnTo));
-  if (!accepted) redirect(signInErrorHref("failed", returnTo));
-  const handle = handleOf(params.get("handle"));
-  if (!handle) redirect(signInErrorHref("handle", returnTo));
-  const limit = await checkSignInRateLimit();
-  if (limit !== "ok") redirect(signInErrorHref(limit, returnTo));
-  redirect(await signInUrl({ handle }, returnTo));
+  if (accepted === null) redirect(getSignInErrorHref("unavailable", returnTo));
+  if (!accepted) redirect(getSignInErrorHref("failed", returnTo));
+  const handle = toHandleOrNull(params.get("handle"));
+  if (!handle) redirect(getSignInErrorHref("handle", returnTo));
+  const limit = await consumeSignInRateLimit();
+  if (limit !== "ok") redirect(getSignInErrorHref(limit, returnTo));
+  redirect(await getSignInUrl({ handle }, returnTo));
 }

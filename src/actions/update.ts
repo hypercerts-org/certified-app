@@ -6,12 +6,17 @@
 
 import { l } from "@atproto/lex";
 import { org } from "@hypercerts-org/lexicon";
-import { createAttachment, deleteAttachment, updateAttachment } from "@hypercerts-org/sdk/context";
+import {
+  type AttachmentInput,
+  createAttachment,
+  deleteAttachment,
+  type UpdateAttachmentInput,
+  updateAttachment,
+} from "@hypercerts-org/sdk/context";
 import type { DescriptionDraft } from "@/lib/forms/description-draft";
 import { normalizeUrl } from "@/lib/safe-url";
-import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
-import { attachmentIndexed, getIndexedAttachmentCid } from "@/server/hypercerts/queries";
+import { getIndexedAttachmentCid, isAttachmentIndexed } from "@/server/hypercerts/queries";
 import {
   atUri,
   cid,
@@ -27,22 +32,20 @@ import { toDescription } from "@/server/hypercerts/write/description-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import {
   classifyAttachmentContentEntry,
-  readRepositoryFor,
+  getReadRepository,
   type StoredUpdateImage,
 } from "@/server/hypercerts/write/repo-reads";
-import { editFailureReason, sdkContext, writeTo } from "@/server/hypercerts/write/sdk";
+import { getEditFailure, getSdkContext, getWriteOptions } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import {
   type ActionFailed,
   type ActionFailure,
-  failed,
-  invalidInput,
-  tooFast,
+  buildFailure,
+  buildInvalidFailure,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 
 const ATTACHMENT = org.hypercerts.context.attachment.$type;
-const UPDATE_RATE_LIMIT = 30;
 
 /** The form's values. */
 export type UpdateDraft = {
@@ -98,20 +101,17 @@ const MESSAGES: Record<UpdateFailure, string> = {
 const POST_FORBIDDEN = "You can't post updates for this account. Check that you're still a member.";
 
 /** The draft's links, complete, without the rows left empty. */
-const linkUrls = (links: string[]) => links.flatMap((link) => normalizeUrl(link) ?? []);
+const toLinkUrls = (links: string[]) => links.flatMap((link) => normalizeUrl(link) ?? []);
 
 /** Cache tags an update on `subjectUri` by `repo` changes. */
-function updateTags(subjectUri: string, repo: string) {
+function getUpdateTags(subjectUri: string, repo: string) {
   return [tags.context(subjectUri), tags.project(subjectUri), tags.feed(repo)];
 }
 
-/** Authorizes an update write and enforces the per-session update rate limit. */
+/** The access to `repo`, or the failed answer when the user may not write an update there. */
 async function authorizeUpdate(repo: l.DidString, role: "member" | "editor", messages = MESSAGES) {
   const access = await authorizeWrite(repo, role);
-  if (!access.ok) return failed(access.reason, messages);
-  if (!(await withinRateLimit(`write:update:${access.session.did}`, UPDATE_RATE_LIMIT))) {
-    return tooFast();
-  }
+  if (!access.ok) return buildFailure(access.reason, messages);
   return access;
 }
 
@@ -122,7 +122,7 @@ export async function publishUpdate(input: {
   draft: UpdateDraft;
 }): Promise<PublishUpdateResult> {
   const checked = parseInput(PUBLISH_INPUT, input);
-  if (!checked) return failed("invalid", MESSAGES);
+  if (!checked) return buildFailure("invalid", MESSAGES);
   const { repo, subjectUri, draft } = checked;
 
   try {
@@ -133,35 +133,34 @@ export async function publishUpdate(input: {
     if (!access.ok) return access;
     const { session } = access;
 
-    const content = [...draft.newPhotos, ...linkUrls(draft.links)];
-    const created = await createAttachment(
-      await sdkContext(session),
-      {
-        title: draft.title.trim(),
-        contentType: "update",
-        subjects: [{ uri: subjectUri }],
-        shortDescription: draft.shortDescription.trim() || undefined,
-        description: toDescription(draft.description) ?? undefined,
-        content: content.length > 0 ? content : undefined,
-      },
-      writeTo(session, repo),
-    );
+    const content = [...draft.newPhotos, ...toLinkUrls(draft.links)];
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, repo);
+    const newUpdate: AttachmentInput = {
+      title: draft.title.trim(),
+      contentType: "update",
+      subjects: [{ uri: subjectUri }],
+      shortDescription: draft.shortDescription.trim() || undefined,
+      description: toDescription(draft.description) ?? undefined,
+      content: content.length > 0 ? content : undefined,
+    };
+    const created = await createAttachment(context, newUpdate, writeOptions);
 
     const indexed = await waitAndExpire(
-      () => attachmentIndexed(created.uri),
-      updateTags(subjectUri, repo),
+      () => isAttachmentIndexed(created.uri),
+      getUpdateTags(subjectUri, repo),
     );
     await trackServerEvent("Create update", {
-      props: { scope: access.asOrg ? "organization" : "personal" },
+      props: { scope: access.asOrganization ? "organization" : "personal" },
     });
     return { ok: true, uri: created.uri, indexed };
   } catch (err) {
-    return failed(editFailureReason(err, "update publish"), MESSAGES);
+    return buildFailure(getEditFailure(err, "update publish"), MESSAGES);
   }
 }
 
 /** The stored files that stay: the pictures in `keptImages`, and any file that is no picture. */
-function keptFiles(repo: string, content: unknown, keptImages: Set<string>) {
+function getKeptFiles(repo: string, content: unknown, keptImages: Set<string>) {
   const entries = Array.isArray(content) ? content : [];
   return entries.flatMap((entry) => {
     const file = classifyAttachmentContentEntry(repo, entry);
@@ -181,49 +180,48 @@ export async function saveUpdate(input: {
   keptDescription: boolean;
 }): Promise<SaveUpdateResult> {
   const checked = parseInput(SAVE_INPUT, input);
-  if (!checked) return failed("invalid", MESSAGES);
+  if (!checked) return buildFailure("invalid", MESSAGES);
   const { repo, rkey, expectedCid, subjectUri, draft, keptDescription } = checked;
 
   try {
     const access = await authorizeUpdate(repo, "editor");
     if (!access.ok) return access;
     const { session } = access;
-    const repository = await readRepositoryFor(session, repo);
+    const repository = await getReadRepository(session, repo);
 
     const current = await repository.getRecord(ATTACHMENT, rkey);
     if (!current) {
-      return invalidInput("This update no longer exists.");
+      return buildInvalidFailure("This update no longer exists.");
     }
 
     const keptImages = new Set(draft.keptImages.map((image) => image.cid));
     const content = [
-      ...keptFiles(repo, current.value.content, keptImages),
+      ...getKeptFiles(repo, current.value.content, keptImages),
       ...draft.newPhotos,
-      ...linkUrls(draft.links),
+      ...toLinkUrls(draft.links),
     ];
     const uri = `at://${repo}/${ATTACHMENT}/${rkey}`;
-    const stored = await updateAttachment(
-      await sdkContext(session),
-      {
-        attachment: { uri, cid: expectedCid },
-        title: draft.title.trim(),
-        shortDescription: draft.shortDescription.trim() || null,
-        description: keptDescription ? undefined : toDescription(draft.description),
-        content: content.length > 0 ? content : null,
-      },
-      writeTo(session, repo),
-    );
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, repo);
+    const changes: UpdateAttachmentInput = {
+      attachment: { uri, cid: expectedCid },
+      title: draft.title.trim(),
+      shortDescription: draft.shortDescription.trim() || null,
+      description: keptDescription ? undefined : toDescription(draft.description),
+      content: content.length > 0 ? content : null,
+    };
+    const stored = await updateAttachment(context, changes, writeOptions);
 
     const indexed = await waitAndExpire(
       async () => (await getIndexedAttachmentCid(stored.uri)) === stored.cid,
-      updateTags(subjectUri, repo),
+      getUpdateTags(subjectUri, repo),
     );
     await trackServerEvent("Edit update", {
-      props: { scope: access.asOrg ? "organization" : "personal" },
+      props: { scope: access.asOrganization ? "organization" : "personal" },
     });
     return { ok: true, uri: stored.uri, cid: stored.cid, indexed };
   } catch (err) {
-    return failed(editFailureReason(err, "update save"), MESSAGES);
+    return buildFailure(getEditFailure(err, "update save"), MESSAGES);
   }
 }
 
@@ -234,7 +232,7 @@ export async function deleteUpdate(input: {
   subjectUri: string;
 }): Promise<DeleteUpdateResult> {
   const checked = parseInput(DELETE_INPUT, input);
-  if (!checked) return invalidInput("Invalid update reference.");
+  if (!checked) return buildInvalidFailure("Invalid update reference.");
   const { repo, subjectUri } = checked;
 
   try {
@@ -243,20 +241,18 @@ export async function deleteUpdate(input: {
     const { session } = access;
 
     const uri = `at://${repo}/${ATTACHMENT}/${checked.rkey}`;
-    await deleteAttachment(
-      await sdkContext(session),
-      { attachment: { uri } },
-      writeTo(session, repo),
-    );
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, repo);
+    await deleteAttachment(context, { attachment: { uri } }, writeOptions);
     const indexed = await waitAndExpire(
-      async () => !(await attachmentIndexed(uri)),
-      updateTags(subjectUri, repo),
+      async () => !(await isAttachmentIndexed(uri)),
+      getUpdateTags(subjectUri, repo),
     );
     await trackServerEvent("Delete update", {
-      props: { scope: access.asOrg ? "organization" : "personal" },
+      props: { scope: access.asOrganization ? "organization" : "personal" },
     });
     return { ok: true, indexed };
   } catch (err) {
-    return failed(editFailureReason(err, "update delete"), MESSAGES);
+    return buildFailure(getEditFailure(err, "update delete"), MESSAGES);
   }
 }

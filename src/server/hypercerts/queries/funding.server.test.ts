@@ -6,11 +6,11 @@ const mocks = vi.hoisted(() => ({ apiCall: vi.fn(), callView: vi.fn(), cacheLife
 
 vi.mock("next/cache", () => ({ cacheLife: mocks.cacheLife, cacheTag: vi.fn() }));
 vi.mock("@/server/external/views-service", () => ({ callView: mocks.callView }));
-vi.mock("./actors", () => ({ actorCards: async () => new Map() }));
+vi.mock("./actors", () => ({ getActorCardsByDid: async () => new Map() }));
 vi.mock("./record-titles", () => ({ getRecordTitles: async () => new Map() }));
 vi.mock("./client", () => ({
   api: { call: mocks.apiCall },
-  requestOptions: () => ({}),
+  getRequestOptions: () => ({}),
   withHandles: async <T>(cards: T[]) => cards,
 }));
 

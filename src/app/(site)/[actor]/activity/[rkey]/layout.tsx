@@ -11,12 +11,12 @@ import {
   ActivityTabs,
   ActivityTabsSkeleton,
 } from "@/components/records/activity-page";
-import { nameOf } from "@/lib/format";
-import { actorSegment } from "@/lib/navigation/routes";
-import { rkeyOf } from "@/server/hypercerts/views";
-import { indexableRecord } from "@/server/routing/profile-route";
+import { getActorName } from "@/lib/format";
+import { getActorSegment } from "@/lib/navigation/routes";
+import { getRkeyFromUri } from "@/server/hypercerts/views";
+import { isRecordIndexable } from "@/server/routing/profile-route";
 import { getActivityByRoute, withAuthorHandle } from "@/server/routing/record-params";
-import { pageMetadata, trimMetaDescription } from "@/server/seo/metadata";
+import { buildPageMetadata, shortenMetaDescription } from "@/server/seo/metadata";
 
 // An activity: its header across the top, then (as on a project) the tabs
 // and the open tab on the left, and the side column on the right.
@@ -51,16 +51,16 @@ export async function generateMetadata({
 }: LayoutProps<"/[actor]/activity/[rkey]">): Promise<Metadata> {
   const { activity } = await loadActivity(params);
   const by = await withAuthorHandle(activity.author);
-  const author = nameOf(by);
+  const author = getActorName(by);
   const slug = by.handle ?? by.did;
   const fallback = `Activity by ${author} on Certified.`;
-  return pageMetadata({
+  return buildPageMetadata({
     title: activity.title,
-    description: trimMetaDescription(activity.summary, fallback),
-    path: `/${actorSegment(slug)}/activity/${rkeyOf(activity.uri)}`,
+    description: shortenMetaDescription(activity.summary, fallback),
+    path: `/${getActorSegment(slug)}/activity/${getRkeyFromUri(activity.uri)}`,
     type: "article",
     routeOgImage: true,
-    noIndex: !(await indexableRecord(activity.author.did)),
+    noIndex: !(await isRecordIndexable(activity.author.did)),
   });
 }
 

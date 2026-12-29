@@ -14,11 +14,11 @@ import {
   ProjectTabs,
   ProjectTabsSkeleton,
 } from "@/components/records/project-page";
-import { nameOf } from "@/lib/format";
-import { actorSegment } from "@/lib/navigation/routes";
-import { indexableRecord } from "@/server/routing/profile-route";
+import { getActorName } from "@/lib/format";
+import { getActorSegment } from "@/lib/navigation/routes";
+import { isRecordIndexable } from "@/server/routing/profile-route";
 import { getProjectByRoute, withAuthorHandle } from "@/server/routing/record-params";
-import { pageMetadata, trimMetaDescription } from "@/server/seo/metadata";
+import { buildPageMetadata, shortenMetaDescription } from "@/server/seo/metadata";
 
 // A project: its header across the top, then (as on a profile) the tabs and
 // the open tab on the left, and the side column on the right.
@@ -53,16 +53,16 @@ export async function generateMetadata({
 }: LayoutProps<"/[actor]/project/[rkey]">): Promise<Metadata> {
   const { project } = await loadProject(params);
   const by = await withAuthorHandle(project.author);
-  const author = nameOf(by);
+  const author = getActorName(by);
   const slug = by.handle ?? by.did;
   const fallback = `Project by ${author} on Certified.`;
-  return pageMetadata({
+  return buildPageMetadata({
     title: project.title,
-    description: trimMetaDescription(project.summary, fallback),
-    path: `/${actorSegment(slug)}/project/${project.rkey}`,
+    description: shortenMetaDescription(project.summary, fallback),
+    path: `/${getActorSegment(slug)}/project/${project.rkey}`,
     type: "website",
     routeOgImage: true,
-    noIndex: !(await indexableRecord(project.author.did)),
+    noIndex: !(await isRecordIndexable(project.author.did)),
   });
 }
 

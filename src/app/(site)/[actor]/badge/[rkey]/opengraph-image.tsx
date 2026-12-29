@@ -2,19 +2,24 @@
 
 import { cacheLife } from "next/cache";
 import { Badge } from "@/components/icons";
-import { nameOf } from "@/lib/format";
-import { resizedImageUrl } from "@/lib/images/blob-image";
+import { getActorName } from "@/lib/format";
+import { getResizedImageUrl } from "@/lib/images/blob-image";
 import { getBadgeByRoute, withAuthorHandle } from "@/server/routing/record-params";
 import { fetchOgImageDataUrl } from "@/server/seo/og/assets";
 import { renderEntityCard } from "@/server/seo/og/card";
-import { noCardResponse, ogRateLimitedResponse, pngBytes, pngResponse } from "@/server/seo/og/png";
+import {
+  createNoCardResponse,
+  createPngResponse,
+  getPngBytes,
+  getRateLimitedResponse,
+} from "@/server/seo/og/png";
 import { OG_CONTENT_TYPE, OG_SIZE } from "@/server/seo/og/text";
 
 export const alt = "Certified badge";
 export const size = OG_SIZE;
 export const contentType = OG_CONTENT_TYPE;
 
-async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> {
+async function renderBadgeCard(actor: string, rkey: string): Promise<Uint8Array | null> {
   "use cache";
   const badgeRoute = await getBadgeByRoute({ actor, rkey });
   if (!badgeRoute) {
@@ -27,13 +32,13 @@ async function cardPng(actor: string, rkey: string): Promise<Uint8Array | null> 
     // The record comes without its issuer's handle, which names an issuer who has no name.
     withAuthorHandle(badge.issuer),
     // The thumbnail size crops to a square; the card size keeps a wide icon whole.
-    fetchOgImageDataUrl(resizedImageUrl(badge.iconUrl, "card")),
+    fetchOgImageDataUrl(getResizedImageUrl(badge.iconUrl, "card")),
     fetchOgImageDataUrl(badge.issuer.avatarUrl),
   ]);
 
-  const issuerName = nameOf(issuer);
+  const issuerName = getActorName(issuer);
   cacheLife("public");
-  return pngBytes(
+  return getPngBytes(
     renderEntityCard({
       kind: "BADGE",
       accent: "indigo",
@@ -55,9 +60,9 @@ export default async function BadgeOpenGraphImage({
 }: {
   params: Promise<{ actor: string; rkey: string }>;
 }) {
-  const limited = await ogRateLimitedResponse();
+  const limited = await getRateLimitedResponse();
   if (limited) return limited;
   const { actor, rkey } = await params;
-  const bytes = await cardPng(actor, rkey);
-  return bytes ? pngResponse(bytes) : noCardResponse();
+  const bytes = await renderBadgeCard(actor, rkey);
+  return bytes ? createPngResponse(bytes) : createNoCardResponse();
 }

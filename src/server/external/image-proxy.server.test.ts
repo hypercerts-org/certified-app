@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { isCdnImageUrl, signImageProxyUrl, verifyImageProxySignature } from "./image-proxy";
+import { isCdnImageUrl, isImageProxySignatureValid, signImageProxyUrl } from "./image-proxy";
 
 const SECRET = "test-image-proxy-secret-32-bytes";
 const CDN_URL = "https://cdn.bsky.app/img/avatar/plain/did:plc:abc/bafkrei123@jpeg";
@@ -45,7 +45,7 @@ describe("isCdnImageUrl", () => {
   });
 });
 
-describe("signImageProxyUrl & verifyImageProxySignature", () => {
+describe("signImageProxyUrl & isImageProxySignatureValid", () => {
   it("passes allowlisted CDN URLs through directly even when IMAGE_PROXY_SECRET is unset", () => {
     vi.stubEnv("IMAGE_PROXY_SECRET", "");
     expect(signImageProxyUrl(CDN_URL)).toBe(CDN_URL);
@@ -54,11 +54,11 @@ describe("signImageProxyUrl & verifyImageProxySignature", () => {
   it("fails closed for non-CDN URLs when IMAGE_PROXY_SECRET is unset or shorter than 16 chars", () => {
     vi.stubEnv("IMAGE_PROXY_SECRET", "");
     expect(signImageProxyUrl(EXTERNAL_URL)).toBeNull();
-    expect(verifyImageProxySignature(EXTERNAL_URL, "anything")).toBe(false);
+    expect(isImageProxySignatureValid(EXTERNAL_URL, "anything")).toBe(false);
 
     vi.stubEnv("IMAGE_PROXY_SECRET", "too-short-15chr");
     expect(signImageProxyUrl(EXTERNAL_URL)).toBeNull();
-    expect(verifyImageProxySignature(EXTERNAL_URL, "anything")).toBe(false);
+    expect(isImageProxySignatureValid(EXTERNAL_URL, "anything")).toBe(false);
   });
 
   it("signs third-party HTTPS URLs into /api/image and verifies them in constant time", () => {
@@ -70,15 +70,15 @@ describe("signImageProxyUrl & verifyImageProxySignature", () => {
     const url = parsed.searchParams.get("url") ?? "";
     const sig = parsed.searchParams.get("sig") ?? "";
     expect(url).toBe(EXTERNAL_URL);
-    expect(verifyImageProxySignature(url, sig)).toBe(true);
+    expect(isImageProxySignatureValid(url, sig)).toBe(true);
 
     // Tampered URL, tampered signature, or rotated secret must all be rejected.
-    expect(verifyImageProxySignature(`${EXTERNAL_URL}&extra=1`, sig)).toBe(false);
-    expect(verifyImageProxySignature(url, `${sig.slice(0, -1)}A`)).toBe(false);
-    expect(verifyImageProxySignature(url, sig.slice(0, -2))).toBe(false);
+    expect(isImageProxySignatureValid(`${EXTERNAL_URL}&extra=1`, sig)).toBe(false);
+    expect(isImageProxySignatureValid(url, `${sig.slice(0, -1)}A`)).toBe(false);
+    expect(isImageProxySignatureValid(url, sig.slice(0, -2))).toBe(false);
 
     vi.stubEnv("IMAGE_PROXY_SECRET", "another-different-secret-32-bytes");
-    expect(verifyImageProxySignature(url, sig)).toBe(false);
+    expect(isImageProxySignatureValid(url, sig)).toBe(false);
   });
 
   it("rejects non-HTTPS, credentialed, malformed, and over-length URLs", () => {
@@ -98,9 +98,9 @@ describe("signImageProxyUrl & verifyImageProxySignature", () => {
     ]) {
       expect(signImageProxyUrl(bad), String(bad)).toBeNull();
     }
-    expect(verifyImageProxySignature("http://images.example.org/pic.jpg", "sig")).toBe(false);
+    expect(isImageProxySignatureValid("http://images.example.org/pic.jpg", "sig")).toBe(false);
     expect(
-      verifyImageProxySignature(
+      isImageProxySignatureValid(
         withCredentials("https://images.example.org/pic.jpg", "user", "pass"),
         "sig",
       ),

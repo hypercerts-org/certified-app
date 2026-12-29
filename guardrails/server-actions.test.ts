@@ -9,16 +9,16 @@
 //   only parameter is `groupDid` has it parsed by `runWithScope`.
 // - It rate-limits: it calls one of RATE_LIMITS below, directly or through
 //   helpers defined in its own file.
-// - It saves an edit form through `editTo`, not `writeTo`: an organization's
+// - It saves an edit form through `getEditOptions`, not `getWriteOptions`: an organization's
 //   edit that also creates a record is one CGS `applyWrites`, which only
-//   `editTo`'s `swapCommit` protects against a concurrent change.
+//   `getEditOptions`'s `swapCommit` protects against a concurrent change.
 //
 // Calls are followed into helpers of the same file only, so a call into
 // unrelated code can't count as authenticating. What doesn't comply today is
 // in server-actions.json.
 
 import { describe, it } from "vitest";
-import { calleeName, callsIn, reachability, topLevelBindings } from "./bindings";
+import { COUNTED_WRITE, calleeName, callsIn, reachability, topLevelBindings } from "./bindings";
 import {
   expectNone,
   type Node,
@@ -46,22 +46,24 @@ const AUTHENTICATES = [
 const PARSES = ["parseInput"];
 /**
  * `runWithScope` parses the group DID it is given with `parseInput` before
- * anything else (`groupAdminScope`), so it parses an action's input when
+ * anything else (`getGroupAdminScope`), so it parses an action's input when
  * that is only `groupDid`. Any other parameter still needs `parseInput`.
  */
 const PARSES_GROUP_DID = "runWithScope";
 /**
- * Calls that rate-limit. `allowGroupCreate` (src/server/groups/create-limit.ts)
- * and `establishElevatedSession` (src/server/auth/elevated-session.ts, via
- * `checkUnlockRateLimit`) enforce fail-closed `countInWindow` limits before
+ * Calls that rate-limit. `authorizeWrite` counts every write, unless it is
+ * told not to (`rateLimited: false`). `consumeGroupCreateLimit` (src/server/groups/create-limit.ts)
+ * and `startElevatedSession` (src/server/auth/elevated-session.ts, via
+ * `consumeUnlockRateLimit`) enforce fail-closed `countInWindow` limits before
  * doing their work.
  */
 const RATE_LIMITS = [
-  "withinRateLimit",
+  COUNTED_WRITE,
+  "consumeRateLimit",
   "countInWindow",
-  "allowGroupCreate",
-  "establishElevatedSession",
-  "checkUnlockRateLimit",
+  "consumeGroupCreateLimit",
+  "startElevatedSession",
+  "consumeUnlockRateLimit",
 ];
 
 const isServerActionFile = (source: Source) =>
@@ -89,11 +91,24 @@ function sdkUpdates(source: Source): Set<string> {
   return names;
 }
 
+/** The variables of `source` that hold what a call to `callee` returned. */
+function namesOf(source: Source, callee: string): Set<string> {
+  const names = new Set<string>();
+  walk(source.program, (node) => {
+    const init = node.type === "VariableDeclarator" ? (node.init as Node | null) : null;
+    if (init?.type === "CallExpression" && calleeName(init) === callee) {
+      names.add(String((node.id as Node & { name?: string }).name));
+    }
+    return undefined;
+  });
+  return names;
+}
+
 type Baseline = {
   unauthenticated: string[];
   unparsedInput: string[];
   unrateLimited: string[];
-  updatesWithWriteTo: Record<string, number>;
+  updatesWithWriteOptions: Record<string, number>;
 };
 
 const BASELINE_FILE = "server-actions.json";
@@ -103,7 +118,7 @@ function current(): Baseline {
     unauthenticated: [],
     unparsedInput: [],
     unrateLimited: [],
-    updatesWithWriteTo: {},
+    updatesWithWriteOptions: {},
   };
   for (const source of sourceFiles().filter(isServerActionFile)) {
     const bindings = topLevelBindings(source);
@@ -125,15 +140,17 @@ function current(): Baseline {
       }
     }
     const updates = sdkUpdates(source);
-    let withWriteTo = 0;
+    const writeOptions = namesOf(source, "getWriteOptions");
+    let withWriteOptions = 0;
     walk(source.program, (node) => {
       if (node.type !== "CallExpression" || !updates.has(calleeName(node) ?? "")) return undefined;
       for (const argument of node.arguments as Node[]) {
-        if (argument.type === "CallExpression" && calleeName(argument) === "writeTo") withWriteTo++;
+        if (argument.type === "Identifier" && writeOptions.has(String(argument.name)))
+          withWriteOptions++;
       }
       return undefined;
     });
-    if (withWriteTo > 0) result.updatesWithWriteTo[source.file] = withWriteTo;
+    if (withWriteOptions > 0) result.updatesWithWriteOptions[source.file] = withWriteOptions;
   }
   result.unauthenticated.sort();
   result.unparsedInput.sort();
@@ -160,13 +177,13 @@ describe("server actions", { timeout: 30_000 }, () => {
   });
 
   it.skipIf(UPDATING)(
-    "authenticate, parse their input, rate-limit and save edits with editTo",
+    "authenticate, parse their input, rate-limit and save edits with getEditOptions",
     () => {
       const baseline = readBaseline<Baseline>(BASELINE_FILE, {
         unauthenticated: [],
         unparsedInput: [],
         unrateLimited: [],
-        updatesWithWriteTo: {},
+        updatesWithWriteOptions: {},
       });
       const now = current();
       const problems = [
@@ -186,25 +203,25 @@ describe("server actions", { timeout: 30_000 }, () => {
           "unrateLimited",
           baseline.unrateLimited ?? [],
           now.unrateLimited,
-          "this Server Action has no rate limit. Call `withinRateLimit` (src/server/http/rate-limit.ts) or `countInWindow` (src/server/valkey.ts) before writing or calling external services.",
+          "this Server Action has no rate limit. Call `authorizeWrite` (src/server/hypercerts/write/write-access.ts), `consumeRateLimit` (src/server/http/rate-limit.ts) or `countInWindow` (src/server/valkey.ts) before writing or calling external services.",
         ),
       ];
-      for (const [file, count] of Object.entries(now.updatesWithWriteTo)) {
-        const limit = baseline.updatesWithWriteTo[file] ?? 0;
+      for (const [file, count] of Object.entries(now.updatesWithWriteOptions)) {
+        const limit = baseline.updatesWithWriteOptions[file] ?? 0;
         if (count > limit) {
           problems.push(
-            `${file}: ${count} SDK update call(s) with \`writeTo\` (allowed ${limit}). Save an edit with \`editTo\` (src/server/hypercerts/write/sdk.ts), which guards an organization's multi-record write with \`swapCommit\`. ${RAISE_HINT}`,
+            `${file}: ${count} SDK update call(s) with \`getWriteOptions\` (allowed ${limit}). Save an edit with \`getEditOptions\` (src/server/hypercerts/write/sdk.ts), which guards an organization's multi-record write with \`swapCommit\`. ${RAISE_HINT}`,
           );
         } else if (count < limit) {
           problems.push(
-            `${file}: SDK update calls with \`writeTo\` went down from ${limit} to ${count}. Lock the improvement in: run \`pnpm guardrails:update\`.`,
+            `${file}: SDK update calls with \`getWriteOptions\` went down from ${limit} to ${count}. Lock the improvement in: run \`pnpm guardrails:update\`.`,
           );
         }
       }
-      for (const file of Object.keys(baseline.updatesWithWriteTo)) {
-        if (!(file in now.updatesWithWriteTo)) {
+      for (const file of Object.keys(baseline.updatesWithWriteOptions)) {
+        if (!(file in now.updatesWithWriteOptions)) {
           problems.push(
-            `${file} no longer updates with \`writeTo\`. Lock the improvement in: run \`pnpm guardrails:update\`.`,
+            `${file} no longer updates with \`getWriteOptions\`. Lock the improvement in: run \`pnpm guardrails:update\`.`,
           );
         }
       }

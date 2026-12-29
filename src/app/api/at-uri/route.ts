@@ -3,11 +3,11 @@
 
 import { unstable_rethrow } from "next/navigation";
 import { connection, type NextRequest, NextResponse } from "next/server";
-import { atUriDestination, parseAtUriPath } from "@/lib/records/at-uri-path";
+import { getAtUriDestination, parseAtUriPath } from "@/lib/records/at-uri-path";
 import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
-import { clientIp } from "@/server/http/client-ip";
-import { withinRateLimit } from "@/server/http/rate-limit";
-import { didOfSegment, getActor, getList } from "@/server/hypercerts/queries";
+import { getClientIp } from "@/server/http/client-ip";
+import { consumeRateLimit } from "@/server/http/rate-limit";
+import { getActor, getList, resolveSegmentDid } from "@/server/hypercerts/queries";
 import { logError } from "@/server/telemetry/log";
 
 const MAX_AT_URI_LOOKUPS_PER_MINUTE = 60;
@@ -33,8 +33,8 @@ export async function GET(request: NextRequest) {
   }
 
   if (
-    !(await withinRateLimit(
-      `rl:at-uri:${clientIp(request.headers)}`,
+    !(await consumeRateLimit(
+      `rl:at-uri:${getClientIp(request.headers)}`,
       MAX_AT_URI_LOOKUPS_PER_MINUTE,
     ))
   ) {
@@ -82,7 +82,7 @@ export async function GET(request: NextRequest) {
     // need the DID (via the cached API-first lookup) to tell lists from projects.
     let did: string | null = null;
     try {
-      did = await didOfSegment(parsed.authority);
+      did = await resolveSegmentDid(parsed.authority);
     } catch (err) {
       unstable_rethrow(err);
       logError("[at-uri] handle lookup failed", err, { handle: parsed.authority });
@@ -92,7 +92,7 @@ export async function GET(request: NextRequest) {
     else degraded = true;
   }
 
-  const dest = atUriDestination(parsed, actorSlug, collectionKind);
+  const dest = getAtUriDestination(parsed, actorSlug, collectionKind);
   // Relative Location avoids leaking an internal bind host (e.g. 0.0.0.0) behind
   // reverse proxies or dev `-H 0.0.0.0` while sending a real HTTP 307.
   return new NextResponse(null, {

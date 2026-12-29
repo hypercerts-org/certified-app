@@ -8,9 +8,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
-  forgetMemberships: vi.fn(),
-  forgetGroupMembers: vi.fn(),
-  sdkContext: vi.fn(),
+  clearCachedMemberships: vi.fn(),
+  clearCachedGroupMembers: vi.fn(),
+  getSdkContext: vi.fn(),
   updateTag: vi.fn(),
   cgs: vi.fn<(request: Request) => Promise<Response>>(),
   pds: vi.fn<(path: string, init?: RequestInit) => Promise<Response>>(),
@@ -22,13 +22,13 @@ vi.mock("@/server/auth/dal", () => ({
   SessionUnavailableError: class SessionUnavailableError extends Error {},
 }));
 vi.mock("@/server/groups/cgs-members", () => ({
-  forgetMemberships: (...args: unknown[]) => mocks.forgetMemberships(...args),
-  forgetGroupMembers: (...args: unknown[]) => mocks.forgetGroupMembers(...args),
+  clearCachedMemberships: (...args: unknown[]) => mocks.clearCachedMemberships(...args),
+  clearCachedGroupMembers: (...args: unknown[]) => mocks.clearCachedGroupMembers(...args),
   getGroupMembersFresh: vi.fn(async () => []),
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+  getSdkContext: (...args: unknown[]) => mocks.getSdkContext(...args),
 }));
 vi.mock("@/server/telemetry/analytics", () => ({ trackServerEvent: vi.fn(async () => {}) }));
 vi.mock("@/server/telemetry/log", () => ({ logError: () => {} }));
@@ -46,10 +46,10 @@ const SESSION = {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.getOAuthSession.mockResolvedValue(SESSION);
-  mocks.forgetMemberships.mockResolvedValue(undefined);
-  mocks.forgetGroupMembers.mockResolvedValue(undefined);
+  mocks.clearCachedMemberships.mockResolvedValue(undefined);
+  mocks.clearCachedGroupMembers.mockResolvedValue(undefined);
   mocks.pds.mockImplementation(async () => Response.json({ token: "service-token" }));
-  mocks.sdkContext.mockResolvedValue(
+  mocks.getSdkContext.mockResolvedValue(
     createSDKContext({
       client: new Client(SESSION),
       cgs: { url: "https://groups.certified.app", did: "did:web:groups.certified.app" },
@@ -86,8 +86,8 @@ describe("changeMemberRole through the real SDK", () => {
       ok: false,
       message: "We couldn't confirm whether the change succeeded. Reload to check.",
     });
-    expect(mocks.forgetMemberships).toHaveBeenCalledWith(MEMBER);
-    expect(mocks.forgetGroupMembers).toHaveBeenCalledWith(ORG);
+    expect(mocks.clearCachedMemberships).toHaveBeenCalledWith(MEMBER);
+    expect(mocks.clearCachedGroupMembers).toHaveBeenCalledWith(ORG);
   });
 
   it("maps CGS's refusal code to its message, and keeps the caches", async () => {
@@ -97,6 +97,6 @@ describe("changeMemberRole through the real SDK", () => {
       ok: false,
       message: "The owner's role can't be changed here.",
     });
-    expect(mocks.forgetGroupMembers).not.toHaveBeenCalled();
+    expect(mocks.clearCachedGroupMembers).not.toHaveBeenCalled();
   });
 });

@@ -12,15 +12,15 @@ import {
   type AuditEntryView,
   acceptGroupOwnershipTransfer,
   cancelGroupOwnershipTransfer,
-  destroyGroupAccount,
+  deleteGroupAccount,
   getGroupAuditLog,
   proposeGroupOwnershipTransfer,
 } from "@/actions/group";
-import { identityOf } from "@/components/accounts/actor";
+import { toIdentityProps } from "@/components/accounts/actor";
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { IntentLink } from "@/components/ui/intent-link";
-import { nameOf } from "@/lib/format";
-import { actorHref } from "@/lib/navigation/routes";
+import { getActorName } from "@/lib/format";
+import { getActorHref } from "@/lib/navigation/routes";
 import { queryKeys } from "@/lib/query-keys";
 import type { OwnershipTransferStatus } from "@/server/groups/cgs";
 import type { GroupMemberRow } from "./settings-access";
@@ -167,8 +167,8 @@ export function GroupOwnershipSection({
             )}
             {proposedMember ? (
               <IdentityRow
-                {...identityOf(proposedMember.actor)}
-                href={actorHref(proposedMember.actor)}
+                {...toIdentityProps(proposedMember.actor)}
+                href={getActorHref(proposedMember.actor)}
                 secondary="Proposed owner"
               />
             ) : (
@@ -208,7 +208,7 @@ export function GroupOwnershipSection({
                       <option value="">Select a member…</option>
                       {eligibleTargets.map((m) => (
                         <option key={m.actor.did} value={m.actor.did}>
-                          {m.actor.handle ? `@${m.actor.handle}` : nameOf(m.actor)}
+                          {m.actor.handle ? `@${m.actor.handle}` : getActorName(m.actor)}
                         </option>
                       ))}
                     </Select>
@@ -250,7 +250,7 @@ export function GroupOwnershipSection({
             {targetMember?.actor.handle
               ? `@${targetMember.actor.handle}`
               : targetMember
-                ? nameOf(targetMember.actor)
+                ? getActorName(targetMember.actor)
                 : targetDid}
           </strong>{" "}
           as the owner of <strong>{groupHandle ? `@${groupHandle}` : groupName}</strong>? They
@@ -302,13 +302,13 @@ export function GroupAuditLogSection({
     setLoading(true);
     setError(null);
     try {
-      const res = await getGroupAuditLog(groupDid, cursor);
-      if (!res.ok) {
-        setError(res.message);
+      const result = await getGroupAuditLog(groupDid, cursor);
+      if (!result.ok) {
+        setError(result.message);
         return;
       }
-      setEntries((prev) => [...prev, ...res.entries]);
-      setCursor(res.cursor);
+      setEntries((prev) => [...prev, ...result.entries]);
+      setCursor(result.cursor);
     } catch {
       setError("Couldn't load more activity right now. Please try again.");
     } finally {
@@ -350,7 +350,7 @@ export function GroupAuditLogSection({
                   <Text as="span" size="body-sm" tone="muted">
                     by{" "}
                     <IntentLink
-                      href={actorHref(entry.actorHandle ?? entry.actorDid)}
+                      href={getActorHref(entry.actorHandle ?? entry.actorDid)}
                       className="inline-link"
                     >
                       {entry.actorHandle ? `@${entry.actorHandle}` : entry.actorDisplayName}
@@ -410,9 +410,9 @@ export function GroupStatusSection({
     setDestroying(true);
     setError(null);
     try {
-      const res = await destroyGroupAccount(groupDid);
-      if (!res.ok) {
-        setError(res.message);
+      const result = await deleteGroupAccount(groupDid);
+      if (!result.ok) {
+        setError(result.message);
         setConfirmOpen(false);
         return;
       }

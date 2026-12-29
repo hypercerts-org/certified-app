@@ -9,7 +9,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { promotePersonalAccountToGroup } from "@/actions/settings/group-import";
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
-import { groupSettingsHref } from "@/lib/navigation/routes";
+import { getGroupSettingsHref } from "@/lib/navigation/routes";
 import { queryKeys } from "@/lib/query-keys";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 import { UnlockFields, useUnlockForm } from "./unlock-session";
@@ -42,7 +42,7 @@ export function TurnAccountIntoGroupRow({ did, handle }: { did: string; handle: 
       if (result.ok && result.status === "ok") {
         void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
         toast(`@${result.handle || handle || did} is now an organization account`);
-        router.push(groupSettingsHref(result.groupDid));
+        router.push(getGroupSettingsHref(result.groupDid));
       }
       return result;
     },

@@ -2,7 +2,7 @@
 // through the generated lexicon-limits.ts, so the client form doesn't bundle
 // @atproto/lex.
 
-import { type StringFieldLimit, stringFieldValidator } from "@/lib/forms/form-rules";
+import { createStringFieldValidator, type StringFieldLimit } from "@/lib/forms/form-rules";
 import { lexiconLimits } from "@/lib/generated/lexicon-limits";
 
 const activity = "org.hypercerts.claim.activity";
@@ -22,8 +22,11 @@ type FieldName = keyof typeof activityFieldLimits;
 
 /** Each text field's check against its lexicon limits: undefined, or what is wrong. */
 export const checkField = Object.fromEntries(
-  Object.entries(activityFieldLimits).map(([name, limit]) => [name, stringFieldValidator(limit)]),
-) as Record<FieldName, ReturnType<typeof stringFieldValidator>>;
+  Object.entries(activityFieldLimits).map(([name, limit]) => [
+    name,
+    createStringFieldValidator(limit),
+  ]),
+) as Record<FieldName, ReturnType<typeof createStringFieldValidator>>;
 
 /** The image's accepted types and largest size (`org.hypercerts.defs#smallImage`). */
 export const imageLimits: { accept: string[]; maxSize: number | null } = {
@@ -37,11 +40,11 @@ export function isShare(text: string): boolean {
 }
 
 /** An account given by its handle (alice.example.com, @alice.bsky.social). */
-export function looksLikeHandle(text: string): boolean {
+export function isHandleLike(text: string): boolean {
   return /^@?([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/i.test(text.trim());
 }
 
 /** Dates as the form holds them (YYYY-MM-DD): the end may not come before the start. */
-export function datesInOrder(start: string, end: string): boolean {
+export function isDateOrderValid(start: string, end: string): boolean {
   return !start || !end || start <= end;
 }

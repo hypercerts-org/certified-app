@@ -14,7 +14,7 @@ import {
 } from "@/actions/settings/account";
 import type { ActionFailure } from "@/actions/settings/types";
 import { useActionForm } from "@/components/forms/use-action-form";
-import { required } from "@/lib/forms/form-rules";
+import { createRequiredRule } from "@/lib/forms/form-rules";
 import { isEmail } from "@/lib/records/validate";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 import { UnlockDialog } from "./unlock-session";
@@ -221,7 +221,7 @@ function ChangeEmail({
           <form.AppField
             name="token"
             validators={{
-              onDynamic: required("Enter the code sent to your current email address."),
+              onDynamic: createRequiredRule("Enter the code sent to your current email address."),
             }}
           >
             {(field) => (
@@ -301,7 +301,7 @@ function ConfirmEmail({
         <form.AppField
           name="token"
           validators={{
-            onDynamic: required("Enter the confirmation code from your email."),
+            onDynamic: createRequiredRule("Enter the confirmation code from your email."),
           }}
         >
           {(field) => (

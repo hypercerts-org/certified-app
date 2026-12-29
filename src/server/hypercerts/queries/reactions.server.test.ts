@@ -7,7 +7,7 @@ vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("./client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./client")>()),
   api: { call: (...args: unknown[]) => apiCall(...args) },
-  requestOptions: () => ({}),
+  getRequestOptions: () => ({}),
 }));
 
 import { getReactions } from "./reactions";

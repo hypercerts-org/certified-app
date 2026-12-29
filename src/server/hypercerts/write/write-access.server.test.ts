@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn(),
   isMember: vi.fn(),
   canEdit: vi.fn(),
+  countInWindow: vi.fn(),
 }));
 
 vi.mock("@/server/auth/dal", () => ({
@@ -13,6 +14,10 @@ vi.mock("@/server/auth/dal", () => ({
 vi.mock("@/server/groups/cgs-members", () => ({
   isMember: (...args: unknown[]) => mocks.isMember(...args),
   canEdit: (...args: unknown[]) => mocks.canEdit(...args),
+}));
+vi.mock("@/server/valkey", () => ({
+  countInWindow: (...args: unknown[]) => mocks.countInWindow(...args),
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
 
 import { authorizeWrite } from "./write-access";
@@ -24,6 +29,7 @@ const SESSION = { did: USER } as unknown as OAuthSession;
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getOAuthSession.mockResolvedValue(SESSION);
+  mocks.countInWindow.mockResolvedValue(1);
 });
 
 describe("authorizeWrite", () => {
@@ -33,7 +39,7 @@ describe("authorizeWrite", () => {
     expect(await authorizeWrite(ORG, "member")).toEqual({
       ok: false,
       reason: "signed-out",
-      asOrg: false,
+      asOrganization: false,
     });
     expect(mocks.isMember).not.toHaveBeenCalled();
     expect(mocks.canEdit).not.toHaveBeenCalled();
@@ -46,12 +52,12 @@ describe("authorizeWrite", () => {
     expect(await authorizeWrite(ORG, "member")).toEqual({
       ok: true,
       session: SESSION,
-      asOrg: true,
+      asOrganization: true,
     });
     expect(await authorizeWrite(ORG, "editor")).toEqual({
       ok: false,
       reason: "forbidden",
-      asOrg: true,
+      asOrganization: true,
     });
 
     expect(mocks.isMember).toHaveBeenCalledTimes(1);
@@ -60,19 +66,46 @@ describe("authorizeWrite", () => {
     expect(mocks.canEdit).toHaveBeenCalledWith(SESSION, ORG);
   });
 
-  it("marks writes to the signed-in user's own repository with asOrg false", async () => {
+  it("marks writes to the signed-in user's own repository with asOrganization false", async () => {
     mocks.isMember.mockResolvedValue(true);
     mocks.canEdit.mockResolvedValue(true);
 
     expect(await authorizeWrite(USER, "member")).toEqual({
       ok: true,
       session: SESSION,
-      asOrg: false,
+      asOrganization: false,
     });
     expect(await authorizeWrite(USER, "editor")).toEqual({
       ok: true,
       session: SESSION,
-      asOrg: false,
+      asOrganization: false,
     });
+  });
+
+  it("allows 120 writes a minute, and refuses the next without asking CGS", async () => {
+    mocks.isMember.mockResolvedValue(true);
+
+    mocks.countInWindow.mockResolvedValue(120);
+    expect(await authorizeWrite(ORG, "member")).toMatchObject({ ok: true });
+    expect(mocks.countInWindow).toHaveBeenCalledExactlyOnceWith(`write:${USER}`, 60, 1);
+    mocks.isMember.mockClear();
+
+    mocks.countInWindow.mockResolvedValue(121);
+    expect(await authorizeWrite(ORG, "member")).toEqual({
+      ok: false,
+      reason: "too-fast",
+      asOrganization: true,
+    });
+    expect(mocks.isMember).not.toHaveBeenCalled();
+  });
+
+  // The Bluesky import calls once per follow, so a long one would stop halfway.
+  it("doesn't count a write that isn't rate limited", async () => {
+    mocks.isMember.mockResolvedValue(true);
+    mocks.countInWindow.mockResolvedValue(121);
+    expect(await authorizeWrite(USER, "member", { rateLimited: false })).toMatchObject({
+      ok: true,
+    });
+    expect(mocks.countInWindow).not.toHaveBeenCalled();
   });
 });

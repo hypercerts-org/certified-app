@@ -1,18 +1,17 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { tooFast } from "@/server/hypercerts/write/write-messages";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   isMember: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
   canEdit: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
-  sdkContext: vi.fn(),
+  getSdkContext: vi.fn(),
   createAttachment: vi.fn(),
   updateAttachment: vi.fn(),
   deleteAttachment: vi.fn(),
-  readRepositoryFor: vi.fn(),
-  attachmentIndexed: vi.fn(),
+  getReadRepository: vi.fn(),
+  isAttachmentIndexed: vi.fn(),
   getIndexedAttachmentCid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
@@ -39,16 +38,16 @@ vi.mock("@/server/groups/cgs-members", async (importOriginal) => ({
   canEdit: (...args: unknown[]) => mocks.canEdit(...args),
 }));
 vi.mock("@/server/hypercerts/queries", () => ({
-  attachmentIndexed: (...args: unknown[]) => mocks.attachmentIndexed(...args),
+  isAttachmentIndexed: (...args: unknown[]) => mocks.isAttachmentIndexed(...args),
   getIndexedAttachmentCid: (...args: unknown[]) => mocks.getIndexedAttachmentCid(...args),
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+  getSdkContext: (...args: unknown[]) => mocks.getSdkContext(...args),
 }));
 vi.mock("@/server/hypercerts/write/repo-reads", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/repo-reads")>()),
-  readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
+  getReadRepository: (...args: unknown[]) => mocks.getReadRepository(...args),
 }));
 vi.mock("@/server/hypercerts/write/index-wait", () => ({
   waitForIndex: (check: () => Promise<boolean>) => mocks.waitForIndex(check),
@@ -90,8 +89,8 @@ beforeEach(() => {
   mocks.isMember.mockResolvedValue(true);
   mocks.canEdit.mockResolvedValue(true);
   mocks.countInWindow.mockResolvedValue(1);
-  mocks.sdkContext.mockResolvedValue({});
-  mocks.readRepositoryFor.mockResolvedValue({
+  mocks.getSdkContext.mockResolvedValue({});
+  mocks.getReadRepository.mockResolvedValue({
     did: USER,
     getRecord: vi.fn(async () => ({ cid: "bafy1", value: { content: [] } })),
   });
@@ -101,7 +100,7 @@ beforeEach(() => {
   mocks.waitForIndex.mockResolvedValue(true);
 });
 
-describe("update input and rate limit", () => {
+describe("update input", () => {
   it.each<[string, () => Promise<unknown>]>([
     ["publishUpdate, link", () => publish({ links: ["javascript:alert(1)"] })],
     ["publishUpdate, photo", () => publish({ newPhotos: ["photo.png" as unknown as File] })],
@@ -115,19 +114,6 @@ describe("update input and rate limit", () => {
   ])("%s: refuses malformed input before reading the session", async (_name, act) => {
     expect(await act()).toMatchObject({ ok: false, reason: "invalid" });
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
-  });
-
-  it("allows 30 update writes a minute per user, and writes nothing past that", async () => {
-    mocks.countInWindow.mockResolvedValue(30);
-    expect(await publish()).toMatchObject({ ok: true });
-    mocks.createAttachment.mockClear();
-
-    mocks.countInWindow.mockResolvedValue(31);
-    for (const act of [publish, save, remove]) expect(await act()).toEqual(tooFast());
-    expect(mocks.countInWindow.mock.calls).toEqual(Array(4).fill([`write:update:${USER}`, 60, 1]));
-    expect(mocks.createAttachment).not.toHaveBeenCalled();
-    expect(mocks.updateAttachment).not.toHaveBeenCalled();
-    expect(mocks.deleteAttachment).not.toHaveBeenCalled();
   });
 });
 
@@ -176,7 +162,7 @@ describe("saveUpdate", () => {
 
   // The CID is the one the form read, not the stored one: a change since then must conflict.
   it("saves over the version the form read, with kept photos and other files but not removed ones", async () => {
-    mocks.readRepositoryFor.mockResolvedValueOnce({
+    mocks.getReadRepository.mockResolvedValueOnce({
       did: USER,
       getRecord: async () => ({
         cid: "bafystored",
@@ -223,7 +209,7 @@ describe("saveUpdate", () => {
   });
 
   it("says when the update no longer exists", async () => {
-    mocks.readRepositoryFor.mockResolvedValueOnce({ did: USER, getRecord: async () => null });
+    mocks.getReadRepository.mockResolvedValueOnce({ did: USER, getRecord: async () => null });
     expect(await save()).toMatchObject({ ok: false, message: "This update no longer exists." });
     expect(mocks.updateAttachment).not.toHaveBeenCalled();
   });

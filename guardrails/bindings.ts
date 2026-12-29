@@ -60,12 +60,29 @@ export function calleeName(node: Node): string | undefined {
   return callee.name ?? callee.property?.name;
 }
 
+/** `authorizeWrite` as `callsIn` records it when it counts the write. */
+export const COUNTED_WRITE = "authorizeWrite, counted";
+
+/** Whether a call passes `{ rateLimited: false }`. */
+function turnsOffRateLimit(call: Node): boolean {
+  return (call.arguments as Node[]).some(
+    (argument) =>
+      argument.type === "ObjectExpression" &&
+      (argument.properties as Node[]).some(
+        (property) =>
+          (property.key as { name?: string } | undefined)?.name === "rateLimited" &&
+          (property.value as { value?: unknown }).value === false,
+      ),
+  );
+}
+
 export function callsIn(node: unknown): Set<string> {
   const names = new Set<string>();
   walk(node, (inner) => {
     if (inner.type === "CallExpression") {
       const name = calleeName(inner);
       if (name) names.add(name);
+      if (name === "authorizeWrite" && !turnsOffRateLimit(inner)) names.add(COUNTED_WRITE);
     }
     return undefined;
   });

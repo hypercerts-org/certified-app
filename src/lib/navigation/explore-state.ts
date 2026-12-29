@@ -3,7 +3,7 @@
 // q (search), sort=oldest, type=people|organizations (accounts), list=featured
 // and view=gallery. Defaults are left out. Shared by the server and the browser.
 
-import { firstParam } from "@/lib/records/validate";
+import { getFirstParam } from "@/lib/records/validate";
 import type { AccountType, ExploreSort } from "@/server/hypercerts/queries";
 
 export type ExploreKind = "projects" | "accounts";
@@ -19,19 +19,19 @@ export type ExploreState = {
 
 type Params = Record<string, string | string[] | undefined>;
 
-export function exploreFrom(params: Params): ExploreState {
-  const type = firstParam(params.type);
+export function parseExploreState(params: Params): ExploreState {
+  const type = getFirstParam(params.type);
   return {
-    query: (firstParam(params.q) ?? "").trim().slice(0, 100),
-    sort: firstParam(params.sort) === "oldest" ? "oldest" : "newest",
+    query: (getFirstParam(params.q) ?? "").trim().slice(0, 100),
+    sort: getFirstParam(params.sort) === "oldest" ? "oldest" : "newest",
     type: type === "people" || type === "organizations" ? type : "all",
-    featured: firstParam(params.list) === "featured",
-    view: firstParam(params.view) === "list" ? "list" : "gallery",
+    featured: getFirstParam(params.list) === "featured",
+    view: getFirstParam(params.view) === "list" ? "list" : "gallery",
   };
 }
 
 /** The query string for this state ("" or "?q=…"), with `patch` applied. */
-export function exploreSearch(state: ExploreState, patch: Partial<ExploreState> = {}): string {
+export function getExploreSearch(state: ExploreState, patch: Partial<ExploreState> = {}): string {
   const next = { ...state, ...patch };
   const params = new URLSearchParams();
   if (next.query) params.set("q", next.query);
@@ -43,6 +43,6 @@ export function exploreSearch(state: ExploreState, patch: Partial<ExploreState> 
   return search ? `?${search}` : "";
 }
 
-export function exploreHref(kind: ExploreKind | "all", search = ""): string {
+export function getExploreHref(kind: ExploreKind | "all", search = ""): string {
   return `${kind === "all" ? "/explore" : `/explore/${kind}`}${search}`;
 }

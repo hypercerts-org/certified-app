@@ -41,7 +41,9 @@ vi.mock("@/server/telemetry/log", () => ({
 }));
 
 vi.resetModules();
-const { OrgRoleIndicator, OrgTeamCard } = await import("./profile-org-membership");
+const { OrganizationRoleIndicator, OrganizationTeamCard } = await import(
+  "./profile-organization-membership"
+);
 
 const USER = "did:plc:user11111111111111111111";
 const ADMIN = "did:plc:admn11111111111111111111";
@@ -95,17 +97,17 @@ beforeEach(() => {
   ]);
 });
 
-describe("OrgRoleIndicator", () => {
+describe("OrganizationRoleIndicator", () => {
   it("renders nothing for signed-out visitors and non-members", async () => {
     mocks.getMemberships.mockResolvedValueOnce(null);
-    expect(await OrgRoleIndicator({ organization: ORG_IDENTITY })).toBeNull();
+    expect(await OrganizationRoleIndicator({ organization: ORG_IDENTITY })).toBeNull();
 
     mocks.getMemberships.mockResolvedValueOnce([{ groupDid: OTHER_ORG, role: "owner" }]);
-    expect(await OrgRoleIndicator({ organization: ORG_IDENTITY })).toBeNull();
+    expect(await OrganizationRoleIndicator({ organization: ORG_IDENTITY })).toBeNull();
   });
 
   it("shows the owner role and switches into the organization workspace when clicked", async () => {
-    const element = await OrgRoleIndicator({ organization: ORG_IDENTITY });
+    const element = await OrganizationRoleIndicator({ organization: ORG_IDENTITY });
     expect(element).not.toBeNull();
     if (!element) return;
     const { user } = renderWithQuery(element);
@@ -120,7 +122,7 @@ describe("OrgRoleIndicator", () => {
 
   it("omits the workspace switch action when already acting as the organization", async () => {
     mocks.getActingAs.mockResolvedValueOnce(ORG);
-    const element = await OrgRoleIndicator({ organization: ORG_IDENTITY });
+    const element = await OrganizationRoleIndicator({ organization: ORG_IDENTITY });
     expect(element).not.toBeNull();
     if (!element) return;
     renderWithQuery(element);
@@ -131,19 +133,19 @@ describe("OrgRoleIndicator", () => {
   });
 });
 
-describe("OrgTeamCard", () => {
+describe("OrganizationTeamCard", () => {
   it("renders nothing and never queries CGS group members for non-members or signed-out visitors", async () => {
     mocks.getMemberships.mockResolvedValueOnce(null);
-    expect(await OrgTeamCard({ organization: ORG_IDENTITY })).toBeNull();
+    expect(await OrganizationTeamCard({ organization: ORG_IDENTITY })).toBeNull();
     expect(mocks.getGroupMembers).not.toHaveBeenCalled();
 
     mocks.getMemberships.mockResolvedValueOnce([{ groupDid: OTHER_ORG, role: "owner" }]);
-    expect(await OrgTeamCard({ organization: ORG_IDENTITY })).toBeNull();
+    expect(await OrganizationTeamCard({ organization: ORG_IDENTITY })).toBeNull();
     expect(mocks.getGroupMembers).not.toHaveBeenCalled();
   });
 
   it("lists owner before admins and members, marks visibility, and omits Manage", async () => {
-    const element = await OrgTeamCard({ organization: ORG_IDENTITY });
+    const element = await OrganizationTeamCard({ organization: ORG_IDENTITY });
     expect(element).not.toBeNull();
     if (!element) return;
     renderWithQuery(element);
@@ -190,7 +192,7 @@ describe("OrgTeamCard", () => {
       })),
     );
 
-    const element = await OrgTeamCard({ organization: ORG_IDENTITY });
+    const element = await OrganizationTeamCard({ organization: ORG_IDENTITY });
     expect(element).not.toBeNull();
     if (!element) return;
     const { user } = renderWithQuery(element);
@@ -227,7 +229,7 @@ describe("OrgTeamCard", () => {
       })),
     );
 
-    const element = await OrgTeamCard({ organization: ORG_IDENTITY });
+    const element = await OrganizationTeamCard({ organization: ORG_IDENTITY });
     expect(element).not.toBeNull();
     if (!element) return;
     renderWithQuery(element);
@@ -240,18 +242,20 @@ describe("OrgTeamCard", () => {
 
   it("skips redundant error logging when the session store is unavailable", async () => {
     mocks.getMemberships.mockRejectedValueOnce(new MockSessionUnavailableError("valkey down"));
-    expect(await OrgTeamCard({ organization: ORG_IDENTITY })).toBeNull();
+    expect(await OrganizationTeamCard({ organization: ORG_IDENTITY })).toBeNull();
     expect(mocks.logError).not.toHaveBeenCalled();
   });
 
   it("propagates getGroupMembers failures for confirmed members so TileSlot shows its error banner", async () => {
     mocks.getGroupMembers.mockRejectedValueOnce(new Error("CGS unavailable"));
-    await expect(OrgTeamCard({ organization: ORG_IDENTITY })).rejects.toThrow("CGS unavailable");
+    await expect(OrganizationTeamCard({ organization: ORG_IDENTITY })).rejects.toThrow(
+      "CGS unavailable",
+    );
   });
 
   it("shows an expired-session notice inside the Team card when getGroupMembers reports expired", async () => {
     mocks.getGroupMembers.mockResolvedValueOnce("expired");
-    const element = await OrgTeamCard({ organization: ORG_IDENTITY });
+    const element = await OrganizationTeamCard({ organization: ORG_IDENTITY });
     expect(element).not.toBeNull();
     if (!element) return;
     renderWithQuery(element);

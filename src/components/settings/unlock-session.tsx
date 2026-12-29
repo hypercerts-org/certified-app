@@ -7,7 +7,7 @@
 import { useState } from "react";
 import type { UnlockActionResult } from "@/actions/settings/types";
 import { useActionForm } from "@/components/forms/use-action-form";
-import { required } from "@/lib/forms/form-rules";
+import { createRequiredRule } from "@/lib/forms/form-rules";
 
 const WRONG_PASSWORD =
   "That password wasn't accepted. If you normally sign in with email codes and haven't set a password yet, set one under Account first.";
@@ -97,7 +97,7 @@ export function UnlockFields({
         <form.AppField
           name="code"
           validators={{
-            onDynamic: required("Enter the code from your email."),
+            onDynamic: createRequiredRule("Enter the code from your email."),
           }}
         >
           {(field) => (

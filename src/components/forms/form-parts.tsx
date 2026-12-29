@@ -21,13 +21,13 @@ import {
 } from "react";
 import { useFormContext } from "@/components/forms/form-context";
 
-const emptySubscribe = () => () => {};
+const subscribeToNothing = () => () => {};
 const isClient = () => true;
 const isServer = () => false;
 
 /** False during SSR and the hydration pass, then true once browser handlers are attached. */
 function useHydrated(): boolean {
-  return useSyncExternalStore(emptySubscribe, isClient, isServer);
+  return useSyncExternalStore(subscribeToNothing, isClient, isServer);
 }
 
 /** Forgets the server's last answer, on the form and its fields. */

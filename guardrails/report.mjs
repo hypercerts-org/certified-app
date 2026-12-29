@@ -83,8 +83,8 @@ const FLATTEN = {
       1,
     ]),
     ...(data.unrateLimited ?? []).map((action) => [`unrate-limited ${action}`, 1]),
-    ...Object.entries(data.updatesWithWriteTo ?? {}).map(([file, count]) => [
-      `updates with writeTo in ${file}`,
+    ...Object.entries(data.updatesWithWriteOptions ?? {}).map(([file, count]) => [
+      `updates with getWriteOptions in ${file}`,
       count,
     ]),
   ],

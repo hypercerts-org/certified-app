@@ -9,14 +9,14 @@ import {
   AppearanceSettingsSkeleton,
 } from "@/components/settings/appearance-settings";
 import { requireGroupPage } from "@/components/settings/settings-access";
-import { groupSettingsHref } from "@/lib/navigation/routes";
+import { getGroupSettingsHref } from "@/lib/navigation/routes";
 
 export const metadata: Metadata = { title: "Appearance" };
 
 async function GroupAppearance({ params }: { params: Promise<{ actor: string }> }) {
   const access = await requireGroupPage(params, "/appearance");
   if (!access.ok) return access.fallback;
-  if (!access.isSelfOwned) redirect(groupSettingsHref(access.groupDid));
+  if (!access.isSelfOwned) redirect(getGroupSettingsHref(access.groupDid));
   return <AppearanceSettingsContent />;
 }
 

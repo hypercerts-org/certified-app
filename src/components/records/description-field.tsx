@@ -5,7 +5,7 @@
 
 import { Field } from "@hypercerts-org/ui-react";
 import { useCallback } from "react";
-import { uploadDocumentImage } from "@/actions/project";
+import { uploadDocumentImage } from "@/actions/document-image";
 import LeafletEditor from "@/components/leaflet/leaflet-editor-dynamic";
 import type { DescriptionDraft } from "@/lib/forms/description-draft";
 import type { LeafletBlobRef, LinearDocument } from "@/lib/leaflet/types";

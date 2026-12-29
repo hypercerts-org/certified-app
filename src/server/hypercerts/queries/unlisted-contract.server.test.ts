@@ -7,17 +7,17 @@ import { FIXED_NOW_MS, useFixedClock } from "@test/clock";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as searchGet } from "@/app/api/search/route";
-import { exploreAccounts, exploreProjects } from "./explore";
+import { getExploreAccounts, getExploreProjects } from "./explore";
 import { getNetworkGraphData } from "./network-graph";
 import { getSitemapRecords } from "./sitemap";
 import {
-  activityView,
-  actorView,
-  badgeAwardView,
-  badgeDefinitionView,
+  buildActivityView,
+  buildActorView,
+  buildBadgeAwardView,
+  buildBadgeDefinitionView,
+  buildCollectionView,
+  buildProfileView,
   CID,
-  collectionView,
-  profileView,
 } from "./test-views";
 
 const UNLISTED_ORG = "did:plc:unlistedorg1111111111111";
@@ -62,21 +62,24 @@ const ISSUER_FIELDS = {
   profile: { displayName: "Canopy Reviewer", createdAt: CREATED_AT },
 };
 
-const ACTORS_BY_DID: Record<string, ReturnType<typeof actorView> & { handle: string }> = {
-  [UNLISTED_ORG]: { ...actorView(UNLISTED_ORG, UNLISTED_FIELDS), handle: HANDLES[UNLISTED_ORG] },
-  [PUBLIC_ORG]: { ...actorView(PUBLIC_ORG, PUBLIC_FIELDS), handle: HANDLES[PUBLIC_ORG] },
-  [ISSUER]: { ...actorView(ISSUER, ISSUER_FIELDS), handle: HANDLES[ISSUER] },
+const ACTORS_BY_DID: Record<string, ReturnType<typeof buildActorView> & { handle: string }> = {
+  [UNLISTED_ORG]: {
+    ...buildActorView(UNLISTED_ORG, UNLISTED_FIELDS),
+    handle: HANDLES[UNLISTED_ORG],
+  },
+  [PUBLIC_ORG]: { ...buildActorView(PUBLIC_ORG, PUBLIC_FIELDS), handle: HANDLES[PUBLIC_ORG] },
+  [ISSUER]: { ...buildActorView(ISSUER, ISSUER_FIELDS), handle: HANDLES[ISSUER] },
 };
 
 const ALL_ACTORS = Object.values(ACTORS_BY_DID);
 
 const PROJECTS = [
-  collectionView(
+  buildCollectionView(
     `at://${UNLISTED_ORG}/org.hypercerts.collection/p-unlisted`,
     { title: "Canopy Secret Project", shortDescription: "Canopy", createdAt: CREATED_AT },
     UNLISTED_FIELDS,
   ),
-  collectionView(
+  buildCollectionView(
     `at://${PUBLIC_ORG}/org.hypercerts.collection/p-public`,
     { title: "Canopy Public Project", shortDescription: "Canopy", createdAt: CREATED_AT },
     PUBLIC_FIELDS,
@@ -84,21 +87,21 @@ const PROJECTS = [
 ];
 
 const ACTIVITIES = [
-  activityView(`at://${UNLISTED_ORG}/org.hypercerts.claim.activity/a-unlisted`, {
+  buildActivityView(`at://${UNLISTED_ORG}/org.hypercerts.claim.activity/a-unlisted`, {
     createdAt: CREATED_AT,
   }),
-  activityView(`at://${PUBLIC_ORG}/org.hypercerts.claim.activity/a-public`, {
+  buildActivityView(`at://${PUBLIC_ORG}/org.hypercerts.claim.activity/a-public`, {
     createdAt: CREATED_AT,
   }),
 ];
 
 const BADGE_DEFINITIONS = [
-  badgeDefinitionView(`at://${UNLISTED_ORG}/app.certified.badge.definition/b-unlisted`, {
+  buildBadgeDefinitionView(`at://${UNLISTED_ORG}/app.certified.badge.definition/b-unlisted`, {
     title: "Secret Endorsement",
     badgeType: "endorsement",
     createdAt: CREATED_AT,
   }),
-  badgeDefinitionView(`at://${PUBLIC_ORG}/app.certified.badge.definition/b-public`, {
+  buildBadgeDefinitionView(`at://${PUBLIC_ORG}/app.certified.badge.definition/b-public`, {
     title: "Public Endorsement",
     badgeType: "endorsement",
     createdAt: CREATED_AT,
@@ -106,17 +109,17 @@ const BADGE_DEFINITIONS = [
 ];
 
 const ENDORSEMENT_AWARDS = [
-  badgeAwardView(`at://${ISSUER}/app.certified.badge.award/e-to-unlisted`, {
+  buildBadgeAwardView(`at://${ISSUER}/app.certified.badge.award/e-to-unlisted`, {
     subject: UNLISTED_ORG,
     badgeUri: `at://${ISSUER}/app.certified.badge.definition/endorse`,
     badge: { title: "Endorsement", badgeType: "endorsement" },
   }),
-  badgeAwardView(`at://${UNLISTED_ORG}/app.certified.badge.award/e-from-unlisted`, {
+  buildBadgeAwardView(`at://${UNLISTED_ORG}/app.certified.badge.award/e-from-unlisted`, {
     subject: PUBLIC_ORG,
     badgeUri: `at://${UNLISTED_ORG}/app.certified.badge.definition/b-unlisted`,
     badge: { title: "Endorsement", badgeType: "endorsement" },
   }),
-  badgeAwardView(`at://${ISSUER}/app.certified.badge.award/e-to-public`, {
+  buildBadgeAwardView(`at://${ISSUER}/app.certified.badge.award/e-to-public`, {
     subject: PUBLIC_ORG,
     badgeUri: `at://${ISSUER}/app.certified.badge.definition/endorse`,
     badge: { title: "Endorsement", badgeType: "endorsement" },
@@ -166,7 +169,7 @@ function stubSharedWorld() {
     if (method === "getCollection") {
       if (url.searchParams.get("uri") === TRUSTED_URI) {
         return Response.json({
-          collection: collectionView(TRUSTED_URI, {
+          collection: buildCollectionView(TRUSTED_URI, {
             items: [
               {
                 itemIdentifier: {
@@ -225,7 +228,7 @@ function stubSharedWorld() {
         if (excludeUnlisted && isUnlistedActor(a)) return false;
         if (hasOrg === "false" && a.organization) return false;
         return Boolean(a.profile);
-      }).map((a) => profileView(a.did, { createdAt: CREATED_AT }));
+      }).map((a) => buildProfileView(a.did, { createdAt: CREATED_AT }));
       return Response.json({ profiles });
     }
 
@@ -261,23 +264,23 @@ beforeEach(() => {
 });
 
 describe("cross-surface unlisted organization contract", () => {
-  it("excludes the unlisted organization's projects from exploreProjects (listing and search)", async () => {
-    const listed = await exploreProjects({ sort: "newest", limit: 10 });
+  it("excludes the unlisted organization's projects from getExploreProjects (listing and search)", async () => {
+    const listed = await getExploreProjects({ sort: "newest", limit: 10 });
     expect(listed.items.map((p) => p.author.did)).toEqual([PUBLIC_ORG]);
 
-    const searched = await exploreProjects({ query: "Canopy", sort: "newest", limit: 10 });
+    const searched = await getExploreProjects({ query: "Canopy", sort: "newest", limit: 10 });
     expect(searched.items.map((p) => p.author.did)).toEqual([PUBLIC_ORG]);
   });
 
-  it("excludes the unlisted organization from exploreAccounts (listing, search, direct DID, and direct handle)", async () => {
-    const all = await exploreAccounts({ sort: "newest", type: "all", limit: 10 });
+  it("excludes the unlisted organization from getExploreAccounts (listing, search, direct DID, and direct handle)", async () => {
+    const all = await getExploreAccounts({ sort: "newest", type: "all", limit: 10 });
     expect(all.items.map((a) => a.did)).toContain(PUBLIC_ORG);
     expect(all.items.map((a) => a.did)).not.toContain(UNLISTED_ORG);
 
-    const orgs = await exploreAccounts({ sort: "newest", type: "organizations", limit: 10 });
+    const orgs = await getExploreAccounts({ sort: "newest", type: "organizations", limit: 10 });
     expect(orgs.items.map((a) => a.did)).toEqual([PUBLIC_ORG]);
 
-    const byText = await exploreAccounts({
+    const byText = await getExploreAccounts({
       query: "Canopy",
       sort: "newest",
       type: "all",
@@ -287,7 +290,7 @@ describe("cross-surface unlisted organization contract", () => {
     expect(byText.items.map((a) => a.did)).not.toContain(UNLISTED_ORG);
 
     // Direct DID and handle queries in Explore still exclude unlisted organizations.
-    const byUnlistedDid = await exploreAccounts({
+    const byUnlistedDid = await getExploreAccounts({
       query: UNLISTED_ORG,
       sort: "newest",
       type: "all",
@@ -295,7 +298,7 @@ describe("cross-surface unlisted organization contract", () => {
     });
     expect(byUnlistedDid.items).toEqual([]);
 
-    const byUnlistedHandle = await exploreAccounts({
+    const byUnlistedHandle = await getExploreAccounts({
       query: `@${HANDLES[UNLISTED_ORG]}`,
       sort: "newest",
       type: "all",
@@ -304,7 +307,7 @@ describe("cross-surface unlisted organization contract", () => {
     expect(byUnlistedHandle.items.map((a) => a.did)).not.toContain(UNLISTED_ORG);
 
     // Control: public organization IS returned for direct DID and handle queries.
-    const byPublicDid = await exploreAccounts({
+    const byPublicDid = await getExploreAccounts({
       query: PUBLIC_ORG,
       sort: "newest",
       type: "all",
@@ -312,7 +315,7 @@ describe("cross-surface unlisted organization contract", () => {
     });
     expect(byPublicDid.items.map((a) => a.did)).toEqual([PUBLIC_ORG]);
 
-    const byPublicHandle = await exploreAccounts({
+    const byPublicHandle = await getExploreAccounts({
       query: HANDLES[PUBLIC_ORG],
       sort: "newest",
       type: "all",

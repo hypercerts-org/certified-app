@@ -110,27 +110,27 @@ each folder is for is in the README, "Folder structure":
 | `server/hypercerts/queries/*` (re-exported via `queries`)                                  | Reads from the Hypercerts API (split by domain: `actors`, `projects`, `activities`, `account-projects`, `counts`, `record-titles`, `social`, `reactions`, `badges`, `lists`, `funding`, `timeline`, `comments`, `locations`, `explore`, `profile-feed`, `workspace-history`, `client`) |
 | `server/external/views-service.ts`                                                         | Reads from the Hypercerts Feed / Views service                                                                                                                                                                                                                                         |
 | `server/hypercerts/views/*`                                                                | Mapping API views to plain view models                                                                                                                                                                                                                                                 |
-| `lib/safe-url.ts`                                                                          | URL validation (`safeUrl`)                                                                                                                                                                                                                                                             |
+| `lib/safe-url.ts`                                                                          | URL validation (`toSafeUrl`)                                                                                                                                                                                                                                                           |
 | `server/hypercerts/cache.ts`                                                               | Cache tag names (`tags.*`)                                                                                                                                                                                                                                                             |
 | `server/hypercerts/write/*`, `actions/*`                                                   | Repository writes: `sdk.ts`, input and access checks, `index-wait.ts`, reads for edit forms; and the Server Actions that call them                                                                                                                                                     |
 | `actions/settings/*`, `server/auth/elevated-session.ts`                                    | Account/group PDS settings (`account`, `app-password`, `bluesky-sync`, `group-import`; scope checks in `server/auth/scope.ts`), elevated password sessions                                                                                                                             |
 | `server/groups/cgs-members.ts`                                                             | Membership helpers via `@hypercerts-org/sdk/group`: member/membership lists, `isMember`, `canEdit`, display caches                                                                                                                                                                     |
 | `server/groups/cgs.ts`                                                                     | Direct Certified Group Service operations the SDK does not wrap: group register/import/destroy, audit log, ownership transfer                                                                                                                                                          |
 | `server/auth/dal.ts`                                                                       | Who is signed in: `getUser`, `readOAuthSession`, `getOAuthSession`                                                                                                                                                                                                                     |
-| `server/groups/memberships.ts`                                                             | Your memberships for display, `mayEditAccount`, `mayPublishForAccount`, `getGroupMembers`                                                                                                                                                                                              |
+| `server/groups/memberships.ts`                                                             | Your memberships for display, `canEditAccount`, `canPublishForAccount`, `getGroupMembers`                                                                                                                                                                                              |
 | `server/auth/acting-as.ts`                                                                 | Whom you act as (display only, never writes)                                                                                                                                                                                                                                           |
 | `server/external/identity.ts`                                                              | Handles ↔ DIDs, verified both ways                                                                                                                                                                                                                                                     |
 | `lib/query-keys.ts`                                                                        | Shared TanStack Query keys, `HttpError`, `fetchJson`, and `queryOptions()` factories                                                                                                                                                                                                   |
-| `server/http/api-response.ts`                                                              | Shared GET route cache headers (`PUBLIC_CACHE_HEADERS`, `PRIVATE_NO_STORE_HEADERS`) and `apiUnavailable`                                                                                                                                                                               |
-| `lib/navigation/routes.ts`                                                                 | Pure href builders (`actorHref`, `workspaceHref`, `groupSettingsHref`, `projectHref`, `activityHref`, `badgeHref`)                                                                                                                                                                     |
+| `server/http/api-response.ts`                                                              | Shared GET route cache headers (`PUBLIC_CACHE_HEADERS`, `PRIVATE_NO_STORE_HEADERS`) and `createUnavailableResponse`                                                                                                                                                                    |
+| `lib/navigation/routes.ts`                                                                 | Pure href builders (`getActorHref`, `getWorkspaceHref`, `getGroupSettingsHref`, `getProjectHref`, `getActivityHref`, `getBadgeHref`)                                                                                                                                                   |
 | `server/hypercerts/search.ts`, `server/seo/metadata.ts`, `server/routing/profile-route.ts` | Live search ranking/types, OpenGraph/canonical metadata, profile tab metadata                                                                                                                                                                                                          |
-| `lib/records/validate.ts`                                                                  | `isDid`, `isAtUri`, `isRkey`, `returnPath`, `signInHref`                                                                                                                                                                                                                               |
+| `lib/records/validate.ts`                                                                  | `isDid`, `isAtUri`, `isRkey`, `toReturnPath`, `getSignInHref`                                                                                                                                                                                                                          |
 
 Components to reuse rather than rewrite: `PageTitle`, `PageHeader`, `Empty`,
 `StatRow`, `ComingSoonButton`, `IntentLink`, `LinkPending`, `ProfileTabs` /
 `RouteTabs` (tabs as links), `PeopleList`, `TileSlot`, `WorkspaceAccess` /
-`workspaceDid`, `SignInButton`, `RichText`, `SettingsFrame` / `SettingsGroup` /
-`SettingsRow`, `avatarOf` / `identityOf` (`src/components/accounts/actor.tsx`), and the
+`getWorkspaceDid`, `SignInButton`, `RichText`, `SettingsFrame` / `SettingsGroup` /
+`SettingsRow`, `toAvatarProps` / `toIdentityProps` (`src/components/accounts/actor.tsx`), and the
 href helpers in `src/lib/navigation/routes.ts`.
 
 **Caching layers:** `'use cache'` + `cacheLife("public")` + `cacheTag` for
@@ -139,7 +139,7 @@ rate-limited external lookups (`identity.ts`, `geocode.ts`, `blobs.ts`,
 `also-on/index.ts`); `'use cache: private'` + explicit `cacheLife` for
 per-session data (`getUser`, memberships); React `cache()` to compute a
 per-request answer once; Valkey for sessions, OAuth state, elevated sessions,
-and the membership cache (keys through `storeKey()`); CDN headers on public
+and the membership cache (keys through `getStoreKey()`); CDN headers on public
 route handlers (`PUBLIC_CACHE_HEADERS`).
 
 ## 4. Check the change against the rules
@@ -175,7 +175,7 @@ cite file and line for each finding.
   returns that item as null; whether to show the current version instead is
   open (Linear `TECH-920`), so don't change how project items resolve without
   that decision.
-- A6. URLs from records reach `href` or `src` only through `safeUrl`
+- A6. URLs from records reach `href` or `src` only through `toSafeUrl`
   (`src/lib/safe-url.ts`, `https` only for images).
 - A7. **Write safety & read-your-own-writes.** Every write names its target
   repository explicitly (`repo` in URL, form, or action input — never
@@ -201,7 +201,7 @@ cite file and line for each finding.
   toggles use React 19 `useOptimistic` + `useTransition`. Every GET route
   handler uses `src/server/http/api-response.ts` (`PUBLIC_CACHE_HEADERS` or
   `PRIVATE_NO_STORE_HEADERS`) and wraps upstream calls in `try/catch` returning
-  `apiUnavailable(...)` (uncached 503).
+  `createUnavailableResponse(...)` (uncached 503).
 
 ### B. Who is viewing, and permissions
 
@@ -209,21 +209,21 @@ cite file and line for each finding.
   session elsewhere.
 - B2. A display decision (show Edit, act as, open a workspace) uses the
   cached answers: `getUser`, `getMemberships`, `getActingAs`,
-  `mayEditAccount`, `workspaceAccess`. Never an OAuth restore
+  `canEditAccount`, `getWorkspaceAccess`. Never an OAuth restore
   (`readOAuthSession`) per component, never a new round trip per gate.
 - B3. A new helper that reads the session or memberships and can be asked
   more than once per render is wrapped in React `cache()`.
 - B4. Authorization for a write uses `canEdit` or `isMember` / `mayPublish`
   (CGS, live), never the display memberships, `getActingAs` or a cookie.
   Settings mutations that need an elevated password session go through
-  `personalScope` / `groupScope` (`src/server/auth/scope.ts`) and map errors
+  `getPersonalScope` / `getGroupAdminScope` (`src/server/auth/scope.ts`) and map errors
   via `readPdsError`.
 - B5. Every Server Action and POST handler checks permission and parses its
   input once with a schema (`parseInput`): its arguments come from the
   browser. It answers "invalid" as a whole; telling people what to fix is the
   form's job, and checking the record is the SDK's (see AGENTS.md).
 - B6. Never rely on a layout alone to keep data out: the page or its data
-  function checks too (`workspaceDid` returns null without access).
+  function checks too (`getWorkspaceDid` returns null without access).
 
 ### C. Rendering and navigation (Next.js 16, Cache Components)
 
@@ -270,7 +270,7 @@ Before judging a Next.js API, read its guide in
   force `RuntimeShell` (`p=3`) server renders for default links. In-place URL
   updates (DID-to-handle canonicalization, view-mode switches) use
   `window.history.replaceState(null, "", url)`, not `router.replace`.
-- C11. Headers, layouts, metadata (`profileTabMetadata`), and non-location
+- C11. Headers, layouts, metadata (`buildProfileTabMetadata`), and non-location
   views read accounts through `getActor()` and never call `getActorPlace()`
   unless a place is actually displayed; stream slow/per-viewer pieces behind
   `await connection()` and static
@@ -309,7 +309,7 @@ Before judging a Next.js API, read its guide in
   definition are fine). A size rule isn't scoped to one page when the class
   is used on others.
 - D6. Organizations show square avatars, people round, everywhere (including
-  search results, pickers, and rows: use `avatarOf` / `identityOf`).
+  search results, pickers, and rows: use `toAvatarProps` / `toIdentityProps`).
 - D7. Skeletons have the size and shape of what they stand for, at every
   breakpoint, and reuse the existing skeleton for the pattern.
 - D8. Form fields have text of at least 16px on touch screens, and small icon
@@ -326,15 +326,15 @@ Before judging a Next.js API, read its guide in
 
 - E1. No GET starts a sign-in or changes state: links are prefetched and can
   be forged. Use a same-origin POST (see `/oauth/handle-login`).
-- E2. Redirect targets taken from input go through `returnPath`.
+- E2. Redirect targets taken from input go through `toReturnPath`.
 - E3. Server-side fetches to user-derived hosts (handles, PDSes, links) use
   `safeFetchWrap` or the OAuth client's fetch.
 - E4. No `dangerouslySetInnerHTML`. No route may be framed (`frame-ancestors
   'none'` and `X-Frame-Options: DENY` in `next.config.ts`).
 - E5. Per-user data never goes in a plain `'use cache'`; per-user responses
   send `Cache-Control: private, no-store` (`PRIVATE_NO_STORE_HEADERS`).
-- E6. New Valkey keys go through `storeKey()`. New cookies use
-  `cookieOptions()`.
+- E6. New Valkey keys go through `getStoreKey()`. New cookies use
+  `getCookieOptions()`.
 - E7. Log only through `logError`; never tokens, request objects or
   `err.cause`.
 
@@ -349,7 +349,9 @@ Before judging a Next.js API, read its guide in
   state: "unavailable" and "expired" must not render as "empty".
 - F4. No string-matched error messages and no `as` casts beyond a validated
   boundary.
-- F5. Comments describe the code as it is, not its history.
+- F5. Comments describe the code as it is, not its history. Names follow
+  "Names" in `AGENTS.md`: check that each new function does what its verb says
+  and nothing it hides. The guardrail only checks that the verb is a known one.
 - F6. No speculative abstraction; no premature optimisation. Equally, no
   shortcut that hides a real state.
 - F7. Keep `README.md`, `docs/toolkit-gaps.md`, and `docs/ecosystem-friction.md`

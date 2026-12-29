@@ -6,20 +6,23 @@ import { Banner, Skeleton, Text } from "@hypercerts-org/ui-react";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
-import { SwitchToOrgAction } from "@/components/accounts/org-workspace-switch";
+import { SwitchToOrganizationAction } from "@/components/accounts/organization-workspace-switch";
 import { SignInAgain } from "@/components/accounts/sign-out-form";
 import { History, Lock } from "@/components/icons";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 import { GroupAuditLogSection } from "@/components/settings/group-sections";
 import { SettingsSection } from "@/components/settings/settings-frame";
 import { BackLink } from "@/components/ui/back-link";
 import { Empty } from "@/components/ui/empty";
-import { requireActingAsOrganization, workspaceDid } from "@/components/workspace/workspace-access";
+import {
+  getWorkspaceDid,
+  requireActingAsOrganization,
+} from "@/components/workspace/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace/workspace-nav";
-import { nameOf } from "@/lib/format";
-import { workspaceHref } from "@/lib/navigation/routes";
+import { getActorName } from "@/lib/format";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
 import { readOAuthSession, SessionUnavailableError } from "@/server/auth/dal";
-import { queryGroupAuditLog } from "@/server/groups/cgs";
+import { fetchGroupAuditLog } from "@/server/groups/cgs";
 import { getGroupMembers } from "@/server/groups/memberships";
 import { type AuditEntryView, withActorNames } from "@/server/groups/organizations";
 import { logError } from "@/server/telemetry/log";
@@ -27,8 +30,8 @@ import { logError } from "@/server/telemetry/log";
 export const metadata: Metadata = { title: "Activity log", robots: { index: false } };
 
 async function ActivityLogHeader({ params }: { params: Promise<{ actor: string }> }) {
-  const did = await workspaceDid(params);
-  const fallbackHref = did ? `${workspaceHref(did)}/members` : "/workspace";
+  const did = await getWorkspaceDid(params);
+  const fallbackHref = did ? `${getWorkspaceHref(did)}/members` : "/workspace";
   return (
     <div className="activity-log-head">
       <BackLink fallbackHref={fallbackHref} label="Back" />
@@ -38,7 +41,7 @@ async function ActivityLogHeader({ params }: { params: Promise<{ actor: string }
 }
 
 async function ActivityLogContent({ params }: { params: Promise<{ actor: string }> }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
 
   const gate = await requireActingAsOrganization(did);
@@ -53,13 +56,13 @@ async function ActivityLogContent({ params }: { params: Promise<{ actor: string 
     );
   }
   if (gate.status === "switch-required") {
-    const orgName = nameOf(gate.organization);
+    const organizationName = getActorName(gate.organization);
     return (
       <Empty
         icon={History}
-        title={`Switch to ${orgName}`}
-        description={`Act on behalf of ${orgName} to view its activity log.`}
-        action={<SwitchToOrgAction organization={gate.organization} />}
+        title={`Switch to ${organizationName}`}
+        description={`Act on behalf of ${organizationName} to view its activity log.`}
+        action={<SwitchToOrganizationAction organization={gate.organization} />}
       />
     );
   }
@@ -126,7 +129,7 @@ async function ActivityLogContent({ params }: { params: Promise<{ actor: string 
   }
   if (session === null || session === "expired") {
     return (
-      <SignInAgain path={`${workspaceHref(did)}/members/activity`}>
+      <SignInAgain path={`${getWorkspaceHref(did)}/members/activity`}>
         Your sign-in has expired. Sign in again to view this organization&apos;s activity log.
       </SignInAgain>
     );
@@ -137,7 +140,7 @@ async function ActivityLogContent({ params }: { params: Promise<{ actor: string 
   let loadError = false;
 
   try {
-    const result = await queryGroupAuditLog(session, did as l.DidString, { limit: 50 });
+    const result = await fetchGroupAuditLog(session, did as l.DidString, { limit: 50 });
     cursor = result.cursor;
     entries = await withActorNames(result.entries);
   } catch (err) {
@@ -172,7 +175,7 @@ async function ActivityLogContent({ params }: { params: Promise<{ actor: string 
 function ActivityLogSkeleton() {
   return (
     <div className="divided settings-list" aria-hidden>
-      {skeletonSlots(5).map((slot) => (
+      {getSkeletonKeys(5).map((slot) => (
         <div key={slot} className="settings-audit-item">
           <Skeleton variant="line" className="skeleton-heading" />
           <Skeleton variant="line" className="skeleton-meta" />

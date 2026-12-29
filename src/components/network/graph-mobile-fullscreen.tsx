@@ -87,10 +87,10 @@ export function GraphMobileFullscreen({
   const hudRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const peekDetailsBtnRef = useRef<HTMLButtonElement>(null);
-  const dockBtnRefs = useRef<Partial<Record<Exclude<MobileSheet, null>, HTMLButtonElement | null>>>(
-    {},
-  );
+  const peekDetailsButtonRef = useRef<HTMLButtonElement>(null);
+  const dockButtonRefs = useRef<
+    Partial<Record<Exclude<MobileSheet, null>, HTMLButtonElement | null>>
+  >({});
   const lastTriggerRef = useRef<HTMLElement | null>(null);
   const prevSheetRef = useRef<MobileSheet>(null);
 
@@ -105,15 +105,15 @@ export function GraphMobileFullscreen({
       lastTriggerRef.current = null;
       if (!restoreFocus) return;
       requestAnimationFrame(() => {
-        if (closing === "details" && peekDetailsBtnRef.current?.isConnected) {
-          peekDetailsBtnRef.current.focus();
+        if (closing === "details" && peekDetailsButtonRef.current?.isConnected) {
+          peekDetailsButtonRef.current.focus();
           return;
         }
         if (savedTrigger?.isConnected && !savedTrigger.closest("[inert]")) {
           savedTrigger.focus();
           return;
         }
-        const fallback = (closing && dockBtnRefs.current[closing]) || hudRef.current;
+        const fallback = (closing && dockButtonRefs.current[closing]) || hudRef.current;
         fallback?.focus();
       });
     },
@@ -301,7 +301,7 @@ export function GraphMobileFullscreen({
           nodePeek={selection.nodePeek}
           edgePeek={selection.edgePeek}
           hidden={!showPeek}
-          detailsButtonRef={peekDetailsBtnRef}
+          detailsButtonRef={peekDetailsButtonRef}
           onClearSelection={selection.onClear}
           onClearFocus={focus.onClear}
           onFocusAccount={selection.onFocusAccount}
@@ -377,8 +377,8 @@ export function GraphMobileFullscreen({
           {dockItems.map(({ id, label, icon }) => (
             <button
               key={id}
-              ref={(el) => {
-                dockBtnRefs.current[id] = el;
+              ref={(element) => {
+                dockButtonRefs.current[id] = element;
               }}
               type="button"
               className="network-mobile-dock-btn"

@@ -4,7 +4,7 @@
 
 import { useSelector } from "@tanstack/react-form";
 import { checking, useAppForm } from "@/components/forms/use-action-form";
-import { normaliseEmbedUrl } from "@/lib/leaflet/embed-url";
+import { normalizeEmbedUrl } from "@/lib/leaflet/embed-url";
 
 export interface EmbedDialogResult {
   url: string;
@@ -22,13 +22,13 @@ export default function EmbedDialog({
     ...checking,
     defaultValues: { url: "" },
     onSubmit: ({ value }) => {
-      const embed = normaliseEmbedUrl(value.url);
+      const embed = normalizeEmbedUrl(value.url);
       if (embed) onConfirm({ url: embed.embedUrl, aspectRatio: embed.aspectRatio });
     },
   });
   const provider = useSelector(
     form.store,
-    (state) => normaliseEmbedUrl(state.values.url)?.provider,
+    (state) => normalizeEmbedUrl(state.values.url)?.provider,
   );
 
   return (
@@ -38,7 +38,7 @@ export default function EmbedDialog({
           name="url"
           validators={{
             onDynamic: ({ value }) =>
-              normaliseEmbedUrl(value)
+              normalizeEmbedUrl(value)
                 ? undefined
                 : "Doesn't look like a supported YouTube or Vimeo URL.",
           }}

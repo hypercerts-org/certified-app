@@ -2,7 +2,7 @@
 // when an organization is created. The limits come from @hypercerts-org/lexicon
 // (app.certified.actor) through the generated lexicon-limits.ts.
 
-import { stringFieldValidator } from "@/lib/forms/form-rules";
+import { createStringFieldValidator } from "@/lib/forms/form-rules";
 import { lexiconLimits } from "@/lib/generated/lexicon-limits";
 
 const profile = lexiconLimits["app.certified.actor.profile"];
@@ -26,10 +26,10 @@ export const MAX_ORGANIZATION_LINKS = 10;
 
 /** Each text field's check against its lexicon limits: undefined, or what is wrong. */
 export const checkProfileField = {
-  displayName: stringFieldValidator(profileLimits.displayName),
-  description: stringFieldValidator(profileLimits.description),
-  legalName: stringFieldValidator(profileLimits.legalName),
-  organizationType: stringFieldValidator(profileLimits.organizationType),
-  longDescription: stringFieldValidator(profileLimits.longDescription),
-  linkLabel: stringFieldValidator(profileLimits.linkLabel),
+  displayName: createStringFieldValidator(profileLimits.displayName),
+  description: createStringFieldValidator(profileLimits.description),
+  legalName: createStringFieldValidator(profileLimits.legalName),
+  organizationType: createStringFieldValidator(profileLimits.organizationType),
+  longDescription: createStringFieldValidator(profileLimits.longDescription),
+  linkLabel: createStringFieldValidator(profileLimits.linkLabel),
 };

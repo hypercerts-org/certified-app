@@ -5,8 +5,8 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { SignInButton } from "@/components/accounts/sign-in-button";
 import { AlertCircle, ArrowRight } from "@/components/icons";
-import { firstParam, returnPath } from "@/lib/records/validate";
-import { signInErrorReason } from "../destination";
+import { getFirstParam, toReturnPath } from "@/lib/records/validate";
+import { parseSignInErrorReason } from "../destination";
 import { SignInCard } from "../sign-in-card";
 
 export const ensureStatic = "shell";
@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Couldn't sign in", robots: { index: 
 
 async function Reason({ searchParams }: Pick<PageProps<"/sign-in/error">, "searchParams">) {
   const params = await searchParams;
-  const reason = signInErrorReason(firstParam(params.reason));
+  const reason = parseSignInErrorReason(getFirstParam(params.reason));
   return (
     <SignInCard
       icon={AlertCircle}
@@ -23,7 +23,7 @@ async function Reason({ searchParams }: Pick<PageProps<"/sign-in/error">, "searc
       description={<Text tone="muted">{reason}</Text>}
     >
       <SignInButton
-        returnTo={returnPath(firstParam(params.returnTo))}
+        returnTo={toReturnPath(getFirstParam(params.returnTo))}
         size="lg"
         formClassName="sign-in-form"
         className="sign-in-submit"

@@ -10,7 +10,7 @@ import { countInWindow, StoreUnavailableError } from "@/server/valkey";
  * `seconds`. An action that writes many records counts each (`count`). Without
  * an answer from Valkey, it is let through.
  */
-export async function withinRateLimit(
+export async function consumeRateLimit(
   name: string,
   max: number,
   { count = 1, seconds = 60 }: { count?: number; seconds?: number } = {},

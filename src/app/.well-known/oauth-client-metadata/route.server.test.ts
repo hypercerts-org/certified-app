@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  oauthMode: vi.fn(),
+  getOAuthMode: vi.fn(),
   getOAuthClient: vi.fn(),
 }));
 
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("@/server/auth/config", () => ({
   HANDLE_LOGIN_PATH: "/oauth/handle-login",
-  oauthMode: mocks.oauthMode,
+  getOAuthMode: mocks.getOAuthMode,
 }));
 vi.mock("@/server/auth/oauth-client", () => ({
   getOAuthClient: mocks.getOAuthClient,
@@ -22,7 +22,7 @@ beforeEach(() => {
 
 describe("GET /.well-known/oauth-client-metadata", () => {
   it("returns 404 in loopback mode without building an OAuth client", async () => {
-    mocks.oauthMode.mockReturnValueOnce({ kind: "loopback" });
+    mocks.getOAuthMode.mockReturnValueOnce({ kind: "loopback" });
 
     const res = await GET();
     expect(res.status).toBe(404);
@@ -30,7 +30,7 @@ describe("GET /.well-known/oauth-client-metadata", () => {
   });
 
   it("returns OAuth client metadata with ePDS extensions and public cache headers in web mode", async () => {
-    mocks.oauthMode.mockReturnValueOnce({
+    mocks.getOAuthMode.mockReturnValueOnce({
       kind: "web",
       publicUrl: "https://certified.app",
     });

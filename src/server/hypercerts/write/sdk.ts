@@ -20,16 +20,16 @@ import {
 } from "@hypercerts-org/sdk";
 import { SessionUnavailableError } from "@/server/auth/dal";
 import { getOAuthClient } from "@/server/auth/oauth-client";
-import { safeFetch } from "@/server/external/identity";
+import { fetchPublicUrl } from "@/server/external/identity";
 import {
   assertServiceAuthToken,
   CGS_DID,
   CGS_URL,
-  cgsFetch,
+  fetchCgs,
   hasCgsAuthError,
 } from "@/server/groups/cgs";
 import { getCreatedViaSigner } from "@/server/hypercerts/write/created-via";
-import { latestCommit } from "@/server/hypercerts/write/latest-commit";
+import { fetchLatestCommit } from "@/server/hypercerts/write/latest-commit";
 import { logError } from "@/server/telemetry/log";
 
 const CGS_ALLOWED_AUD = [CGS_DID, `${CGS_DID}#certified_group_service`] as const;
@@ -45,49 +45,52 @@ function readBearerToken(input: RequestInfo | URL, init?: RequestInit): string |
 
 /**
  * The configured CGS origin is operator configuration (including loopback for
- * local/dev CGS), so requests to it go through `cgsFetch`, the same bounded
+ * local/dev CGS), so requests to it go through `fetchCgs`, the same bounded
  * fetch as `cgs.ts`'s client, after checking that any Bearer service-auth JWT
  * was issued for `sessionDid` and the target CGS method. Every other host
  * keeps the SSRF-safe fetch.
  */
-function sdkFetchFor(sessionDid: string): typeof fetch {
+function createSdkFetch(sessionDid: string): typeof fetch {
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const raw = typeof input === "string" || input instanceof URL ? input : input.url;
     let url: URL;
     try {
       url = new URL(raw);
     } catch {
-      return safeFetch(input, init);
+      return fetchPublicUrl(input, init);
     }
-    if (url.origin !== CGS_URL.origin) return safeFetch(input, init);
+    if (url.origin !== CGS_URL.origin) return fetchPublicUrl(input, init);
     const token = readBearerToken(input, init);
     if (token !== null && url.pathname.startsWith("/xrpc/")) {
       const lxm = url.pathname.slice("/xrpc/".length);
       assertServiceAuthToken(token, { iss: sessionDid, aud: CGS_ALLOWED_AUD, lxm });
     }
-    return cgsFetch(input, init);
+    return fetchCgs(input, init);
   };
 }
 
-export async function sdkContext(session: OAuthSession): Promise<SDKContext> {
+export async function getSdkContext(session: OAuthSession): Promise<SDKContext> {
   const [oauthClient, createdVia] = await Promise.all([getOAuthClient(), getCreatedViaSigner()]);
   return createSDKContext({
     client: new Client(session),
     didResolver: oauthClient.identityResolver,
     cgs: { url: CGS_URL.href, did: CGS_DID as l.DidString },
-    fetch: sdkFetchFor(session.did),
+    fetch: createSdkFetch(session.did),
     ...(createdVia.status === "ready" ? { signer: createdVia.signer } : {}),
   });
 }
 
 /** Where a write as `actor` goes: the user's own repository, or (through CGS) an organization's. */
-export function writeTo(session: OAuthSession, actor: l.DidString): WriteOptions | undefined {
+export function getWriteOptions(
+  session: OAuthSession,
+  actor: l.DidString,
+): WriteOptions | undefined {
   return actor === session.did ? undefined : { repo: actor };
 }
 
 // upstream: sdk-swapcommit
 /**
- * `writeTo` for saving an edit form. An organization's edit that also creates a
+ * `getWriteOptions` for saving an edit form. An organization's edit that also creates a
  * record (a new location) is one CGS `applyWrites`, which checks no record's
  * CID: the SDK refuses a stale form, but a change landing between its read and
  * the write would be overwritten. So the write also requires the repository's
@@ -95,13 +98,13 @@ export function writeTo(session: OAuthSession, actor: l.DidString): WriteOptions
  * in between refuses it as a conflict; saving again works. On the user's own
  * repository the SDK reads the commit itself.
  */
-export async function editTo(
+export async function getEditOptions(
   session: OAuthSession,
   actor: l.DidString,
 ): Promise<WriteOptions | undefined> {
-  const target = writeTo(session, actor);
+  const target = getWriteOptions(session, actor);
   if (!target?.repo) return target;
-  return { ...target, swapCommit: await latestCommit(target.repo) };
+  return { ...target, swapCommit: await fetchLatestCommit(target.repo) };
 }
 
 /**
@@ -128,15 +131,15 @@ export function isNotFound(err: unknown, target: string): boolean {
   );
 }
 
-/** Like `writeFailure`, but surfaces compare-and-swap conflicts separately as `"conflict"`. */
-export function editFailureReason(err: unknown, what: string): WriteFailure | "conflict" {
+/** Like `getWriteFailure`, but surfaces compare-and-swap conflicts separately as `"conflict"`. */
+export function getEditFailure(err: unknown, what: string): WriteFailure | "conflict" {
   if (isConflict(err)) return "conflict";
-  return writeFailure(err, what);
+  return getWriteFailure(err, what);
 }
 
 // upstream: sdk-structured-errors
 /** Sorts a failed SDK write; logs what isn't the user's to fix. */
-export function writeFailure(err: unknown, what: string): WriteFailure {
+export function getWriteFailure(err: unknown, what: string): WriteFailure {
   if (hasCgsAuthError(err)) {
     logError(`[write] ${what} rejected invalid service-auth token`, err);
     return "forbidden";

@@ -77,11 +77,11 @@ async function isTrustedSessionPds(session: OAuthSession, response: Response): P
  * suggestions may surface `email` without requiring `trustedPds`.
  */
 export async function getAccountEmail(session: OAuthSession): Promise<AccountEmailInfo | null> {
-  const res = await callOAuthPds(session, GET_SESSION_NSID);
-  if (!res.ok) return null;
-  const parsed = await parseSessionResponse(res);
+  const response = await callOAuthPds(session, GET_SESSION_NSID);
+  if (!response.ok) return null;
+  const parsed = await parseSessionResponse(response);
   if (!parsed) return null;
-  const trustedPds = await isTrustedSessionPds(session, res);
+  const trustedPds = await isTrustedSessionPds(session, response);
   return { ...parsed, trustedPds };
 }
 

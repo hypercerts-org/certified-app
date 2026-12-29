@@ -7,9 +7,9 @@ import { notFound, redirect, unstable_rethrow } from "next/navigation";
 import { cache, type ReactNode } from "react";
 import { SignInAgain } from "@/components/accounts/sign-out-form";
 import { PageHeader } from "@/components/ui/page-title";
-import { nameOf } from "@/lib/format";
-import { actorHref, groupSettingsHref } from "@/lib/navigation/routes";
-import { isDid, isHandle, safeDecode, signInHref } from "@/lib/records/validate";
+import { getActorName } from "@/lib/format";
+import { getActorHref, getGroupSettingsHref } from "@/lib/navigation/routes";
+import { decodeOrNull, getSignInHref, isDid, isHandle } from "@/lib/records/validate";
 import { getAccountEmail } from "@/server/auth/account-email";
 import { CERTIFIED_PDS_URL } from "@/server/auth/config";
 import { getUser, readOAuthSession, SessionUnavailableError, type User } from "@/server/auth/dal";
@@ -32,7 +32,7 @@ export const ROLE_PHRASE: Record<string, string> = {
 
 const PDS_DOMAIN = () => new URL(CERTIFIED_PDS_URL).hostname;
 
-function safeCall<T>(
+function getCallResult<T>(
   promise: Promise<T>,
   label: string,
   meta?: Record<string, unknown>,
@@ -51,8 +51,8 @@ function redirectSelfGroup(did: string, path: string): never {
   const suffix = path === "/settings" ? "" : path.slice("/settings".length);
   const target =
     suffix === "/profile" || suffix === "/appearance"
-      ? `${groupSettingsHref(did)}${suffix}`
-      : groupSettingsHref(did);
+      ? `${getGroupSettingsHref(did)}${suffix}`
+      : getGroupSettingsHref(did);
   redirect(target);
 }
 
@@ -69,13 +69,13 @@ type PersonalAccess =
  * non-PDS tabs (`/settings/appearance`, `/settings/groups`) never pay an OAuth
  * restore or lock. Leaf pages that touch PDS/CGS call `requirePersonalSettings`.
  */
-export const personalSettingsLayoutAccess = cache(
+export const getPersonalSettingsLayoutAccess = cache(
   async (): Promise<
     { status: "ok"; user: User } | { status: "self-group"; did: string } | { status: "signed-out" }
   > => {
     const user = await getUser();
     if (!user) return { status: "signed-out" };
-    const result = await safeCall(getMemberships(), "[settings] memberships failed");
+    const result = await getCallResult(getMemberships(), "[settings] memberships failed");
     const memberships = result.ok ? result.value : null;
     if (Array.isArray(memberships) && memberships.some((m) => m.groupDid === user.did)) {
       return { status: "self-group", did: user.did };
@@ -84,13 +84,13 @@ export const personalSettingsLayoutAccess = cache(
   },
 );
 
-const personalSettingsAccess = cache(async (): Promise<PersonalAccess> => {
+const getPersonalSettingsAccess = cache(async (): Promise<PersonalAccess> => {
   const user = await getUser();
   if (!user) return { status: "signed-out" };
 
   const [sessionResult, membershipsResult] = await Promise.all([
-    safeCall(readOAuthSession(), "[settings] session restore failed"),
-    safeCall(getMemberships(), "[settings] memberships failed"),
+    getCallResult(readOAuthSession(), "[settings] session restore failed"),
+    getCallResult(getMemberships(), "[settings] memberships failed"),
   ]);
   if (!sessionResult.ok) return { status: "unavailable" };
   const session = sessionResult.value;
@@ -115,8 +115,8 @@ export async function requirePersonalSettings(
 ): Promise<
   (Extract<PersonalAccess, { status: "ok" }> & { ok: true }) | { ok: false; fallback: ReactNode }
 > {
-  const access = await personalSettingsAccess();
-  if (access.status === "signed-out") redirect(signInHref(path));
+  const access = await getPersonalSettingsAccess();
+  if (access.status === "signed-out") redirect(getSignInHref(path));
   if (access.status === "self-group") redirectSelfGroup(access.did, path);
   if (access.status !== "ok") {
     return {
@@ -132,8 +132,8 @@ export async function requirePersonalSettings(
  * SSR (Appearance, Groups, Bluesky sync): avoids restoring OAuth tokens.
  */
 export async function requirePersonalPage(path = "/settings") {
-  const access = await personalSettingsLayoutAccess();
-  if (access.status === "signed-out") redirect(signInHref(path));
+  const access = await getPersonalSettingsLayoutAccess();
+  if (access.status === "signed-out") redirect(getSignInHref(path));
   if (access.status === "self-group") redirectSelfGroup(access.did, path);
   return { user: access.user, pdsDomain: PDS_DOMAIN() };
 }
@@ -160,13 +160,13 @@ export const readPersonalAccountDetails = cache(async (session: OAuthSession, di
 // ---------------------------------------------------------------------------
 
 export async function resolveGroupParam(rawParam: string, subpath = ""): Promise<l.DidString> {
-  const decoded = safeDecode(rawParam);
+  const decoded = decodeOrNull(rawParam);
   if (!decoded) notFound();
   if (isDid(decoded)) return decoded as l.DidString;
   if (!isHandle(decoded)) notFound();
   // Resolving a handle calls DNS, the handle's domain and the DID's directory,
   // and a failed lookup isn't cached: only for a signed-in visitor.
-  if (!(await getUser())) redirect(signInHref(`/${decoded}/settings${subpath}`));
+  if (!(await getUser())) redirect(getSignInHref(`/${decoded}/settings${subpath}`));
   const resolved = await getDid(decoded);
   if (!resolved || !isDid(resolved)) notFound();
   return resolved as l.DidString;
@@ -243,7 +243,7 @@ function findGroupMembership(
 export const groupSettingsLayoutAccess = cache(async (groupDid: l.DidString) => {
   const user = await getUser();
   if (!user) return { status: "signed-out" as const, groupDid };
-  const membershipsResult = await safeCall(
+  const membershipsResult = await getCallResult(
     getMemberships(),
     "[group-settings] memberships failed",
     { groupDid },
@@ -256,8 +256,8 @@ const groupSettingsAccess = cache(async (groupDid: l.DidString): Promise<GroupAc
   if (!user) return { status: "signed-out", groupDid };
 
   const [sessionResult, membershipsResult] = await Promise.all([
-    safeCall(readOAuthSession(), "[group-settings] session restore failed", { groupDid }),
-    safeCall(getMemberships(), "[group-settings] memberships failed", { groupDid }),
+    getCallResult(readOAuthSession(), "[group-settings] session restore failed", { groupDid }),
+    getCallResult(getMemberships(), "[group-settings] memberships failed", { groupDid }),
   ]);
   if (!sessionResult.ok) return { status: "unavailable", groupDid };
   const session = sessionResult.value;
@@ -277,9 +277,9 @@ export async function requireGroupSettings(
   (Extract<GroupAccess, { status: "ok" }> & { ok: true }) | { ok: false; fallback: ReactNode }
 > {
   const groupDid = await resolveGroupParam((await params).actor, subpath);
-  const path = `${groupSettingsHref(groupDid)}${subpath}`;
+  const path = `${getGroupSettingsHref(groupDid)}${subpath}`;
   const access = await groupSettingsAccess(groupDid);
-  if (access.status === "signed-out") redirect(signInHref(path));
+  if (access.status === "signed-out") redirect(getSignInHref(path));
   if (access.status === "personal-account") redirect("/settings");
   if (access.status !== "ok") {
     return {
@@ -298,9 +298,9 @@ export async function requireGroupSettings(
  */
 export async function requireGroupPage(params: Promise<{ actor: string }>, subpath = "") {
   const groupDid = await resolveGroupParam((await params).actor, subpath);
-  const path = `${groupSettingsHref(groupDid)}${subpath}`;
+  const path = `${getGroupSettingsHref(groupDid)}${subpath}`;
   const access = await groupSettingsLayoutAccess(groupDid);
-  if (access.status === "signed-out") redirect(signInHref(path));
+  if (access.status === "signed-out") redirect(getSignInHref(path));
   if (access.status === "personal-account") redirect("/settings");
   if (access.status !== "ok") {
     return {
@@ -317,7 +317,7 @@ export async function requireGroupPage(params: Promise<{ actor: string }>, subpa
 export const loadGroupIdentity = cache(async (groupDid: l.DidString) => {
   const actor = await getActor(groupDid).catch(() => null);
   const handle = actor?.handle ?? null;
-  const name = actor ? nameOf(actor) : groupDid;
+  const name = actor ? getActorName(actor) : groupDid;
   return { name, handle, actor };
 });
 
@@ -372,7 +372,7 @@ export function SettingsAccessFallback({
           description="Organization settings are open to this organization's members."
           compactOnPhone
           actions={
-            <Button href={actorHref(groupDid)} variant="secondary" size="sm">
+            <Button href={getActorHref(groupDid)} variant="secondary" size="sm">
               View profile
             </Button>
           }

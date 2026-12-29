@@ -6,7 +6,7 @@
 import { Button, Checkbox, Text } from "@hypercerts-org/ui-react";
 import { withFieldGroup } from "@/components/forms/use-action-form";
 import { Plus, Trash } from "@/components/icons";
-import { textRule } from "@/lib/forms/form-rules";
+import { createTextRule } from "@/lib/forms/form-rules";
 import {
   checkProfileField,
   MAX_ORGANIZATION_TYPES,
@@ -51,7 +51,7 @@ export const toTypes = ({ common, others }: TypeFields) => [
 ];
 
 /** A type's name: ours for a common one, else made from how it is stored. */
-export const typeLabel = (type: string) =>
+export const getTypeLabel = (type: string) =>
   TYPES.find(({ value }) => value === type)?.label ??
   type.charAt(0).toUpperCase() + type.slice(1).replaceAll("-", " ");
 
@@ -143,7 +143,7 @@ export const LinkFields = withFieldGroup({
               <div className="org-extra-link-inputs">
                 <group.AppField
                   name={`links[${index}].label`}
-                  validators={{ onDynamic: textRule(checkProfileField.linkLabel) }}
+                  validators={{ onDynamic: createTextRule(checkProfileField.linkLabel) }}
                 >
                   {(field) => (
                     <field.TextField

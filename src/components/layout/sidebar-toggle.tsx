@@ -7,13 +7,13 @@ import { useEffect, useSyncExternalStore } from "react";
 import { ChevronLeft, ChevronRight } from "@/components/icons";
 import { SIDEBAR_STORAGE_KEY } from "@/lib/look/theme";
 
-const ATTR = "data-sidebar-collapsed";
+const COLLAPSED_ATTRIBUTE = "data-sidebar-collapsed";
 
 function setSidebarCollapsed(collapsed: boolean) {
   if (collapsed) {
-    document.documentElement.setAttribute(ATTR, "true");
+    document.documentElement.setAttribute(COLLAPSED_ATTRIBUTE, "true");
   } else {
-    document.documentElement.removeAttribute(ATTR);
+    document.documentElement.removeAttribute(COLLAPSED_ATTRIBUTE);
   }
   try {
     localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? "1" : "0");
@@ -24,16 +24,19 @@ function setSidebarCollapsed(collapsed: boolean) {
   requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
 }
 
-const isCollapsed = () => document.documentElement.getAttribute(ATTR) === "true";
+const isCollapsed = () => document.documentElement.getAttribute(COLLAPSED_ATTRIBUTE) === "true";
 
 function toggleSidebar() {
   setSidebarCollapsed(!isCollapsed());
 }
 
 /** Calls `onChange` when the sidebar collapses or expands (the button, ⌘B, the boot script). */
-function subscribe(onChange: () => void) {
+function subscribeToSidebar(onChange: () => void) {
   const observer = new MutationObserver(onChange);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: [ATTR] });
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: [COLLAPSED_ATTRIBUTE],
+  });
   return () => observer.disconnect();
 }
 
@@ -63,7 +66,7 @@ export function SidebarToggleButton() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const collapsed = useSyncExternalStore(subscribe, isCollapsed, () => false);
+  const collapsed = useSyncExternalStore(subscribeToSidebar, isCollapsed, () => false);
 
   return (
     <Tooltip

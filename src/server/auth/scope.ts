@@ -29,18 +29,18 @@ export async function callElevated(
   fallbackError: string,
   options?: { method?: "GET" | "POST"; body?: Record<string, unknown> },
 ): Promise<{ ok: true; response: Response } | ActionFailure> {
-  const r = await callElevatedPds(scope, nsid, options);
-  if (r.kind === "locked") return LOCKED;
-  if (!r.response.ok) {
-    if (options?.method === "POST" && r.response.status >= 500) {
+  const answer = await callElevatedPds(scope, nsid, options);
+  if (answer.kind === "locked") return LOCKED;
+  if (!answer.response.ok) {
+    if (options?.method === "POST" && answer.response.status >= 500) {
       return { ok: false, message: UNKNOWN_OUTCOME };
     }
-    return { ok: false, message: await readPdsError(r.response, fallbackError) };
+    return { ok: false, message: await readPdsError(answer.response, fallbackError) };
   }
-  return { ok: true, response: r.response };
+  return { ok: true, response: answer.response };
 }
 
-export function unlockMessage(status: EstablishResult["status"]): string | undefined {
+export function getUnlockMessage(status: EstablishResult["status"]): string | undefined {
   switch (status) {
     case "rateLimited":
       return "Too many attempts. Wait a few minutes before trying again.";
@@ -51,7 +51,7 @@ export function unlockMessage(status: EstablishResult["status"]): string | undef
   }
 }
 
-async function personalScope(): Promise<
+async function getPersonalScope(): Promise<
   { ok: true; scope: ElevatedScope; did: string } | ActionFailure
 > {
   const auth = await getOAuthSessionWithId();
@@ -63,7 +63,7 @@ async function personalScope(): Promise<
   };
 }
 
-async function groupAdminScope(
+async function getGroupAdminScope(
   groupDid: string,
 ): Promise<{ ok: true; scope: ElevatedScope; callerDid: string } | ActionFailure> {
   const validGroupDid = parseInput(did, groupDid);
@@ -101,7 +101,9 @@ export async function runWithScope<T>(
 ): Promise<T | ActionFailure> {
   try {
     const resolved =
-      target.kind === "group" ? await groupAdminScope(target.groupDid) : await personalScope();
+      target.kind === "group"
+        ? await getGroupAdminScope(target.groupDid)
+        : await getPersonalScope();
     if (!resolved.ok) return resolved;
     return await work(resolved.scope);
   } catch (err) {

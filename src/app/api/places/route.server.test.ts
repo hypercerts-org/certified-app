@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   countInWindow: vi.fn(),
   searchPlaces: vi.fn(),
-  nameOfPoint: vi.fn(),
+  getPointName: vi.fn(),
   logError: vi.fn(),
 }));
 
@@ -24,7 +24,7 @@ vi.mock("@/server/valkey", () => ({
 }));
 vi.mock("@/server/external/geocode", () => ({
   searchPlaces: mocks.searchPlaces,
-  nameOfPoint: mocks.nameOfPoint,
+  getPointName: mocks.getPointName,
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
@@ -37,7 +37,7 @@ beforeEach(() => {
   mocks.getUser.mockResolvedValue(USER);
   mocks.countInWindow.mockResolvedValue(1);
   mocks.searchPlaces.mockResolvedValue([{ name: "Stockholm", lat: 59.33, lng: 18.06 }]);
-  mocks.nameOfPoint.mockResolvedValue("Stockholm, Sweden");
+  mocks.getPointName.mockResolvedValue("Stockholm, Sweden");
 });
 
 describe("GET /api/places", () => {
@@ -103,7 +103,7 @@ describe("GET /api/places", () => {
     expect(res.status).toBe(400);
     expect(res.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
     expect(await res.json()).toEqual({ error: "InvalidPoint" });
-    expect(mocks.nameOfPoint).not.toHaveBeenCalled();
+    expect(mocks.getPointName).not.toHaveBeenCalled();
   });
 
   it("accepts valid coordinates including (0, 0) and search queries", async () => {
@@ -117,7 +117,7 @@ describe("GET /api/places", () => {
     const pointRes = await GET(new NextRequest("http://localhost:3000/api/places?lat=0&lng=0"));
     expect(pointRes.status).toBe(200);
     expect(pointRes.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
-    expect(mocks.nameOfPoint).toHaveBeenCalledWith({ lat: 0, lng: 0 });
+    expect(mocks.getPointName).toHaveBeenCalledWith({ lat: 0, lng: 0 });
     expect(await pointRes.json()).toEqual({ name: "Stockholm, Sweden" });
   });
 

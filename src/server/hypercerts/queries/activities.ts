@@ -5,12 +5,12 @@ import "server-only";
 import type { l } from "@atproto/lex";
 import { org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
-import { type RichText, richTextOf } from "@/lib/records/rich-text";
+import { type RichText, toRichText } from "@/lib/records/rich-text";
 import { tags } from "../cache";
 import {
   type ActivityCard,
   type Contributor,
-  didOf,
+  getDidFromUri,
   type Page,
   toActivityCard,
   toContributors,
@@ -20,7 +20,7 @@ import {
   type AtUri,
   api,
   fetchOrNull,
-  requestOptions,
+  getRequestOptions,
   withHandles,
   withHandlesIn,
 } from "./client";
@@ -40,7 +40,7 @@ export async function getProjectActivities(options: {
       cursor: options.cursor,
       limit: 10,
     },
-    requestOptions(),
+    getRequestOptions(),
   );
   // Collection items can reference activities, nested collections or other
   // records; the spike shows activities only.
@@ -57,7 +57,7 @@ export async function getProjectActivities(options: {
 }
 
 /** Whether the index shows activity `uri` yet. Never cached: actions ask it after a write. */
-export async function activityIndexed(uri: string): Promise<boolean> {
+export async function isActivityIndexed(uri: string): Promise<boolean> {
   return (await getIndexedActivityCid(uri)) !== null;
 }
 
@@ -84,7 +84,7 @@ export type ActivityDetail = ActivityCard & {
  */
 export async function getActivityRecord(uri: string): Promise<ActivityDetail | null> {
   "use cache";
-  cacheTag(tags.activities(didOf(uri)));
+  cacheTag(tags.activities(getDidFromUri(uri)));
 
   const body = await fetchOrNull(org.hypercerts.claim.getActivity, {
     params: { uri: uri as AtUri },
@@ -101,7 +101,7 @@ export async function getActivityRecord(uri: string): Promise<ActivityDetail | n
       typeof activity.record.shortDescription === "string"
         ? activity.record.shortDescription.trim() || null
         : null,
-    description: richTextOf(activity.record.description),
+    description: toRichText(activity.record.description),
     contributors: toContributors(activity.contributors),
   };
 }
@@ -109,7 +109,7 @@ export async function getActivityRecord(uri: string): Promise<ActivityDetail | n
 /** An activity's contributors with their verified handles, for links. */
 export async function getActivityContributors(uri: string): Promise<Contributor[] | null> {
   "use cache";
-  cacheTag(tags.activities(didOf(uri)));
+  cacheTag(tags.activities(getDidFromUri(uri)));
   const activity = await getActivityRecord(uri);
   if (!activity) {
     cacheLife("brief");

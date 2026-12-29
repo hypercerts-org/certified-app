@@ -17,7 +17,6 @@ const mocks = {
         keptDescription: boolean,
       ) => Promise<PublishProjectResult>
     >(),
-  uploadDocumentImage: vi.fn(),
 };
 
 vi.mock("next/navigation", () => ({
@@ -31,8 +30,9 @@ vi.mock("sonner", () => ({
 vi.mock("@/actions/project", () => ({
   publishProject: (...args: [string, ProjectDraft]) => mocks.publishProject(...args),
   updateProject: (...args: [string, string, ProjectDraft, boolean]) => mocks.updateProject(...args),
-  uploadDocumentImage: (...args: unknown[]) => mocks.uploadDocumentImage(...args),
 }));
+
+vi.mock("@/actions/document-image", () => ({ uploadDocumentImage: vi.fn() }));
 
 vi.mock("@/components/leaflet/leaflet-editor-dynamic", () => ({
   default: ({

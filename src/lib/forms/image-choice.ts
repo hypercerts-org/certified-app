@@ -20,7 +20,7 @@ export const isImageChoice = (value: unknown): value is ImageChoice =>
   value === null || value instanceof Blob || isKept(value);
 
 /** What is wrong with a newly chosen picture under `limits`, or undefined (a kept one is fine). */
-export function imageProblem(
+export function getImageProblem(
   value: ImageChoice,
   limits: { accept: string[]; maxSize: number | null },
 ): string | undefined {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { locationBlobCid, toPlace } from "./places";
+import { getLocationBlobCid, toPlace } from "./places";
 
 // Location records are written by any app, in any of the Location Protocol's
 // formats. Only a point read with certainty reaches the map.
@@ -66,7 +66,7 @@ describe("toPlace", () => {
         },
       },
     } as unknown as Parameters<typeof toPlace>[0];
-    expect(locationBlobCid(record)).toBe(
+    expect(getLocationBlobCid(record)).toBe(
       "bafkreiflm5pe2akiwr7fkj3dmpkl2tchcdgefn6dnda4g6c3ssdwwbj6gi",
     );
     expect(toPlace(record, "44.545457499208084,-123.2611234945545\n")?.point).toEqual({
@@ -79,7 +79,7 @@ describe("toPlace", () => {
 
   it("has no blob for an inline value", () => {
     expect(
-      locationBlobCid({ location: { $type: "app.certified.location#string", string: "1,2" } }),
+      getLocationBlobCid({ location: { $type: "app.certified.location#string", string: "1,2" } }),
     ).toBeNull();
   });
 

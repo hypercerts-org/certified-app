@@ -45,7 +45,7 @@ vi.mock("@/server/telemetry/log", () => ({
 }));
 
 vi.resetModules();
-const { isOwnWorkspace, requireActingAsOrganization, WorkspaceAccessNotice, workspaceDid } =
+const { isOwnWorkspace, requireActingAsOrganization, WorkspaceAccessNotice, getWorkspaceDid } =
   await import("./workspace-access");
 
 const USER = "did:plc:user11111111111111111111";
@@ -67,34 +67,38 @@ beforeEach(() => {
   } as ActorDetail);
 });
 
-describe("workspaceDid and isOwnWorkspace", () => {
+describe("getWorkspaceDid and isOwnWorkspace", () => {
   it("rejects malformed or non-DID workspace parameters with notFound", async () => {
-    await expect(workspaceDid(Promise.resolve({ actor: "not-a-did" }))).rejects.toThrow("notFound");
-    await expect(workspaceDid(Promise.resolve({ actor: "%E0%A4%A" }))).rejects.toThrow("notFound");
+    await expect(getWorkspaceDid(Promise.resolve({ actor: "not-a-did" }))).rejects.toThrow(
+      "notFound",
+    );
+    await expect(getWorkspaceDid(Promise.resolve({ actor: "%E0%A4%A" }))).rejects.toThrow(
+      "notFound",
+    );
   });
 
   it("grants access to the signed-in user's own workspace without fetching memberships", async () => {
-    await expect(workspaceDid(Promise.resolve({ actor: USER }))).resolves.toBe(USER);
+    await expect(getWorkspaceDid(Promise.resolve({ actor: USER }))).resolves.toBe(USER);
     expect(mocks.getMemberships).not.toHaveBeenCalled();
     await expect(isOwnWorkspace(USER)).resolves.toBe(true);
     await expect(isOwnWorkspace(ORG)).resolves.toBe(false);
   });
 
   it("grants access to member organizations and denies non-members or signed-out callers", async () => {
-    await expect(workspaceDid(Promise.resolve({ actor: encodeURIComponent(ORG) }))).resolves.toBe(
-      ORG,
-    );
+    await expect(
+      getWorkspaceDid(Promise.resolve({ actor: encodeURIComponent(ORG) })),
+    ).resolves.toBe(ORG);
 
-    await expect(workspaceDid(Promise.resolve({ actor: OTHER_ORG }))).resolves.toBeNull();
+    await expect(getWorkspaceDid(Promise.resolve({ actor: OTHER_ORG }))).resolves.toBeNull();
 
     mocks.getUser.mockResolvedValueOnce(null);
-    await expect(workspaceDid(Promise.resolve({ actor: ORG }))).resolves.toBeNull();
+    await expect(getWorkspaceDid(Promise.resolve({ actor: ORG }))).resolves.toBeNull();
     await expect(isOwnWorkspace(USER)).resolves.toBe(true);
   });
 
   it("returns null and skips error logging when the session store is unavailable", async () => {
     mocks.getMemberships.mockRejectedValueOnce(new MockSessionUnavailableError("valkey down"));
-    await expect(workspaceDid(Promise.resolve({ actor: ORG }))).resolves.toBeNull();
+    await expect(getWorkspaceDid(Promise.resolve({ actor: ORG }))).resolves.toBeNull();
     expect(mocks.logError).not.toHaveBeenCalled();
   });
 });

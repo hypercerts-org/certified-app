@@ -24,12 +24,12 @@ import {
   Search,
   UserPlus,
 } from "@/components/icons";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 import { Empty } from "@/components/ui/empty";
 import { IntentLink } from "@/components/ui/intent-link";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { useCursorPages } from "@/hooks/use-cursor-pages";
-import { workspaceHref } from "@/lib/navigation/routes";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
 import type {
   WorkspaceHistoryItem,
   WorkspaceHistoryKind,
@@ -140,7 +140,7 @@ export function WorkspaceHistory({
   );
 
   if (items.length === 0) {
-    const work = `${workspaceHref(did)}/projects`;
+    const work = `${getWorkspaceHref(did)}/projects`;
     const emptyDescription =
       scope === "groups"
         ? "Activity from your organizations will show up here."
@@ -160,7 +160,7 @@ export function WorkspaceHistory({
               <Plus size={16} aria-hidden />
               New project
             </Button>
-            <Button href={`${workspaceHref(did)}/profile`} variant="secondary" size="sm">
+            <Button href={`${getWorkspaceHref(did)}/profile`} variant="secondary" size="sm">
               Edit profile
             </Button>
             <Button href="/explore" variant="secondary" size="sm">
@@ -189,7 +189,7 @@ export function WorkspaceHistory({
 export function WorkspaceHistorySkeleton({ rows = 6 }: { rows?: number }) {
   return (
     <ul className="history-list divided" aria-hidden>
-      {skeletonSlots(rows).map((slot) => (
+      {getSkeletonKeys(rows).map((slot) => (
         <li key={slot} className="history-row">
           <Skeleton variant="circle" className="history-icon-skeleton" />
           <div className="history-body">

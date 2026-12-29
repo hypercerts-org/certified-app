@@ -9,23 +9,23 @@ import { RecordTimeline } from "@/components/records/record-timeline";
 import { RecordComments } from "@/components/social/comments";
 import { JsonLd } from "@/components/ui/json-ld";
 import { RichText } from "@/components/ui/rich-text";
-import { actorSegment } from "@/lib/navigation/routes";
-import { leadOf } from "@/lib/records/rich-text";
-import { rkeyOf } from "@/server/hypercerts/views";
+import { getActorSegment } from "@/lib/navigation/routes";
+import { getLead } from "@/lib/records/rich-text";
+import { getRkeyFromUri } from "@/server/hypercerts/views";
 import { getActivityByRoute, withAuthorHandle } from "@/server/routing/record-params";
-import { activityJsonLd } from "@/server/seo/metadata";
+import { buildActivityJsonLd } from "@/server/seo/metadata";
 
 async function Overview({ params }: Pick<PageProps<"/[actor]/activity/[rkey]">, "params">) {
   const activityRoute = await getActivityByRoute(await params);
   if (!activityRoute) notFound();
   const { activity, uri, base } = activityRoute;
   const author = await withAuthorHandle(activity.author);
-  const canonicalPath = `/${actorSegment(author.handle ?? author.did)}/activity/${rkeyOf(activity.uri)}`;
-  const lead = leadOf(activity.shortDescription, activity.description);
+  const canonicalPath = `/${getActorSegment(author.handle ?? author.did)}/activity/${getRkeyFromUri(activity.uri)}`;
+  const lead = getLead(activity.shortDescription, activity.description);
   const text = lead || activity.description;
   return (
     <div className="stack">
-      <JsonLd data={activityJsonLd({ ...activity, author }, canonicalPath)} />
+      <JsonLd data={buildActivityJsonLd({ ...activity, author }, canonicalPath)} />
       {/* The short description leads; the full text follows, never cut. */}
       {text && (
         <article className="activity-body">

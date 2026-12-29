@@ -7,42 +7,46 @@
 
 import { l } from "@atproto/lex";
 import { app } from "@hypercerts-org/lexicon";
-import { awardBadge, createBadgeDefinition, respondToBadgeAward } from "@hypercerts-org/sdk/badge";
-import { plural } from "@/lib/format";
+import {
+  type AwardBadgeInput,
+  awardBadge,
+  type BadgeDefinitionInput,
+  createBadgeDefinition,
+  respondToBadgeAward,
+} from "@hypercerts-org/sdk/badge";
+import { getPluralForm } from "@/lib/format";
 import { MAX_ALLOWED_ISSUERS, MAX_RECIPIENTS } from "@/lib/forms/badge-rules";
-import { badgeHref } from "@/lib/navigation/routes";
+import { getBadgeHref } from "@/lib/navigation/routes";
 import { normalizeUrl } from "@/lib/safe-url";
-import { withinRateLimit } from "@/server/http/rate-limit";
+import { consumeRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import {
-  badgeAwardIndexed,
-  badgeDefinitionIndexed,
   getIndexedBadgeAwardResponse,
+  isBadgeAwardIndexed,
+  isBadgeDefinitionIndexed,
 } from "@/server/hypercerts/queries";
-import { didOf, rkeyOf } from "@/server/hypercerts/views";
+import { getDidFromUri, getRkeyFromUri } from "@/server/hypercerts/views";
 import {
+  createRecordUriSchema,
   day,
   did,
   newImage,
   parseInput,
-  recordUri,
   text,
   webAddress,
 } from "@/server/hypercerts/write/action-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import { resolveAccountDid, resolveAwardSubject } from "@/server/hypercerts/write/resolve-target";
-import { sdkContext, writeFailure, writeTo } from "@/server/hypercerts/write/sdk";
+import { getSdkContext, getWriteFailure, getWriteOptions } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import {
   type ActionFailed,
   type ActionFailure,
-  failed,
-  invalidInput,
-  tooFast,
+  buildFailure,
+  buildInvalidFailure,
+  buildTooFastFailure,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
-
-const BADGE_RATE_LIMIT = 30;
 
 export type RespondBadgeResult =
   { ok: true; response: "accepted" | "rejected"; indexed: boolean } | ActionFailed;
@@ -78,8 +82,8 @@ export type NewAwards = {
 // send, and lists too long to look up; the SDK checks the records themselves.
 const RESPOND_INPUT = l.object({
   repo: did,
-  awardUri: recordUri(app.certified.badge.award.$type),
-  badgeUri: l.optional(recordUri(app.certified.badge.definition.$type)),
+  awardUri: createRecordUriSchema(app.certified.badge.award.$type),
+  badgeUri: l.optional(createRecordUriSchema(app.certified.badge.definition.$type)),
   response: l.enum(["accepted", "rejected"]),
 });
 const CREATE_INPUT = l.object({
@@ -95,7 +99,7 @@ const CREATE_INPUT = l.object({
 const AWARD_INPUT = l.object({
   repo: did,
   awards: l.object({
-    definitionUri: recordUri(app.certified.badge.definition.$type),
+    definitionUri: createRecordUriSchema(app.certified.badge.definition.$type),
     subjects: l.array(text, { minLength: 1, maxLength: MAX_RECIPIENTS }),
     note: text,
     url: webAddress,
@@ -137,22 +141,17 @@ export async function respondToBadge(
   },
 ): Promise<RespondBadgeResult> {
   const checked = parseInput(RESPOND_INPUT, { ...input, repo });
-  if (!checked) return failed("invalid", MESSAGES.respond);
+  if (!checked) return buildFailure("invalid", MESSAGES.respond);
   const { awardUri, badgeUri, response } = checked;
 
   try {
     const access = await authorizeWrite(checked.repo, "member");
-    if (!access.ok) return failed(access.reason, MESSAGES.respond);
+    if (!access.ok) return buildFailure(access.reason, MESSAGES.respond);
     const { session } = access;
-    if (!(await withinRateLimit(`write:badge:${session.did}`, BADGE_RATE_LIMIT))) {
-      return tooFast();
-    }
 
-    await respondToBadgeAward(
-      await sdkContext(session),
-      { award: { uri: awardUri }, response },
-      writeTo(session, checked.repo),
-    );
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, checked.repo);
+    await respondToBadgeAward(context, { award: { uri: awardUri }, response }, writeOptions);
     const expired = [
       tags.badges(checked.repo),
       tags.endorsements(checked.repo),
@@ -160,7 +159,7 @@ export async function respondToBadge(
     ];
     if (badgeUri) {
       expired.push(tags.badge(badgeUri));
-      const owner = didOf(badgeUri);
+      const owner = getDidFromUri(badgeUri);
       if (owner !== checked.repo) expired.push(tags.badges(owner));
     }
     const indexed = await waitAndExpire(
@@ -168,64 +167,60 @@ export async function respondToBadge(
       expired,
     );
     await trackServerEvent("Respond to badge", {
-      props: { status: response, scope: access.asOrg ? "organization" : "personal" },
+      props: { status: response, scope: access.asOrganization ? "organization" : "personal" },
     });
     return { ok: true, response, indexed };
   } catch (err) {
-    return failed(writeFailure(err, "respond to badge"), MESSAGES.respond);
+    return buildFailure(getWriteFailure(err, "respond to badge"), MESSAGES.respond);
   }
 }
 
 /** Creates a new `app.certified.badge.definition` in `repo`. */
 export async function createBadge(repo: string, badge: NewBadge): Promise<CreateBadgeResult> {
   const checked = parseInput(CREATE_INPUT, { repo, badge });
-  if (!checked) return failed("invalid", MESSAGES.create);
+  if (!checked) return buildFailure("invalid", MESSAGES.create);
 
   try {
     const access = await authorizeWrite(checked.repo, "member");
-    if (!access.ok) return failed(access.reason, MESSAGES.create);
+    if (!access.ok) return buildFailure(access.reason, MESSAGES.create);
     const { session } = access;
-    if (!(await withinRateLimit(`write:badge:${session.did}`, BADGE_RATE_LIMIT))) {
-      return tooFast();
-    }
 
     const allowedIssuers = new Set<string>();
     for (const entry of badge.allowedIssuers ?? []) {
       const issuer = await resolveAccountDid(entry);
       if (!issuer) {
         const message = `Couldn't find account "${entry}". Enter a username, profile link, or Permanent ID.`;
-        return { ...invalidInput(message), fields: { issuers: message } };
+        return { ...buildInvalidFailure(message), fields: { issuers: message } };
       }
       allowedIssuers.add(issuer);
     }
 
-    const created = await createBadgeDefinition(
-      await sdkContext(session),
-      {
-        title: badge.title.trim(),
-        badgeType: badge.badgeType.trim(),
-        description: badge.description.trim() || undefined,
-        icon: badge.icon ?? undefined,
-        allowedIssuers: badge.allowedIssuers ? [...allowedIssuers] : undefined,
-      },
-      writeTo(session, checked.repo),
-    );
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, checked.repo);
+    const newBadge: BadgeDefinitionInput = {
+      title: badge.title.trim(),
+      badgeType: badge.badgeType.trim(),
+      description: badge.description.trim() || undefined,
+      icon: badge.icon ?? undefined,
+      allowedIssuers: badge.allowedIssuers ? [...allowedIssuers] : undefined,
+    };
+    const created = await createBadgeDefinition(context, newBadge, writeOptions);
     const indexed = await waitAndExpire(
-      () => badgeDefinitionIndexed(created.uri),
+      () => isBadgeDefinitionIndexed(created.uri),
       [tags.badges(repo), tags.feed(repo)],
     );
     await trackServerEvent("Create badge", {
-      props: { scope: access.asOrg ? "organization" : "personal" },
+      props: { scope: access.asOrganization ? "organization" : "personal" },
     });
-    const rkey = rkeyOf(created.uri);
+    const rkey = getRkeyFromUri(created.uri);
     return {
       ok: true,
       uri: created.uri,
-      href: badgeHref({ ownerDid: repo, rkey }),
+      href: getBadgeHref({ ownerDid: repo, rkey }),
       indexed,
     };
   } catch (err) {
-    return failed(writeFailure(err, "create badge definition"), MESSAGES.create);
+    return buildFailure(getWriteFailure(err, "create badge definition"), MESSAGES.create);
   }
 }
 
@@ -250,7 +245,7 @@ async function expireAwards(
     tags.endorsements(repo),
     tags.feed(repo),
   ];
-  const definitionOwner = didOf(definitionUri);
+  const definitionOwner = getDidFromUri(definitionUri);
   if (definitionOwner && definitionOwner !== repo) expired.push(tags.badges(definitionOwner));
   for (const { subject } of created) {
     if ("did" in subject) {
@@ -261,11 +256,11 @@ async function expireAwards(
       );
     } else {
       expired.push(tags.badges(subject.uri), tags.project(subject.uri));
-      const owner = didOf(subject.uri);
+      const owner = getDidFromUri(subject.uri);
       if (owner) expired.push(tags.badges(owner), tags.feed(owner));
     }
   }
-  return waitAndExpire(() => badgeAwardIndexed(lastUri), expired);
+  return waitAndExpire(() => isBadgeAwardIndexed(lastUri), expired);
 }
 
 /** The account or record each of `entries` names, or null; ten at a time. */
@@ -287,25 +282,22 @@ export async function awardBadgeToSubjects(
   awards: NewAwards,
 ): Promise<BatchAwardBadgeResult> {
   const checked = parseInput(AWARD_INPUT, { repo, awards });
-  if (!checked) return failed("invalid", MESSAGES.award);
+  if (!checked) return buildFailure("invalid", MESSAGES.award);
   const { definitionUri, subjects, validUntil } = awards;
 
   const createdAwards: CreatedAward[] = [];
   try {
     const access = await authorizeWrite(checked.repo, "member");
-    if (!access.ok) return failed(access.reason, MESSAGES.award);
+    if (!access.ok) return buildFailure(access.reason, MESSAGES.award);
     const { session } = access;
-    if (!(await withinRateLimit(`write:badge:${session.did}`, BADGE_RATE_LIMIT))) {
-      return tooFast();
-    }
 
     const recipients = await resolveRecipients(subjects);
     const unresolved = subjects.filter((_, i) => !recipients[i]);
     if (unresolved.length > 0) {
       const sample = unresolved.slice(0, 3).join(", ");
       const extra = unresolved.length > 3 ? ` and ${unresolved.length - 3} more` : "";
-      return invalidInput(
-        `Couldn't find ${plural(unresolved.length, "recipient", "recipients")}: ${sample}${extra}. Check the username, link, or Permanent ID.`,
+      return buildInvalidFailure(
+        `Couldn't find ${getPluralForm(unresolved.length, "recipient", "recipients")}: ${sample}${extra}. Check the username, link, or Permanent ID.`,
       );
     }
     // Two entries can name the same one.
@@ -316,30 +308,30 @@ export async function awardBadgeToSubjects(
     );
 
     const awardsKey = `write:badge-award:${session.did}`;
-    if (!(await withinRateLimit(awardsKey, MAX_AWARDS_PER_MINUTE, { count: targets.size }))) {
-      return tooFast();
+    if (!(await consumeRateLimit(awardsKey, MAX_AWARDS_PER_MINUTE, { count: targets.size }))) {
+      return buildTooFastFailure();
     }
 
-    const ctx = await sdkContext(session);
-    const targetRepo = writeTo(session, checked.repo);
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, checked.repo);
     for (const subject of targets.values()) {
-      const created = await awardBadge(
-        ctx,
-        {
-          definition: { uri: definitionUri },
-          subject,
-          note: awards.note.trim() || undefined,
-          url: normalizeUrl(awards.url) ?? undefined,
-          validUntil: validUntil ? `${validUntil}T23:59:59Z` : undefined,
-        },
-        targetRepo,
-      );
+      const newAward: AwardBadgeInput = {
+        definition: { uri: definitionUri },
+        subject,
+        note: awards.note.trim() || undefined,
+        url: normalizeUrl(awards.url) ?? undefined,
+        validUntil: validUntil ? `${validUntil}T23:59:59Z` : undefined,
+      };
+      const created = await awardBadge(context, newAward, writeOptions);
       createdAwards.push({ uri: created.uri, subject });
     }
 
     const indexed = await expireAwards(repo, definitionUri, createdAwards);
     await trackServerEvent("Award badge", {
-      props: { count: createdAwards.length, scope: access.asOrg ? "organization" : "personal" },
+      props: {
+        count: createdAwards.length,
+        scope: access.asOrganization ? "organization" : "personal",
+      },
     });
     return {
       ok: true,
@@ -351,11 +343,11 @@ export async function awardBadgeToSubjects(
     if (createdAwards.length > 0) {
       // Some were written: pages must show them, or a retry duplicates them.
       await expireAwards(repo, definitionUri, createdAwards);
-      return failed("unknown", {
+      return buildFailure("unknown", {
         ...MESSAGES.award,
         unknown: `Awarded ${createdAwards.length} before an error interrupted the batch. Reload to check which recipients received the badge before trying again.`,
       });
     }
-    return failed(writeFailure(err, "award badge"), MESSAGES.award);
+    return buildFailure(getWriteFailure(err, "award badge"), MESSAGES.award);
   }
 }

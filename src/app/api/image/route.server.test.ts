@@ -4,7 +4,7 @@ import { IMAGE_PROXY_MAX_BYTES, signImageProxyUrl } from "@/server/external/imag
 import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 
 const mocks = vi.hoisted(() => ({
-  safeFetch: vi.fn(),
+  fetchPublicUrl: vi.fn(),
   countInWindow: vi.fn(),
   logError: vi.fn(),
   StoreUnavailableError: class StoreUnavailableError extends Error {},
@@ -43,7 +43,7 @@ beforeEach(() => {
   vi.unstubAllEnvs();
   vi.stubEnv("IMAGE_PROXY_SECRET", SECRET);
   // Keep the actual safe-fetch wrapper, including its response size checks.
-  vi.stubGlobal("fetch", mocks.safeFetch);
+  vi.stubGlobal("fetch", mocks.fetchPublicUrl);
   mocks.countInWindow.mockResolvedValue(1);
 });
 
@@ -56,7 +56,7 @@ describe("GET /api/image", () => {
   ])(
     "proxies valid signed %s bytes with sniffed Content-Type, nosniff, sandbox CSP, and CDN cache headers",
     async (_label, bytes, expectedMime) => {
-      mocks.safeFetch.mockResolvedValueOnce(
+      mocks.fetchPublicUrl.mockResolvedValueOnce(
         // Intentionally wrong upstream Content-Type to prove magic-byte sniffing wins.
         new Response(bytes, { status: 200, headers: { "Content-Type": "text/html" } }),
       );
@@ -78,7 +78,7 @@ describe("GET /api/image", () => {
       expect(new Uint8Array(await res.arrayBuffer())).toEqual(bytes);
 
       // Upstream request must never forward visitor cookies or User-Agent.
-      const request: Request = mocks.safeFetch.mock.calls[0][0];
+      const request: Request = mocks.fetchPublicUrl.mock.calls[0][0];
       expect(request.url).toBe(TARGET);
       expect(request.headers.get("accept")).toBe("image/jpeg,image/png,image/webp,image/gif");
       expect(request.headers.has("cookie")).toBe(false);
@@ -112,7 +112,7 @@ describe("GET /api/image", () => {
     vi.stubEnv("IMAGE_PROXY_SECRET", "");
     const unsetRes = await GET(valid);
     expect(unsetRes.status).toBe(403);
-    expect(mocks.safeFetch).not.toHaveBeenCalled();
+    expect(mocks.fetchPublicUrl).not.toHaveBeenCalled();
   });
 
   it("rejects SVG, HTML, and empty bodies masquerading as images with uncached 415", async () => {
@@ -120,7 +120,7 @@ describe("GET /api/image", () => {
     const html = new TextEncoder().encode("<!doctype html><html><body>hi</body></html>");
 
     for (const body of [svg, html]) {
-      mocks.safeFetch.mockResolvedValueOnce(
+      mocks.fetchPublicUrl.mockResolvedValueOnce(
         new Response(body, { status: 200, headers: { "Content-Type": "image/jpeg" } }),
       );
       const res = await GET(signedRequest());
@@ -128,7 +128,7 @@ describe("GET /api/image", () => {
       expect(res.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
     }
 
-    mocks.safeFetch.mockResolvedValueOnce(
+    mocks.fetchPublicUrl.mockResolvedValueOnce(
       new Response(new Uint8Array(), {
         status: 200,
         headers: { "Content-Type": "image/png", "Content-Length": "0" },
@@ -140,7 +140,7 @@ describe("GET /api/image", () => {
   });
 
   it("rejects oversized upstream responses with uncached 413", async () => {
-    mocks.safeFetch.mockResolvedValueOnce(
+    mocks.fetchPublicUrl.mockResolvedValueOnce(
       new Response(PNG_BYTES, {
         status: 200,
         headers: { "Content-Length": String(IMAGE_PROXY_MAX_BYTES + 1) },
@@ -154,7 +154,7 @@ describe("GET /api/image", () => {
 
     const oversized = new Uint8Array(IMAGE_PROXY_MAX_BYTES + 1);
     oversized.set(PNG_BYTES);
-    mocks.safeFetch.mockResolvedValueOnce(new Response(oversized, { status: 200 }));
+    mocks.fetchPublicUrl.mockResolvedValueOnce(new Response(oversized, { status: 200 }));
     const streamedRes = await GET(signedRequest());
     expect(streamedRes.status).toBe(413);
     expect(streamedRes.headers.get("cache-control")).toBe(
@@ -171,21 +171,21 @@ describe("GET /api/image", () => {
     expect(limited.headers.get("retry-after")).toBe("60");
     expect(limited.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
     expect(mocks.countInWindow).toHaveBeenCalledWith("rl:image-proxy:203.0.113.9", 60, 1);
-    expect(mocks.safeFetch).not.toHaveBeenCalled();
+    expect(mocks.fetchPublicUrl).not.toHaveBeenCalled();
 
     mocks.countInWindow.mockRejectedValueOnce(new mocks.StoreUnavailableError("offline"));
-    mocks.safeFetch.mockResolvedValueOnce(new Response(PNG_BYTES, { status: 200 }));
+    mocks.fetchPublicUrl.mockResolvedValueOnce(new Response(PNG_BYTES, { status: 200 }));
     const allowed = await GET(signedRequest(TARGET, { "x-real-ip": "203.0.113.9" }));
     expect(allowed.status).toBe(200);
   });
 
   it("returns uncached 502 and logs when upstream fails or returns non-2xx", async () => {
-    mocks.safeFetch.mockResolvedValueOnce(new Response("not found", { status: 404 }));
+    mocks.fetchPublicUrl.mockResolvedValueOnce(new Response("not found", { status: 404 }));
     const notFound = await GET(signedRequest());
     expect(notFound.status).toBe(502);
     expect(notFound.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
 
-    mocks.safeFetch.mockRejectedValueOnce(new Error("Blocked by url policy"));
+    mocks.fetchPublicUrl.mockRejectedValueOnce(new Error("Blocked by url policy"));
     const blocked = await GET(signedRequest());
     expect(blocked.status).toBe(502);
     expect(blocked.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);

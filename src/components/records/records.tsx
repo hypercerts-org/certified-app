@@ -9,21 +9,21 @@ import { Skeleton } from "@hypercerts-org/ui-react";
 import type { ReactNode } from "react";
 import { Activity, Folder } from "@/components/icons";
 import { IntentLink } from "@/components/ui/intent-link";
-import { activityHref, projectHref } from "@/lib/navigation/routes";
+import { getActivityHref, getProjectHref } from "@/lib/navigation/routes";
 import type { ActivityCard, ProjectCard } from "@/server/hypercerts/views";
 
 type Kind = "activity" | "project";
 
-const joined = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ");
+const joinParts = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(" · ");
 
 /** An activity's meta line: when the work happened (else when it was published), its scope. */
-export function activityMeta(activity: ActivityCard): string {
-  return joined(activity.periodLabel ?? activity.createdLabel, activity.scope);
+export function formatActivityMeta(activity: ActivityCard): string {
+  return joinParts(activity.periodLabel ?? activity.createdLabel, activity.scope);
 }
 
 /** A project's meta line: its location and/or publish date. */
-export function projectMeta(project: Pick<ProjectCard, "location" | "createdLabel">): string {
-  return joined(project.location, project.createdLabel);
+export function formatProjectMeta(project: Pick<ProjectCard, "location" | "createdLabel">): string {
+  return joinParts(project.location, project.createdLabel);
 }
 
 /** The record's picture, or its kind's icon. */
@@ -104,9 +104,9 @@ export function ActivityRow({
     <RecordRow
       kind="activity"
       title={activity.title}
-      meta={activityMeta(activity)}
+      meta={formatActivityMeta(activity)}
       imageUrl={activity.imageUrl}
-      href={activityHref(activity.uri)}
+      href={getActivityHref(activity.uri)}
       end={end}
       className={className}
     />
@@ -116,7 +116,7 @@ export function ActivityRow({
 /** `href` null: the row is not a link (a folder's head, which opens the folder). */
 export function ProjectRow({
   project,
-  href = projectHref(project),
+  href = getProjectHref(project),
   rel,
   start,
   end,
@@ -133,7 +133,7 @@ export function ProjectRow({
     <RecordRow
       kind="project"
       title={project.title}
-      meta={projectMeta(project)}
+      meta={formatProjectMeta(project)}
       imageUrl={project.avatarUrl ?? project.coverUrl}
       href={href}
       rel={rel}

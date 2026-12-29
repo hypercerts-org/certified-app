@@ -4,7 +4,7 @@
 import "server-only";
 
 import { createClient } from "redis";
-import { oauthMode } from "@/server/auth/config";
+import { getOAuthMode } from "@/server/auth/config";
 import { logError } from "@/server/telemetry/log";
 
 // Valkey, shared by every server instance: OAuth state, OAuth sessions, the
@@ -30,7 +30,7 @@ type Client = ReturnType<typeof createValkey>;
 let connecting: Promise<Client> | undefined;
 
 /** One connection per server instance, reopened after a failed connect. */
-function connect(): Promise<Client> {
+function connectToValkey(): Promise<Client> {
   if (!connecting) {
     const url = process.env.VALKEY_URL || process.env.REDIS_URL;
     if (!url) throw new Error("VALKEY_URL (or REDIS_URL) is not set.");
@@ -56,9 +56,9 @@ export class StoreUnavailableError extends Error {
  * Otherwise a network failure could surface as a bare TypeError, which the
  * OAuth client reads as a corrupt session and deletes.
  */
-export async function store<T>(call: (valkey: Client) => Promise<T>): Promise<T> {
+export async function runValkeyCommand<T>(call: (valkey: Client) => Promise<T>): Promise<T> {
   try {
-    return await call(await connect());
+    return await call(await connectToValkey());
   } catch (err) {
     throw new StoreUnavailableError(err);
   }
@@ -72,8 +72,8 @@ export async function store<T>(call: (valkey: Client) => Promise<T>): Promise<T>
  * the production session of the same account. It does not make sharing a
  * database safe: give production a database of its own.
  */
-export function storeKey(key: string): string {
-  const mode = oauthMode();
+export function getStoreKey(key: string): string {
+  const mode = getOAuthMode();
   const namespace = mode.kind === "web" ? new URL(mode.publicUrl).host : "loopback";
   return `${namespace}:${key}`;
 }
@@ -84,13 +84,15 @@ export function storeKey(key: string): string {
  * its own limit and decides what a Valkey failure means.
  */
 export async function countInWindow(name: string, seconds: number, by = 1): Promise<number> {
-  const key = storeKey(`ratelimit:${name}:${Math.floor(Date.now() / (seconds * 1_000))}`);
-  const [count] = await store((r) => r.multi().incrBy(key, by).expire(key, seconds).exec());
+  const key = getStoreKey(`ratelimit:${name}:${Math.floor(Date.now() / (seconds * 1_000))}`);
+  const [count] = await runValkeyCommand((r) =>
+    r.multi().incrBy(key, by).expire(key, seconds).exec(),
+  );
   return Number(count);
 }
 
 /** Takes back one request `countInWindow` counted, when it turned out not to use the allowance. */
-export async function uncountInWindow(name: string, seconds: number): Promise<void> {
-  const key = storeKey(`ratelimit:${name}:${Math.floor(Date.now() / (seconds * 1_000))}`);
-  await store((r) => r.multi().decr(key).expire(key, seconds).exec());
+export async function undoCountInWindow(name: string, seconds: number): Promise<void> {
+  const key = getStoreKey(`ratelimit:${name}:${Math.floor(Date.now() / (seconds * 1_000))}`);
+  await runValkeyCommand((r) => r.multi().decr(key).expire(key, seconds).exec());
 }

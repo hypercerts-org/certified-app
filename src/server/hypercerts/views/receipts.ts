@@ -10,7 +10,7 @@ import "server-only";
 
 import { l } from "@atproto/lex";
 import { app, com, org } from "@hypercerts-org/api";
-import { didOf, rkeyOf } from "@/lib/records/at-uri";
+import { getDidFromUri, getRkeyFromUri } from "@/lib/records/at-uri";
 import { isEvmAddress } from "@/lib/records/validate";
 import { formatMoney } from "./currencies";
 import type { FeedTarget } from "./feed";
@@ -84,12 +84,12 @@ function formatUtcDateTime(value: string | null): string | null {
   return Number.isNaN(date.getTime()) ? null : `${utcDateTime.format(date)} UTC`;
 }
 
-function party(value: ReceiptView["record"]["from" | "to" | "via"]): ReceiptParty {
+function toReceiptParty(value: ReceiptView["record"]["from" | "to" | "via"]): ReceiptParty {
   if (!value) return { kind: "anonymous" };
   if (app.certified.defs.did.$isTypeOf(value)) return { kind: "account", did: value.did };
   if (com.atproto.repo.strongRef.$isTypeOf(value)) {
     // An AT-URI may name its account by handle instead: that is no DID to link to.
-    const did = didOf(value.uri);
+    const did = getDidFromUri(value.uri);
     return l.isDidString(did) ? { kind: "account", did } : { kind: "anonymous" };
   }
   const text = org.hypercerts.funding.receipt.text.$isTypeOf(value) ? value.value.trim() : "";
@@ -135,10 +135,10 @@ export function toReceipt(view: ReceiptView): Receipt {
   return {
     uri: view.uri,
     recorderDid: view.did,
-    from: party(record.from),
-    to: party(record.to),
+    from: toReceiptParty(record.from),
+    to: toReceiptParty(record.to),
     viaDid: (() => {
-      const via = party(record.via);
+      const via = toReceiptParty(record.via);
       return via.kind === "account" ? via.did : null;
     })(),
     forUri: record.for?.uri ?? null,
@@ -177,32 +177,34 @@ function formatPaymentRail(value: string | undefined): string | null {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-const validIsoDate = (value: string | undefined): string | null =>
+const toValidIsoDate = (value: string | undefined): string | null =>
   typeof value === "string" && value && !Number.isNaN(new Date(value).getTime()) ? value : null;
 
-const extractViaText = (via: ReceiptView["record"]["via"]): string | null =>
+const getViaText = (via: ReceiptView["record"]["via"]): string | null =>
   via && typeof via === "object" && "value" in via && typeof via.value === "string"
     ? via.value.trim() || null
     : null;
 
 export function toReceiptDetail(view: ReceiptView) {
   const base = toReceipt(view);
-  const r = view.record;
-  const rawAmount = typeof r.amount === "string" ? r.amount.trim() : "";
-  const rawNet = typeof r.netAmount === "string" ? r.netAmount.trim() : "";
-  const netCurr = (typeof r.netCurrency === "string" ? r.netCurrency.trim() : "") || base.currency;
-  const net = rawAmount && rawNet ? formatMoney(rawNet, netCurr) : null;
-  const createdAt = validIsoDate(r.createdAt);
+  const record = view.record;
+  const rawAmount = typeof record.amount === "string" ? record.amount.trim() : "";
+  const rawNet = typeof record.netAmount === "string" ? record.netAmount.trim() : "";
+  const netCurrency =
+    (typeof record.netCurrency === "string" ? record.netCurrency.trim() : "") || base.currency;
+  const net = rawAmount && rawNet ? formatMoney(rawNet, netCurrency) : null;
+  const createdAt = toValidIsoDate(record.createdAt);
   return {
     ...base,
     cid: view.cid,
-    rkey: rkeyOf(view.uri),
-    paymentRail: formatPaymentRail(r.paymentRail),
+    rkey: getRkeyFromUri(view.uri),
+    paymentRail: formatPaymentRail(record.paymentRail),
     netAmount: net && net !== base.amount ? net : null,
-    rawNetwork: typeof r.paymentNetwork === "string" ? r.paymentNetwork.trim() || null : null,
-    occurredAt: validIsoDate(r.occurredAt),
+    rawNetwork:
+      typeof record.paymentNetwork === "string" ? record.paymentNetwork.trim() || null : null,
+    occurredAt: toValidIsoDate(record.occurredAt),
     createdAt,
     createdLabel: formatUtcDateTime(createdAt),
-    viaText: extractViaText(r.via),
+    viaText: getViaText(record.via),
   };
 }

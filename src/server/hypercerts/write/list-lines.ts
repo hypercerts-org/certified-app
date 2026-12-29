@@ -3,7 +3,7 @@
 import "server-only";
 
 import type { l } from "@atproto/lex";
-import { fitsList } from "@/lib/records/lists";
+import { isAllowedInList } from "@/lib/records/lists";
 import { getIndexedEndorsementsOf } from "@/server/hypercerts/queries";
 import { readPublicRecord, resolveAccountProfileRef } from "@/server/hypercerts/write/repo-reads";
 import { resolveAwardSubject } from "@/server/hypercerts/write/resolve-target";
@@ -40,7 +40,7 @@ export async function resolveListLines(repo: l.DidString, listType: string, line
     const item = found[i];
     if (!item) unresolved.push(line);
     else if ("did" in item && item.did !== repo) accounts.add(item.did);
-    else if ("uri" in item && fitsList(listType, item.uri, item.value)) uris.push(item.uri);
+    else if ("uri" in item && isAllowedInList(listType, item.uri, item.value)) uris.push(item.uri);
     else wrongKind.push(line);
   }
 

@@ -3,13 +3,13 @@
 import type { Metadata, ResolvingMetadata } from "next";
 import { ProfileEndorsementsView } from "@/components/profile/profile-list-tabs";
 import { getAccountStats } from "@/server/hypercerts/queries";
-import { loadProfileTab, profileTabMetadata } from "@/server/routing/profile-route";
+import { buildProfileTabMetadata, loadProfileTab } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/endorsements/given">,
   parent: ResolvingMetadata,
 ): Promise<Metadata> {
-  return profileTabMetadata(
+  return buildProfileTabMetadata(
     params,
     parent,
     "Endorsements given",

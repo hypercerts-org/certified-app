@@ -8,15 +8,15 @@ import { tags } from "../cache";
 import {
   type ActorCard,
   classifyFundingReceipts,
-  didOf,
   type FundingProvenance,
+  getDidFromUri,
+  getTrustedPlatformName,
   isTrustedFundingPlatform,
   type Receipt,
   toActorCard,
   toReceiptDetail,
-  trustedFundingPlatformName,
 } from "../views";
-import { actorCards } from "./actors";
+import { getActorCardsByDid } from "./actors";
 import { type AtUri, type Did, fetchOrNull, withHandles } from "./client";
 import { fetchCounterpartyConfirmations } from "./funding";
 import { getRecordTitles } from "./record-titles";
@@ -49,8 +49,8 @@ async function getReceiptProvenance(receipt: Receipt): Promise<{
   const recipientDid =
     receipt.to.kind === "account"
       ? receipt.to.did
-      : receipt.forUri && isDid(didOf(receipt.forUri))
-        ? didOf(receipt.forUri)
+      : receipt.forUri && isDid(getDidFromUri(receipt.forUri))
+        ? getDidFromUri(receipt.forUri)
         : null;
   const senderDid = receipt.from.kind === "account" ? receipt.from.did : null;
 
@@ -134,7 +134,7 @@ async function getReceiptProvenance(receipt: Receipt): Promise<{
 export async function getReceipt(uri: string): Promise<ReceiptDetail | null> {
   "use cache";
   cacheTag(tags.receipt(uri));
-  const recorderFromUri = didOf(uri);
+  const recorderFromUri = getDidFromUri(uri);
   if (recorderFromUri) cacheTag(tags.funding(recorderFromUri));
 
   const body = await fetchOrNull(org.hypercerts.funding.getReceipt, {
@@ -158,7 +158,7 @@ export async function getReceipt(uri: string): Promise<ReceiptDetail | null> {
 
   const [subjects, actors, [recorder], confirmation] = await Promise.all([
     details.forUri ? getRecordTitles([details.forUri]) : Promise.resolve(new Map()),
-    dids.size > 0 ? actorCards([...dids]) : Promise.resolve(new Map<string, ActorCard>()),
+    dids.size > 0 ? getActorCardsByDid([...dids]) : Promise.resolve(new Map<string, ActorCard>()),
     withHandles([toActorCard(view.author)]),
     getReceiptProvenance(details),
   ]);
@@ -178,7 +178,7 @@ export async function getReceipt(uri: string): Promise<ReceiptDetail | null> {
     recorder,
     provenance: confirmation.provenance,
     confirmationStatus: confirmation.confirmationStatus,
-    platformName: trustedFundingPlatformName(details.recorderDid),
+    platformName: getTrustedPlatformName(details.recorderDid),
     forTitle: subject?.title ?? null,
     forHref: subject?.href ?? null,
     counterpartyUri: confirmation.counterpartyUri,

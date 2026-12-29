@@ -1,7 +1,7 @@
 // Labels, colors and options for the graph's connection types and filters.
 
 import { useSyncExternalStore } from "react";
-import { badgeHref } from "@/lib/navigation/routes";
+import { getBadgeHref } from "@/lib/navigation/routes";
 import type {
   GraphBadgeKind,
   GraphEdge,
@@ -9,7 +9,7 @@ import type {
   GraphFocusDirection,
   GraphNode,
 } from "@/lib/network/graph-model";
-import { didOf, rkeyOf } from "@/lib/records/at-uri";
+import { getDidFromUri, getRkeyFromUri } from "@/lib/records/at-uri";
 import { isAtUri } from "@/lib/records/validate";
 
 export const DEFAULT_KINDS: readonly GraphBadgeKind[] = ["endorsement", "award"];
@@ -57,21 +57,23 @@ export const DIRECTION_OPTIONS: readonly {
   },
 ];
 
-export function hopLabel(hop: number): string {
+export function getHopLabel(hop: number): string {
   if (hop === 0) return "Focused account";
   if (hop === 1) return "1st-degree connection";
   if (hop === 2) return "2nd-degree connection";
   return "3rd-degree connection";
 }
 
-export function degreeShortLabel(depth: GraphFocusDepth): string {
+export function getDegreeLabel(depth: GraphFocusDepth): string {
   if (depth === 1) return "1st°";
   if (depth === 2) return "2nd°";
   return "3rd°";
 }
 
-export function badgeHrefFromUri(uri: string): string | null {
-  return isAtUri(uri) ? badgeHref({ ownerDid: didOf(uri), rkey: rkeyOf(uri) }) : null;
+export function getBadgeHrefFromUri(uri: string): string | null {
+  return isAtUri(uri)
+    ? getBadgeHref({ ownerDid: getDidFromUri(uri), rkey: getRkeyFromUri(uri) })
+    : null;
 }
 
 export function buildNodePeek(
@@ -88,7 +90,7 @@ export function buildNodePeek(
     inDegree: metric?.inDegree ?? 0,
     mutualCount: metric?.mutualCount ?? 0,
     trusted: Boolean(metric?.trusted),
-    hopLabel: hop !== undefined ? hopLabel(hop) : null,
+    hopLabel: hop !== undefined ? getHopLabel(hop) : null,
     isFocusedRoot,
   };
 }
@@ -114,7 +116,7 @@ export function buildEdgePeek(
 // so rotating a phone in fullscreen keeps the mobile HUD instead of crushing desktop split view.
 const PHONE_MEDIA_QUERY = "(max-width: 47.999rem), (max-height: 31.25rem) and (pointer: coarse)";
 
-function subscribePhoneMedia(onChange: () => void): () => void {
+function subscribeToPhoneMedia(onChange: () => void): () => void {
   const mql = window.matchMedia(PHONE_MEDIA_QUERY);
   mql.addEventListener("change", onChange);
   return () => mql.removeEventListener("change", onChange);
@@ -122,7 +124,7 @@ function subscribePhoneMedia(onChange: () => void): () => void {
 
 export function useIsPhoneViewport(): boolean {
   return useSyncExternalStore(
-    subscribePhoneMedia,
+    subscribeToPhoneMedia,
     () => window.matchMedia(PHONE_MEDIA_QUERY).matches,
     () => false,
   );

@@ -2,7 +2,7 @@
 
 // Like and Repost buttons, and the batched timeline scope (`ReactionScope`)
 // behind them: one `/api/reactions` request per batch of subjects answers
-// both, through TanStack Query (`reactionsBatchQuery`). Writes go through
+// both, through TanStack Query (`getReactionsBatchQueryOptions`). Writes go through
 // `addReaction` / `removeReaction` (@hypercerts-org/sdk/social).
 
 import { Button, Tooltip } from "@hypercerts-org/ui-react";
@@ -26,12 +26,12 @@ import { useSubjectBatches } from "@/hooks/use-subject-batches";
 import { formatCount } from "@/lib/format";
 import {
   type FeedBatchData,
+  getReactionsBatchQueryOptions,
   queryKeys,
   type ReactionsBatchResponse,
-  reactionsBatchQuery,
 } from "@/lib/query-keys";
 import type { ReactionEntry, ReactionKind, Reactions } from "@/lib/records/reactions";
-import { signInHref } from "@/lib/records/validate";
+import { getSignInHref } from "@/lib/records/validate";
 
 /** How each reaction looks and what it says. */
 const UI = {
@@ -147,7 +147,7 @@ export function ReactionButton({
       return;
     }
     if (actor === null || actor === undefined) {
-      router.push(signInHref(returnPath));
+      router.push(getSignInHref(returnPath));
       return;
     }
 
@@ -280,7 +280,7 @@ const ReactionScopeContext = createContext<ReactionScopeValue | null>(null);
 /**
  * Batches like and repost counts and viewer state for every `subjects` AT-URI
  * rendered inside a timeline or feed through TanStack Query
- * (`reactionsBatchQuery`). Each new page of subjects appends immutable batches
+ * (`getReactionsBatchQueryOptions`). Each new page of subjects appends immutable batches
  * so prior pages stay cached; switching "Act as" resets `queryKeys.reactionsAll`
  * so reactions always write as the account shown.
  */
@@ -294,15 +294,21 @@ export function ReactionScope({
   feed?: FeedBatchData;
 }) {
   const queryClient = useQueryClient();
-  const resultOf = useSubjectBatches(subjects, (batch) => reactionsBatchQuery(batch, feed));
+  const resultOf = useSubjectBatches(subjects, (batch) =>
+    getReactionsBatchQueryOptions(batch, feed),
+  );
   const stateOf = useCallback(
     (subject: string) => {
-      const res = resultOf(subject);
-      if (!res) return { actor: undefined, reactions: undefined, loadFailed: false };
-      if (res.data !== undefined) {
-        return { actor: res.data.actor, reactions: res.data.reactions[subject], loadFailed: false };
+      const result = resultOf(subject);
+      if (!result) return { actor: undefined, reactions: undefined, loadFailed: false };
+      if (result.data !== undefined) {
+        return {
+          actor: result.data.actor,
+          reactions: result.data.reactions[subject],
+          loadFailed: false,
+        };
       }
-      return { actor: undefined, reactions: undefined, loadFailed: res.isError };
+      return { actor: undefined, reactions: undefined, loadFailed: result.isError };
     },
     [resultOf],
   );
@@ -318,18 +324,18 @@ export function ReactionScope({
 
 /** Compact Repost and Like buttons for a post inside a `<ReactionScope>` timeline or feed. */
 export function PostReactions({ subject }: { subject: string }) {
-  const ctx = useContext(ReactionScopeContext);
-  const state = ctx?.stateOf(subject);
+  const reactionScope = useContext(ReactionScopeContext);
+  const state = reactionScope?.stateOf(subject);
   const button = (kind: ReactionKind) => (
     <ReactionButton
       kind={kind}
       subject={subject}
-      actor={ctx ? state?.actor : null}
+      actor={reactionScope ? state?.actor : null}
       initialCount={state?.reactions?.[kind].count ?? 0}
       initialUri={state?.reactions?.[kind].uri ?? null}
       variant="post"
       loadFailed={state?.loadFailed ?? false}
-      onRetryLoad={ctx?.retry}
+      onRetryLoad={reactionScope?.retry}
     />
   );
   return (

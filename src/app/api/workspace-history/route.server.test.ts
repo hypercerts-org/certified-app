@@ -5,7 +5,7 @@ import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   countInWindow: vi.fn(),
-  mayPublishForAccount: vi.fn(),
+  canPublishForAccount: vi.fn(),
   getMemberships: vi.fn(),
   getWorkspaceHistory: vi.fn(),
   getCombinedWorkspaceHistory: vi.fn(),
@@ -25,7 +25,7 @@ vi.mock("@/server/valkey", () => ({
   StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
 vi.mock("@/server/groups/memberships", () => ({
-  mayPublishForAccount: mocks.mayPublishForAccount,
+  canPublishForAccount: mocks.canPublishForAccount,
   getMemberships: mocks.getMemberships,
 }));
 vi.mock("@/server/hypercerts/queries", () => ({
@@ -43,7 +43,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.getUser.mockResolvedValue({ did: userDid });
   mocks.countInWindow.mockResolvedValue(1);
-  mocks.mayPublishForAccount.mockResolvedValue(true);
+  mocks.canPublishForAccount.mockResolvedValue(true);
   mocks.getMemberships.mockResolvedValue([{ groupDid: orgDid, role: "owner" }]);
   mocks.getWorkspaceHistory.mockResolvedValue({ items: [], cursor: null });
   mocks.getCombinedWorkspaceHistory.mockResolvedValue({ items: [], cursor: null });
@@ -69,12 +69,12 @@ describe("GET /api/workspace-history", () => {
     );
     expect(res.status).toBe(401);
     expect(res.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
-    expect(mocks.mayPublishForAccount).not.toHaveBeenCalled();
+    expect(mocks.canPublishForAccount).not.toHaveBeenCalled();
     expect(mocks.getWorkspaceHistory).not.toHaveBeenCalled();
   });
 
   it("returns 403 when the signed-in user lacks workspace access to the account", async () => {
-    mocks.mayPublishForAccount.mockResolvedValueOnce(false);
+    mocks.canPublishForAccount.mockResolvedValueOnce(false);
     const res = await GET(
       new NextRequest(
         `http://localhost:3000/api/workspace-history?did=${encodeURIComponent(orgDid)}`,
@@ -93,7 +93,7 @@ describe("GET /api/workspace-history", () => {
     expect(limited.status).toBe(429);
     expect(limited.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
     expect(await limited.json()).toEqual({ error: "RateLimited" });
-    expect(mocks.mayPublishForAccount).not.toHaveBeenCalled();
+    expect(mocks.canPublishForAccount).not.toHaveBeenCalled();
     expect(mocks.getWorkspaceHistory).not.toHaveBeenCalled();
     expect(mocks.getCombinedWorkspaceHistory).not.toHaveBeenCalled();
     // The budget belongs to who is asking, not to the workspace they ask about.

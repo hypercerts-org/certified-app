@@ -2,8 +2,8 @@
 // pickers.
 
 import type { NextRequest } from "next/server";
-import { nameOf } from "@/lib/format";
-import { actorHref, projectHref } from "@/lib/navigation/routes";
+import { getActorName } from "@/lib/format";
+import { getActorHref, getProjectHref } from "@/lib/navigation/routes";
 import { isDid, isHandle } from "@/lib/records/validate";
 // upstream: api-search
 import {
@@ -12,18 +12,18 @@ import {
   searchBlueskyActors,
 } from "@/server/external/bluesky";
 import { PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
-import { clientIp } from "@/server/http/client-ip";
-import { withinRateLimit } from "@/server/http/rate-limit";
-import { exploreAccounts, getActor, getUnlisted } from "@/server/hypercerts/queries";
-import { explorePreview } from "@/server/hypercerts/queries/explore-page";
+import { getClientIp } from "@/server/http/client-ip";
+import { consumeRateLimit } from "@/server/http/rate-limit";
+import { getActor, getExploreAccounts, getUnlisted } from "@/server/hypercerts/queries";
+import { getExplorePreview } from "@/server/hypercerts/queries/explore-page";
 import {
-  goRow,
   SEARCH_GROUP_ROWS,
   type SearchActorHit,
   type SearchResults,
+  toGoRow,
 } from "@/server/hypercerts/search";
 import { logError } from "@/server/telemetry/log";
-import { softFail } from "@/server/telemetry/soft-fail";
+import { createFallbackHandler } from "@/server/telemetry/soft-fail";
 
 // The sidebar previews Explore, with a shortcut for a pasted identifier or link.
 //
@@ -37,7 +37,7 @@ const DIRECT_LOOKUP_LIMIT_PER_MINUTE = 30;
 const cacheHeaders = PUBLIC_CACHE_HEADERS;
 
 /** A Bluesky account as a search hit, after the Certified ones. */
-function blueskyHit({ did, handle, displayName, avatarUrl }: BlueskyProfile): SearchActorHit {
+function toBlueskyHit({ did, handle, displayName, avatarUrl }: BlueskyProfile): SearchActorHit {
   return {
     did,
     handle,
@@ -45,7 +45,7 @@ function blueskyHit({ did, handle, displayName, avatarUrl }: BlueskyProfile): Se
     avatarUrl,
     isOrganization: false,
     certified: false,
-    href: actorHref({ did, handle }),
+    href: getActorHref({ did, handle }),
   };
 }
 
@@ -62,15 +62,15 @@ async function getDirectAccount(identifier: string): Promise<SearchActorHit | nu
     return {
       did: actor.did,
       handle: actor.handle,
-      displayName: nameOf(actor),
+      displayName: getActorName(actor),
       avatarUrl: actor.avatarUrl,
       isOrganization: actor.isOrganization,
       certified: true,
-      href: actorHref(actor),
+      href: getActorHref(actor),
     };
   }
   const bsky = await getBlueskyProfile(identifier);
-  if (bsky) return blueskyHit(bsky);
+  if (bsky) return toBlueskyHit(bsky);
   if (!actor?.handle) return null;
   return {
     did: actor.did,
@@ -79,7 +79,7 @@ async function getDirectAccount(identifier: string): Promise<SearchActorHit | nu
     avatarUrl: null,
     isOrganization: false,
     certified: false,
-    href: actorHref(actor),
+    href: getActorHref(actor),
   };
 }
 
@@ -90,13 +90,15 @@ async function searchActors(q: string, limit: number): Promise<SearchActorHit[]>
     isIdentifier ? getDirectAccount(cleaned) : Promise.resolve(null),
     isIdentifier
       ? Promise.resolve({ items: [], cursor: null })
-      : exploreAccounts({
+      : getExploreAccounts({
           query: cleaned,
           sort: "newest",
           type: "all",
           limit,
           withTestAccounts: true,
-        }).catch(softFail({ items: [], cursor: null }, "[search] certified accounts failed")),
+        }).catch(
+          createFallbackHandler({ items: [], cursor: null }, "[search] certified accounts failed"),
+        ),
     isDid(cleaned) ? Promise.resolve([]) : searchBlueskyActors(cleaned, limit, true),
   ]);
 
@@ -112,20 +114,20 @@ async function searchActors(q: string, limit: number): Promise<SearchActorHit[]>
     add({
       did: account.did,
       handle: account.handle,
-      displayName: nameOf(account),
+      displayName: getActorName(account),
       avatarUrl: account.avatarUrl,
       isOrganization: account.isOrganization,
       certified: true,
-      href: actorHref(account),
+      href: getActorHref(account),
     });
   }
 
   // Bluesky doesn't know which organizations asked Certified not to be listed.
   const others = bsky.filter((profile) => !merged.has(profile.did));
   const unlisted = await getUnlisted(others.map((profile) => profile.did)).catch(
-    softFail<string[]>([], "[search] unlisted check failed"),
+    createFallbackHandler<string[]>([], "[search] unlisted check failed"),
   );
-  for (const profile of others) if (!unlisted.includes(profile.did)) add(blueskyHit(profile));
+  for (const profile of others) if (!unlisted.includes(profile.did)) add(toBlueskyHit(profile));
 
   return [...merged.values()].slice(0, limit);
 }
@@ -140,8 +142,8 @@ export async function GET(request: NextRequest) {
     const cleaned = query.replace(/^@/, "").trim();
     if (query.length >= 2 && (isDid(cleaned) || isHandle(cleaned))) {
       if (
-        !(await withinRateLimit(
-          `rl:search-direct:${clientIp(request.headers)}`,
+        !(await consumeRateLimit(
+          `rl:search-direct:${getClientIp(request.headers)}`,
           DIRECT_LOOKUP_LIMIT_PER_MINUTE,
         ))
       ) {
@@ -159,31 +161,31 @@ export async function GET(request: NextRequest) {
   if (!query) return Response.json(empty, { headers: cacheHeaders });
 
   const [projects, accounts] = await Promise.all([
-    explorePreview("projects", query, SEARCH_GROUP_ROWS).catch(
-      softFail({ items: [] }, "[search] projects failed"),
+    getExplorePreview("projects", query, SEARCH_GROUP_ROWS).catch(
+      createFallbackHandler({ items: [] }, "[search] projects failed"),
     ),
-    explorePreview("accounts", query, SEARCH_GROUP_ROWS).catch(
-      softFail({ items: [] }, "[search] accounts failed"),
+    getExplorePreview("accounts", query, SEARCH_GROUP_ROWS).catch(
+      createFallbackHandler({ items: [] }, "[search] accounts failed"),
     ),
   ]);
   const identifier = query.replace(/^@/, "");
   const direct = accounts.items.some((a) => a.did === identifier || a.handle === identifier);
   const results: SearchResults = {
-    go: direct ? null : goRow(query),
+    go: direct ? null : toGoRow(query),
     projects: projects.items.map((p) => ({
       id: p.uri,
       kind: "project",
-      href: projectHref(p),
+      href: getProjectHref(p),
       title: p.title,
-      meta: nameOf(p.author),
+      meta: getActorName(p.author),
       imageUrl: p.coverUrl,
       round: false,
     })),
     accounts: accounts.items.map((a) => ({
       id: a.did,
       kind: "account",
-      href: actorHref(a),
-      title: nameOf(a),
+      href: getActorHref(a),
+      title: getActorName(a),
       meta: a.handle ? `@${a.handle}` : null,
       imageUrl: a.avatarUrl,
       round: !a.isOrganization,

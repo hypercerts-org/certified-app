@@ -2,7 +2,7 @@
 // server code and UI components.
 
 /** Path segment for an actor: DIDs keep their colons (RFC 3986 pchar); handles are encoded. */
-export function actorSegment(slug: string): string {
+export function getActorSegment(slug: string): string {
   return slug.startsWith("did:") ? slug : encodeURIComponent(slug);
 }
 
@@ -10,18 +10,18 @@ export function actorSegment(slug: string): string {
  * An account's profile: at its handle when known (the address people share),
  * otherwise at its DID, which redirects to the handle.
  */
-export function actorHref(actor: string | { did: string; handle: string | null }) {
+export function getActorHref(actor: string | { did: string; handle: string | null }) {
   if (typeof actor === "string") return `/${actor}`;
   return `/${actor.handle ?? actor.did}`;
 }
 
 /** An account's workspace. */
-export function workspaceHref(did: string) {
+export function getWorkspaceHref(did: string) {
   return `/${did}/workspace`;
 }
 
 /** An organization's settings page (its members may open it). */
-export function groupSettingsHref(did: string) {
+export function getGroupSettingsHref(did: string) {
   return `/${did}/settings`;
 }
 
@@ -29,7 +29,7 @@ export function groupSettingsHref(did: string) {
 export const WORKSPACE_PATH = /^\/(?:workspace|(did:[^/]+)\/(?:workspace|edit))(?:\/|$)/;
 
 /** The section of a workspace a path is in ("/projects"), or "" for the Overview. */
-export function workspaceSection(pathname: string): string {
+export function getWorkspaceSection(pathname: string): string {
   return pathname.match(/^\/did:[^/]+\/workspace(\/[^/]+)/)?.[1] ?? "";
 }
 
@@ -45,7 +45,7 @@ export function withScope(path: string, scope: "all" | "groups" | "personal"): s
 export const SETTINGS_PATH = /^\/(?:[^/]+\/)?settings(?:\/|$)/;
 
 /** The section of settings a path is in ("/appearance"), or "" for Account. */
-export function settingsSection(pathname: string): string {
+export function getSettingsSection(pathname: string): string {
   return pathname.match(/^\/(?:[^/]+\/)?settings(\/[^/]+)/)?.[1] ?? "";
 }
 
@@ -57,23 +57,23 @@ export const PRIVATE_PATH =
   /^\/(?:(?:[^/]+\/)?(workspace|settings|edit)|(oauth|sign-in))(\/[^/]+)?(?:\/|$)/i;
 
 /** A project's page: /{author}/project/{rkey}. */
-export function projectHref(project: { authorDid: string; rkey: string }) {
+export function getProjectHref(project: { authorDid: string; rkey: string }) {
   return `/${project.authorDid}/project/${project.rkey}`;
 }
 
 /** An activity's page: /{author}/activity/{rkey}. */
-export function activityHref(uri: string) {
+export function getActivityHref(uri: string) {
   const [, , did, , rkey] = uri.split("/");
   return `/${did}/activity/${rkey}`;
 }
 
 /** A badge's page, under the account that defined it: /{issuer}/badge/{rkey}. */
-export function badgeHref(badge: { ownerDid: string; rkey: string }) {
+export function getBadgeHref(badge: { ownerDid: string; rkey: string }) {
   return `/${badge.ownerDid}/badge/${badge.rkey}`;
 }
 
 /** A funding receipt's page, under the account that recorded it: /{recorder}/receipt/{rkey}. */
-export function receiptHref(receipt: string | { recorderDid: string; rkey: string }) {
+export function getReceiptHref(receipt: string | { recorderDid: string; rkey: string }) {
   if (typeof receipt === "string") {
     const [, , did, , rkey] = receipt.split("/");
     return `/${did}/receipt/${rkey}`;
@@ -82,27 +82,27 @@ export function receiptHref(receipt: string | { recorderDid: string; rkey: strin
 }
 
 /** Dedicated page to post a new update for `subjectUri` in `repo`'s workspace. */
-export function newUpdateHref(repo: string, subjectUri: string) {
-  return `${workspaceHref(repo)}/projects/new-update?subject=${encodeURIComponent(subjectUri)}`;
+export function getNewUpdateHref(repo: string, subjectUri: string) {
+  return `${getWorkspaceHref(repo)}/projects/new-update?subject=${encodeURIComponent(subjectUri)}`;
 }
 
 /** Dedicated page to edit update `rkey` in `repo`'s workspace. */
-export function editUpdateHref(repo: string, rkey: string, subjectUri: string) {
-  return `${workspaceHref(repo)}/projects/edit-update/${encodeURIComponent(rkey)}?subject=${encodeURIComponent(subjectUri)}`;
+export function getEditUpdateHref(repo: string, rkey: string, subjectUri: string) {
+  return `${getWorkspaceHref(repo)}/projects/edit-update/${encodeURIComponent(rkey)}?subject=${encodeURIComponent(subjectUri)}`;
 }
 
 /** Canonical page for a project, activity, or funding receipt AT-URI, or null for other collections. */
-export function subjectHref(uri: string): string | null {
+export function getSubjectHref(uri: string): string | null {
   const [, , did, collection, rkey] = uri.split("/");
   if (!did || !collection || !rkey) return null;
-  if (collection === "org.hypercerts.collection") return projectHref({ authorDid: did, rkey });
-  if (collection === "org.hypercerts.claim.activity") return activityHref(uri);
+  if (collection === "org.hypercerts.collection") return getProjectHref({ authorDid: did, rkey });
+  if (collection === "org.hypercerts.claim.activity") return getActivityHref(uri);
   if (collection === "org.hypercerts.funding.receipt") {
-    return receiptHref({ recorderDid: did, rkey });
+    return getReceiptHref({ recorderDid: did, rkey });
   }
   return null;
 }
 
 /** Whether a pathname is `base` or a page under it, for marking navigation current. */
-export const under = (base: string) => (pathname: string) =>
+export const createPathMatcher = (base: string) => (pathname: string) =>
   pathname === base || pathname.startsWith(`${base}/`);

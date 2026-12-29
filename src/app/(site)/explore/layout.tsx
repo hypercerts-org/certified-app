@@ -3,14 +3,14 @@
 import { Suspense } from "react";
 import { ExploreTabs, ExploreTabsSkeleton } from "@/components/explore/explore-toolbar";
 import { PageHeader } from "@/components/ui/page-title";
-import { pageMetadata } from "@/server/seo/metadata";
+import { buildPageMetadata } from "@/server/seo/metadata";
 
 // Keep default links on a static App Shell while allowing the 4 Explore tabs
 // and sidebar `<Link prefetch>` links to resolve cached `searchParams` results
 // ahead of the click.
 export const ensureStatic = "shell";
 
-export const metadata = pageMetadata({
+export const metadata = buildPageMetadata({
   title: "Explore",
   description: "Projects and accounts across the network.",
   path: "/explore",

@@ -31,7 +31,7 @@ export const CGS_DID = process.env.CGS_DID || `did:web:${CGS_URL.hostname}`;
  * SSRF block so operator-configured local/private CGS deployments work. Shared
  * with the SDK context's fetch for the configured CGS origin.
  */
-export function cgsFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+export function fetchCgs(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   return fetch(input, {
     ...init,
     redirect: "error",
@@ -39,8 +39,8 @@ export function cgsFetch(input: RequestInfo | URL, init?: RequestInit): Promise<
   });
 }
 
-/** Unauthenticated: each call passes its own token (see cgsCall). */
-const cgs = new Client({ service: CGS_URL, fetch: cgsFetch });
+/** Unauthenticated: each call passes its own token (see callCgs). */
+const cgs = new Client({ service: CGS_URL, fetch: fetchCgs });
 
 /** The user's PDS didn't mint a service-auth token, so CGS was never called. */
 export class CgsAuthError extends Error {
@@ -54,16 +54,16 @@ export class CgsAuthError extends Error {
 
 /** Whether `err` or an error in its `.cause` chain (bounded) is a `CgsAuthError`. */
 export function hasCgsAuthError(err: unknown): boolean {
-  let cur: unknown = err;
-  for (let depth = 0; depth <= 8 && cur instanceof Error; depth++) {
-    if (cur instanceof CgsAuthError) return true;
-    cur = cur.cause;
+  let current: unknown = err;
+  for (let depth = 0; depth <= 8 && current instanceof Error; depth++) {
+    if (current instanceof CgsAuthError) return true;
+    current = current.cause;
   }
   return false;
 }
 
 /** Logged here, as callers only tell the user to try again: a hostile or incompatible PDS. */
-function refusedToken(reason: string): CgsAuthError {
+function createRefusedTokenError(reason: string): CgsAuthError {
   const err = new Error(reason);
   logError("[cgs] refused the PDS's service-auth token", err);
   return new CgsAuthError(err);
@@ -81,27 +81,27 @@ export function assertServiceAuthToken(
 ): void {
   const parts = token.split(".");
   if (parts.length !== 3 || !parts[0] || !parts[1] || !parts[2]) {
-    throw refusedToken("Service-auth token is malformed");
+    throw createRefusedTokenError("Service-auth token is malformed");
   }
   let payload: unknown;
   try {
     payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
   } catch {
-    throw refusedToken("Service-auth token payload is not valid JSON");
+    throw createRefusedTokenError("Service-auth token payload is not valid JSON");
   }
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
-    throw refusedToken("Service-auth token payload is invalid");
+    throw createRefusedTokenError("Service-auth token payload is invalid");
   }
   const { iss, aud, lxm } = payload as Record<string, unknown>;
   const allowedAud = typeof expected.aud === "string" ? [expected.aud] : expected.aud;
   if (iss !== expected.iss) {
-    throw refusedToken("Service-auth token issuer does not match signed-in account");
+    throw createRefusedTokenError("Service-auth token issuer does not match signed-in account");
   }
   if (typeof aud !== "string" || !allowedAud.includes(aud)) {
-    throw refusedToken("Service-auth token audience does not match CGS");
+    throw createRefusedTokenError("Service-auth token audience does not match CGS");
   }
   if (lxm !== expected.lxm) {
-    throw refusedToken("Service-auth token method does not match request");
+    throw createRefusedTokenError("Service-auth token method does not match request");
   }
 }
 
@@ -109,7 +109,7 @@ export function assertServiceAuthToken(
  * Headers authorizing one call to `method` on CGS as the session's user. Pass
  * the same lexicon namespace as to `cgs.call`, so the token's `lxm` matches.
  */
-async function cgsAuth(session: OAuthSession, lxm: l.NsidString) {
+async function getCgsAuthHeaders(session: OAuthSession, lxm: l.NsidString) {
   try {
     // upstream: sdk-cgs-client
     // CGS accepts the bare DID and `#certified_group_service`. The bare DID
@@ -127,7 +127,7 @@ async function cgsAuth(session: OAuthSession, lxm: l.NsidString) {
 }
 
 /** Calls `method` on CGS with a fresh single-use service-auth token minted for that method. */
-const cgsCall: {
+const callCgs: {
   <const M extends l.Query>(
     session: OAuthSession,
     method: l.Main<M>,
@@ -146,9 +146,9 @@ const cgsCall: {
   options?: { params?: unknown },
 ) => {
   const lxm = "main" in method ? method.main.nsid : method.nsid;
-  const headers = await cgsAuth(session, lxm);
+  const headers = await getCgsAuthHeaders(session, lxm);
   // @atproto/lex 0.8 types this untyped call as Promise<unknown>; the
-  // overloads on cgsCall above carry the real types.
+  // overloads on callCgs above carry the real types.
   return cgs.call(
     method as never,
     input as never,
@@ -161,7 +161,7 @@ export async function registerGroup(
   session: OAuthSession,
   input: { handle: string; email?: string },
 ) {
-  return cgsCall(session, app.certified.group.register, {
+  return callCgs(session, app.certified.group.register, {
     handle: input.handle,
     ownerDid: session.did,
     ...(input.email && { email: input.email }),
@@ -192,7 +192,7 @@ export async function importGroup(
   session: OAuthSession,
   input: { appPassword: string; ownerDid?: l.DidString },
 ) {
-  return cgsCall(session, app.certified.group.import, {
+  return callCgs(session, app.certified.group.import, {
     groupDid: session.did,
     appPassword: input.appPassword,
     ownerDid: input.ownerDid ?? session.did,
@@ -200,17 +200,17 @@ export async function importGroup(
 }
 
 /** Removes a group from CGS (owner only). The underlying PDS account stays intact. */
-export async function destroyGroup(session: OAuthSession, groupDid: l.DidString) {
-  return cgsCall(session, app.certified.group.destroy, undefined, { params: { repo: groupDid } });
+export async function deleteGroup(session: OAuthSession, groupDid: l.DidString) {
+  return callCgs(session, app.certified.group.destroy, undefined, { params: { repo: groupDid } });
 }
 
 /** Queries a page of a group's audit log on CGS (admin or owner). */
-export async function queryGroupAuditLog(
+export async function fetchGroupAuditLog(
   session: OAuthSession,
   groupDid: l.DidString,
   options?: { limit?: number; cursor?: string },
 ): Promise<{ entries: GroupAuditEntry[]; cursor?: string }> {
-  const result = await cgsCall(session, app.certified.group.audit.query, {
+  const result = await callCgs(session, app.certified.group.audit.query, {
     repo: groupDid,
     limit: options?.limit ?? 50,
     ...(options?.cursor && { cursor: options.cursor }),
@@ -237,7 +237,7 @@ export async function getOwnershipTransferStatus(
   session: OAuthSession,
   groupDid: l.DidString,
 ): Promise<OwnershipTransferStatus> {
-  const result = await cgsCall(session, app.certified.group.ownershipTransfer.status, {
+  const result = await callCgs(session, app.certified.group.ownershipTransfer.status, {
     repo: groupDid,
   });
   return {
@@ -256,7 +256,7 @@ export async function proposeOwnershipTransfer(
   groupDid: l.DidString,
   newOwner: l.DidString,
 ) {
-  return cgsCall(session, app.certified.group.ownershipTransfer.propose, {
+  return callCgs(session, app.certified.group.ownershipTransfer.propose, {
     repo: groupDid,
     newOwner,
   });
@@ -264,10 +264,10 @@ export async function proposeOwnershipTransfer(
 
 /** Accepts a pending ownership transfer (proposed owner only). */
 export async function acceptOwnershipTransfer(session: OAuthSession, groupDid: l.DidString) {
-  return cgsCall(session, app.certified.group.ownershipTransfer.accept, { repo: groupDid });
+  return callCgs(session, app.certified.group.ownershipTransfer.accept, { repo: groupDid });
 }
 
 /** Cancels or declines a pending ownership transfer (owner or proposed owner). */
 export async function cancelOwnershipTransfer(session: OAuthSession, groupDid: l.DidString) {
-  return cgsCall(session, app.certified.group.ownershipTransfer.cancel, { repo: groupDid });
+  return callCgs(session, app.certified.group.ownershipTransfer.cancel, { repo: groupDid });
 }

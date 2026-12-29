@@ -6,27 +6,24 @@
 import { l } from "@atproto/lex";
 import { org } from "@hypercerts-org/lexicon";
 import { deleteEvaluation as sdkDeleteEvaluation } from "@hypercerts-org/sdk/context";
-import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
-import { evaluationIndexed } from "@/server/hypercerts/queries";
-import { didOf } from "@/server/hypercerts/views";
-import { atUri, parseInput, recordUri } from "@/server/hypercerts/write/action-input";
+import { isEvaluationIndexed } from "@/server/hypercerts/queries";
+import { getDidFromUri } from "@/server/hypercerts/views";
+import { atUri, createRecordUriSchema, parseInput } from "@/server/hypercerts/write/action-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
-import { sdkContext, writeFailure, writeTo } from "@/server/hypercerts/write/sdk";
+import { getSdkContext, getWriteFailure, getWriteOptions } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import {
   type ActionFailed,
-  failed,
-  recordMessages,
-  tooFast,
+  buildFailure,
+  getRecordMessages,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 
-const EVALUATION_RATE_LIMIT = 30;
 const MAX_EVALUATION_SUBJECTS = 20;
-const DELETE_MESSAGES = recordMessages("evaluation").delete;
+const DELETE_MESSAGES = getRecordMessages("evaluation").delete;
 const DELETE_INPUT = l.object({
-  uri: recordUri(org.hypercerts.context.evaluation.$type),
+  uri: createRecordUriSchema(org.hypercerts.context.evaluation.$type),
   subjectUris: l.optional(l.array(atUri, { maxLength: MAX_EVALUATION_SUBJECTS })),
 });
 
@@ -42,37 +39,32 @@ export async function deleteEvaluation(input: {
   subjectUris?: string[];
 }): Promise<DeleteEvaluationResult> {
   const checked = parseInput(DELETE_INPUT, input);
-  if (!checked) return failed("invalid", DELETE_MESSAGES);
+  if (!checked) return buildFailure("invalid", DELETE_MESSAGES);
   const { uri, subjectUris } = checked;
-  const repo = didOf(uri);
+  const repo = getDidFromUri(uri);
 
-  let asOrg = false;
+  let asOrganization = false;
   try {
     const access = await authorizeWrite(repo, "editor");
-    asOrg = access.asOrg;
-    if (!access.ok) return failed(access.reason, DELETE_MESSAGES, asOrg);
+    asOrganization = access.asOrganization;
+    if (!access.ok) return buildFailure(access.reason, DELETE_MESSAGES, asOrganization);
     const { session } = access;
-    if (!(await withinRateLimit(`write:evaluation:${session.did}`, EVALUATION_RATE_LIMIT))) {
-      return tooFast();
-    }
 
-    await sdkDeleteEvaluation(
-      await sdkContext(session),
-      { evaluation: { uri } },
-      writeTo(session, repo),
-    );
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, repo);
+    await sdkDeleteEvaluation(context, { evaluation: { uri } }, writeOptions);
 
     const expireTags = [
       tags.evaluations(repo),
       tags.feed(repo),
       ...[...new Set(subjectUris ?? [])].map((subject) => tags.context(subject)),
     ];
-    const indexed = await waitAndExpire(async () => !(await evaluationIndexed(uri)), expireTags);
+    const indexed = await waitAndExpire(async () => !(await isEvaluationIndexed(uri)), expireTags);
     await trackServerEvent("Delete evaluation", {
-      props: { scope: asOrg ? "organization" : "personal" },
+      props: { scope: asOrganization ? "organization" : "personal" },
     });
     return { ok: true, indexed };
   } catch (err) {
-    return failed(writeFailure(err, "evaluation delete"), DELETE_MESSAGES, asOrg);
+    return buildFailure(getWriteFailure(err, "evaluation delete"), DELETE_MESSAGES, asOrganization);
   }
 }

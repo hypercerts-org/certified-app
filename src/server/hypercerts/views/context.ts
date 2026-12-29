@@ -6,10 +6,10 @@
 import "server-only";
 
 import { org } from "@hypercerts-org/api";
-import { humanize } from "@/lib/format";
-import { blobCid, blobImageUrl } from "@/lib/images/blob-image";
-import { type RichText, richTextOf } from "@/lib/records/rich-text";
-import { safeUrl } from "@/lib/safe-url";
+import { formatToken } from "@/lib/format";
+import { getBlobCid, getBlobImageUrl } from "@/lib/images/blob-image";
+import { type RichText, toRichText } from "@/lib/records/rich-text";
+import { toSafeUrl } from "@/lib/safe-url";
 import { signImageProxyUrl } from "@/server/external/image-proxy";
 import { type ActorCard, toActorCard } from "./actors";
 import type { EventRecord } from "./events";
@@ -83,7 +83,7 @@ const MIME_LABEL = new Map<string, string>([
 ]);
 
 /** "PDF", "Image", "Audio", or the file's subtype in capitals. */
-function fileKind(mimeType: string): string {
+function getFileKind(mimeType: string): string {
   const known = MIME_LABEL.get(mimeType);
   if (known) return known;
   const [type, subtype = ""] = mimeType.split("/");
@@ -94,9 +94,9 @@ function fileKind(mimeType: string): string {
 }
 
 /** Web addresses as links; any that isn't http(s) is left out. */
-function webLinks(uris: (string | undefined)[]): FileLink[] {
+function toWebLinks(uris: (string | undefined)[]): FileLink[] {
   return uris.flatMap((entry): FileLink[] => {
-    const uri = safeUrl(entry);
+    const uri = toSafeUrl(entry);
     if (!uri) return [];
     const { hostname, pathname } = new URL(uri);
     const rawSegment = pathname.split("/").filter(Boolean).at(-1) ?? "";
@@ -116,32 +116,34 @@ function webLinks(uris: (string | undefined)[]): FileLink[] {
 
 /**
  * A record's files and links as links: web addresses as they are, blobs at
- * the author's server (`blobBase`: its getBlob address).
+ * the author's server (`getBlobBase`: its getBlob address).
  */
-function fileLinks(
+function toFileLinks(
   content: AttachmentRecordView["record"]["content"],
   did: string,
   blobBase: string | null,
 ): FileLink[] {
   return (content ?? []).flatMap((item): FileLink[] => {
-    if (org.hypercerts.defs.uri.$isTypeOf(item)) return webLinks([item.uri]);
+    if (org.hypercerts.defs.uri.$isTypeOf(item)) return toWebLinks([item.uri]);
     if (!org.hypercerts.defs.smallBlob.$isTypeOf(item)) return [];
-    const cid = blobCid(item.blob);
+    const cid = getBlobCid(item.blob);
     if (!cid) return [];
     const { mimeType } = item.blob;
     // Pictures through the image CDN, as every record image.
     if (mimeType.startsWith("image/")) {
       return [
         {
-          href: blobImageUrl(did, cid, "full"),
+          href: getBlobImageUrl(did, cid, "full"),
           label: "Image",
-          thumbnail: blobImageUrl(did, cid, "card"),
+          thumbnail: getBlobImageUrl(did, cid, "card"),
         },
       ];
     }
     if (!blobBase) return [];
     const href = `${blobBase}?${new URLSearchParams({ did, cid })}`;
-    return [{ href, label: fileKind(mimeType), audio: mimeType.startsWith("audio/") || undefined }];
+    return [
+      { href, label: getFileKind(mimeType), audio: mimeType.startsWith("audio/") || undefined },
+    ];
   });
 }
 
@@ -170,11 +172,11 @@ export function toEvaluation(
         : view.record.subject
           ? [view.record.subject.uri]
           : [],
-    files: fileLinks(record.content, view.did, blobBase),
+    files: toFileLinks(record.content, view.did, blobBase),
   };
 }
 
-function contextFields(view: AttachmentRecordView | ProjectedContext) {
+function toContextFields(view: AttachmentRecordView | ProjectedContext) {
   return {
     uri: view.uri,
     subjects: (view.record.subjects ?? []).map((subject) =>
@@ -189,16 +191,16 @@ export function toMeasurement(view: ProjectedContext): Measurement {
   const from = formatDate(record.startDate);
   const to = formatDate(record.endDate);
   return {
-    ...contextFields(view),
-    metric: humanize(record.metric ?? ""),
+    ...toContextFields(view),
+    metric: formatToken(record.metric ?? ""),
     value: formatValue(record.value ?? ""),
     unit: record.unit?.trim() ?? "",
     periodLabel:
       from && to && from !== to ? `${from} – ${to}` : (from ?? to ?? formatDate(record.createdAt)),
-    method: record.methodType ? humanize(record.methodType) : null,
+    method: record.methodType ? formatToken(record.methodType) : null,
     comment: record.comment?.trim() || null,
     // The Lexicon's methodology and evidence, and a source some apps add of their own.
-    files: webLinks([record.sourceUrl, record.methodURI, ...(record.evidenceURI ?? [])]),
+    files: toWebLinks([record.sourceUrl, record.methodURI, ...(record.evidenceURI ?? [])]),
   };
 }
 
@@ -209,11 +211,11 @@ export function toAttachment(
   const { record } = view;
   const short = record.shortDescription?.trim();
   return {
-    ...contextFields(view),
+    ...toContextFields(view),
     kind: record.contentType?.trim().toLowerCase() || "attachment",
     title: record.title?.trim() || "Untitled",
     dateLabel: formatDate(record.capturedAt ?? record.createdAt),
-    body: richTextOf(record.description, view.did) ?? (short ? richTextOf(short) : null),
-    files: fileLinks(record.content, view.did, blobBase),
+    body: toRichText(record.description, view.did) ?? (short ? toRichText(short) : null),
+    files: toFileLinks(record.content, view.did, blobBase),
   };
 }

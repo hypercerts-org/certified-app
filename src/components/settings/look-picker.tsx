@@ -29,7 +29,7 @@ export function LookPicker() {
           const selected = activeLook === preset.id;
           const inputId = `${baseId}-${preset.id}`;
           const nameId = `${inputId}-name`;
-          const descId = `${inputId}-desc`;
+          const descriptionId = `${inputId}-desc`;
           return (
             <div
               key={preset.id}
@@ -44,7 +44,7 @@ export function LookPicker() {
                 value={preset.id}
                 checked={selected}
                 aria-labelledby={nameId}
-                aria-describedby={descId}
+                aria-describedby={descriptionId}
                 onChange={() => setLook(preset.id)}
               />
               {/* Carrying `data-hc-theme="certified"` (and `data-hc-mode`) on
@@ -94,7 +94,7 @@ export function LookPicker() {
                     </span>
                   )}
                 </span>
-                <Text id={descId} size="body-sm" tone="muted" className="look-tile-desc">
+                <Text id={descriptionId} size="body-sm" tone="muted" className="look-tile-desc">
                   {preset.description}
                 </Text>
               </div>

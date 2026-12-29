@@ -4,50 +4,47 @@
 // `type: "project"`), to the user's own repository or (through CGS) an
 // organization's they belong to, with the Hypercerts SDK.
 
-import { l, lexToJson } from "@atproto/lex";
+import { l } from "@atproto/lex";
 import { org } from "@hypercerts-org/lexicon";
-import { uploadBlob } from "@hypercerts-org/sdk/blob";
 import {
   createProject,
+  type ProjectInput,
   deleteProject as sdkDeleteProject,
   updateProject as sdkUpdateProject,
+  type UpdateProjectInput,
 } from "@hypercerts-org/sdk/project";
 import type { DescriptionDraft } from "@/lib/forms/description-draft";
 import { type ImageChoice, isKept } from "@/lib/forms/image-choice";
-import { type LocationChoice, locationRef } from "@/lib/forms/location-choice";
-import { lexiconLimits } from "@/lib/generated/lexicon-limits";
-import type { LeafletBlobRef } from "@/lib/leaflet/types";
-import { projectHref, workspaceHref } from "@/lib/navigation/routes";
-import { withinRateLimit } from "@/server/http/rate-limit";
+import { type LocationChoice, toLocationInput } from "@/lib/forms/location-choice";
+import { getProjectHref, getWorkspaceHref } from "@/lib/navigation/routes";
 import { tags } from "@/server/hypercerts/cache";
-import { getIndexedProjectCid, projectIndexed } from "@/server/hypercerts/queries";
-import { didOf, rkeyOf } from "@/server/hypercerts/views";
+import { getIndexedProjectCid, isProjectIndexed } from "@/server/hypercerts/queries";
+import { getDidFromUri, getRkeyFromUri } from "@/server/hypercerts/views";
 import {
   cid,
+  createRecordUriSchema,
   description,
   did,
   image,
   location,
   parseInput,
-  recordUri,
   text,
 } from "@/server/hypercerts/write/action-input";
 import { toDescription } from "@/server/hypercerts/write/description-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import {
-  editFailureReason,
-  editTo,
+  getEditFailure,
+  getEditOptions,
+  getSdkContext,
+  getWriteFailure,
+  getWriteOptions,
   isNotFound,
-  sdkContext,
-  writeFailure,
-  writeTo,
 } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
-import { recordMessages, tooFast } from "@/server/hypercerts/write/write-messages";
+import { buildFailure, getRecordMessages } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 
 const COLLECTION = org.hypercerts.collection.$type;
-const EMBEDDED_IMAGE = lexiconLimits["pub.leaflet.blocks.image"].image;
 
 /** The form's values. The project's activities aren't among them: a save keeps them as stored. */
 export type ProjectDraft = {
@@ -71,20 +68,10 @@ export type DeleteProjectResult =
   { ok: true; href: string; indexed: boolean } | { ok: false; message: string };
 
 const {
-  publish: MESSAGES,
+  publish: PUBLISH_MESSAGES,
   edit: EDIT_MESSAGES,
   delete: DELETE_MESSAGES,
-} = recordMessages("project");
-
-const fail = (reason: keyof typeof MESSAGES) => ({
-  ok: false as const,
-  message: MESSAGES[reason],
-});
-
-const MAX_PROJECT_SAVES_PER_MINUTE = 30;
-const MAX_IMAGE_UPLOADS_PER_MINUTE = 120;
-const underProjectLimit = (callerDid: string) =>
-  withinRateLimit(`write:project:${callerDid}`, MAX_PROJECT_SAVES_PER_MINUTE);
+} = getRecordMessages("project");
 
 // The form tells people what to fix. This only refuses what the form wouldn't
 // send; the SDK checks the record itself.
@@ -98,35 +85,40 @@ const DRAFT = l.object({
 });
 const PUBLISH_INPUT = l.object({ repo: did, draft: DRAFT });
 const UPDATE_INPUT = l.object({
-  uri: recordUri(COLLECTION),
+  uri: createRecordUriSchema(COLLECTION),
   expectedCid: cid,
   draft: DRAFT,
   keptDescription: l.boolean(),
 });
-const UPLOAD_INPUT = l.object({
-  repo: did,
-  file: l.custom(
-    (value): value is Blob => value instanceof Blob && value.size <= EMBEDDED_IMAGE.maxSize,
-    "image",
-  ),
-});
-const DELETE_INPUT = l.object({ uri: recordUri(COLLECTION) });
+const DELETE_INPUT = l.object({ uri: createRecordUriSchema(COLLECTION) });
 
-/**
- * `draft` as the SDK takes it. `none` says that a field is empty: `undefined`
- * leaves it out of a new project, `null` clears it in an edit. A kept picture
- * is left out, so it stays as stored.
- */
-function toProjectInput<None extends null | undefined>(draft: ProjectDraft, none: None) {
-  const orNone = <T>(value: T | null): T | None => value ?? none;
-  const picture = (choice: ImageChoice) => (isKept(choice) ? undefined : orNone(choice));
+/** `draft` as the SDK creates it: an empty field is left out. */
+function toNewProject(draft: ProjectDraft): ProjectInput {
   return {
     title: draft.title.trim(),
-    shortDescription: orNone(draft.shortDescription.trim() || null),
-    description: orNone(toDescription(draft.description)),
-    avatar: picture(draft.avatar),
-    banner: picture(draft.banner),
-    location: orNone(draft.location && locationRef(draft.location)),
+    shortDescription: draft.shortDescription.trim() || undefined,
+    description: toDescription(draft.description) ?? undefined,
+    avatar: draft.avatar instanceof Blob ? draft.avatar : undefined,
+    banner: draft.banner instanceof Blob ? draft.banner : undefined,
+    location: draft.location ? toLocationInput(draft.location) : undefined,
+  };
+}
+
+/**
+ * `draft` as the SDK updates a project with it: an empty field is cleared
+ * (null), and one that stays as stored is left out (undefined).
+ */
+function toProjectChanges(
+  draft: ProjectDraft,
+  keptDescription: boolean,
+): Omit<UpdateProjectInput, "project"> {
+  return {
+    title: draft.title.trim(),
+    shortDescription: draft.shortDescription.trim() || null,
+    description: keptDescription ? undefined : toDescription(draft.description),
+    avatar: isKept(draft.avatar) ? undefined : draft.avatar,
+    banner: isKept(draft.banner) ? undefined : draft.banner,
+    location: draft.location ? toLocationInput(draft.location) : null,
   };
 }
 
@@ -140,25 +132,23 @@ export async function publishProject(
   draft: ProjectDraft,
 ): Promise<PublishProjectResult> {
   const checked = parseInput(PUBLISH_INPUT, { repo, draft });
-  if (!checked) return fail("invalid");
+  if (!checked) return buildFailure("invalid", PUBLISH_MESSAGES);
 
   try {
     const access = await authorizeWrite(checked.repo, "member");
-    if (!access.ok) return fail(access.reason);
+    if (!access.ok) return buildFailure(access.reason, PUBLISH_MESSAGES);
     const { session } = access;
-    if (!(await underProjectLimit(session.did))) return tooFast();
 
-    const created = await createProject(
-      await sdkContext(session),
-      toProjectInput<undefined>(draft, undefined),
-      writeTo(session, checked.repo),
-    );
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, checked.repo);
+    const newProject = toNewProject(draft);
+    const created = await createProject(context, newProject, writeOptions);
 
     // The account's projects and activities (its first activity is new too),
     // its profile feed, and Explore's lists.
-    const rkey = rkeyOf(created.uri);
+    const rkey = getRkeyFromUri(created.uri);
     const indexed = await waitAndExpire(
-      () => projectIndexed(created.uri),
+      () => isProjectIndexed(created.uri),
       [
         tags.project(created.uri),
         tags.projects(repo),
@@ -169,11 +159,11 @@ export async function publishProject(
       ],
     );
     await trackServerEvent("Create project", {
-      props: { scope: access.asOrg ? "organization" : "personal" },
+      props: { scope: access.asOrganization ? "organization" : "personal" },
     });
-    return { ok: true, href: projectHref({ authorDid: repo, rkey }), indexed };
+    return { ok: true, href: getProjectHref({ authorDid: repo, rkey }), indexed };
   } catch (err) {
-    return fail(writeFailure(err, "publish project"));
+    return buildFailure(getWriteFailure(err, "publish project"), PUBLISH_MESSAGES);
   }
 }
 
@@ -190,26 +180,23 @@ export async function updateProject(
 ): Promise<PublishProjectResult> {
   const checked = parseInput(UPDATE_INPUT, { uri, expectedCid, draft, keptDescription });
   if (!checked) {
-    return { ok: false, message: EDIT_MESSAGES.invalid };
+    return buildFailure("invalid", EDIT_MESSAGES);
   }
-  const repo = didOf(checked.uri);
+  const repo = getDidFromUri(checked.uri);
 
   const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
   try {
     const access = await authorizeWrite(repo, "editor");
-    if (!access.ok) return { ok: false, message: EDIT_MESSAGES[access.reason] };
+    if (!access.ok) return buildFailure(access.reason, EDIT_MESSAGES);
     const { session } = access;
-    if (!(await underProjectLimit(session.did))) return tooFast();
 
-    const stored = await sdkUpdateProject(
-      await sdkContext(session),
-      {
-        project: { uri, cid: expectedCid },
-        ...toProjectInput(draft, null),
-        ...(keptDescription && { description: undefined }),
-      },
-      await editTo(session, repo),
-    );
+    const context = await getSdkContext(session);
+    const editOptions = await getEditOptions(session, repo);
+    const changes: UpdateProjectInput = {
+      project: { uri, cid: expectedCid },
+      ...toProjectChanges(draft, keptDescription),
+    };
+    const stored = await sdkUpdateProject(context, changes, editOptions);
 
     const indexed = await waitAndExpire(
       async () => (await getIndexedProjectCid(stored.uri)) === stored.cid,
@@ -222,9 +209,13 @@ export async function updateProject(
       ],
     );
     await trackServerEvent("Edit project", {
-      props: { scope: access.asOrg ? "organization" : "personal" },
+      props: { scope: access.asOrganization ? "organization" : "personal" },
     });
-    return { ok: true, href: projectHref({ authorDid: repo, rkey: rkeyOf(uri) }), indexed };
+    return {
+      ok: true,
+      href: getProjectHref({ authorDid: repo, rkey: getRkeyFromUri(uri) }),
+      indexed,
+    };
   } catch (err) {
     if (isNotFound(err, uri)) {
       return { ok: false, message: "This project no longer exists." };
@@ -236,39 +227,7 @@ export async function updateProject(
         fields: { location: "That saved location could not be found. Pick another location." },
       };
     }
-    return { ok: false, message: EDIT_MESSAGES[editFailureReason(err, "update project")] };
-  }
-}
-
-/**
- * Uploads an inline image blob (max 1 MB) for a Leaflet linearDocument block
- * inside a project or update description. Authenticates and verifies repo membership first.
- */
-export async function uploadDocumentImage(
-  repo: string,
-  file: File,
-): Promise<{ ok: true; blob: LeafletBlobRef } | { ok: false; message: string }> {
-  const checked = parseInput(UPLOAD_INPUT, { repo, file });
-  if (!checked) {
-    return { ok: false, message: "Embedded images must be 1 MB or smaller." };
-  }
-  try {
-    const access = await authorizeWrite(checked.repo, "member");
-    if (!access.ok) return { ok: false, message: MESSAGES[access.reason] };
-    const { session } = access;
-    // Apart from saves: a description's images upload first, and mustn't use up its save.
-    if (!(await withinRateLimit(`write:image:${session.did}`, MAX_IMAGE_UPLOADS_PER_MINUTE))) {
-      return tooFast();
-    }
-
-    const uploaded = await uploadBlob(
-      await sdkContext(session),
-      file,
-      writeTo(session, checked.repo),
-    );
-    return { ok: true, blob: lexToJson(uploaded) as unknown as LeafletBlobRef };
-  } catch (err) {
-    return { ok: false, message: MESSAGES[writeFailure(err, "upload project image")] };
+    return buildFailure(getEditFailure(err, "update project"), EDIT_MESSAGES);
   }
 }
 
@@ -276,19 +235,20 @@ export async function uploadDocumentImage(
 export async function deleteProject(uri: string): Promise<DeleteProjectResult> {
   const checked = parseInput(DELETE_INPUT, { uri });
   if (!checked) {
-    return { ok: false, message: DELETE_MESSAGES.invalid };
+    return buildFailure("invalid", DELETE_MESSAGES);
   }
-  const repo = didOf(checked.uri);
+  const repo = getDidFromUri(checked.uri);
 
   try {
     const access = await authorizeWrite(repo, "editor");
-    if (!access.ok) return { ok: false, message: DELETE_MESSAGES[access.reason] };
+    if (!access.ok) return buildFailure(access.reason, DELETE_MESSAGES);
     const { session } = access;
-    if (!(await underProjectLimit(session.did))) return tooFast();
 
-    await sdkDeleteProject(await sdkContext(session), { project: { uri } }, writeTo(session, repo));
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, repo);
+    await sdkDeleteProject(context, { project: { uri } }, writeOptions);
     const indexed = await waitAndExpire(
-      async () => !(await projectIndexed(uri)),
+      async () => !(await isProjectIndexed(uri)),
       [
         tags.projects(repo),
         tags.project(uri),
@@ -300,10 +260,10 @@ export async function deleteProject(uri: string): Promise<DeleteProjectResult> {
       ],
     );
     await trackServerEvent("Delete project", {
-      props: { scope: access.asOrg ? "organization" : "personal" },
+      props: { scope: access.asOrganization ? "organization" : "personal" },
     });
-    return { ok: true, href: `${workspaceHref(repo)}/projects`, indexed };
+    return { ok: true, href: `${getWorkspaceHref(repo)}/projects`, indexed };
   } catch (err) {
-    return { ok: false, message: DELETE_MESSAGES[editFailureReason(err, "delete project")] };
+    return buildFailure(getEditFailure(err, "delete project"), DELETE_MESSAGES);
   }
 }

@@ -12,7 +12,7 @@ import { createOrganization } from "@hypercerts-org/sdk/organization";
 import { followAccount } from "@hypercerts-org/sdk/social";
 import { updateTag } from "next/cache";
 import { MAX_ORGANIZATION_LINKS, MAX_ORGANIZATION_TYPES } from "@/lib/forms/profile-rules";
-import { workspaceHref } from "@/lib/navigation/routes";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
 import {
   isDid,
   isEmail,
@@ -26,19 +26,19 @@ import { readActingAs, setActingAs } from "@/server/auth/session";
 import {
   acceptOwnershipTransfer,
   cancelOwnershipTransfer,
-  destroyGroup,
+  deleteGroup,
+  fetchGroupAuditLog,
   type OwnershipTransferStatus,
   proposeOwnershipTransfer,
-  queryGroupAuditLog,
   registerGroup,
 } from "@/server/groups/cgs";
 import {
-  forgetGroupMembers,
-  forgetMemberships,
+  clearCachedGroupMembers,
+  clearCachedMemberships,
   getGroupMembersFresh,
 } from "@/server/groups/cgs-members";
-import { cgsErrorMessage, isUnknownCgsOutcome } from "@/server/groups/cgs-messages";
-import { allowGroupCreate, giveBackGroupCreate } from "@/server/groups/create-limit";
+import { getCgsErrorMessage, isUnknownCgsOutcome } from "@/server/groups/cgs-messages";
+import { consumeGroupCreateLimit, releaseGroupCreateLimit } from "@/server/groups/create-limit";
 import { type AuditEntryView, withActorNames } from "@/server/groups/organizations";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedFollow, getIndexedProfile } from "@/server/hypercerts/queries";
@@ -54,7 +54,7 @@ import {
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import { waitForIndex } from "@/server/hypercerts/write/index-wait";
 import { resolveAccountDid } from "@/server/hypercerts/write/resolve-target";
-import { sdkContext, writeFailure } from "@/server/hypercerts/write/sdk";
+import { getSdkContext, getWriteFailure } from "@/server/hypercerts/write/sdk";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 
@@ -104,11 +104,11 @@ async function invalidateGroupCaches(groupDid: string, memberDids: string[]) {
   const unique = [...new Set(memberDids)];
   await Promise.all([
     ...unique.map((did) =>
-      forgetMemberships(did).catch((err) =>
+      clearCachedMemberships(did).catch((err) =>
         logError("[groups] failed to clear membership cache", err, { did }),
       ),
     ),
-    forgetGroupMembers(groupDid).catch((err) =>
+    clearCachedGroupMembers(groupDid).catch((err) =>
       logError("[groups] failed to clear group members cache", err, { groupDid }),
     ),
   ]);
@@ -137,7 +137,7 @@ async function runGroupAction<T>(
     if (isUnknownCgsOutcome(err)) {
       await invalidateGroupCaches(group, affectedMembers?.() ?? []);
     }
-    return { ok: false, message: cgsErrorMessage(err, fallbackError, knownErrors) };
+    return { ok: false, message: getCgsErrorMessage(err, fallbackError, knownErrors) };
   }
 }
 
@@ -157,7 +157,7 @@ export async function createGroup(input: NewOrganization): Promise<CreateGroupRe
       return { ok: false, message: "Your session has ended. Sign in again to continue." };
     }
 
-    const rateLimit = await allowGroupCreate(session.did);
+    const rateLimit = await consumeGroupCreateLimit(session.did);
     if (rateLimit === "limited") {
       return {
         ok: false,
@@ -177,26 +177,26 @@ export async function createGroup(input: NewOrganization): Promise<CreateGroupRe
     } catch (err) {
       if (isUnknownCgsOutcome(err)) {
         // It may exist: reloading, as the message asks, must show it.
-        await forgetMemberships(session.did).catch((cacheErr) =>
+        await clearCachedMemberships(session.did).catch((cacheErr) =>
           logError("[groups] failed to clear membership cache", cacheErr),
         );
         updateTag(tags.memberships(session.did));
       } else {
         // A refusal (a taken username, say) created nothing: it doesn't use up the allowance.
-        await giveBackGroupCreate(session.did);
+        await releaseGroupCreateLimit(session.did);
       }
       throw err;
     }
     const { groupDid } = registered;
-    await forgetMemberships(session.did).catch((err) =>
+    await clearCachedMemberships(session.did).catch((err) =>
       logError("[groups] failed to clear membership cache", err),
     );
 
     // Initialize org/profile records and auto-follow (both non-fatal so accountPassword isn't hidden).
-    let context: Awaited<ReturnType<typeof sdkContext>> | null = null;
+    let context: Awaited<ReturnType<typeof getSdkContext>> | null = null;
     let profileNote: string | undefined;
     try {
-      context = await sdkContext(session);
+      context = await getSdkContext(session);
       const initialized = await createOrganization(
         context,
         {
@@ -232,7 +232,7 @@ export async function createGroup(input: NewOrganization): Promise<CreateGroupRe
         await followAccount(context, { subject: { did: groupDid } });
         await waitAndExpire(isFollowed, followTags);
       } catch (err) {
-        if (writeFailure(err, "group creator follow") === "unknown")
+        if (getWriteFailure(err, "group creator follow") === "unknown")
           for (const tag of followTags) updateTag(tag);
       }
     }
@@ -248,13 +248,13 @@ export async function createGroup(input: NewOrganization): Promise<CreateGroupRe
       groupDid,
       handle: registered.handle,
       accountPassword: registered.accountPassword ?? null,
-      href: workspaceHref(groupDid),
+      href: getWorkspaceHref(groupDid),
       profileNote,
     };
   } catch (err) {
     return {
       ok: false,
-      message: cgsErrorMessage(
+      message: getCgsErrorMessage(
         err,
         "Couldn't create the organization right now. Please try again.",
         {
@@ -296,7 +296,12 @@ export async function addMember(
         return { ok: false, message: "An organization can't be added as its own member." };
       }
       resolvedMember = memberDid;
-      await addGroupMember(await sdkContext(session), { repo: group, memberDid, role: input.role });
+      const context = await getSdkContext(session);
+      await addGroupMember(context, {
+        repo: group,
+        memberDid,
+        role: input.role,
+      });
       await invalidateGroupCaches(group, [memberDid]);
       await trackServerEvent("Add member", { props: { role: input.role } });
       return { ok: true };
@@ -322,7 +327,8 @@ export async function removeMember(
       Forbidden: "Only admins and owners can remove members.",
     },
     async (session, group) => {
-      await removeGroupMember(await sdkContext(session), { repo: group, memberDid: member });
+      const context = await getSdkContext(session);
+      await removeGroupMember(context, { repo: group, memberDid: member });
       await invalidateGroupCaches(group, [member]);
       await trackServerEvent("Remove member");
       return { ok: true };
@@ -348,7 +354,8 @@ export async function changeMemberRole(
     },
     async (session, group) => {
       const { memberDid, role } = checked;
-      await setGroupMemberRole(await sdkContext(session), { repo: group, memberDid, role });
+      const context = await getSdkContext(session);
+      await setGroupMemberRole(context, { repo: group, memberDid, role });
       await invalidateGroupCaches(group, [checked.memberDid]);
       await trackServerEvent("Change member role", { props: { role: checked.role } });
       return { ok: true };
@@ -365,7 +372,7 @@ export async function getGroupAuditLog(groupDid: string, cursor?: string): Promi
     "Couldn't load the activity log right now.",
     { Forbidden: "Only admins and owners can view the activity log." },
     async (session, group) => {
-      const { entries, cursor: nextCursor } = await queryGroupAuditLog(session, group, {
+      const { entries, cursor: nextCursor } = await fetchGroupAuditLog(session, group, {
         limit: 50,
         cursor,
       });
@@ -454,7 +461,7 @@ export async function cancelGroupOwnershipTransfer(groupDid: string): Promise<Me
  * owner only). Clears the acting-as cookie if active and invalidates membership
  * caches for every former member.
  */
-export async function destroyGroupAccount(groupDid: string): Promise<MemberActionResult> {
+export async function deleteGroupAccount(groupDid: string): Promise<MemberActionResult> {
   let affectedMemberDids: string[] = [];
   return runGroupAction(
     groupDid,
@@ -467,7 +474,7 @@ export async function destroyGroupAccount(groupDid: string): Promise<MemberActio
     async (session, group) => {
       const formerMembers = await getGroupMembersFresh(session, group).catch(() => []);
       affectedMemberDids = [session.did, ...formerMembers.map((m) => m.did)];
-      await destroyGroup(session, group);
+      await deleteGroup(session, group);
       if ((await readActingAs()) === group) await setActingAs(null);
       await invalidateGroupCaches(group, affectedMemberDids);
       updateTag(tags.actor(group));

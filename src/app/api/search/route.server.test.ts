@@ -4,8 +4,8 @@ import { PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
 
 const mocks = vi.hoisted(() => ({
   countInWindow: vi.fn(),
-  exploreAccounts: vi.fn(),
-  exploreProjects: vi.fn(),
+  getExploreAccounts: vi.fn(),
+  getExploreProjects: vi.fn(),
   getActor: vi.fn(),
   getUnlisted: vi.fn(),
   logError: vi.fn(),
@@ -16,9 +16,9 @@ vi.mock("@/server/valkey", () => ({
   StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
 vi.mock("@/server/hypercerts/queries", () => ({
-  exploreAccounts: mocks.exploreAccounts,
+  getExploreAccounts: mocks.getExploreAccounts,
   EXPLORE_PAGE: 24,
-  exploreProjects: mocks.exploreProjects,
+  getExploreProjects: mocks.getExploreProjects,
   getActor: mocks.getActor,
   getUnlisted: mocks.getUnlisted,
 }));
@@ -29,8 +29,8 @@ const { GET } = await import("./route");
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.countInWindow.mockResolvedValue(1);
-  mocks.exploreProjects.mockResolvedValue({ items: [] });
-  mocks.exploreAccounts.mockResolvedValue({ items: [], cursor: null });
+  mocks.getExploreProjects.mockResolvedValue({ items: [] });
+  mocks.getExploreAccounts.mockResolvedValue({ items: [], cursor: null });
   mocks.getActor.mockResolvedValue(null);
   mocks.getUnlisted.mockResolvedValue([]);
 });
@@ -44,8 +44,8 @@ describe("GET /api/search", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(PUBLIC_CACHE_HEADERS["Cache-Control"]);
     expect(await res.json()).toEqual({ go: null, projects: [], accounts: [] });
-    expect(mocks.exploreProjects).not.toHaveBeenCalled();
-    expect(mocks.exploreAccounts).not.toHaveBeenCalled();
+    expect(mocks.getExploreProjects).not.toHaveBeenCalled();
+    expect(mocks.getExploreAccounts).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -87,7 +87,7 @@ describe("GET /api/search", () => {
     const body = (await res.json()) as { actors: Array<Record<string, unknown>> };
     expect(body.actors).toHaveLength(2);
     expect(mocks.getActor).toHaveBeenCalledWith("alice.certified.one");
-    expect(mocks.exploreAccounts).not.toHaveBeenCalled();
+    expect(mocks.getExploreAccounts).not.toHaveBeenCalled();
     expect(body.actors[0]).toMatchObject({ did: aliceDid, certified: true });
     expect(body.actors[1]).toMatchObject({
       did: bskyDid,
@@ -132,8 +132,8 @@ describe("GET /api/search", () => {
   });
 
   it("degrades partially by returning projects when account search fails without calling Bluesky", async () => {
-    mocks.exploreAccounts.mockRejectedValueOnce(new Error("indexer timeout"));
-    mocks.exploreProjects.mockResolvedValueOnce({
+    mocks.getExploreAccounts.mockRejectedValueOnce(new Error("indexer timeout"));
+    mocks.getExploreProjects.mockResolvedValueOnce({
       items: [
         {
           uri: "at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/org.hypercerts.collection/p1",
@@ -167,7 +167,7 @@ describe("GET /api/search", () => {
   });
 
   it("marks organization accounts as square (round: false) and people as round in search rows", async () => {
-    mocks.exploreAccounts.mockResolvedValueOnce({
+    mocks.getExploreAccounts.mockResolvedValueOnce({
       items: [
         {
           did: "did:plc:org111111111111111111111",
@@ -238,7 +238,7 @@ describe("GET /api/search", () => {
 
   it("suppresses the go shortcut when a handle query matches an indexed Certified account", async () => {
     const did = "did:plc:org222222222222222222222";
-    mocks.exploreAccounts.mockResolvedValueOnce({
+    mocks.getExploreAccounts.mockResolvedValueOnce({
       items: [
         {
           did,

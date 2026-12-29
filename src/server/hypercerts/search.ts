@@ -39,7 +39,7 @@ export type SearchResults = {
 export const SEARCH_GROUP_ROWS = 3;
 
 /** Where a pasted handle, DID, AT-URI or Certified link leads, or null when the text isn't one. */
-export function goRow(query: string): SearchRow | null {
+export function toGoRow(query: string): SearchRow | null {
   const parsed = parseTarget(query);
   if (!parsed) return null;
   const row = (href: string, title: string): SearchRow => ({

@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { suppressNextScrollToTop } from "@/components/layout/scroll-to-top";
 import { IntentLink } from "@/components/ui/intent-link";
-import { safeDecodePathname } from "@/lib/records/validate";
+import { decodePathname } from "@/lib/records/validate";
 
 export type ProfileTab = {
   label: string;
@@ -34,12 +34,11 @@ export function ProfileTabs({
   tabs: ProfileTab[];
   variant?: "tabs" | "segmented";
 }) {
-  const pathname = safeDecodePathname(usePathname()).toLowerCase();
+  const pathname = decodePathname(usePathname()).toLowerCase();
   const current = (tab: ProfileTab) =>
     [tab.href, ...(tab.also ?? [])].some(
-      (href) => safeDecodePathname(href).toLowerCase() === pathname,
-    ) ||
-    Boolean(tab.nested && pathname.startsWith(`${safeDecodePathname(tab.href).toLowerCase()}/`));
+      (href) => decodePathname(href).toLowerCase() === pathname,
+    ) || Boolean(tab.nested && pathname.startsWith(`${decodePathname(tab.href).toLowerCase()}/`));
   const nav = useRef<HTMLElement>(null);
   // On a narrow screen the row scrolls sideways: keep the current tab in view
   // (opened from a link, a tab further along would be off-screen) and mark
@@ -102,7 +101,7 @@ export function ProfileTabs({
             ) {
               return;
             }
-            if (safeDecodePathname(tab.href).toLowerCase() !== pathname) {
+            if (decodePathname(tab.href).toLowerCase() !== pathname) {
               suppressNextScrollToTop(tab.href);
             }
           }}
@@ -135,7 +134,7 @@ export function SegmentedLinksSkeleton({ labels, current }: { labels: string[]; 
   );
 }
 
-type RouteTabDef = {
+type RouteTabDefinition = {
   readonly label: string;
   readonly path: string;
   readonly also?: readonly string[];
@@ -149,7 +148,7 @@ type RouteTabDef = {
  * paths like `/%5Cevil.com` from turning tab hrefs into `/\evil.com/...`, which
  * browsers resolve to `https://evil.com/...`.
  */
-export function routeTabsBase(rawPathname: string, baseSegments: number): string {
+export function getRouteTabsBase(rawPathname: string, baseSegments: number): string {
   const segments = rawPathname
     .split("/")
     .filter(Boolean)
@@ -172,9 +171,9 @@ export function RouteTabs({
 }: {
   label: string;
   baseSegments: number;
-  tabs: readonly RouteTabDef[];
+  tabs: readonly RouteTabDefinition[];
 }) {
-  const base = routeTabsBase(usePathname(), baseSegments);
+  const base = getRouteTabsBase(usePathname(), baseSegments);
   return (
     <ProfileTabs
       label={label}

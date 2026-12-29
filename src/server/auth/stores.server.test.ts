@@ -9,13 +9,13 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/server/valkey", () => ({
-  store: (
+  runValkeyCommand: (
     fn: (r: { get: typeof mocks.get; set: typeof mocks.set; del: typeof mocks.del }) => unknown,
   ) => mocks.store(fn),
-  storeKey: (key: string) => `test:${key}`,
+  getStoreKey: (key: string) => `test:${key}`,
 }));
 
-import { jsonStore, sessionStore, stateStore } from "./stores";
+import { createJsonStore, sessionStore, stateStore } from "./stores";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -29,9 +29,9 @@ beforeEach(() => {
   );
 });
 
-describe("jsonStore", () => {
+describe("createJsonStore", () => {
   it("stores, reads, and deletes payloads within maxBytes with prefix and TTL", async () => {
-    const s = jsonStore<{ ok: boolean; note: string }>("custom:", 120, 64);
+    const s = createJsonStore<{ ok: boolean; note: string }>("custom:", 120, 64);
 
     await s.set("k1", { ok: true, note: "hello" });
     expect(mocks.set).toHaveBeenCalledWith("test:custom:k1", '{"ok":true,"note":"hello"}', {
@@ -48,7 +48,7 @@ describe("jsonStore", () => {
   it("allows payloads whose UTF-8 byte length equals maxBytes", async () => {
     const value = { v: "a".repeat(10) };
     const exactBytes = Buffer.byteLength(JSON.stringify(value), "utf8");
-    const s = jsonStore<typeof value>("exact:", 60, exactBytes);
+    const s = createJsonStore<typeof value>("exact:", 60, exactBytes);
 
     await s.set("k1", value);
 
@@ -59,7 +59,7 @@ describe("jsonStore", () => {
   });
 
   it("rejects payloads exceeding maxBytes by UTF-8 byte length (including 4-byte emoji) without calling store", async () => {
-    const s = jsonStore<{ text: string }>("capped:", 60, 32);
+    const s = createJsonStore<{ text: string }>("capped:", 60, 32);
 
     await expect(s.set("k1", { text: "🌍".repeat(8) })).rejects.toThrow(/exceeds 32 bytes/);
     expect(mocks.store).not.toHaveBeenCalled();
@@ -67,7 +67,7 @@ describe("jsonStore", () => {
   });
 
   it("writes normally when maxBytes is omitted", async () => {
-    const s = jsonStore<{ blob: string }>("uncapped:", 60);
+    const s = createJsonStore<{ blob: string }>("uncapped:", 60);
     const large = { blob: "x".repeat(40_000) };
 
     await s.set("k1", large);

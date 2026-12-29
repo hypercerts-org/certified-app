@@ -31,7 +31,7 @@ These need no upstream change.
 - Handle resolution: `network-graph.ts` and `actions/settings/account.ts` still resolve handles themselves. Most of this goes when the API returns handles (see below).
 - Follow, like and endorse toggles: the same index check, create, union and delete sequence in `actions/follow.ts`, `actions/reaction.ts` and `actions/endorsement.ts`. A shared helper added more code than it removed (#361, closed); a batch delete in the SDK would remove most of it.
 - The list-type table (`actions/list.ts`, `queries/client.ts`, `queries/lists.ts`, `views-service.ts`).
-- Plurals: `plural` in `lib/format.ts` replaced the local helpers and most inline `n === 1 ? ... : ...`; about fifteen remain (`guardrails/shared-helpers.json`, family `plurals`).
+- Plurals: `getPluralForm` in `lib/format.ts` replaced the local helpers and most inline `n === 1 ? ... : ...`; about fifteen remain (`guardrails/shared-helpers.json`, family `plurals`).
 
 **Simplify in the app**
 
@@ -42,7 +42,7 @@ These need no upstream change.
 
 **After checking production**
 
-- **Response validation.** The API leaves records that fail their Lexicon out of every response, `queries/client.ts` checks each answer again, and `views/*` read them by type. A new record can be served for a moment before the API has checked it; if it is invalid, the call that returns it fails until then. `views-service.ts` still parses by hand (`asString`/`asRecord`): check what the Views service guarantees, then type it too.
+- **Response validation.** The API leaves records that fail their Lexicon out of every response, `queries/client.ts` checks each answer again, and `views/*` read them by type. A new record can be served for a moment before the API has checked it; if it is invalid, the call that returns it fails until then. `views-service.ts` still parses by hand (`toNonEmptyString`/`toRecordOrNull`): check what the Views service guarantees, then type it too.
 - **`rpc:` scopes.** groups.certified.app runs group-service 0.8.1, which accepts `did#certified_group_service` as `aud`, so sign-in could move from `transition:generic` to `rpc:` scopes. That changes what users consent to. It also needs the fragment form of `aud`, which PDSes with the older `getServiceAuth` lexicon refuse; the remaining `cgs.ts` calls send the bare DID until then, while membership operations use the SDK group helpers (and SDK organization writes) which send `<CGS_DID>#certified_group_service` as `aud`.
 
 ## Upstream
@@ -50,7 +50,7 @@ These need no upstream change.
 ### Hypercerts API
 
 - **Handles in `getActors`, `searchActors` and embedded author views.** Only `getActor` returns one. This is the biggest remaining cost: `withHandles` call sites and several resolution paths, including the sitemap's own lookups. No open Linear issue (`TECH-896` was canceled). Code: `upstream: api-handles`.
-- **Image URLs.** Hypercerts API views carry raw blob references, so API-backed pages rely on the app building `cdn.bsky.app` URLs (`blob-image.ts`), a Bluesky service with no agreement for Hypercerts apps, and resolving each author's PDS for other blobs (`blobBases`). The Views service now returns https-ready `imageUrl` and `avatarUrl` fields, which feed views use directly. No Linear issue. Code: `upstream: api-image-urls`.
+- **Image URLs.** Hypercerts API views carry raw blob references, so API-backed pages rely on the app building `cdn.bsky.app` URLs (`blob-image.ts`), a Bluesky service with no agreement for Hypercerts apps, and resolving each author's PDS for other blobs (`getBlobBases`). The Views service now returns https-ready `imageUrl` and `avatarUrl` fields, which feed views use directly. No Linear issue. Code: `upstream: api-image-urls`.
 - **Quality and test filtering** (`TECH-709`). A hand-kept list of 435 test DIDs (`test-accounts/index.ts`) is applied after paging, so Explore pages come back short and totals are off. Also behind the hand-picked `FEATURED_BADGE` and landing lists. Code: `upstream: api-quality-filtering`.
 - **Badge award filters.** `listBadgeAwards` can't enforce `allowedIssuers` or leave out plain endorsements, so `isAllowedBadgeIssuer` filters on the client at nine sites, and `getIndexedEndorsements` reads up to five pages to filter by title. Code: `upstream: api-badge-award-filters`.
 - **Collection items of every kind.** `listCollectionItems` resolves activities, projects and features, but not profiles or badge awards, so `getItemsByUris` (about 120 lines) resolves them by hand. Code: `upstream: api-collection-item-kinds`.
@@ -115,19 +115,19 @@ These need no upstream change.
 - **`role.set` response shape** (`TECH-936`). The app no longer works around CGS's missing `updatedAt`: all membership operations use `@hypercerts-org/sdk/group`, whose `setGroupMemberRole` accepts and checks both response shapes itself.
 - **Step 4 of the guardrails plan** (#363 to #368):
   - Pasted accounts are checked for existing endorsements with one `listBadgeAwards` call (`subjects[]`), and `addCollectionItems` does the de-duplication. The app keeps its 1,000-item check, which must run before endorsements are written, and the list read, which refuses a collection that isn't a list (so `deleteList` still reads first).
-  - Item URIs come from one helper, `itemUrisOf`. `listCollectionItems` doesn't fit these reads: it pages at 100 and resolves only some kinds.
-  - Feed views take organizations, names and avatars from `getActors`; `asRecord`/`asString` have one copy.
+  - Item URIs come from one helper, `getItemUris`. `listCollectionItems` doesn't fit these reads: it pages at 100 and resolves only some kinds.
+  - Feed views take organizations, names and avatars from `getActors`; `toRecordOrNull`/`toNonEmptyString` have one copy.
   - `validate.ts` uses `@atproto/lex`. Account DIDs stay limited to `plc` and `web` on purpose; record AT-URIs accept any method. `/api/at-uri` takes the verified handle from `getActor`.
   - CGS enforces the admin rule for profile and organization records, so the README caveat is gone.
   - Capped counts show "+". Comment counts, reaction counts and history attachments go in batches of 100 (projects by item stay at 50: each batch reads one page).
   - Shared count batching, search shortcut and top-level navigation. Views now supplies the history cursor.
   - Every Server Action parses its input with `parseInput`.
-- **List name limit and organization edit race** ([#353](https://github.com/hypercerts-org/certified-app/pull/353)). List names allow 80 graphemes, as the Lexicon does; organization edits pass `swapCommit` through `editTo`.
-- **One copy of small helpers** ([#359](https://github.com/hypercerts-org/certified-app/pull/359), [#360](https://github.com/hypercerts-org/certified-app/pull/360)): `under`, `isSameOrigin`, `itemUrisOf` and the form validation helpers.
+- **List name limit and organization edit race** ([#353](https://github.com/hypercerts-org/certified-app/pull/353)). List names allow 80 graphemes, as the Lexicon does; organization edits pass `swapCommit` through `getEditOptions`.
+- **One copy of small helpers** ([#359](https://github.com/hypercerts-org/certified-app/pull/359), [#360](https://github.com/hypercerts-org/certified-app/pull/360)): `createPathMatcher`, `isSameOrigin`, `getItemUris` and the form validation helpers.
 - **One form base.** Every form that sends something uses `useActionForm` (`src/components/forms/`), instead of its own state for values, errors and progress. The organization settings lost their edit state machine with it.
 - **Form limits from the Lexicon** ([#355](https://github.com/hypercerts-org/certified-app/pull/355)). The forms take their limits from `src/lib/generated/lexicon-limits.ts`, generated from `@hypercerts-org/lexicon`, instead of copies in `*-rules.ts`. (`@atproto/lex` still doesn't expose typed field constraints, `bluesky-social/atproto#5738`; the generator reads the Lexicon JSON instead.)
 - **SDK on npm, with signing and atomic organization writes** (#335). The vendored tarball, `PartialWriteError` and the deferred signing are gone; records carry `createdVia` signatures.
-- **SDK updates and deletes, any-record collection items and a caller-supplied `fetch`.** `writes.ts` is deleted; every write goes through `sdk.ts`, whose `sdkFetchFor` checks each service-auth token, then routes the configured `CGS_URL.origin` through bounded `cgsFetch` and every other host through SSRF-safe `safeFetch`. `createListWithItem` is one `createCollection`.
+- **SDK updates and deletes, any-record collection items and a caller-supplied `fetch`.** `writes.ts` is deleted; every write goes through `sdk.ts`, whose `createSdkFetch` checks each service-auth token, then routes the configured `CGS_URL.origin` through bounded `fetchCgs` and every other host through SSRF-safe `fetchPublicUrl`. `createListWithItem` is one `createCollection`.
 - **API 0.7.0** (#332). Counts are one `includeTotal` call per kind; search, totals and batch reads run in the API.
 - **Lexicon schemas for CGS** (group-service 0.2.0): `getServiceAuth` comes from the package.
 - **CGS `swapRecord` on single-record updates, `applyWrites`, idempotent delete and the admin rule** (group-service 0.7 and 0.8; the app depends on production running 0.8).

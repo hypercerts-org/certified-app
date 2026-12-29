@@ -6,7 +6,7 @@
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { suppressNextScrollToTop } from "@/components/layout/scroll-to-top";
-import { safeDecodePathname } from "@/lib/records/validate";
+import { decodePathname } from "@/lib/records/validate";
 
 /**
  * Moves a profile page from `from` (the address it was opened at) to `to`
@@ -19,7 +19,7 @@ import { safeDecodePathname } from "@/lib/records/validate";
 export function ProfileAddress({ from, to }: { from: string; to: string }) {
   const pathname = usePathname();
   useEffect(() => {
-    const path = safeDecodePathname(pathname);
+    const path = decodePathname(pathname);
     if (!path.startsWith(from)) return;
     const rest = path.slice(from.length);
     if (rest && !rest.startsWith("/")) return;

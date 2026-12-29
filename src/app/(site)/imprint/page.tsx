@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { PageHeader } from "@/components/ui/page-title";
-import { pageMetadata } from "@/server/seo/metadata";
+import { buildPageMetadata } from "@/server/seo/metadata";
 
 export const ensureStatic = "prefetch";
 
-export const metadata = pageMetadata({
+export const metadata = buildPageMetadata({
   title: "Imprint",
   description:
     "Imprint (Impressum) for Certified, the identity platform operated by the Hypercerts Foundation. Service operator details, authorized representatives, EU representative, and legal contact under § 5 DDG.",

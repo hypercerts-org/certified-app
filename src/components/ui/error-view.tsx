@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Explore, RotateCw } from "@/components/icons";
 import GuillocheArt from "@/components/landing/guilloche-art";
 
-function digestOf(error: unknown): string | null {
+function getErrorDigest(error: unknown): string | null {
   if (typeof error === "object" && error !== null && "digest" in error) {
     const { digest } = error as { digest?: unknown };
     if (typeof digest === "string" && digest.trim()) return digest.trim();
@@ -26,7 +26,7 @@ export function ErrorView({
   homeHref?: string;
 }) {
   const router = useRouter();
-  const digest = digestOf(error);
+  const digest = getErrorDigest(error);
 
   return (
     <div className="error-view">

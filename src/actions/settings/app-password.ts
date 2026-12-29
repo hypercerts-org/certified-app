@@ -17,14 +17,14 @@ export async function getPersonalAppPasswords(): Promise<
     "getPersonalAppPasswords",
     "Couldn't load your app passwords right now.",
     async (scope) => {
-      const r = await callElevated(
+      const answer = await callElevated(
         scope,
         "com.atproto.server.listAppPasswords",
         "Couldn't load your app passwords.",
       );
-      if (!r.ok) return r;
-      const data = (await r.response.json()) as { passwords?: AppPasswordInfo[] };
-      return { ok: true, passwords: Array.isArray(data.passwords) ? data.passwords : [] };
+      if (!answer.ok) return answer;
+      const body = (await answer.response.json()) as { passwords?: AppPasswordInfo[] };
+      return { ok: true, passwords: Array.isArray(body.passwords) ? body.passwords : [] };
     },
   );
 }
@@ -42,14 +42,14 @@ export async function createPersonalAppPassword(
     "createPersonalAppPassword",
     "We couldn't confirm whether the app password was created. Reload to check.",
     async (scope) => {
-      const r = await callElevated(
+      const answer = await callElevated(
         scope,
         "com.atproto.server.createAppPassword",
         "Couldn't create the app password.",
         { method: "POST", body: { name } },
       );
-      if (!r.ok) return r;
-      const created = (await r.response.json()) as CreatedAppPassword;
+      if (!answer.ok) return answer;
+      const created = (await answer.response.json()) as CreatedAppPassword;
       return { ok: true, created };
     },
   );
@@ -66,13 +66,13 @@ export async function revokePersonalAppPassword(rawName: string): Promise<Simple
     "revokePersonalAppPassword",
     "We couldn't confirm whether the app password was revoked. Reload to check.",
     async (scope) => {
-      const r = await callElevated(
+      const answer = await callElevated(
         scope,
         "com.atproto.server.revokeAppPassword",
         "Couldn't revoke the app password.",
         { method: "POST", body: { name } },
       );
-      if (!r.ok) return r;
+      if (!answer.ok) return answer;
       return { ok: true };
     },
   );

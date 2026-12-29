@@ -21,22 +21,22 @@ import { usePathname } from "next/navigation";
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
 import * as commentActions from "@/actions/comment";
-import { avatarOf, identityOf } from "@/components/accounts/actor";
+import { toAvatarProps, toIdentityProps } from "@/components/accounts/actor";
 import { MessageCircle, Trash } from "@/components/icons";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 import { IntentLink } from "@/components/ui/intent-link";
 import { useSubjectBatches } from "@/hooks/use-subject-batches";
 import { formatCount } from "@/lib/format";
-import { actorHref } from "@/lib/navigation/routes";
+import { getActorHref } from "@/lib/navigation/routes";
 import {
   type CommentsBatchResponse,
-  commentsBatchQuery,
-  commentThreadQuery,
   type FeedBatchData,
+  getCommentsBatchQueryOptions,
+  getCommentThreadQueryOptions,
   queryKeys,
 } from "@/lib/query-keys";
 import type { CommentItem } from "@/lib/records/comments";
-import { signInHref } from "@/lib/records/validate";
+import { getSignInHref } from "@/lib/records/validate";
 import type { Page } from "@/server/hypercerts/views";
 
 /** Loaded for those who can comment: readers don't need a form. */
@@ -72,20 +72,22 @@ export function CommentScope({
 }) {
   const queryClient = useQueryClient();
   const [openSubjects, setOpenSubjects] = useState<Set<string>>(() => new Set());
-  const resultOf = useSubjectBatches(subjects, (batch) => commentsBatchQuery(batch, feed));
+  const resultOf = useSubjectBatches(subjects, (batch) =>
+    getCommentsBatchQueryOptions(batch, feed),
+  );
 
   const stateOf = useCallback(
     (subject: string) => {
-      const res = resultOf(subject);
-      if (!res) return { actor: undefined, count: undefined, loadFailed: false };
-      if (res.data !== undefined) {
+      const result = resultOf(subject);
+      if (!result) return { actor: undefined, count: undefined, loadFailed: false };
+      if (result.data !== undefined) {
         return {
-          actor: res.data.actor,
-          count: res.data.counts[subject] ?? 0,
+          actor: result.data.actor,
+          count: result.data.counts[subject] ?? 0,
           loadFailed: false,
         };
       }
-      return { actor: undefined, count: undefined, loadFailed: res.isError };
+      return { actor: undefined, count: undefined, loadFailed: result.isError };
     },
     [resultOf],
   );
@@ -134,9 +136,9 @@ export function CommentScope({
 
 /** Compact Comment toggle button inside a `<CommentScope>` timeline/feed post. */
 export function PostCommentButton({ subject }: { subject: string }) {
-  const ctx = useContext(CommentScopeContext);
-  const state = ctx?.stateOf(subject);
-  const open = ctx?.isOpen(subject) ?? false;
+  const commentScope = useContext(CommentScopeContext);
+  const state = commentScope?.stateOf(subject);
+  const open = commentScope?.isOpen(subject) ?? false;
   const count = state?.count ?? 0;
   const countText = count > 0 ? formatCount(count) : null;
   const label = open ? "Hide comments" : "Comments";
@@ -148,7 +150,7 @@ export function PostCommentButton({ subject }: { subject: string }) {
         className="post-like-button"
         aria-expanded={open}
         aria-label={countText ? `${label} (${countText})` : label}
-        onClick={() => ctx?.toggle(subject)}
+        onClick={() => commentScope?.toggle(subject)}
       >
         <MessageCircle size={15} strokeWidth={1.75} aria-hidden />
         {countText && <span>{countText}</span>}
@@ -169,18 +171,18 @@ function CommentRow({
   return (
     <li className="comment-row">
       <IntentLink
-        href={actorHref(comment.author)}
+        href={getActorHref(comment.author)}
         className="comment-avatar"
         tabIndex={-1}
         aria-hidden
       >
-        <Avatar {...avatarOf(comment.author)} size="sm" />
+        <Avatar {...toAvatarProps(comment.author)} size="sm" />
       </IntentLink>
       <div className="comment-body">
         <div className="comment-meta">
           <IdentityLink
-            {...identityOf(comment.author)}
-            href={actorHref(comment.author)}
+            {...toIdentityProps(comment.author)}
+            href={getActorHref(comment.author)}
             avatar={false}
             className="post-name"
           />
@@ -223,7 +225,7 @@ function CommentThread({
   const [deleting, setDeleting] = useState(false);
 
   const threadKey = queryKeys.commentThread(subject);
-  const query = useInfiniteQuery(commentThreadQuery(subject));
+  const query = useInfiniteQuery(getCommentThreadQueryOptions(subject));
 
   const comments = useMemo(() => {
     const seen = new Set<string>();
@@ -254,15 +256,15 @@ function CommentThread({
     const target = deleteTarget;
     setDeleting(true);
     try {
-      const res = await commentActions
+      const result = await commentActions
         .deleteComment({ commentUri: target.uri, subject })
         .catch(() => ({
           ok: false as const,
           reason: "unknown" as const,
           message: "We couldn't confirm whether the comment was deleted. Reload to check.",
         }));
-      if (!res.ok) {
-        toast.error(res.message);
+      if (!result.ok) {
+        toast.error(result.message);
         return;
       }
       setDeleteTarget(null);
@@ -288,7 +290,7 @@ function CommentThread({
         <CommentComposer repo={actor} subject={subject} onPosted={showPosted} />
       ) : actor === null ? (
         <Text size="body-sm" tone="muted">
-          <IntentLink href={signInHref(pathname)} className="post-name">
+          <IntentLink href={getSignInHref(pathname)} className="post-name">
             Sign in
           </IntentLink>{" "}
           to join the conversation.
@@ -308,7 +310,7 @@ function CommentThread({
 
       {query.isPending ? (
         <div className="stack" aria-hidden>
-          {skeletonSlots(2).map((slot) => (
+          {getSkeletonKeys(2).map((slot) => (
             <Skeleton key={slot} variant="line" />
           ))}
         </div>
@@ -380,17 +382,17 @@ function CommentThread({
 
 /** Inline expandable comment thread rendered in a `<Post>` footer inside `<CommentScope>`. */
 export function PostCommentThread({ subject }: { subject: string }) {
-  const ctx = useContext(CommentScopeContext);
-  if (!ctx?.isOpen(subject)) return null;
-  const state = ctx.stateOf(subject);
+  const commentScope = useContext(CommentScopeContext);
+  if (!commentScope?.isOpen(subject)) return null;
+  const state = commentScope.stateOf(subject);
   return (
     <div className="post-comments-drawer">
       <CommentThread
         subject={subject}
         actor={state.actor}
         loadFailed={state.loadFailed}
-        onRetryLoad={ctx.retry}
-        onCountChange={(delta) => ctx.adjustCount(subject, delta)}
+        onRetryLoad={commentScope.retry}
+        onCountChange={(delta) => commentScope.adjustCount(subject, delta)}
       />
     </div>
   );
@@ -416,7 +418,7 @@ export function RecordCommentsSkeleton() {
         </Heading>
       </div>
       <div className="comment-thread-skeleton" aria-hidden>
-        {skeletonSlots(3).map((slot) => (
+        {getSkeletonKeys(3).map((slot) => (
           <div key={slot} className="comment-skeleton-row">
             <Skeleton variant="box" className="comment-skeleton-avatar" />
             <div className="comment-skeleton-copy">
@@ -430,8 +432,8 @@ export function RecordCommentsSkeleton() {
 }
 
 function RecordCommentsCard({ subject }: { subject: string }) {
-  const ctx = useContext(CommentScopeContext);
-  const state = ctx?.stateOf(subject);
+  const commentScope = useContext(CommentScopeContext);
+  const state = commentScope?.stateOf(subject);
   const count = state?.count ?? 0;
 
   return (
@@ -445,8 +447,8 @@ function RecordCommentsCard({ subject }: { subject: string }) {
         subject={subject}
         actor={state?.actor}
         loadFailed={state?.loadFailed}
-        onRetryLoad={ctx?.retry}
-        onCountChange={(delta) => ctx?.adjustCount(subject, delta)}
+        onRetryLoad={commentScope?.retry}
+        onCountChange={(delta) => commentScope?.adjustCount(subject, delta)}
       />
     </Card>
   );

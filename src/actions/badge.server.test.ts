@@ -9,12 +9,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   isMember: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
-  sdkContext: vi.fn(),
+  getSdkContext: vi.fn(),
   createBadgeDefinition: vi.fn(),
   awardBadge: vi.fn(),
   respondToBadgeAward: vi.fn(),
-  badgeDefinitionIndexed: vi.fn(),
-  badgeAwardIndexed: vi.fn(),
+  isBadgeDefinitionIndexed: vi.fn(),
+  isBadgeAwardIndexed: vi.fn(),
   getIndexedBadgeAwardResponse: vi.fn(),
   resolveAccountDid: vi.fn(),
   resolveAwardSubject: vi.fn(),
@@ -38,14 +38,14 @@ vi.mock("@/server/groups/cgs-members", async (importOriginal) => ({
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+  getSdkContext: (...args: unknown[]) => mocks.getSdkContext(...args),
 }));
 vi.mock("@/server/hypercerts/write/index-wait", () => ({
   waitForIndex: (check: () => Promise<boolean>) => mocks.waitForIndex(check),
 }));
 vi.mock("@/server/hypercerts/queries", () => ({
-  badgeDefinitionIndexed: (...args: unknown[]) => mocks.badgeDefinitionIndexed(...args),
-  badgeAwardIndexed: (...args: unknown[]) => mocks.badgeAwardIndexed(...args),
+  isBadgeDefinitionIndexed: (...args: unknown[]) => mocks.isBadgeDefinitionIndexed(...args),
+  isBadgeAwardIndexed: (...args: unknown[]) => mocks.isBadgeAwardIndexed(...args),
   getIndexedBadgeAwardResponse: (...args: unknown[]) => mocks.getIndexedBadgeAwardResponse(...args),
 }));
 vi.mock("@/server/hypercerts/write/resolve-target", () => ({
@@ -60,7 +60,7 @@ vi.mock("@hypercerts-org/sdk/badge", async (importOriginal) => ({
   respondToBadgeAward: (...args: unknown[]) => mocks.respondToBadgeAward(...args),
 }));
 
-import { tooFast } from "@/server/hypercerts/write/write-messages";
+import { buildTooFastFailure } from "@/server/hypercerts/write/write-messages";
 import {
   awardBadgeToSubjects,
   createBadge,
@@ -100,7 +100,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.isMember.mockResolvedValue(true);
-  mocks.sdkContext.mockResolvedValue({});
+  mocks.getSdkContext.mockResolvedValue({});
   mocks.countInWindow.mockResolvedValue(1);
   mocks.waitForIndex.mockResolvedValue(true);
   mocks.createBadgeDefinition.mockResolvedValue({ uri: DEF_URI, cid: "bafydef" });
@@ -384,21 +384,6 @@ describe("awardBadgeToSubjects", () => {
 });
 
 describe("rate limits", () => {
-  it.each([
-    ["respondToBadge", () => respondToBadge(USER, { awardUri: AWARD_URI, response: "accepted" })],
-    ["createBadge", () => createBadge(USER, badge())],
-    ["awardBadgeToSubjects", () => award([SUBJECT])],
-  ])("lets %s run 30 times a minute, then refuses without writing", async (_, act) => {
-    mocks.countInWindow.mockResolvedValue(30);
-    expect(await act()).toMatchObject({ ok: true });
-    expect(mocks.countInWindow).toHaveBeenNthCalledWith(1, `write:badge:${USER}`, 60, 1);
-
-    for (const write of WRITES) write.mockClear();
-    mocks.countInWindow.mockResolvedValue(31);
-    expect(await act()).toEqual(tooFast());
-    for (const write of WRITES) expect(write).not.toHaveBeenCalled();
-  });
-
   // A batch writes a record per recipient, which one call must not hide.
   it("counts each recipient against 400 awards a minute, before writing any", async () => {
     mocks.resolveAwardSubject.mockImplementation(async (did: string) => ({ did }));
@@ -408,7 +393,7 @@ describe("rate limits", () => {
 
     mocks.awardBadge.mockClear();
     mocks.countInWindow.mockResolvedValueOnce(2).mockResolvedValueOnce(401);
-    expect(await award([SUBJECT, OTHER])).toEqual(tooFast());
+    expect(await award([SUBJECT, OTHER])).toEqual(buildTooFastFailure());
     expect(mocks.awardBadge).not.toHaveBeenCalled();
   });
 });

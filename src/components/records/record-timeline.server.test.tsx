@@ -7,9 +7,9 @@ import { expect, it, vi } from "vitest";
 vi.mock("next/server", () => ({ connection: async () => undefined }));
 vi.mock("@/server/auth/acting-as", () => ({ getActingAs: async () => "did:web:viewer.test" }));
 vi.mock("@/server/external/identity", () => ({ getHandle: async () => null }));
-vi.mock("@/server/groups/memberships", () => ({ mayPublishForAccount: async () => false }));
+vi.mock("@/server/groups/memberships", () => ({ canPublishForAccount: async () => false }));
 vi.mock("@/server/hypercerts/queries", () => ({
-  timelineForVisit: async () => ({
+  getTimelineForVisit: async () => ({
     items: [{ key: "first", kind: "projectCreated" }],
     cursor: "views_next",
   }),

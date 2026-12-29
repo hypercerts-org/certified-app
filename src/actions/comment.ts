@@ -6,46 +6,58 @@
 
 import { l } from "@atproto/lex";
 import { org } from "@hypercerts-org/lexicon";
-import { createAttachment, deleteAttachment } from "@hypercerts-org/sdk/context";
+import {
+  type AttachmentInput,
+  createAttachment,
+  deleteAttachment,
+} from "@hypercerts-org/sdk/context";
 import { updateTag } from "next/cache";
 import {
   COMMENT_CONTENT_TYPE,
   type CommentItem,
-  commentDraftProblem,
-  commentTitle,
+  getCommentDraftProblem,
+  getCommentTitle,
 } from "@/lib/records/comments";
 import { getHandle } from "@/server/external/identity";
-import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
-import { attachmentIndexed, getActorCards } from "@/server/hypercerts/queries";
-import { type ActorCard, didOf, formatDate, rkeyOf } from "@/server/hypercerts/views";
-import { atUri, did, isText, parseInput, recordUri } from "@/server/hypercerts/write/action-input";
+import { getActorCards, isAttachmentIndexed } from "@/server/hypercerts/queries";
+import {
+  type ActorCard,
+  formatDate,
+  getDidFromUri,
+  getRkeyFromUri,
+} from "@/server/hypercerts/views";
+import {
+  atUri,
+  createRecordUriSchema,
+  did,
+  isText,
+  parseInput,
+} from "@/server/hypercerts/write/action-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import { waitForIndex } from "@/server/hypercerts/write/index-wait";
-import { readRepositoryFor } from "@/server/hypercerts/write/repo-reads";
-import { sdkContext, writeFailure, writeTo } from "@/server/hypercerts/write/sdk";
+import { getReadRepository } from "@/server/hypercerts/write/repo-reads";
+import { getSdkContext, getWriteFailure, getWriteOptions } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import {
   type ActionFailed,
   type ActionFailure,
-  failed,
-  tooFast,
+  buildFailure,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 
 type Action = "post" | "delete";
-const COMMENT_RATE_LIMIT = 30;
 export type PostCommentResult = { ok: true; comment: CommentItem; indexed: boolean } | ActionFailed;
 export type DeleteCommentResult = { ok: true; indexed: boolean } | ActionFailed;
 
 const ATTACHMENT = org.hypercerts.context.attachment.$type;
 const commentText = l.custom(
-  (value): value is string => isText(value) && !commentDraftProblem(value),
+  (value): value is string => isText(value) && !getCommentDraftProblem(value),
   "comment",
 );
 const POST_INPUT = l.object({ repo: did, subject: atUri, text: commentText });
-const DELETE_INPUT = l.object({ commentUri: recordUri(ATTACHMENT), subject: atUri });
+const DELETE_INPUT = l.object({ commentUri: createRecordUriSchema(ATTACHMENT), subject: atUri });
 
 /** `forbidden`: what a group's refusal says; refused for a personal account, the sign-in is at fault. */
 const MESSAGES: Record<Action, Record<ActionFailure, string>> = {
@@ -72,34 +84,30 @@ export async function postComment(input: {
   text: string;
 }): Promise<PostCommentResult> {
   const checked = parseInput(POST_INPUT, input);
-  if (!checked) return failed("invalid", MESSAGES.post);
+  if (!checked) return buildFailure("invalid", MESSAGES.post);
   const { repo, subject } = checked;
   const trimmed = checked.text.trim();
-  let asOrg = false;
+  let asOrganization = false;
   try {
     const access = await authorizeWrite(repo, "member");
-    asOrg = access.asOrg;
-    if (!access.ok) return failed(access.reason, MESSAGES.post, asOrg);
+    asOrganization = access.asOrganization;
+    if (!access.ok) return buildFailure(access.reason, MESSAGES.post, asOrganization);
     const { session } = access;
-    if (!(await withinRateLimit(`write:comment:${session.did}`, COMMENT_RATE_LIMIT))) {
-      return tooFast();
-    }
 
     const createdAt = new Date().toISOString();
-    const created = await createAttachment(
-      await sdkContext(session),
-      {
-        title: commentTitle(trimmed),
-        contentType: COMMENT_CONTENT_TYPE,
-        subjects: [{ uri: subject }],
-        description: trimmed,
-        createdAt,
-      },
-      writeTo(session, repo),
-    );
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, repo);
+    const newComment: AttachmentInput = {
+      title: getCommentTitle(trimmed),
+      contentType: COMMENT_CONTENT_TYPE,
+      subjects: [{ uri: subject }],
+      description: trimmed,
+      createdAt,
+    };
+    const created = await createAttachment(context, newComment, writeOptions);
 
     const [indexed, cards, handle] = await Promise.all([
-      waitForIndex(() => attachmentIndexed(created.uri)),
+      waitForIndex(() => isAttachmentIndexed(created.uri)),
       getActorCards([repo]).catch((err) => {
         logError("[comment] author card lookup failed after post", err, { repo });
         return [] as ActorCard[];
@@ -113,7 +121,7 @@ export async function postComment(input: {
     updateTag(tags.context(subject));
     updateTag(tags.feed(repo));
     await trackServerEvent("Post comment", {
-      props: { scope: asOrg ? "organization" : "personal" },
+      props: { scope: asOrganization ? "organization" : "personal" },
     });
 
     const existingCard = cards.find((card) => card.did === repo);
@@ -125,7 +133,7 @@ export async function postComment(input: {
           displayName: handle ? `@${handle}` : repo,
           description: null,
           avatarUrl: null,
-          isOrganization: asOrg,
+          isOrganization: asOrganization,
         };
 
     return {
@@ -134,7 +142,7 @@ export async function postComment(input: {
       comment: {
         uri: created.uri,
         cid: created.cid,
-        rkey: rkeyOf(created.uri),
+        rkey: getRkeyFromUri(created.uri),
         text: trimmed,
         createdAt,
         dateLabel: formatDate(createdAt),
@@ -142,7 +150,7 @@ export async function postComment(input: {
       },
     };
   } catch (err) {
-    return failed(writeFailure(err, "comment post"), MESSAGES.post, asOrg);
+    return buildFailure(getWriteFailure(err, "comment post"), MESSAGES.post, asOrganization);
   }
 }
 
@@ -152,47 +160,42 @@ export async function deleteComment(input: {
   subject: string;
 }): Promise<DeleteCommentResult> {
   const checked = parseInput(DELETE_INPUT, input);
-  if (!checked) return failed("invalid", MESSAGES.delete);
+  if (!checked) return buildFailure("invalid", MESSAGES.delete);
   const { commentUri, subject } = checked;
-  const repo = didOf(commentUri) as l.DidString;
+  const repo = getDidFromUri(commentUri) as l.DidString;
 
-  let asOrg = false;
+  let asOrganization = false;
   try {
     const access = await authorizeWrite(repo, "member");
-    asOrg = access.asOrg;
-    if (!access.ok) return failed(access.reason, MESSAGES.delete, asOrg);
+    asOrganization = access.asOrganization;
+    if (!access.ok) return buildFailure(access.reason, MESSAGES.delete, asOrganization);
     const { session } = access;
-    if (!(await withinRateLimit(`write:comment:${session.did}`, COMMENT_RATE_LIMIT))) {
-      return tooFast();
-    }
 
     // Verify the target attachment is actually a comment before deleting at
     // "member" level so non-editors cannot delete project updates via deleteComment.
-    const repository = await readRepositoryFor(session, repo);
-    const existing = await repository.getRecord(ATTACHMENT, rkeyOf(commentUri));
+    const repository = await getReadRepository(session, repo);
+    const existing = await repository.getRecord(ATTACHMENT, getRkeyFromUri(commentUri));
     const existingType =
       existing && typeof existing.value.contentType === "string"
         ? existing.value.contentType.trim().toLowerCase()
         : null;
     if (!existing || existingType !== COMMENT_CONTENT_TYPE) {
-      return failed("invalid", MESSAGES.delete);
+      return buildFailure("invalid", MESSAGES.delete);
     }
 
-    await deleteAttachment(
-      await sdkContext(session),
-      { attachment: { uri: commentUri } },
-      writeTo(session, repo),
-    );
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, repo);
+    await deleteAttachment(context, { attachment: { uri: commentUri } }, writeOptions);
 
     const indexed = await waitAndExpire(
-      async () => !(await attachmentIndexed(commentUri)),
+      async () => !(await isAttachmentIndexed(commentUri)),
       [tags.context(subject), tags.feed(repo)],
     );
     await trackServerEvent("Delete comment", {
-      props: { scope: asOrg ? "organization" : "personal" },
+      props: { scope: asOrganization ? "organization" : "personal" },
     });
     return { ok: true, indexed };
   } catch (err) {
-    return failed(writeFailure(err, "comment delete"), MESSAGES.delete, asOrg);
+    return buildFailure(getWriteFailure(err, "comment delete"), MESSAGES.delete, asOrganization);
   }
 }

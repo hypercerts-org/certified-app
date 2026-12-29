@@ -3,27 +3,27 @@ import { cacheLife, cacheTag } from "next/cache";
 import "server-only";
 
 import { org } from "@hypercerts-org/api";
-import { nameOf } from "@/lib/format";
-import { actorHref } from "@/lib/navigation/routes";
+import { getActorName } from "@/lib/format";
+import { getActorHref } from "@/lib/navigation/routes";
 import { isDid } from "@/lib/records/validate";
 import { tags } from "../cache";
 import {
-  collectionOf,
-  didOf,
   type Evaluation,
   type FeedLink,
+  getCollectionFromUri,
+  getDidFromUri,
   type Page,
   toEvaluation,
 } from "../views";
-import { actorCards } from "./actors";
+import { getActorCardsByDid } from "./actors";
 import {
   type AtUri,
   api,
-  blobBases,
   type Did,
   fetchOrNull,
-  needsBlobBase,
-  requestOptions,
+  getBlobBases,
+  getRequestOptions,
+  hasNonImageBlob,
   withHandlesIn,
 } from "./client";
 import { getRecordTitles } from "./record-titles";
@@ -41,11 +41,11 @@ const ACTOR_SUBJECT_COLLECTIONS = new Set([
   "app.bsky.actor.profile",
 ]);
 
-function actorDidOfSubject(uri: string): string | null {
+function getSubjectActorDid(uri: string): string | null {
   if (isDid(uri)) return uri;
-  const collection = collectionOf(uri);
+  const collection = getCollectionFromUri(uri);
   if (collection && ACTOR_SUBJECT_COLLECTIONS.has(collection)) {
-    const did = didOf(uri);
+    const did = getDidFromUri(uri);
     return isDid(did) ? did : null;
   }
   return null;
@@ -56,11 +56,13 @@ async function withFilesAndHandles(
   views: org.hypercerts.context.getEvaluation.EvaluationView[],
 ): Promise<Evaluation[]> {
   const blobDids = views
-    .filter((view) => needsBlobBase(view.record.content))
+    .filter((view) => hasNonImageBlob(view.record.content))
     .map((view) => view.did);
 
   const [bases, mappedWithoutBlobs] = await Promise.all([
-    blobDids.length > 0 ? blobBases(blobDids) : Promise.resolve(new Map<string, string | null>()),
+    blobDids.length > 0
+      ? getBlobBases(blobDids)
+      : Promise.resolve(new Map<string, string | null>()),
     withHandlesIn(
       views.map((view) => toEvaluation(view, null)),
       "author",
@@ -96,7 +98,7 @@ export async function getActorEvaluations(
       limit: EVALUATIONS_PAGE,
       cursor,
     },
-    requestOptions(),
+    getRequestOptions(),
   );
 
   const evaluations = await withFilesAndHandles(page.evaluations);
@@ -106,12 +108,12 @@ export async function getActorEvaluations(
   for (const evaluation of evaluations) {
     const primary = evaluation.subjects[0];
     if (!primary) continue;
-    const actorDid = actorDidOfSubject(primary);
+    const actorDid = getSubjectActorDid(primary);
     if (actorDid) {
       actorDids.add(actorDid);
     } else if (
-      collectionOf(primary) === "org.hypercerts.collection" ||
-      collectionOf(primary) === "org.hypercerts.claim.activity"
+      getCollectionFromUri(primary) === "org.hypercerts.collection" ||
+      getCollectionFromUri(primary) === "org.hypercerts.claim.activity"
     ) {
       recordUris.add(primary);
     }
@@ -119,7 +121,7 @@ export async function getActorEvaluations(
 
   const [records, actors] = await Promise.all([
     getRecordTitles([...recordUris]),
-    actorCards([...actorDids]),
+    getActorCardsByDid([...actorDids]),
   ]);
 
   const items: ProfileEvaluation[] = evaluations.map((evaluation) => {
@@ -130,10 +132,10 @@ export async function getActorEvaluations(
       if (record) {
         subject = { title: record.title, href: record.href };
       } else {
-        const actorDid = actorDidOfSubject(primary);
+        const actorDid = getSubjectActorDid(primary);
         const actor = actorDid ? actors.get(actorDid) : undefined;
         if (actor) {
-          subject = { title: nameOf(actor), href: actorHref(actor) };
+          subject = { title: getActorName(actor), href: getActorHref(actor) };
         }
       }
     }
@@ -144,7 +146,7 @@ export async function getActorEvaluations(
 }
 
 /** Uncached: whether evaluation `uri` is indexed by the Hypercerts API. */
-export async function evaluationIndexed(uri: string): Promise<boolean> {
+export async function isEvaluationIndexed(uri: string): Promise<boolean> {
   const body = await fetchOrNull(org.hypercerts.context.getEvaluation, {
     params: { uri: uri as AtUri },
   });

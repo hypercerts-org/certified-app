@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { getIndexedEndorsementsOf, getItemsByUris } from "./lists";
-import { badgeAwardView, CID } from "./test-views";
+import { buildBadgeAwardView, CID } from "./test-views";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 
@@ -17,7 +17,7 @@ describe("list queries", () => {
       batches.push(url.searchParams.getAll("uris"));
       return Response.json({
         badgeAwards: [b, a].map((uri) =>
-          badgeAwardView(uri, {
+          buildBadgeAwardView(uri, {
             subject: did,
             badgeUri: `at://${did}/app.certified.badge.definition/one`,
           }),
@@ -52,12 +52,12 @@ describe("list queries", () => {
       if (url.pathname.endsWith(".getActors")) return Response.json({ actors: [] });
       return Response.json({
         badgeAwards: [
-          badgeAwardView(forged, {
+          buildBadgeAwardView(forged, {
             subject: allowed,
             badgeUri: `at://${allowed}/app.certified.badge.definition/restricted`,
             badge: { allowedIssuers: [{ $type: "app.certified.defs#did", did: allowed }] },
           }),
-          badgeAwardView(closed, {
+          buildBadgeAwardView(closed, {
             subject: allowed,
             badgeUri: `at://${allowed}/app.certified.badge.definition/closed`,
             badge: { allowedIssuers: [] },
@@ -77,7 +77,7 @@ describe("list queries", () => {
     const actor = "did:plc:actor111111111111111111111";
     const [a, b, c] = ["a", "b", "c"].map((key) => `did:plc:${key.repeat(24)}`);
     const award = (key: string, subject: string, title: string) =>
-      badgeAwardView(`at://${actor}/app.certified.badge.award/${key}`, {
+      buildBadgeAwardView(`at://${actor}/app.certified.badge.award/${key}`, {
         subject,
         badgeUri: `at://${actor}/app.certified.badge.definition/d`,
         badge: { title },
@@ -108,7 +108,7 @@ describe("list queries", () => {
     const actor = "did:plc:actor111111111111111111111";
     const [a, b, c] = ["a", "b", "c"].map((key) => `did:plc:${key.repeat(24)}`);
     const award = (key: string, subject: string, title: string) =>
-      badgeAwardView(`at://${actor}/app.certified.badge.award/${key}`, {
+      buildBadgeAwardView(`at://${actor}/app.certified.badge.award/${key}`, {
         subject,
         badgeUri: `at://${actor}/app.certified.badge.definition/d`,
         badge: { title },

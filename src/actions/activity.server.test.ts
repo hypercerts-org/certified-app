@@ -6,20 +6,19 @@ import {
 } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readActivityDraft } from "@/server/hypercerts/write/record-drafts";
-import { tooFast } from "@/server/hypercerts/write/write-messages";
 import type { ActivityDraft } from "./activity";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   canEdit: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
-  sdkContext: vi.fn(),
-  latestCommit: vi.fn<(...args: unknown[]) => Promise<string>>(),
+  getSdkContext: vi.fn(),
+  fetchLatestCommit: vi.fn<(...args: unknown[]) => Promise<string>>(),
   sdkUpdateActivity: vi.fn(),
   sdkDeleteActivity: vi.fn(),
-  activityIndexed: vi.fn(),
+  isActivityIndexed: vi.fn(),
   getIndexedActivityCid: vi.fn(),
   getProjectsWith: vi.fn(),
-  readRepositoryFor: vi.fn(),
+  getReadRepository: vi.fn(),
   getDid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
@@ -41,26 +40,26 @@ vi.mock("@/server/groups/cgs-members", async (importOriginal) => ({
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+  getSdkContext: (...args: unknown[]) => mocks.getSdkContext(...args),
 }));
 vi.mock("@/server/hypercerts/write/latest-commit", () => ({
-  latestCommit: (...args: unknown[]) => mocks.latestCommit(...args),
+  fetchLatestCommit: (...args: unknown[]) => mocks.fetchLatestCommit(...args),
 }));
 vi.mock("@/server/hypercerts/write/index-wait", () => ({
   waitForIndex: (check: () => Promise<boolean>) => mocks.waitForIndex(check),
 }));
 vi.mock("@/server/hypercerts/queries", () => ({
-  activityIndexed: (...args: unknown[]) => mocks.activityIndexed(...args),
+  isActivityIndexed: (...args: unknown[]) => mocks.isActivityIndexed(...args),
   getIndexedActivityCid: (...args: unknown[]) => mocks.getIndexedActivityCid(...args),
   getProjectsWith: (...args: unknown[]) => mocks.getProjectsWith(...args),
 }));
 vi.mock("@/server/hypercerts/write/repo-reads", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/repo-reads")>()),
-  readRepositoryFor: (...args: unknown[]) => mocks.readRepositoryFor(...args),
+  getReadRepository: (...args: unknown[]) => mocks.getReadRepository(...args),
 }));
 vi.mock("@/server/external/identity", () => ({
   getDid: (...args: unknown[]) => mocks.getDid(...args),
-  safeFetch: fetch,
+  fetchPublicUrl: fetch,
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
 vi.mock("@hypercerts-org/sdk/activity", async (importOriginal) => ({
@@ -128,12 +127,12 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.canEdit.mockResolvedValue(true);
-  mocks.sdkContext.mockResolvedValue({});
-  mocks.latestCommit.mockResolvedValue("bafycommit");
+  mocks.getSdkContext.mockResolvedValue({});
+  mocks.fetchLatestCommit.mockResolvedValue("bafycommit");
   mocks.countInWindow.mockResolvedValue(1);
   mocks.waitForIndex.mockResolvedValue(true);
   mocks.getDid.mockResolvedValue(ALICE);
-  mocks.readRepositoryFor.mockResolvedValue(storedActivity());
+  mocks.getReadRepository.mockResolvedValue(storedActivity());
   mocks.getProjectsWith.mockResolvedValue([]);
   mocks.sdkUpdateActivity.mockResolvedValue({ uri: ACT_URI, cid: "bafyact2" });
   mocks.sdkDeleteActivity.mockResolvedValue(undefined);
@@ -162,6 +161,7 @@ describe("updateActivity input", () => {
   ])("refuses %s before reading the session", async (_, uri, cid, draft, kept) => {
     expect(await updateActivity(uri, cid, draft, kept)).toEqual({
       ok: false,
+      reason: "invalid",
       message: "The changes couldn't be saved as entered.",
     });
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
@@ -198,7 +198,7 @@ describe("updateActivity field preservation and reference caps", () => {
       vi.stubEnv("IMAGE_PROXY_SECRET", enabled ? "fixture-for-signed-previews" : "");
       const image = { $type: "org.hypercerts.defs#uri", uri: "https://example.org/stored.jpg" };
       const repo = storedActivity({ image });
-      mocks.readRepositoryFor.mockResolvedValue(repo);
+      mocks.getReadRepository.mockResolvedValue(repo);
       const edit = await readActivityDraft(
         { ...repo, did: ORG, listRecords: async () => ({ records: [] }) },
         "act1",
@@ -263,7 +263,7 @@ describe("updateActivity field preservation and reference caps", () => {
   });
 
   it("leaves locations alone when the primary one is unchanged, even with foreign extra locations", async () => {
-    mocks.readRepositoryFor.mockResolvedValueOnce(
+    mocks.getReadRepository.mockResolvedValueOnce(
       storedActivity({
         locations: [
           { uri: OWN_LOC, cid: "bafy1" },
@@ -279,7 +279,7 @@ describe("updateActivity field preservation and reference caps", () => {
   });
 
   it("leaves contributors alone when inline rows are unchanged, even with >20 foreign linked refs", async () => {
-    mocks.readRepositoryFor.mockResolvedValueOnce(
+    mocks.getReadRepository.mockResolvedValueOnce(
       storedActivity({ contributors: linkedContributors(25) }),
     );
     expect((await update(baseDraft())).ok).toBe(true);
@@ -287,7 +287,7 @@ describe("updateActivity field preservation and reference caps", () => {
   });
 
   it("rejects changing contributors when more than 20 foreign linked contributor refs are stored", async () => {
-    mocks.readRepositoryFor.mockResolvedValueOnce(
+    mocks.getReadRepository.mockResolvedValueOnce(
       storedActivity({ contributors: linkedContributors(21) }),
     );
     const res = await update(
@@ -305,7 +305,7 @@ describe("updateActivity field preservation and reference caps", () => {
       uri: `at://${ORG}/app.certified.location/loc${i}`,
       cid: `bafyl${i}`,
     }));
-    mocks.readRepositoryFor.mockResolvedValueOnce(
+    mocks.getReadRepository.mockResolvedValueOnce(
       storedActivity({ contributors: linkedContributors(20), locations }),
     );
     const res = await update(
@@ -322,7 +322,7 @@ describe("updateActivity field preservation and reference caps", () => {
   });
 
   it("refuses changing the primary location when stored extra locations include a foreign URI", async () => {
-    mocks.readRepositoryFor.mockResolvedValueOnce(
+    mocks.getReadRepository.mockResolvedValueOnce(
       storedActivity({
         locations: [
           { uri: OWN_LOC, cid: "bafy1" },
@@ -380,6 +380,7 @@ describe("deleteActivity", () => {
   it("refuses another collection's URI before reading the session", async () => {
     expect(await deleteActivity(PROJ_URI)).toEqual({
       ok: false,
+      reason: "invalid",
       message: "This activity couldn't be deleted.",
     });
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
@@ -416,25 +417,5 @@ describe("deleteActivity", () => {
       message: expect.stringMatching(/couldn't confirm/i),
     });
     expect(mocks.sdkDeleteActivity).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe("rate limit", () => {
-  it.each([
-    ["updateActivity", () => update(baseDraft())],
-    ["deleteActivity", () => deleteActivity(ACT_URI)],
-  ])("lets %s write 30 times a minute, then refuses before reading or writing", async (_, act) => {
-    mocks.countInWindow.mockResolvedValue(30);
-    expect(await act()).toMatchObject({ ok: true });
-    expect(mocks.countInWindow).toHaveBeenCalledExactlyOnceWith(`write:activity:${USER}`, 60, 1);
-
-    mocks.readRepositoryFor.mockClear();
-    mocks.sdkUpdateActivity.mockClear();
-    mocks.sdkDeleteActivity.mockClear();
-    mocks.countInWindow.mockResolvedValue(31);
-    expect(await act()).toEqual(tooFast());
-    expect(mocks.readRepositoryFor).not.toHaveBeenCalled();
-    expect(mocks.sdkUpdateActivity).not.toHaveBeenCalled();
-    expect(mocks.sdkDeleteActivity).not.toHaveBeenCalled();
   });
 });

@@ -3,45 +3,45 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
-import { itemUrisOf } from "@/lib/records/lists";
+import { getItemUris } from "@/lib/records/lists";
 import { isAtUri } from "@/lib/records/validate";
-import { softFail } from "@/server/telemetry/soft-fail";
+import { createFallbackHandler } from "@/server/telemetry/soft-fail";
 import { tags } from "../cache";
 import {
   type ActivityCard,
-  awardSubject,
-  collectionOf,
-  didOf,
   ENDORSEMENT_BADGE_TYPE,
   type EndorsementRef,
   formatDate,
+  getAwardSubject,
+  getCollectionFromUri,
+  getDidFromUri,
+  getPlainText,
+  getRkeyFromUri,
   isAllowedBadgeIssuer,
   type ListCard,
   type ListItem,
   type Page,
   PLAIN_ENDORSEMENT,
   type ProjectCard,
-  plainText,
-  rkeyOf,
   toActivityCard,
   toActorCard,
   toBadgeCard,
   toEndorsementCard,
   toProjectCard,
 } from "../views";
-import { actorCards } from "./actors";
+import { getActorCardsByDid } from "./actors";
 import {
   type AtUri,
   api,
   type BadgeAwardView,
-  chunks,
   type Did,
   fetchActivitiesByUris,
   fetchCollectionsByUris,
   fetchOrNull,
+  getRequestOptions,
   LIST_TYPES,
   PEOPLE_PAGE,
-  requestOptions,
+  splitIntoChunks,
 } from "./client";
 import { getRecordTitles } from "./record-titles";
 import { getIndexedEndorsement } from "./social";
@@ -56,7 +56,7 @@ const LIST_KIND = new Map<string, string>([
   ["list:badges", "Badges"],
 ]);
 
-const asListTitle = (value: unknown) =>
+const toListTitle = (value: unknown) =>
   typeof value === "string" && value ? value : "Untitled list";
 
 export async function getLists(did: string): Promise<{ lists: ListCard[]; more: boolean }> {
@@ -67,13 +67,13 @@ export async function getLists(did: string): Promise<{ lists: ListCard[]; more: 
   const { collections, cursor } = await api.call(
     org.hypercerts.collection.listCollections,
     { authors: [did as Did], types: LIST_TYPES, limit: LIST_PAGE },
-    requestOptions(),
+    getRequestOptions(),
   );
   return {
     lists: collections.map((collection) => ({
       uri: collection.uri,
-      rkey: rkeyOf(collection.uri),
-      title: asListTitle(collection.record.title),
+      rkey: getRkeyFromUri(collection.uri),
+      title: toListTitle(collection.record.title),
       kind:
         (typeof collection.record.type === "string"
           ? LIST_KIND.get(collection.record.type)
@@ -83,7 +83,7 @@ export async function getLists(did: string): Promise<{ lists: ListCard[]; more: 
       summary:
         (typeof collection.record.shortDescription === "string"
           ? collection.record.shortDescription
-          : null) || plainText(collection.record.description),
+          : null) || getPlainText(collection.record.description),
     })),
     more: Boolean(cursor),
   };
@@ -109,13 +109,13 @@ export async function getEndorsementLists(did: string): Promise<EndorsementListM
   const { collections } = await api.call(
     org.hypercerts.collection.listCollections,
     { authors: [did as Did], types: ["list:endorsements"], limit: LIST_PAGE },
-    requestOptions(),
+    getRequestOptions(),
   );
   return collections.map((collection) => ({
     uri: collection.uri,
-    rkey: rkeyOf(collection.uri),
-    title: asListTitle(collection.record.title),
-    itemUris: itemUrisOf(collection.record),
+    rkey: getRkeyFromUri(collection.uri),
+    title: toListTitle(collection.record.title),
+    itemUris: getItemUris(collection.record),
   }));
 }
 
@@ -146,15 +146,15 @@ export async function getList(did: string, rkey: string): Promise<ListDetail | n
   cacheLife("public");
   const { record } = body.collection;
   if (!LIST_TYPES.includes(record.type ?? "")) return null;
-  const itemUris = itemUrisOf(record);
+  const itemUris = getItemUris(record);
   return {
     uri,
     rkey,
-    title: asListTitle(record.title),
+    title: toListTitle(record.title),
     kind: (typeof record.type === "string" ? LIST_KIND.get(record.type) : undefined) ?? "List",
     itemCount: itemUris.length,
     summary: typeof record.shortDescription === "string" ? record.shortDescription || null : null,
-    description: plainText(record.description),
+    description: getPlainText(record.description),
     itemUris,
   };
 }
@@ -168,11 +168,11 @@ export async function getIndexedList(
 ): Promise<{ cid: string; itemUris: string[] } | null> {
   const result = await api.xrpcSafe(org.hypercerts.collection.getCollection, {
     params: { uri: uri as AtUri },
-    ...requestOptions(),
+    ...getRequestOptions(),
   });
   if (!result.success) return null;
   const { cid, record } = result.body.collection;
-  return { cid, itemUris: itemUrisOf(record) };
+  return { cid, itemUris: getItemUris(record) };
 }
 
 /**
@@ -186,14 +186,14 @@ export async function getIndexedListsByType(
   const { collections } = await api.call(
     org.hypercerts.collection.listCollections,
     { authors: [did as Did], types: [type], limit: PEOPLE_PAGE },
-    requestOptions(),
+    getRequestOptions(),
   );
   return collections.map((collection) => {
-    const itemUris = itemUrisOf(collection.record);
+    const itemUris = getItemUris(collection.record);
     return {
       uri: collection.uri,
-      rkey: rkeyOf(collection.uri),
-      title: asListTitle(collection.record.title),
+      rkey: getRkeyFromUri(collection.uri),
+      title: toListTitle(collection.record.title),
       itemCount: itemUris.length,
       itemUris,
     };
@@ -215,10 +215,10 @@ export async function getIndexedEndorsementsOf(
   const page = await api.call(
     app.certified.badge.listBadgeAwards,
     { authors: [actor as Did], subjects, badgeTypes: [ENDORSEMENT_BADGE_TYPE], limit: 100 },
-    requestOptions(),
+    getRequestOptions(),
   );
   for (const award of page.badgeAwards) {
-    const subject = awardSubject(award.record.subject);
+    const subject = getAwardSubject(award.record.subject);
     if (
       subject &&
       !endorsements.has(subject) &&
@@ -249,17 +249,18 @@ export async function getItemsByUris(uris: string[], listUri?: string): Promise<
   cacheLife("public");
   if (listUri) cacheTag(tags.list(listUri));
 
-  const of = (...nsids: string[]) => uris.filter((uri) => nsids.includes(collectionOf(uri) ?? ""));
+  const of = (...nsids: string[]) =>
+    uris.filter((uri) => nsids.includes(getCollectionFromUri(uri) ?? ""));
   const accountUris = of("app.certified.actor.profile", "app.bsky.actor.profile");
   const projectUris = of("org.hypercerts.collection");
   const activityUris = of("org.hypercerts.claim.activity");
   const awardUris = of("app.certified.badge.award");
 
   const entityTags = new Set<string>();
-  for (const uri of accountUris) entityTags.add(tags.actor(didOf(uri)));
+  for (const uri of accountUris) entityTags.add(tags.actor(getDidFromUri(uri)));
   for (const uri of projectUris) entityTags.add(tags.project(uri));
-  for (const uri of activityUris) entityTags.add(tags.activities(didOf(uri)));
-  for (const uri of awardUris) entityTags.add(tags.endorsements(didOf(uri)));
+  for (const uri of activityUris) entityTags.add(tags.activities(getDidFromUri(uri)));
+  for (const uri of awardUris) entityTags.add(tags.endorsements(getDidFromUri(uri)));
   for (const tag of entityTags) cacheTag(tag);
 
   const projects = new Map<string, ProjectCard>();
@@ -268,11 +269,11 @@ export async function getItemsByUris(uris: string[], listUri?: string): Promise<
   const [collectionViews, activityViews] = await Promise.all([
     fetchCollectionsByUris(projectUris),
     fetchActivitiesByUris(activityUris),
-    ...chunks([...new Set(awardUris.filter(isAtUri))]).map(async (batch) => {
+    ...splitIntoChunks([...new Set(awardUris.filter(isAtUri))]).map(async (batch) => {
       const { badgeAwards } = await api.call(
         app.certified.badge.listBadgeAwards,
         { uris: batch as AtUri[], limit: 100 },
-        requestOptions(),
+        getRequestOptions(),
       );
       for (const award of badgeAwards) awards.set(award.uri, award);
     }),
@@ -283,24 +284,24 @@ export async function getItemsByUris(uris: string[], listUri?: string): Promise<
   // Every account and record the items name: listed accounts, project/activity
   // authors, and endorsement/badge issuers + recipients (resolved in one batch).
   const dids = new Set<string>([
-    ...accountUris.map(didOf),
+    ...accountUris.map(getDidFromUri),
     ...[...projects.values()].map((project) => project.authorDid),
     ...[...activities.values()].map((activity) => activity.author.did),
     ...[...awards.values()].flatMap((award) => {
-      const subject = awardSubject(award.record.subject);
+      const subject = getAwardSubject(award.record.subject);
       return subject?.startsWith("did:") ? [award.author.did, subject] : [award.author.did];
     }),
   ]);
   const awardRecordSubjects = [
     ...new Set(
       [...awards.values()].flatMap((award) => {
-        const subject = awardSubject(award.record.subject);
+        const subject = getAwardSubject(award.record.subject);
         return subject?.startsWith("at://") ? [subject] : [];
       }),
     ),
   ];
   const [actors, subjectRecords] = await Promise.all([
-    actorCards([...dids]),
+    getActorCardsByDid([...dids]),
     awardRecordSubjects.length > 0
       ? getRecordTitles(awardRecordSubjects)
       : Promise.resolve(new Map<string, { title: string; href: string }>()),
@@ -326,7 +327,7 @@ export async function getItemsByUris(uris: string[], listUri?: string): Promise<
       if (!isAllowedBadgeIssuer(award.badge?.record, award.author.did)) {
         return { kind: "missing", uri };
       }
-      const subject = awardSubject(award.record.subject);
+      const subject = getAwardSubject(award.record.subject);
       const issuer = actors.get(award.author.did) ?? toActorCard(award.author);
       // toBadgeCard returns null for plain endorsements, so non-null means a badge award.
       const card = toBadgeCard(award, now, { withRejected: true });
@@ -354,7 +355,7 @@ export async function getItemsByUris(uris: string[], listUri?: string): Promise<
         dateLabel: formatDate(award.record.createdAt),
       };
     }
-    const actor = accountUris.includes(uri) ? actors.get(didOf(uri)) : undefined;
+    const actor = accountUris.includes(uri) ? actors.get(getDidFromUri(uri)) : undefined;
     if (actor) return { kind: "account", uri, actor };
     return { kind: "missing", uri };
   });

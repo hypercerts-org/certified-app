@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { oauthMode } from "./config";
+import { getOAuthMode } from "./config";
 
 /** Only what `env` names is set, wherever the tests run. */
 function modeWith(env: Record<string, string>) {
@@ -7,7 +7,7 @@ function modeWith(env: Record<string, string>) {
     vi.stubEnv(name, env[name]);
   }
   vi.stubEnv("NODE_ENV", env.NODE_ENV ?? "production");
-  return oauthMode();
+  return getOAuthMode();
 }
 
 afterEach(() => {
@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 // The address is part of the OAuth client's identity: a wrong one signs nobody in.
-describe("oauthMode", () => {
+describe("getOAuthMode", () => {
   const preview = { VERCEL_ENV: "preview", VERCEL_BRANCH_URL: "branch.vercel.app" };
 
   it.each([

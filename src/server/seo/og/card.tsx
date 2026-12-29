@@ -6,7 +6,7 @@ import "server-only";
 import type { CertifiedIcon } from "@/components/icons";
 import { CERTIFIED_PATHS } from "@/components/layout/wordmark";
 import { renderOgPng } from "./render";
-import { fitTitle, initialOf, OG_SIZE, truncateText } from "./text";
+import { fitTitle, getInitial, OG_SIZE, shortenToWidth } from "./text";
 
 type OgAccent = "mineral" | "pine" | "indigo" | "ochre";
 
@@ -221,7 +221,7 @@ function Medallion({
             ...(large ? { letterSpacing: "-0.02em" } : {}),
           }}
         >
-          {initialOf(name)}
+          {getInitial(name)}
         </div>
       )}
     </div>
@@ -266,7 +266,7 @@ function Footer({ actor, palette }: { actor?: FooterActor | null; palette: Palet
                 fontWeight: 500,
               }}
             >
-              {truncateText(actor.name, 25)}
+              {shortenToWidth(actor.name, 25)}
             </div>
           </div>
         </div>
@@ -298,7 +298,7 @@ export function renderEntityCard({
   const palette = ACCENTS[accent];
   const bannerHeight = Math.round(COLUMN / bannerAspect);
   const { text: cleanTitle, size: titleSize } = fitTitle(title, COLUMN);
-  const cleanSubtitle = subtitle ? truncateText(subtitle, 40) : "";
+  const cleanSubtitle = subtitle ? shortenToWidth(subtitle, 40) : "";
   // A card with neither a picture nor a banner shows its kind's icon instead.
   const picture = (avatarShape || (!banner && kindIcon)) && (
     <Medallion

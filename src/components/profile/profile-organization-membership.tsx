@@ -1,6 +1,6 @@
 // Members-only organization indicators on a public organization profile:
-// - OrgRoleIndicator: calm header role badge + workspace link for members.
-// - OrgTeamCard: right-rail Team card listing owner, admins, and members.
+// - OrganizationRoleIndicator: calm header role badge + workspace link for members.
+// - OrganizationTeamCard: right-rail Team card listing owner, admins, and members.
 // Both read per-viewer CGS memberships and must be rendered inside <Suspense>
 // so the public profile shell stays cached. Non-members and signed-out visitors
 // receive null with zero private data or group-member lookups.
@@ -9,17 +9,17 @@ import type { l } from "@atproto/lex";
 import { Badge, Card, Heading, IdentityLink, Text } from "@hypercerts-org/ui-react";
 import { unstable_rethrow } from "next/navigation";
 import { cache } from "react";
-import { identityOf } from "@/components/accounts/actor";
-import { OrgWorkspaceSwitchLink } from "@/components/accounts/org-workspace-switch";
+import { toIdentityProps } from "@/components/accounts/actor";
+import { OrganizationWorkspaceSwitchLink } from "@/components/accounts/organization-workspace-switch";
 import type { SwitchIdentity } from "@/components/accounts/switched-toast";
 import { ChevronRight, Lock, Shield } from "@/components/icons";
-import { actorHref, workspaceHref } from "@/lib/navigation/routes";
+import { getActorHref, getWorkspaceHref } from "@/lib/navigation/routes";
 import { getActingAs } from "@/server/auth/acting-as";
 import { SessionUnavailableError } from "@/server/auth/dal";
 import { getGroupMembers, getMemberships } from "@/server/groups/memberships";
 import {
-  type ViewerOrgMembership,
-  viewerOrgMembership,
+  getViewerMembership,
+  type ViewerMembership,
   withActorCards,
 } from "@/server/groups/organizations";
 import { logError } from "@/server/telemetry/log";
@@ -27,7 +27,7 @@ import { logError } from "@/server/telemetry/log";
 /** Keep the right-rail Team card compact; larger rosters link to the full Members page. */
 const MAX_RAIL_MEMBERS = 6;
 
-const readViewerMembership = cache(async (did: string): Promise<ViewerOrgMembership | null> => {
+const readViewerMembership = cache(async (did: string): Promise<ViewerMembership | null> => {
   const memberships = await getMemberships().catch((err) => {
     unstable_rethrow(err);
     if (!(err instanceof SessionUnavailableError)) {
@@ -35,7 +35,7 @@ const readViewerMembership = cache(async (did: string): Promise<ViewerOrgMembers
     }
     return null;
   });
-  return viewerOrgMembership(memberships, did);
+  return getViewerMembership(memberships, did);
 });
 
 const readViewerContext = cache(async (did: string) => {
@@ -44,41 +44,45 @@ const readViewerContext = cache(async (did: string) => {
 });
 
 /** Shows the signed-in member's role in this organization in the profile header. */
-export async function OrgRoleIndicator({ organization }: { organization: SwitchIdentity }) {
-  const ctx = await readViewerContext(organization.did);
-  if (!ctx) return null;
+export async function OrganizationRoleIndicator({
+  organization,
+}: {
+  organization: SwitchIdentity;
+}) {
+  const viewerContext = await readViewerContext(organization.did);
+  if (!viewerContext) return null;
 
   return (
     <div className="profile-org-role">
       <Badge variant="neutral" icon={<Shield size={12} aria-hidden />}>
-        {ctx.membership.summary}
+        {viewerContext.membership.summary}
       </Badge>
-      {ctx.actingAs !== organization.did && (
-        <OrgWorkspaceSwitchLink
+      {viewerContext.actingAs !== organization.did && (
+        <OrganizationWorkspaceSwitchLink
           organization={organization}
-          href={workspaceHref(organization.did)}
+          href={getWorkspaceHref(organization.did)}
           actingAs={false}
           className="profile-org-workspace-link"
         >
           Open workspace
           <ChevronRight size={14} aria-hidden />
-        </OrgWorkspaceSwitchLink>
+        </OrganizationWorkspaceSwitchLink>
       )}
     </div>
   );
 }
 
 /** Right-rail Team card listing an organization's owner, admins, and members (members only). */
-export async function OrgTeamCard({ organization }: { organization: SwitchIdentity }) {
-  const ctx = await readViewerContext(organization.did);
-  if (!ctx) return null;
+export async function OrganizationTeamCard({ organization }: { organization: SwitchIdentity }) {
+  const viewerContext = await readViewerContext(organization.did);
+  if (!viewerContext) return null;
 
   const { did } = organization;
   const raw = await getGroupMembers(did as l.DidString);
   if (!raw || (Array.isArray(raw) && raw.length === 0)) return null;
 
-  const isActingAs = ctx.actingAs === did;
-  const membersHref = `${workspaceHref(did)}/members`;
+  const isActingAs = viewerContext.actingAs === did;
+  const membersHref = `${getWorkspaceHref(did)}/members`;
   const members = raw === "expired" ? null : await withActorCards(raw);
   const shown = members ? members.slice(0, MAX_RAIL_MEMBERS) : null;
 
@@ -99,8 +103,8 @@ export async function OrgTeamCard({ organization }: { organization: SwitchIdenti
             {shown.map(({ actor, roleLabel }) => (
               <li key={actor.did} className="rail-team-row">
                 <IdentityLink
-                  {...identityOf(actor)}
-                  href={actorHref(actor)}
+                  {...toIdentityProps(actor)}
+                  href={getActorHref(actor)}
                   avatar="sm"
                   className="rail-team-member"
                 />
@@ -111,7 +115,7 @@ export async function OrgTeamCard({ organization }: { organization: SwitchIdenti
             ))}
           </ul>
           {members && members.length > MAX_RAIL_MEMBERS && (
-            <OrgWorkspaceSwitchLink
+            <OrganizationWorkspaceSwitchLink
               organization={organization}
               href={membersHref}
               actingAs={isActingAs}
@@ -119,7 +123,7 @@ export async function OrgTeamCard({ organization }: { organization: SwitchIdenti
             >
               View all {members.length} members
               <ChevronRight size={14} aria-hidden />
-            </OrgWorkspaceSwitchLink>
+            </OrganizationWorkspaceSwitchLink>
           )}
         </>
       ) : (

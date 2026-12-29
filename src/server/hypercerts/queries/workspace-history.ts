@@ -2,16 +2,16 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { cacheLife, cacheTag } from "next/cache";
-import { humanize, nameOf } from "@/lib/format";
-import { blobImageUrl } from "@/lib/images/blob-image";
-import { actorHref, workspaceHref } from "@/lib/navigation/routes";
+import { formatToken, getActorName } from "@/lib/format";
+import { getBlobImageUrl } from "@/lib/images/blob-image";
+import { getActorHref, getWorkspaceHref } from "@/lib/navigation/routes";
 import { isListType } from "@/lib/records/lists";
 import { signImageProxyUrl } from "@/server/external/image-proxy";
 import { projection, readAction } from "@/server/external/views-response";
 import { callFeed, FeedServiceError, toActorsByDid } from "@/server/external/views-service";
 import { tags } from "../cache";
-import { didOf, formatDate, formatValue, type Page, rkeyOf } from "../views";
-import { eventLink } from "../views/events";
+import { formatDate, formatValue, getDidFromUri, getRkeyFromUri, type Page } from "../views";
+import { getEventLink } from "../views/events";
 
 export type WorkspaceScope = "all" | "groups" | "personal";
 
@@ -45,7 +45,7 @@ export type WorkspaceHistoryItem = {
   dateLabel: string | null;
 };
 
-async function history(
+async function getHistory(
   actors: string[],
   cursor?: string,
   combined = false,
@@ -74,20 +74,20 @@ async function history(
     if (!key) return null;
     if (key.startsWith("did:")) {
       const card = cards.get(key);
-      return { label: card ? nameOf(card) : key, href: actorHref(card ?? key) };
+      return { label: card ? getActorName(card) : key, href: getActorHref(card ?? key) };
     }
     const record = records.get(key);
     const title = record?.title?.trim();
     if (list || isListType(record?.collectionType))
       return {
         label: title || "a list",
-        href: `${workspaceHref(didOf(key))}/lists/${rkeyOf(key)}`,
+        href: `${getWorkspaceHref(getDidFromUri(key))}/lists/${getRkeyFromUri(key)}`,
       };
-    const target = eventLink(key, record);
+    const target = getEventLink(key, record);
     if (target) return { label: target.title, href: target.href };
     return {
       label: title || (record?.contentType === "comment" ? "a comment" : "a record"),
-      href: parent ?? actorHref(didOf(key)),
+      href: parent ?? getActorHref(getDidFromUri(key)),
     };
   }
 
@@ -112,7 +112,7 @@ async function history(
     const text =
       kind === "measurement"
         ? [
-            humanize(title ?? ""),
+            formatToken(title ?? ""),
             [formatValue(record?.value ?? ""), record?.unit].filter(Boolean).join(" "),
           ]
             .filter(Boolean)
@@ -134,7 +134,7 @@ async function history(
       dateLabel: formatDate(row.sortAt),
       imageUrl:
         icon && context
-          ? blobImageUrl(didOf(context), icon, "thumbnail")
+          ? getBlobImageUrl(getDidFromUri(context), icon, "thumbnail")
           : (cards.get(imageKey)?.avatarUrl ?? signImageProxyUrl(records.get(imageKey)?.imageUrl)),
       snippet: text?.replace(/\s+/g, " ").trim().slice(0, 140) || null,
     };
@@ -153,22 +153,22 @@ const historyTags = [
 
 // Only public actions are shared. Access and memberships are resolved before
 // this call on every visit; the complete sorted scope and link mode key it.
-async function firstPage(actors: string[], combined: boolean) {
+async function getFirstHistoryPage(actors: string[], combined: boolean) {
   "use cache";
   cacheLife({ stale: 0, revalidate: 15, expire: 60 });
   for (const actor of actors) cacheTag(...historyTags.map((tag) => tag(actor)));
-  return history(actors, undefined, combined);
+  return getHistory(actors, undefined, combined);
 }
 
-function workspacePage(actors: string[], cursor: string | undefined, combined: boolean) {
+function getWorkspaceHistoryPage(actors: string[], cursor: string | undefined, combined: boolean) {
   // Keep pagination live and never drop invalidation tags for a large workspace.
   return cursor || actors.length * historyTags.length > 128
-    ? history(actors, cursor, combined)
-    : firstPage(actors, combined);
+    ? getHistory(actors, cursor, combined)
+    : getFirstHistoryPage(actors, combined);
 }
 
 export function getWorkspaceHistory(did: string, cursor?: string) {
-  return workspacePage([did], cursor, false);
+  return getWorkspaceHistoryPage([did], cursor, false);
 }
 
 export function getCombinedWorkspaceHistory(
@@ -179,5 +179,5 @@ export function getCombinedWorkspaceHistory(
 ) {
   if (scope === "personal") return getWorkspaceHistory(did, cursor);
   const groups = [...new Set(groupDids.filter((group) => group && group !== did))].sort();
-  return workspacePage(scope === "groups" ? groups : [did, ...groups], cursor, true);
+  return getWorkspaceHistoryPage(scope === "groups" ? groups : [did, ...groups], cursor, true);
 }

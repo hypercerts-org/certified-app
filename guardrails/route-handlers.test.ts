@@ -7,7 +7,7 @@ import { expectNone, type Node, type Source, sourceFiles, walk } from "./source"
 
 const mutations = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const guards = ["getOAuthSession", "getOAuthSessionWithId", "getUser", "isSameOrigin"];
-const limits = ["countInWindow", "withinRateLimit", "checkSignInRateLimit"];
+const limits = ["countInWindow", "consumeRateLimit", "consumeSignInRateLimit"];
 
 /** Follow same-file helpers and header constants, including aliases. */
 function hasPolicy(root: unknown, bodies: Map<string, unknown>, seen = new Set<string>()): boolean {
@@ -67,7 +67,7 @@ it("checks each exported method and ignores safeguards in unrelated code", () =>
     file,
     `
     const headers = PRIVATE_NO_STORE_HEADERS;
-    function unrelated() { isSameOrigin(); withinRateLimit(); }
+    function unrelated() { isSameOrigin(); consumeRateLimit(); }
     function handler() { return Response.json({message: "Cache-Control"}); }
     export { handler as GET, handler as POST };
   `,

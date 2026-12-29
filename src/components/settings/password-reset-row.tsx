@@ -7,7 +7,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { confirmPasswordReset, requestPasswordReset } from "@/actions/settings/account";
 import { useActionForm } from "@/components/forms/use-action-form";
-import { required } from "@/lib/forms/form-rules";
+import { createRequiredRule } from "@/lib/forms/form-rules";
 import { isEmail } from "@/lib/records/validate";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 
@@ -167,7 +167,7 @@ function NewPassword({
         <form.AppField
           name="token"
           validators={{
-            onDynamic: required(words.codeProblem),
+            onDynamic: createRequiredRule(words.codeProblem),
           }}
         >
           {(field) => (

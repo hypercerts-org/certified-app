@@ -2,8 +2,8 @@
 // messages.
 
 import { type CertifiedIcon, Feed, LogIn, Overview, Settings } from "@/components/icons";
-import { SETTINGS_PATH, under, WORKSPACE_PATH } from "@/lib/navigation/routes";
-import { safeDecodePathname } from "@/lib/records/validate";
+import { createPathMatcher, SETTINGS_PATH, WORKSPACE_PATH } from "@/lib/navigation/routes";
+import { decodePathname } from "@/lib/records/validate";
 import type { SignInError } from "@/server/auth/start-sign-in";
 
 export type SignInDestination = {
@@ -11,11 +11,11 @@ export type SignInDestination = {
   title: string;
 };
 
-const isFeed = under("/feed");
+const isFeed = createPathMatcher("/feed");
 
 /** Maps a validated `returnTo` path to the icon and heading for the sign-in card. */
-export function signInDestination(returnTo: string): SignInDestination {
-  const pathname = safeDecodePathname(returnTo.split(/[?#]/, 1)[0] || "/");
+export function getSignInDestination(returnTo: string): SignInDestination {
+  const pathname = decodePathname(returnTo.split(/[?#]/, 1)[0] || "/");
   if (SETTINGS_PATH.test(pathname)) {
     return { icon: Settings, title: "Sign in to open Settings" };
   }
@@ -47,6 +47,6 @@ const SIGN_IN_ERROR_REASONS = new Map<string, string>([
 ] satisfies [SignInError, string][]);
 
 /** Maps an untrusted `?reason=` query value to its plain-language message. */
-export function signInErrorReason(reason: string | undefined): string {
+export function parseSignInErrorReason(reason: string | undefined): string {
   return (reason && SIGN_IN_ERROR_REASONS.get(reason)) || FALLBACK_REASON;
 }

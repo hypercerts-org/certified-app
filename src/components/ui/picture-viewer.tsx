@@ -21,7 +21,7 @@ export type Picture = {
 };
 
 /** How far the arrows move: smoothly, unless the reader asked for less motion. */
-function behavior(): ScrollBehavior {
+function getScrollBehavior(): ScrollBehavior {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
 }
 
@@ -63,7 +63,7 @@ function PictureViewer({
       const row = track.current;
       if (!row) return;
       const next = Math.max(0, Math.min(pictures.length - 1, to));
-      row.scrollTo({ left: next * row.clientWidth, behavior: behavior() });
+      row.scrollTo({ left: next * row.clientWidth, behavior: getScrollBehavior() });
     },
     [pictures.length],
   );

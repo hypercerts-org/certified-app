@@ -6,25 +6,25 @@ import type { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { awardBadge } from "@hypercerts-org/sdk/badge";
 import { tags } from "@/server/hypercerts/cache";
-import { badgeAwardIndexed } from "@/server/hypercerts/queries";
+import { isBadgeAwardIndexed } from "@/server/hypercerts/queries";
 import { ENDORSEMENT_BADGE_TYPE, PLAIN_ENDORSEMENT } from "@/server/hypercerts/views";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import {
   findEndorsementDefinition,
   type ReadRepository,
 } from "@/server/hypercerts/write/repo-reads";
-import { sdkContext, writeTo } from "@/server/hypercerts/write/sdk";
+import { getSdkContext, getWriteOptions } from "@/server/hypercerts/write/sdk";
 import { logError } from "@/server/telemetry/log";
 
 /** The badge to award: the account's own at `uri`, or a new one when it has none yet. */
-export const endorsementBadge = (uri: string | null) =>
+export const toEndorsementBadge = (uri: string | null) =>
   uri ? { uri } : { title: PLAIN_ENDORSEMENT, badgeType: ENDORSEMENT_BADGE_TYPE };
 
 /**
  * Cache tags `actor`'s endorsements of `subjects` change: what shows them, all
  * the accounts' pages and the badges' pages.
  */
-export function endorsementTags(
+export function getEndorsementTags(
   actor: string,
   subjects: string[],
   badges: (string | null | undefined)[],
@@ -47,15 +47,16 @@ export async function endorseAll(
   repository: ReadRepository,
   subjects: l.DidString[],
 ): Promise<string[]> {
-  const context = await sdkContext(session);
+  const context = await getSdkContext(session);
+  const writeOptions = getWriteOptions(session, repository.did);
   const uris: string[] = [];
   let badge = await findEndorsementDefinition(repository);
   try {
     for (const did of subjects) {
       const award = await awardBadge(
         context,
-        { definition: endorsementBadge(badge), subject: { did } },
-        writeTo(session, repository.did),
+        { definition: toEndorsementBadge(badge), subject: { did } },
+        writeOptions,
       );
       badge = award.definition.uri;
       uris.push(award.uri);
@@ -65,8 +66,8 @@ export async function endorseAll(
     logError("[write] endorsing several accounts stopped partway", err, { written: uris.length });
   }
   await waitAndExpire(
-    async () => (await Promise.all(uris.map(badgeAwardIndexed))).every(Boolean),
-    endorsementTags(repository.did, subjects.slice(0, uris.length), [badge]),
+    async () => (await Promise.all(uris.map(isBadgeAwardIndexed))).every(Boolean),
+    getEndorsementTags(repository.did, subjects.slice(0, uris.length), [badge]),
   );
   return uris;
 }

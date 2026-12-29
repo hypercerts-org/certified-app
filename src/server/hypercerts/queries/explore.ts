@@ -3,17 +3,17 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
-import { itemUrisOf } from "@/lib/records/lists";
+import { getItemUris } from "@/lib/records/lists";
 import { isDid, isHandle } from "@/lib/records/validate";
 import { readPages } from "@/server/hypercerts/read-pages";
 import { isTestAccount } from "@/server/hypercerts/test-accounts";
 import { tags } from "../cache";
 import {
-  awardSubject,
-  collectionOf,
-  didOf,
   type ExploreAccount,
   type ExploreProject,
+  getAwardSubject,
+  getCollectionFromUri,
+  getDidFromUri,
   isUnlisted,
   type Page,
   toActorCard,
@@ -26,7 +26,7 @@ import {
   api,
   type Did,
   fetchCollectionsByUris,
-  requestOptions,
+  getRequestOptions,
   withHandles,
   withHandlesIn,
 } from "./client";
@@ -42,7 +42,7 @@ export type AccountType = "all" | "people" | "organizations";
 
 export const EXPLORE_PAGE = 24;
 
-function pageParams(options: { sort: ExploreSort; cursor?: string; limit: number }) {
+function toPageParams(options: { sort: ExploreSort; cursor?: string; limit: number }) {
   return {
     sortDirection: options.sort === "oldest" ? "asc" : "desc",
     cursor: options.cursor,
@@ -95,7 +95,7 @@ async function fillPage<T, R>(
   return { items, cursor };
 }
 
-export async function exploreProjects(options: ExploreOptions): Promise<Page<ExploreProject>> {
+export async function getExploreProjects(options: ExploreOptions): Promise<Page<ExploreProject>> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.explore());
@@ -105,7 +105,7 @@ export async function exploreProjects(options: ExploreOptions): Promise<Page<Exp
     options.cursor ?? null,
     options.limit,
     async (cursor, limit) => {
-      const params = { ...pageParams({ ...options, cursor, limit }), types: ["project"] };
+      const params = { ...toPageParams({ ...options, cursor, limit }), types: ["project"] };
       const page = options.query
         ? await api.call(
             org.hypercerts.collection.searchCollections,
@@ -114,9 +114,9 @@ export async function exploreProjects(options: ExploreOptions): Promise<Page<Exp
               search: options.query,
               sortBy: options.sort === "oldest" ? "createdAt" : "relevance",
             },
-            requestOptions(),
+            getRequestOptions(),
           )
-        : await api.call(org.hypercerts.collection.listCollections, params, requestOptions());
+        : await api.call(org.hypercerts.collection.listCollections, params, getRequestOptions());
       return { rows: page.collections, cursor: page.cursor ?? null };
     },
     (collection) =>
@@ -135,7 +135,7 @@ function toExploreAccount(view: ActorView, now: number): ExploreAccount {
   return { ...toActorCard(view), age: toAge(created, now) };
 }
 
-export async function exploreAccounts(
+export async function getExploreAccounts(
   options: ExploreOptions & { type: AccountType },
 ): Promise<Page<ExploreAccount>> {
   "use cache";
@@ -194,13 +194,13 @@ export async function exploreAccounts(
       const page = await api.call(
         app.certified.actor.searchActors,
         {
-          ...pageParams({ ...options, cursor, limit }),
+          ...toPageParams({ ...options, cursor, limit }),
           search: options.query ?? "",
           sortBy: options.query && options.sort !== "oldest" ? "relevance" : "createdAt",
           excludeUnlisted: true,
           hasOrganizationRecord,
         },
-        requestOptions(),
+        getRequestOptions(),
       );
       return { rows: page.actors, cursor: page.cursor ?? null };
     },
@@ -223,19 +223,19 @@ const FEATURED_BADGE =
 const FEATURED_PAGES = 5;
 
 /** The projects the featured badge was awarded to (not rejected), each once. */
-async function featuredProjectUris(): Promise<string[]> {
+async function getFeaturedProjectUris(): Promise<string[]> {
   const awards = await readPages(
     async (cursor) => {
       const page = await api.call(
         app.certified.badge.listBadgeAwards,
         {
           badgeUris: [FEATURED_BADGE as AtUri],
-          authors: [didOf(FEATURED_BADGE) as Did],
+          authors: [getDidFromUri(FEATURED_BADGE) as Did],
           responses: ["accepted", "unanswered"],
           limit: 100,
           cursor,
         },
-        requestOptions(),
+        getRequestOptions(),
       );
       return { items: page.badgeAwards, cursor: page.cursor };
     },
@@ -243,13 +243,13 @@ async function featuredProjectUris(): Promise<string[]> {
   );
   const uris = new Set<string>();
   for (const award of awards) {
-    const subject = awardSubject(award.record.subject);
-    if (subject && collectionOf(subject) === "org.hypercerts.collection") uris.add(subject);
+    const subject = getAwardSubject(award.record.subject);
+    if (subject && getCollectionFromUri(subject) === "org.hypercerts.collection") uris.add(subject);
   }
   return [...uris];
 }
 
-const byCreated = <T extends { uri: string; createdAt?: string }>(views: T[]) =>
+const sortUrisByCreated = <T extends { uri: string; createdAt?: string }>(views: T[]) =>
   [...views]
     .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
     .map((view) => view.uri);
@@ -259,20 +259,20 @@ const byCreated = <T extends { uri: string; createdAt?: string }>(views: T[]) =>
  * so no raw `@atproto/lex` CID class instances cross the cache boundary.
  * An unlisted organization's are left out.
  */
-async function featuredProjects(): Promise<
+async function getFeaturedProjects(): Promise<
   { uri: string; createdAt: string; activityUris: string[] }[]
 > {
   "use cache";
   cacheLife("hours");
   cacheTag(tags.badge(FEATURED_BADGE), tags.featured());
-  const projectUris = await featuredProjectUris();
+  const projectUris = await getFeaturedProjectUris();
   const collections = await fetchCollectionsByUris(projectUris);
   const listed = collections.filter((project) => !isUnlisted(project.author));
   return listed.map((project) => ({
     uri: project.uri,
     createdAt: typeof project.record.createdAt === "string" ? project.record.createdAt : "",
-    activityUris: itemUrisOf(project.record).filter(
-      (uri) => collectionOf(uri) === "org.hypercerts.claim.activity",
+    activityUris: getItemUris(project.record).filter(
+      (uri) => getCollectionFromUri(uri) === "org.hypercerts.claim.activity",
     ),
   }));
 }
@@ -282,17 +282,17 @@ async function featuredProjects(): Promise<
  * newest first: projects by their own createdAt, accounts by their newest
  * featured project.
  */
-async function featuredUris(kind: FeaturedKind): Promise<string[]> {
+async function getFeaturedUris(kind: FeaturedKind): Promise<string[]> {
   "use cache";
   cacheLife("hours");
   cacheTag(tags.badge(FEATURED_BADGE), tags.featured());
-  const projects = await featuredProjects();
-  const newestProjects = byCreated(projects);
-  return kind === "projects" ? newestProjects : [...new Set(newestProjects.map(didOf))];
+  const projects = await getFeaturedProjects();
+  const newestProjects = sortUrisByCreated(projects);
+  return kind === "projects" ? newestProjects : [...new Set(newestProjects.map(getDidFromUri))];
 }
 
 /** A page of Featured, from `offset` (its cursor), newest or oldest first. */
-export async function exploreFeatured<K extends FeaturedKind>(
+export async function getExploreFeatured<K extends FeaturedKind>(
   kind: K,
   offset: number,
   limit: number,
@@ -301,7 +301,7 @@ export async function exploreFeatured<K extends FeaturedKind>(
   "use cache";
   cacheLife("public");
   cacheTag(tags.explore());
-  const listed = await featuredUris(kind);
+  const listed = await getFeaturedUris(kind);
   const all = sort === "oldest" ? [...listed].reverse() : listed;
   const uris = all.slice(offset, offset + limit);
   const cursor = offset + limit < all.length ? String(offset + limit) : null;

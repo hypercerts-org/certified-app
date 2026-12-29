@@ -4,9 +4,9 @@
 
 import { createRng } from "@test/rng";
 import { describe, expect, it } from "vitest";
-import { type Block, type ListItem, leadOf, richTextOf, spansOf } from "./records/rich-text";
-import { isAtUri, isDid, isEmail, isHandle, isRkey, returnPath } from "./records/validate";
-import { normalizeUrl, safeUrl, withoutTrailingSlashes } from "./safe-url";
+import { type Block, getLead, type ListItem, toRichText, toSpans } from "./records/rich-text";
+import { isAtUri, isDid, isEmail, isHandle, isRkey, toReturnPath } from "./records/validate";
+import { normalizeUrl, stripTrailingSlashes, toSafeUrl } from "./safe-url";
 
 const PROTOTYPE_KEYS = [
   "toString",
@@ -186,29 +186,29 @@ describe("untrusted input fuzzing: safe-url", () => {
     }
 
     for (const input of inputs) {
-      const anyHttp = safeUrl(input, false);
+      const anyHttp = toSafeUrl(input, false);
       if (anyHttp !== null) assertSafeHttpUrl(anyHttp, false);
 
-      const httpsOnly = safeUrl(input, true);
+      const httpsOnly = toSafeUrl(input, true);
       if (httpsOnly !== null) assertSafeHttpUrl(httpsOnly, true);
 
       const normalized = normalizeUrl(input);
       if (normalized !== null) {
         assertSafeHttpUrl(normalized, false);
         expect(/\s/.test(normalized)).toBe(false);
-        expect(safeUrl(normalized)).toBe(normalized);
+        expect(toSafeUrl(normalized)).toBe(normalized);
       }
     }
   });
 
   it("strips trailing slashes in linear time without backtracking on huge slash runs", () => {
     const huge = `https://example.com/${"/".repeat(50_000)}`;
-    expect(withoutTrailingSlashes(huge)).toBe("https://example.com");
-    expect(withoutTrailingSlashes("/".repeat(50_000))).toBe("");
+    expect(stripTrailingSlashes(huge)).toBe("https://example.com");
+    expect(stripTrailingSlashes("/".repeat(50_000))).toBe("");
   });
 });
 
-describe("untrusted input fuzzing: record validators & returnPath", () => {
+describe("untrusted input fuzzing: record validators & toReturnPath", () => {
   it("never throws on adversarial or fuzzed strings and enforces strict format invariants", () => {
     const rng = createRng(0x7a11da7e);
     const prefixes = [
@@ -254,7 +254,7 @@ describe("untrusted input fuzzing: record validators & returnPath", () => {
     }
   });
 
-  it("returnPath always returns a safe same-origin non-sign-in path for all untrusted inputs", () => {
+  it("toReturnPath always returns a safe same-origin non-sign-in path for all untrusted inputs", () => {
     const rng = createRng(0x0000cafe);
     const prefixes = [
       "",
@@ -277,7 +277,7 @@ describe("untrusted input fuzzing: record validators & returnPath", () => {
     }
 
     for (const input of inputs) {
-      const safe = returnPath(input);
+      const safe = toReturnPath(input);
       expect(safe.startsWith("/")).toBe(true);
       expect(safe.startsWith("//")).toBe(false);
       expect(safe).not.toMatch(/[\s\\]/);
@@ -291,7 +291,7 @@ describe("untrusted input fuzzing: record validators & returnPath", () => {
 });
 
 describe("untrusted input fuzzing: rich-text & Leaflet documents", () => {
-  it("spansOf handles arbitrary fuzzed facets, multibyte UTF-8, and huge facet counts safely", () => {
+  it("toSpans handles arbitrary fuzzed facets, multibyte UTF-8, and huge facet counts safely", () => {
     const rng = createRng(0x50a45001);
     const featureTypes = [
       "pub.leaflet.richtext.facet#bold",
@@ -338,7 +338,7 @@ describe("untrusted input fuzzing: rich-text & Leaflet documents", () => {
         facets.push({ index: { byteStart, byteEnd }, features });
       }
 
-      const spans = spansOf(plaintext, facets);
+      const spans = toSpans(plaintext, facets);
       expect(Array.isArray(spans)).toBe(true);
       for (const span of spans) {
         expect(span.text.length).toBeGreaterThan(0);
@@ -357,21 +357,21 @@ describe("untrusted input fuzzing: rich-text & Leaflet documents", () => {
         },
       ],
     }));
-    const hugeSpans = spansOf("a".repeat(120_000), hugeFacets);
+    const hugeSpans = toSpans("a".repeat(120_000), hugeFacets);
     expect(hugeSpans.reduce((sum, s) => sum + s.text.length, 0)).toBe(100_000);
     for (const span of hugeSpans) {
       if (span.href !== undefined) assertSafeHttpUrl(span.href);
     }
   });
 
-  it("richTextOf and leadOf never throw on adversarial shapes, deep nesting, or huge block arrays", () => {
+  it("toRichText and getLead never throw on adversarial shapes, deep nesting, or huge block arrays", () => {
     const ownerDid = "did:plc:owner1111111111111111111";
 
     // Arbitrary unknown primitives, objects, prototype keys
     for (const input of ADVERSARIAL_UNKNOWNS) {
-      const doc = richTextOf(input, ownerDid);
+      const doc = toRichText(input, ownerDid);
       assertValidRichText(doc);
-      expect(() => leadOf(typeof input === "string" ? input : null, doc)).not.toThrow();
+      expect(() => getLead(typeof input === "string" ? input : null, doc)).not.toThrow();
     }
 
     // Deeply nested list (depth 20) must be clamped to MAX_LIST_DEPTH (8)
@@ -380,7 +380,7 @@ describe("untrusted input fuzzing: rich-text & Leaflet documents", () => {
     for (let d = 0; d < 20; d++) {
       deepNode = { content: { plaintext: `level-${d}` }, children: [deepNode] };
     }
-    const deepDoc = richTextOf(
+    const deepDoc = toRichText(
       {
         blocks: [
           { block: { $type: "pub.leaflet.blocks.unorderedList", children: [deepNode] } },
@@ -424,11 +424,11 @@ describe("untrusted input fuzzing: rich-text & Leaflet documents", () => {
         ],
       },
     }));
-    const hugeDoc = richTextOf({ blocks: hugeBlocks }, ownerDid);
+    const hugeDoc = toRichText({ blocks: hugeBlocks }, ownerDid);
     assertValidRichText(hugeDoc);
     expect(hugeDoc?.length).toBe(500);
 
-    const hugeListDoc = richTextOf(
+    const hugeListDoc = toRichText(
       {
         blocks: [
           {
@@ -494,10 +494,10 @@ describe("untrusted input fuzzing: rich-text & Leaflet documents", () => {
           ]),
         },
       }));
-      const parsed = richTextOf({ blocks }, rng.pick([ownerDid, "not-a-did", undefined]));
+      const parsed = toRichText({ blocks }, rng.pick([ownerDid, "not-a-did", undefined]));
       assertValidRichText(parsed);
       const short = rng.string(FUZZ_ALPHABET, 30);
-      const lead = leadOf(short, parsed);
+      const lead = getLead(short, parsed);
       expect(lead === null || lead === short).toBe(true);
     }
   });

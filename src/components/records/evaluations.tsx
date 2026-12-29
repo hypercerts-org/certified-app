@@ -2,7 +2,7 @@
 
 import { ProfileFeedSkeleton } from "@/components/feed/profile-feed";
 import { EvaluationsList } from "@/components/records/evaluations-list";
-import { mayEditAccount } from "@/server/groups/memberships";
+import { canEditAccount } from "@/server/groups/memberships";
 import { getActorEvaluations } from "@/server/hypercerts/queries";
 import type { Profile } from "@/server/routing/profile-route";
 
@@ -10,7 +10,7 @@ export async function ProfileEvaluations({ loading }: { loading: Promise<Profile
   const { actor } = await loading;
   const [initial, canDelete] = await Promise.all([
     getActorEvaluations(actor.did),
-    mayEditAccount(actor.did),
+    canEditAccount(actor.did),
   ]);
   return (
     <div className="profile-list-page">

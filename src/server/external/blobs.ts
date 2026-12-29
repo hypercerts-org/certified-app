@@ -8,7 +8,7 @@ import "server-only";
 import { cacheLife } from "next/cache";
 import { getPdsUrl } from "@/server/external/identity";
 import { createSafeFetch } from "@/server/external/safe-fetch";
-import { softFail } from "@/server/telemetry/soft-fail";
+import { createFallbackHandler } from "@/server/telemetry/soft-fail";
 
 /** More than any location needs: a GeoJSON point is under 100 bytes. */
 const MAX_BYTES = 4_096;
@@ -37,5 +37,7 @@ async function fetchBlobText(did: string, cid: string): Promise<string> {
 
 /** A small blob's text, or null if it can't be read now (not cached: retried). */
 export async function getBlobText(did: string, cid: string): Promise<string | null> {
-  return fetchBlobText(did, cid).catch(softFail(null, "[blobs] read failed", { did, cid }));
+  return fetchBlobText(did, cid).catch(
+    createFallbackHandler(null, "[blobs] read failed", { did, cid }),
+  );
 }

@@ -12,7 +12,7 @@
 
 import "server-only";
 
-export { collectionOf, didOf, rkeyOf } from "@/lib/records/at-uri";
+export { getCollectionFromUri, getDidFromUri, getRkeyFromUri } from "@/lib/records/at-uri";
 export {
   type ActivityCard,
   type Contributor,
@@ -23,13 +23,13 @@ export {
 export {
   type ActorCard,
   type ActorDetail,
-  emailAddress,
   type FollowRef,
   isUnlisted,
   type PersonRow,
   type ProfileVersion,
   toActorCard,
   toActorDetail,
+  toEmailAddress,
   toFollowRow,
   toProfileVersion,
 } from "./actors";
@@ -60,7 +60,7 @@ export {
   isOtherCurrencyReceipt,
   isUnlistedTokenTicker,
   isValidCurrencyCode,
-  totalsByCurrency,
+  sumByCurrency,
 } from "./currencies";
 export {
   type Age,
@@ -71,31 +71,31 @@ export {
 } from "./explore";
 export type { FeedLink, FeedRecipient, FeedRow, FeedTarget } from "./feed";
 export {
-  awardSubject,
   formatDate,
   formatValue,
-  imageUrl,
+  getAwardSubject,
+  getImageUrl,
+  getPlainText,
   type Page,
-  plainText,
 } from "./fields";
 export {
   BIOME_TRUST_DID,
   classifyFundingReceipts,
   type FundingProvenance,
   GAINFOREST_DID,
+  getTrustedFundingAuthors,
+  getTrustedPlatformName,
   isTrustedFundingPlatform,
   isTrustedFundingReceipt,
   MAEARTH_DID,
   TRUSTED_FUNDING_PLATFORMS,
-  trustedFundingAuthors,
-  trustedFundingPlatformName,
 } from "./funding-sources";
 export type { ListCard, ListItem } from "./lists";
-export { locationBlobCid, type Place, plainLocation, toPlace } from "./places";
+export { getLocationBlobCid, type Place, toPlace, toPlainLocation } from "./places";
 export {
+  getProjectTimeframe,
   type ProjectCard,
   type ProjectDetail,
-  projectTimeframe,
   toProjectCard,
   toProjectDetail,
 } from "./projects";

@@ -3,10 +3,10 @@
 // The graph's details panel for a selected account or connection.
 
 import { Avatar, Badge, Button, Eyebrow, Heading, Text } from "@hypercerts-org/ui-react";
-import { avatarOf } from "@/components/accounts/actor";
+import { toAvatarProps } from "@/components/accounts/actor";
 import { ArrowRight, ArrowUpRight, Evaluation, Focus, X } from "@/components/icons";
-import { badgeHrefFromUri, hopLabel, KIND_META } from "@/components/network/graph-meta";
-import { actorHref } from "@/lib/navigation/routes";
+import { getBadgeHrefFromUri, getHopLabel, KIND_META } from "@/components/network/graph-meta";
+import { getActorHref } from "@/lib/navigation/routes";
 import type { GraphEdge, GraphFocusDirection, GraphNode } from "@/lib/network/graph-model";
 
 export interface SelectedNodeDetails {
@@ -75,7 +75,7 @@ function NeighborListGroup({
                 className="network-neighbor-row"
                 onClick={() => onFocusNode(peer.did)}
               >
-                <Avatar {...avatarOf(peer)} size="sm" />
+                <Avatar {...toAvatarProps(peer)} size="sm" />
                 <span className="network-neighbor-copy">
                   <span className="network-neighbor-name">{peer.displayName}</span>
                   <span className="network-neighbor-meta">
@@ -160,7 +160,7 @@ export function GraphSelectionInspector({
       <>
         <div className="network-inspector-head">
           <div className="network-inspector-identity">
-            <Avatar {...avatarOf(selectedDetails.node)} size="md" />
+            <Avatar {...toAvatarProps(selectedDetails.node)} size="md" />
             <div className="network-inspector-title-wrap">
               <Heading level={headingLevel} size="heading" className="network-inspector-name">
                 {selectedDetails.node.displayName}
@@ -173,7 +173,7 @@ export function GraphSelectionInspector({
               <div className="network-inspector-badges">
                 {hopByDid?.has(selectedDetails.node.did) && (
                   <Badge variant="neutral">
-                    {hopLabel(hopByDid.get(selectedDetails.node.did) ?? 0)}
+                    {getHopLabel(hopByDid.get(selectedDetails.node.did) ?? 0)}
                   </Badge>
                 )}
                 {selectedDetails.metric?.trusted && (
@@ -242,7 +242,7 @@ export function GraphSelectionInspector({
               {focusRootDid ? "Center graph here" : "Focus connections"}
             </Button>
           )}
-          <Button variant="secondary" size="sm" href={actorHref(selectedDetails.node)}>
+          <Button variant="secondary" size="sm" href={getActorHref(selectedDetails.node)}>
             View profile
             <ArrowUpRight size={14} aria-hidden />
           </Button>
@@ -263,7 +263,7 @@ export function GraphSelectionInspector({
 
   const issuer = nodeByDid.get(activeEdge.issuerDid);
   const subject = nodeByDid.get(activeEdge.subjectDid);
-  const href = activeEdge.badgeUri ? badgeHrefFromUri(activeEdge.badgeUri) : null;
+  const href = activeEdge.badgeUri ? getBadgeHrefFromUri(activeEdge.badgeUri) : null;
 
   const edgeContent = (
     <>
@@ -295,7 +295,7 @@ export function GraphSelectionInspector({
             className="network-neighbor-row"
             onClick={() => onFocusNode(issuer.did)}
           >
-            <Avatar {...avatarOf(issuer)} size="sm" />
+            <Avatar {...toAvatarProps(issuer)} size="sm" />
             <span className="network-neighbor-copy">
               <span className="network-neighbor-meta">From</span>
               <span className="network-neighbor-name">{issuer.displayName}</span>
@@ -308,7 +308,7 @@ export function GraphSelectionInspector({
             className="network-neighbor-row"
             onClick={() => onFocusNode(subject.did)}
           >
-            <Avatar {...avatarOf(subject)} size="sm" />
+            <Avatar {...toAvatarProps(subject)} size="sm" />
             <span className="network-neighbor-copy">
               <span className="network-neighbor-meta">To</span>
               <span className="network-neighbor-name">{subject.displayName}</span>

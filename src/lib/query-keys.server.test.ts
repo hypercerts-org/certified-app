@@ -2,7 +2,12 @@
 import { QueryClient } from "@tanstack/react-query";
 import { FIXED_NOW_MS } from "@test/clock";
 import { describe, expect, it, vi } from "vitest";
-import { commentsBatchQuery, HttpError, reactionsBatchQuery, toFeedBatchData } from "./query-keys";
+import {
+  getCommentsBatchQueryOptions,
+  getReactionsBatchQueryOptions,
+  HttpError,
+  toFeedBatchData,
+} from "./query-keys";
 
 const subjects = ["at://did:plc:author/org.hypercerts.collection/project"];
 const viewer = "did:plc:viewer";
@@ -12,8 +17,8 @@ describe("engagement batch viewer verification", () => {
   it.each(["did:plc:other", null])("rejects a switch or sign-out to %s with 409", async (actor) => {
     vi.stubGlobal("fetch", async () => Response.json({ actor, reactions: {}, counts: {} }));
     const client = new QueryClient();
-    const reactions = reactionsBatchQuery(subjects, feed);
-    const comments = commentsBatchQuery(subjects, feed);
+    const reactions = getReactionsBatchQueryOptions(subjects, feed);
+    const comments = getCommentsBatchQueryOptions(subjects, feed);
 
     await expect(client.fetchQuery(reactions)).rejects.toMatchObject({ status: 409 });
     await expect(client.fetchQuery(comments)).rejects.toMatchObject({ status: 409 });
@@ -27,10 +32,14 @@ describe("engagement batch viewer verification", () => {
     vi.stubGlobal("fetch", async () => Response.json({ actor, reactions: {}, counts: {} }));
     const client = new QueryClient();
     const scope = actor ? feed : undefined;
-    await expect(client.fetchQuery(reactionsBatchQuery(subjects, scope))).resolves.toMatchObject({
+    await expect(
+      client.fetchQuery(getReactionsBatchQueryOptions(subjects, scope)),
+    ).resolves.toMatchObject({
       actor,
     });
-    await expect(client.fetchQuery(commentsBatchQuery(subjects, scope))).resolves.toMatchObject({
+    await expect(
+      client.fetchQuery(getCommentsBatchQueryOptions(subjects, scope)),
+    ).resolves.toMatchObject({
       actor,
     });
   });

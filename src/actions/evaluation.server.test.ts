@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   canEdit: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
-  sdkContext: vi.fn(),
+  getSdkContext: vi.fn(),
   deleteEvaluation: vi.fn(),
-  evaluationIndexed: vi.fn(),
+  isEvaluationIndexed: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
   countInWindow: vi.fn<(...args: unknown[]) => Promise<number>>(),
@@ -30,18 +30,18 @@ vi.mock("@/server/groups/cgs-members", async (importOriginal) => ({
   canEdit: (...args: unknown[]) => mocks.canEdit(...args),
 }));
 vi.mock("@/server/hypercerts/queries", () => ({
-  evaluationIndexed: (...args: unknown[]) => mocks.evaluationIndexed(...args),
+  isEvaluationIndexed: (...args: unknown[]) => mocks.isEvaluationIndexed(...args),
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+  getSdkContext: (...args: unknown[]) => mocks.getSdkContext(...args),
 }));
 vi.mock("@/server/hypercerts/write/index-wait", () => ({
   waitForIndex: (check: () => Promise<boolean>) => mocks.waitForIndex(check),
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
 
-import { SIGN_IN_DOESNT_ALLOW, tooFast } from "@/server/hypercerts/write/write-messages";
+import { SIGN_IN_DOESNT_ALLOW } from "@/server/hypercerts/write/write-messages";
 import { deleteEvaluation } from "./evaluation";
 
 const USER = "did:plc:user11111111111111111111";
@@ -56,8 +56,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.canEdit.mockResolvedValue(true);
-  mocks.sdkContext.mockResolvedValue({});
-  mocks.evaluationIndexed.mockResolvedValue(false);
+  mocks.getSdkContext.mockResolvedValue({});
+  mocks.isEvaluationIndexed.mockResolvedValue(false);
   mocks.deleteEvaluation.mockResolvedValue(undefined);
   mocks.countInWindow.mockResolvedValue(1);
   mocks.waitForIndex.mockImplementation(async (check: () => Promise<boolean>) => check());
@@ -87,7 +87,7 @@ describe("deleteEvaluation", () => {
       { evaluation: { uri: EVAL_URI } },
       undefined,
     );
-    expect(mocks.evaluationIndexed).toHaveBeenCalledWith(EVAL_URI);
+    expect(mocks.isEvaluationIndexed).toHaveBeenCalledWith(EVAL_URI);
     expect(mocks.updateTag.mock.calls.flat()).toEqual([
       `evaluations:${USER}`,
       `feed:${USER}`,
@@ -128,16 +128,5 @@ describe("deleteEvaluation", () => {
       reason: "forbidden",
       message: expect.stringContaining("admins and owners"),
     });
-  });
-
-  it("allows 30 deletes a minute, then refuses without writing", async () => {
-    mocks.countInWindow.mockResolvedValue(30);
-    expect(await deleteEvaluation({ uri: EVAL_URI })).toMatchObject({ ok: true });
-    expect(mocks.countInWindow).toHaveBeenCalledExactlyOnceWith(`write:evaluation:${USER}`, 60, 1);
-
-    mocks.deleteEvaluation.mockClear();
-    mocks.countInWindow.mockResolvedValue(31);
-    expect(await deleteEvaluation({ uri: EVAL_URI })).toEqual(tooFast());
-    expect(mocks.deleteEvaluation).not.toHaveBeenCalled();
   });
 });

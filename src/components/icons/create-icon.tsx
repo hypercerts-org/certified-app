@@ -16,11 +16,11 @@ import type {
  */
 export const DEFAULT_STROKE_WIDTH = 1.5;
 
-function stableNodeKey(tag: string, attrs: Readonly<Record<string, string | number>>): string {
-  const sig = Object.entries(attrs)
+function getNodeKey(tag: string, attrs: Readonly<Record<string, string | number>>): string {
+  const signature = Object.entries(attrs)
     .map(([k, v]) => `${k}=${v}`)
     .join(";");
-  return `${tag}:${sig}`;
+  return `${tag}:${signature}`;
 }
 
 function renderCertifiedSvg(nodes: readonly IconNode[], props: CertifiedIconProps) {
@@ -60,9 +60,7 @@ function renderCertifiedSvg(nodes: readonly IconNode[], props: CertifiedIconProp
       ...rest,
     },
     title ? createElement("title", { key: "__title" }, title) : null,
-    ...nodes.map(([tag, attrs]) =>
-      createElement(tag, { ...attrs, key: stableNodeKey(tag, attrs) }),
-    ),
+    ...nodes.map(([tag, attrs]) => createElement(tag, { ...attrs, key: getNodeKey(tag, attrs) })),
     children,
   );
 }

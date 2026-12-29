@@ -8,24 +8,21 @@
 import { l } from "@atproto/lex";
 import { like, repost, unlike, unrepost } from "@hypercerts-org/sdk/social";
 import { isReactionKind, type ReactionKind } from "@/lib/records/reactions";
-import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedActorReaction } from "@/server/hypercerts/queries";
 import { atUri, did, knownUris, parseInput } from "@/server/hypercerts/write/action-input";
-import { lookupIndexed } from "@/server/hypercerts/write/index-lookup";
+import { findIndexed } from "@/server/hypercerts/write/index-lookup";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
-import { sdkContext, writeFailure, writeTo } from "@/server/hypercerts/write/sdk";
+import { getSdkContext, getWriteFailure, getWriteOptions } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import {
   type ActionFailed,
   type ActionFailure,
-  failed,
-  tooFast,
+  buildFailure,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 
 type Step = "add" | "remove";
-const REACTION_RATE_LIMIT = 120;
 export type AddReactionResult = { ok: true; uri: string; indexed: boolean } | ActionFailed;
 export type RemoveReactionResult = { ok: true; uri: null; indexed: boolean } | ActionFailed;
 
@@ -68,7 +65,7 @@ const MESSAGES: Record<ReactionKind, Record<Step, Record<ActionFailure, string>>
 };
 
 /** The cache tags a `kind` reaction by `repo` on `subject` changes. */
-function reactionTags(kind: ReactionKind, repo: string, subject: string) {
+function getReactionTags(kind: ReactionKind, repo: string, subject: string) {
   return kind === "like"
     ? [tags.likes(subject), tags.actorLikes(repo)]
     : [tags.reposts(subject), tags.actorReposts(repo)];
@@ -84,44 +81,40 @@ export async function addReaction(input: {
   subject: string;
 }): Promise<AddReactionResult> {
   const kind = isReactionKind(input?.kind) ? input.kind : null;
-  if (!kind) return failed("invalid", MESSAGES.like.add);
+  if (!kind) return buildFailure("invalid", MESSAGES.like.add);
   const checked = parseInput(REACTION_INPUT, input);
-  if (!checked) return failed("invalid", MESSAGES[kind].add);
+  if (!checked) return buildFailure("invalid", MESSAGES[kind].add);
   const { repo, subject } = checked;
-  let asOrg = false;
+  let asOrganization = false;
   try {
     const access = await authorizeWrite(repo, "member");
-    asOrg = access.asOrg;
-    if (!access.ok) return failed(access.reason, MESSAGES[kind].add, asOrg);
+    asOrganization = access.asOrganization;
+    if (!access.ok) return buildFailure(access.reason, MESSAGES[kind].add, asOrganization);
     const { session } = access;
-    if (!(await withinRateLimit(`write:reaction:${session.did}`, REACTION_RATE_LIMIT))) {
-      return tooFast();
-    }
 
-    const existing = await lookupIndexed(
+    const existing = await findIndexed(
       () => getIndexedActorReaction(repo, subject, kind),
       `[${kind}] index check failed`,
       { repo, subject },
     );
-    if (existing.status === "unavailable") return failed("unavailable", MESSAGES[kind].add, asOrg);
+    if (existing.status === "unavailable")
+      return buildFailure("unavailable", MESSAGES[kind].add, asOrganization);
     if (existing.status === "found") return { ok: true, uri: existing.value.uri, indexed: true };
 
     const make = kind === "like" ? like : repost;
-    const made = await make(
-      await sdkContext(session),
-      { subject: { uri: subject } },
-      writeTo(session, repo),
-    );
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, repo);
+    const made = await make(context, { subject: { uri: subject } }, writeOptions);
     const done = await waitAndExpire(
       async () => (await getIndexedActorReaction(repo, subject, kind)) !== null,
-      reactionTags(kind, repo, subject),
+      getReactionTags(kind, repo, subject),
     );
     await trackServerEvent("React", {
-      props: { kind, scope: asOrg ? "organization" : "personal" },
+      props: { kind, scope: asOrganization ? "organization" : "personal" },
     });
     return { ok: true, uri: made.uri, indexed: done };
   } catch (err) {
-    return failed(writeFailure(err, kind), MESSAGES[kind].add, asOrg);
+    return buildFailure(getWriteFailure(err, kind), MESSAGES[kind].add, asOrganization);
   }
 }
 
@@ -136,39 +129,36 @@ export async function removeReaction(input: {
   uris: string[];
 }): Promise<RemoveReactionResult> {
   const kind = isReactionKind(input?.kind) ? input.kind : null;
-  if (!kind) return failed("invalid", MESSAGES.like.remove);
+  if (!kind) return buildFailure("invalid", MESSAGES.like.remove);
   const checked = parseInput(REACTION_INPUT, input);
-  if (!checked) return failed("invalid", MESSAGES[kind].remove);
+  if (!checked) return buildFailure("invalid", MESSAGES[kind].remove);
   const { repo, subject } = checked;
   const known = parseInput(knownUris, input.uris);
-  if (!known) return failed("invalid", MESSAGES[kind].remove);
+  if (!known) return buildFailure("invalid", MESSAGES[kind].remove);
 
-  let asOrg = false;
+  let asOrganization = false;
   try {
     const access = await authorizeWrite(repo, "member");
-    asOrg = access.asOrg;
-    if (!access.ok) return failed(access.reason, MESSAGES[kind].remove, asOrg);
+    asOrganization = access.asOrganization;
+    if (!access.ok) return buildFailure(access.reason, MESSAGES[kind].remove, asOrganization);
     const { session } = access;
-    if (!(await withinRateLimit(`write:reaction:${session.did}`, REACTION_RATE_LIMIT))) {
-      return tooFast();
-    }
 
-    const shown = await lookupIndexed(
+    const shown = await findIndexed(
       () => getIndexedActorReaction(repo, subject, kind),
       `[${kind}] index check failed`,
       { repo, subject },
     );
     // Without a known reaction there is nothing to delete, and "done" would be untrue.
     if (shown.status === "unavailable" && known.length === 0) {
-      return failed("unavailable", MESSAGES[kind].remove, asOrg);
+      return buildFailure("unavailable", MESSAGES[kind].remove, asOrganization);
     }
     const found = shown.status === "found" ? [shown.value.uri] : [];
     const toRemove = [...new Set([...known, ...found])];
-    const context = await sdkContext(session);
-    const target = writeTo(session, repo);
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, repo);
     for (const uri of toRemove) {
-      if (kind === "like") await unlike(context, { like: { uri } }, target);
-      else await unrepost(context, { repost: { uri } }, target);
+      if (kind === "like") await unlike(context, { like: { uri } }, writeOptions);
+      else await unrepost(context, { repost: { uri } }, writeOptions);
     }
 
     const done = await waitAndExpire(
@@ -176,19 +166,19 @@ export async function removeReaction(input: {
         const left = await getIndexedActorReaction(repo, subject, kind);
         return left === null || !toRemove.includes(left.uri);
       },
-      reactionTags(kind, repo, subject),
+      getReactionTags(kind, repo, subject),
     );
     if (toRemove.length > 0) {
       await trackServerEvent("Remove reaction", {
-        props: { kind, scope: asOrg ? "organization" : "personal" },
+        props: { kind, scope: asOrganization ? "organization" : "personal" },
       });
     }
     return { ok: true, uri: null, indexed: done };
   } catch (err) {
-    return failed(
-      writeFailure(err, kind === "like" ? "unlike" : "unrepost"),
+    return buildFailure(
+      getWriteFailure(err, kind === "like" ? "unlike" : "unrepost"),
       MESSAGES[kind].remove,
-      asOrg,
+      asOrganization,
     );
   }
 }

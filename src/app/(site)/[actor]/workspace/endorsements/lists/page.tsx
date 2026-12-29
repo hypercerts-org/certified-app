@@ -4,21 +4,21 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ListGroupsSkeleton } from "@/components/profile/profile-lists";
-import { workspaceDid } from "@/components/workspace/workspace-access";
+import { getWorkspaceDid } from "@/components/workspace/workspace-access";
 import { EndorsementLists } from "@/components/workspace/workspace-endorsements";
-import { workspaceHref } from "@/lib/navigation/routes";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
 import { getLists } from "@/server/hypercerts/queries";
 
 export const metadata: Metadata = { title: "Endorsement lists", robots: { index: false } };
 
 async function Lists({ params }: { params: Promise<{ actor: string }> }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
   const { lists } = await getLists(did);
   return (
     <EndorsementLists
       lists={lists.filter((list) => list.kind === "Endorsements")}
-      base={`${workspaceHref(did)}/lists`}
+      base={`${getWorkspaceHref(did)}/lists`}
     />
   );
 }

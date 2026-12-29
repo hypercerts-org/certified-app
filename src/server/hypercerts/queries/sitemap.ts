@@ -29,13 +29,13 @@ import "server-only";
 
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife } from "next/cache";
-import { actorSegment } from "@/lib/navigation/routes";
+import { getActorSegment } from "@/lib/navigation/routes";
 import { getBlueskyHandles } from "@/server/external/bluesky";
 import { getSitemapHandle } from "@/server/external/identity";
 import { isTestAccount } from "@/server/hypercerts/test-accounts";
 import { logError } from "@/server/telemetry/log";
-import { rkeyOf } from "../views";
-import { api, chunks, requestOptions } from "./client";
+import { getRkeyFromUri } from "../views";
+import { api, getRequestOptions, splitIntoChunks } from "./client";
 
 /** A page for the sitemap, and the date its record was made (YYYY-MM-DD). */
 export type SitemapRecord = { path: string; lastModified?: string };
@@ -64,7 +64,7 @@ const WEEK_SECONDS = 7 * DAY_SECONDS;
  * A cache lifetime of `seconds` to twice that, the same for the same key
  * (FNV-1a hash): entries filled together run out at different times.
  */
-function spread(key: string, seconds: number) {
+function getSpreadLifetime(key: string, seconds: number) {
   let hash = 0x811c9dc5;
   for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 0x01000193);
   const revalidate = seconds + ((hash >>> 0) % seconds);
@@ -78,7 +78,7 @@ const KINDS: Kind[] = ["profiles", "organizations", "projects", "activities", "b
 type Row = { did: string; uri: string; date: string | null };
 
 /** The first of `dates` that is a real date and not in the future, as YYYY-MM-DD. */
-function dayOf(...dates: unknown[]): string | null {
+function getFirstPastDay(...dates: unknown[]): string | null {
   for (const date of dates) {
     const time = typeof date === "string" ? Date.parse(date) : Number.NaN;
     if (Number.isFinite(time) && time <= Date.now())
@@ -89,10 +89,10 @@ function dayOf(...dates: unknown[]): string | null {
 
 // The record's own date first: `indexedAt` also moves when the index is
 // rebuilt, which says nothing about the page.
-const row = (did: string, uri: string, ...dates: unknown[]): Row => ({
+const toSitemapRow = (did: string, uri: string, ...dates: unknown[]): Row => ({
   did,
   uri,
-  date: dayOf(...dates),
+  date: getFirstPastDay(...dates),
 });
 
 /** One page of each list, oldest first. */
@@ -107,11 +107,11 @@ const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: s
         sortDirection: "asc",
         cursor,
       },
-      requestOptions(),
+      getRequestOptions(),
     );
     return {
       rows: page.profiles.map((view) =>
-        row(view.did, view.uri, view.record.createdAt, view.indexedAt),
+        toSitemapRow(view.did, view.uri, view.record.createdAt, view.indexedAt),
       ),
       cursor: page.cursor,
     };
@@ -120,11 +120,16 @@ const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: s
     const page = await api.call(
       app.certified.actor.listOrganizations,
       { excludeUnlisted: true, limit: PAGE, sortDirection: "asc", cursor },
-      requestOptions(),
+      getRequestOptions(),
     );
     return {
       rows: page.actors.map((view) =>
-        row(view.did, view.did, view.organization?.record.createdAt, view.organization?.indexedAt),
+        toSitemapRow(
+          view.did,
+          view.did,
+          view.organization?.record.createdAt,
+          view.organization?.indexedAt,
+        ),
       ),
       cursor: page.cursor,
     };
@@ -133,11 +138,11 @@ const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: s
     const page = await api.call(
       org.hypercerts.collection.listCollections,
       { types: ["project"], limit: PAGE, sortDirection: "asc", cursor },
-      requestOptions(),
+      getRequestOptions(),
     );
     return {
       rows: page.collections.map((view) =>
-        row(view.did, view.uri, view.record.createdAt, view.indexedAt),
+        toSitemapRow(view.did, view.uri, view.record.createdAt, view.indexedAt),
       ),
       cursor: page.cursor,
     };
@@ -146,11 +151,11 @@ const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: s
     const page = await api.call(
       org.hypercerts.claim.listActivities,
       { limit: PAGE, sortDirection: "asc", cursor },
-      requestOptions(),
+      getRequestOptions(),
     );
     return {
       rows: page.activities.map((view) =>
-        row(view.did, view.uri, view.record.createdAt, view.indexedAt),
+        toSitemapRow(view.did, view.uri, view.record.createdAt, view.indexedAt),
       ),
       cursor: page.cursor,
     };
@@ -159,11 +164,11 @@ const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: s
     const page = await api.call(
       app.certified.badge.listBadgeDefinitions,
       { limit: PAGE, sortDirection: "asc", cursor },
-      requestOptions(),
+      getRequestOptions(),
     );
     return {
       rows: page.badgeDefinitions.map((view) =>
-        row(view.did, view.uri, view.record.createdAt, view.indexedAt),
+        toSitemapRow(view.did, view.uri, view.record.createdAt, view.indexedAt),
       ),
       cursor: page.cursor,
     };
@@ -175,7 +180,7 @@ const LISTS: Record<Kind, (cursor?: string) => Promise<{ rows: Row[]; cursor?: s
  * in STRETCH_MS, and the cursor after it (null at the end). Not tagged: a
  * write anywhere would otherwise send every stretch back to the API.
  */
-async function stretch(
+async function getStretch(
   kind: Kind,
   cursor: string | null,
 ): Promise<{ rows: Row[]; next: string | null }> {
@@ -195,7 +200,7 @@ async function stretch(
   // The list's last stretch grows as records are added; one it goes on past
   // changes only when a record is deleted (or comes in dated in the past).
   if (next === null) cacheLife("minutes");
-  else cacheLife(spread(`${kind} ${cursor}`, WEEK_SECONDS));
+  else cacheLife(getSpreadLifetime(`${kind} ${cursor}`, WEEK_SECONDS));
   return { rows, next };
 }
 
@@ -206,7 +211,7 @@ async function readList(kind: Kind, until: number): Promise<{ rows: Row[]; compl
   try {
     do {
       if (Date.now() >= until) return { rows, complete: false };
-      const part = await stretch(kind, cursor);
+      const part = await getStretch(kind, cursor);
       rows.push(...part.rows);
       cursor = part.next;
     } while (cursor);
@@ -222,14 +227,14 @@ async function readList(kind: Kind, until: number): Promise<{ rows: Row[]; compl
  * stays out even while the organization list is read only in part. Throws
  * when the API fails: without it, the sitemap can't tell what to leave out.
  */
-async function unlistedOrganizations(): Promise<Set<string>> {
+async function getUnlistedOrganizations(): Promise<Set<string>> {
   const dids = new Set<string>();
   let cursor: string | undefined;
   do {
     const page = await api.call(
       app.certified.actor.listOrganizations,
       { visibility: "unlisted", limit: PAGE, cursor },
-      requestOptions(),
+      getRequestOptions(),
     );
     for (const view of page.actors) dids.add(view.did);
     cursor = page.cursor && page.cursor !== cursor ? page.cursor : undefined;
@@ -246,10 +251,10 @@ async function unlistedOrganizations(): Promise<Set<string>> {
  * and the group kept a minute, so the next remake asks again. Groups are by
  * the DID's first characters, so a new account changes only its own group.
  */
-async function groupHandles(dids: string[]): Promise<[string, string | null][]> {
+async function getGroupHandles(dids: string[]): Promise<[string, string | null][]> {
   "use cache: remote";
   const handles = new Map<string, string | null>();
-  for (const batch of await Promise.all(chunks(dids, 25).map(getBlueskyHandles))) {
+  for (const batch of await Promise.all(splitIntoChunks(dids, 25).map(getBlueskyHandles))) {
     for (const [did, handle] of batch) handles.set(did, handle);
   }
   const remaining = await Promise.all(
@@ -259,14 +264,14 @@ async function groupHandles(dids: string[]): Promise<[string, string | null][]> 
   );
   for (const [did, handle] of remaining) if (handle !== undefined) handles.set(did, handle);
   if (remaining.some(([, handle]) => handle === undefined)) cacheLife("minutes");
-  else cacheLife(spread(dids.join(" "), DAY_SECONDS));
+  else cacheLife(getSpreadLifetime(dids.join(" "), DAY_SECONDS));
   return [...handles];
 }
 
-const groupOf = (did: string) => (did.startsWith("did:plc:") ? did.slice(8, 10) : "other");
+const getHandleGroup = (did: string) => (did.startsWith("did:plc:") ? did.slice(8, 10) : "other");
 
 /** Runs `job` on each item, `atOnce` at a time, starting none after `until`. */
-async function eachUntil<T>(
+async function runEachUntil<T>(
   items: T[],
   atOnce: number,
   until: number,
@@ -280,26 +285,26 @@ async function eachUntil<T>(
 }
 
 /**
- * Each account's handle, group by group (groupHandles); missing when its
+ * Each account's handle, group by group (getGroupHandles); missing when its
  * group wasn't reached before `until`, failed, or couldn't tell. `complete`
  * says every group answered: an account whose lookup keeps failing is listed
  * at its DID and asked again at the next remake, without holding the
  * sitemap at a minute.
  */
-async function handlesOf(
+async function getHandlesUntil(
   dids: string[],
   until: number,
 ): Promise<{ handles: Map<string, string | null>; complete: boolean }> {
   const handles = new Map<string, string | null>();
   const groups = new Map<string, string[]>();
   for (const did of [...dids].sort()) {
-    const key = groupOf(did);
+    const key = getHandleGroup(did);
     groups.set(key, [...(groups.get(key) ?? []), did]);
   }
   let answered = 0;
-  await eachUntil([...groups.values()], GROUPS_AT_ONCE, until, async (group) => {
+  await runEachUntil([...groups.values()], GROUPS_AT_ONCE, until, async (group) => {
     try {
-      for (const [did, handle] of await groupHandles(group)) handles.set(did, handle);
+      for (const [did, handle] of await getGroupHandles(group)) handles.set(did, handle);
       answered++;
     } catch (err) {
       logError("[sitemap] handles failed", err, { accounts: group.length });
@@ -308,7 +313,7 @@ async function handlesOf(
   return { handles, complete: answered === groups.size };
 }
 
-const newer = (a: string | null, b: string | null) => (a && b ? (a > b ? a : b) : (a ?? b));
+const getNewerDate = (a: string | null, b: string | null) => (a && b ? (a > b ? a : b) : (a ?? b));
 
 /**
  * Public profiles, projects, activities and badges for `sitemap.xml`. Throws
@@ -321,7 +326,7 @@ export async function getSitemapRecords(): Promise<SitemapRecord[]> {
   const start = Date.now();
 
   const [unlisted, ...lists] = await Promise.all([
-    unlistedOrganizations(),
+    getUnlistedOrganizations(),
     ...KINDS.map((kind) => readList(kind, start + READS_UNTIL_MS)),
   ]);
   if (lists.every((list) => list.rows.length === 0)) {
@@ -335,22 +340,22 @@ export async function getSitemapRecords(): Promise<SitemapRecord[]> {
 
   // Every account with a profile or organization record, and every account
   // that published one of these records: the accounts whose pages are
-  // indexed (indexableAccount in server/routing/profile-route). An account known only
+  // indexed (isAccountIndexable in server/routing/profile-route). An account known only
   // by its records takes the newest one's date.
   const accounts = new Map<string, { date: string | null; byRecords: boolean }>();
-  for (const r of [...organizations.rows, ...profiles.rows]) {
-    if (!skip(r.did) && !accounts.has(r.did)) {
-      accounts.set(r.did, { date: r.date, byRecords: false });
+  for (const row of [...organizations.rows, ...profiles.rows]) {
+    if (!skip(row.did) && !accounts.has(row.did)) {
+      accounts.set(row.did, { date: row.date, byRecords: false });
     }
   }
-  for (const r of [...projects.rows, ...activities.rows, ...badges.rows]) {
-    if (skip(r.did)) continue;
-    const account = accounts.get(r.did);
-    if (!account) accounts.set(r.did, { date: r.date, byRecords: true });
-    else if (account.byRecords) account.date = newer(account.date, r.date);
+  for (const row of [...projects.rows, ...activities.rows, ...badges.rows]) {
+    if (skip(row.did)) continue;
+    const account = accounts.get(row.did);
+    if (!account) accounts.set(row.did, { date: row.date, byRecords: true });
+    else if (account.byRecords) account.date = getNewerDate(account.date, row.date);
   }
 
-  const { handles, complete: allHandles } = await handlesOf(
+  const { handles, complete: allHandles } = await getHandlesUntil(
     [...accounts.keys()],
     start + HANDLES_UNTIL_MS,
   );
@@ -359,7 +364,7 @@ export async function getSitemapRecords(): Promise<SitemapRecord[]> {
   // Records at their authors' handles too, as their pages give them once
   // they name the author by handle; each once, should two cached stretches
   // both hold one.
-  const at = (did: string) => actorSegment(handles.get(did) ?? did);
+  const at = (did: string) => getActorSegment(handles.get(did) ?? did);
   const records: SitemapRecord[] = [];
   for (const [did, account] of accounts) {
     records.push({ path: `/${at(did)}`, lastModified: account.date ?? undefined });
@@ -370,11 +375,11 @@ export async function getSitemapRecords(): Promise<SitemapRecord[]> {
     [activities, "activity"],
     [badges, "badge"],
   ] as const) {
-    for (const r of list.rows) {
-      const path = `/${at(r.did)}/${segment}/${encodeURIComponent(rkeyOf(r.uri))}`;
-      if (skip(r.did) || listed.has(path)) continue;
+    for (const row of list.rows) {
+      const path = `/${at(row.did)}/${segment}/${encodeURIComponent(getRkeyFromUri(row.uri))}`;
+      if (skip(row.did) || listed.has(path)) continue;
       listed.add(path);
-      records.push({ path, lastModified: r.date ?? undefined });
+      records.push({ path, lastModified: row.date ?? undefined });
     }
   }
 
@@ -404,7 +409,7 @@ export async function getSitemapRecords(): Promise<SitemapRecord[]> {
  * the API is down, so the sitemap isn't left with the static entries alone
  * until the next deploy.
  */
-export async function noSitemapRecordsYet(): Promise<SitemapRecord[]> {
+export async function getEmptySitemapRecords(): Promise<SitemapRecord[]> {
   "use cache";
   cacheLife({ stale: 60, revalidate: 60, expire: KEPT_SECONDS });
   return [];

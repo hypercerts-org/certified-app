@@ -211,7 +211,7 @@ describe("test harness", { timeout: 30_000 }, () => {
             }
           }
 
-          // Server tier: never mock writeFailure or re-implement writeTo in sdk mock
+          // Server tier: never mock getWriteFailure or re-implement getWriteOptions in sdk mock
           if (
             testFile.tier === "server" &&
             path === "vi.mock" &&
@@ -221,7 +221,7 @@ describe("test harness", { timeout: 30_000 }, () => {
             const factorySrc = testFile.code.slice(node.start, node.end);
             if (/\bwriteFailure\s*:/.test(factorySrc) && !factorySrc.includes("importOriginal")) {
               problems.push(
-                `${at(node)}: mocks writeFailure in @/server/hypercerts/write/sdk without importOriginal. Keep real writeFailure so error-mapping tests cannot go false-green.`,
+                `${at(node)}: mocks getWriteFailure in @/server/hypercerts/write/sdk without importOriginal. Keep real getWriteFailure so error-mapping tests cannot go false-green.`,
               );
             }
           }

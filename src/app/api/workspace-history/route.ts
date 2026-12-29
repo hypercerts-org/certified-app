@@ -4,10 +4,10 @@
 import { connection, type NextRequest } from "next/server";
 import { isDid } from "@/lib/records/validate";
 import { getUser } from "@/server/auth/dal";
-import { getMemberships, mayPublishForAccount } from "@/server/groups/memberships";
-import { jsonError, PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
-import { checkFeedCursor, feedPageError } from "@/server/http/feed-page";
-import { withinRateLimit } from "@/server/http/rate-limit";
+import { canPublishForAccount, getMemberships } from "@/server/groups/memberships";
+import { createErrorResponse, PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
+import { createFeedErrorResponse, getFeedCursorError } from "@/server/http/feed-page";
+import { consumeRateLimit } from "@/server/http/rate-limit";
 import {
   getCombinedWorkspaceHistory,
   getWorkspaceHistory,
@@ -28,7 +28,7 @@ export async function GET(request: NextRequest) {
   await connection();
   const { searchParams } = request.nextUrl;
   const did = searchParams.get("did")?.trim() ?? "";
-  if (!isDid(did)) return jsonError("InvalidDid", 400, PRIVATE_NO_STORE_HEADERS);
+  if (!isDid(did)) return createErrorResponse("InvalidDid", 400, PRIVATE_NO_STORE_HEADERS);
 
   const cursor = searchParams.get("cursor") ?? undefined;
   const rawScope = searchParams.get("scope");
@@ -36,14 +36,14 @@ export async function GET(request: NextRequest) {
 
   try {
     const user = await getUser();
-    if (!user) return jsonError("Unauthorized", 401, PRIVATE_NO_STORE_HEADERS);
-    if (!(await withinRateLimit(`workspace-history:${user.did}`, MAX_HISTORY_PAGES_PER_MINUTE))) {
-      return jsonError("RateLimited", 429, PRIVATE_NO_STORE_HEADERS);
+    if (!user) return createErrorResponse("Unauthorized", 401, PRIVATE_NO_STORE_HEADERS);
+    if (!(await consumeRateLimit(`workspace-history:${user.did}`, MAX_HISTORY_PAGES_PER_MINUTE))) {
+      return createErrorResponse("RateLimited", 429, PRIVATE_NO_STORE_HEADERS);
     }
-    if (!(await mayPublishForAccount(did))) {
-      return jsonError("Forbidden", 403, PRIVATE_NO_STORE_HEADERS);
+    if (!(await canPublishForAccount(did))) {
+      return createErrorResponse("Forbidden", 403, PRIVATE_NO_STORE_HEADERS);
     }
-    const invalid = checkFeedCursor(cursor);
+    const invalid = getFeedCursorError(cursor);
     if (invalid) return invalid;
 
     let page: Awaited<ReturnType<typeof getWorkspaceHistory>>;
@@ -62,6 +62,6 @@ export async function GET(request: NextRequest) {
     }
     return Response.json(page, { headers: PRIVATE_NO_STORE_HEADERS });
   } catch (err) {
-    return feedPageError(err, "WorkspaceHistoryUnavailable", { did });
+    return createFeedErrorResponse(err, "WorkspaceHistoryUnavailable", { did });
   }
 }

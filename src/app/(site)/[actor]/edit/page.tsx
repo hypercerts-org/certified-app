@@ -4,8 +4,8 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SettingsRowsSkeleton } from "@/components/settings/settings-access";
-import { workspaceHref } from "@/lib/navigation/routes";
-import { isDid, safeDecode, signInHref } from "@/lib/records/validate";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
+import { decodeOrNull, getSignInHref, isDid } from "@/lib/records/validate";
 import { getUser } from "@/server/auth/dal";
 
 export const ensureStatic = "shell";
@@ -15,11 +15,11 @@ export const metadata: Metadata = { title: "Edit profile", robots: { index: fals
 async function RedirectToWorkspaceProfile({
   params,
 }: Pick<PageProps<"/[actor]/edit">, "params">): Promise<never> {
-  const did = safeDecode((await params).actor);
+  const did = decodeOrNull((await params).actor);
   if (!did || !isDid(did)) notFound();
   const user = await getUser();
-  if (!user) redirect(signInHref(`/${did}/edit`));
-  redirect(`${workspaceHref(did)}/profile`);
+  if (!user) redirect(getSignInHref(`/${did}/edit`));
+  redirect(`${getWorkspaceHref(did)}/profile`);
 }
 
 export default function EditProfilePage(props: PageProps<"/[actor]/edit">) {

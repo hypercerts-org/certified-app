@@ -13,7 +13,7 @@ import { cache } from "react";
 import { getUser } from "@/server/auth/dal";
 import { readActingAs } from "@/server/auth/session";
 import { getMemberships } from "@/server/groups/memberships";
-import { softFail } from "@/server/telemetry/soft-fail";
+import { createFallbackHandler } from "@/server/telemetry/soft-fail";
 
 /**
  * The DID the signed-in user acts as, or null when signed out: the stored
@@ -31,7 +31,7 @@ export const getActingAs = cache(async (): Promise<string | null> => {
   // When they can't be read, show the user's own account rather than trust
   // the cookie unchecked (it only decides what pages show).
   const memberships = await getMemberships().catch(
-    softFail(null, "[acting-as] membership check failed"),
+    createFallbackHandler(null, "[acting-as] membership check failed"),
   );
   if (!Array.isArray(memberships)) return user.did;
   return memberships.some((m) => m.groupDid === stored) ? stored : user.did;

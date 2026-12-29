@@ -6,7 +6,7 @@
 import "server-only";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { safeUrl } from "@/lib/safe-url";
+import { toSafeUrl } from "@/lib/safe-url";
 
 const ALLOWED_CDN_HOSTS = new Set(["cdn.bsky.app"]);
 const MAX_IMAGE_URL_LENGTH = 2048;
@@ -17,13 +17,13 @@ export const IMAGE_PROXY_MAX_BYTES = 5 * 1024 * 1024;
 /** Upstream fetch timeout for /api/image in milliseconds. */
 export const IMAGE_PROXY_TIMEOUT_MS = 8_000;
 
-function proxySecret(): string | null {
+function getProxySecret(): string | null {
   const secret = process.env.IMAGE_PROXY_SECRET?.trim();
   return secret && secret.length >= MIN_SECRET_LENGTH ? secret : null;
 }
 
-function validExternalImageUrl(raw: unknown): string | null {
-  const url = safeUrl(raw, true);
+function toExternalImageUrl(raw: unknown): string | null {
+  const url = toSafeUrl(raw, true);
   if (!url || url.length > MAX_IMAGE_URL_LENGTH || !url.isWellFormed()) return null;
   try {
     const parsed = new URL(url);
@@ -35,7 +35,7 @@ function validExternalImageUrl(raw: unknown): string | null {
   }
 }
 
-function computeSignature(url: string, secret: string): string {
+function createSignature(url: string, secret: string): string {
   return createHmac("sha256", secret).update(url).digest("base64url");
 }
 
@@ -70,23 +70,23 @@ export function isCdnImageUrl(raw: string | null | undefined): raw is string {
  * - Fails closed (`null`) when `IMAGE_PROXY_SECRET` is unset/short or the URL is invalid.
  */
 export function signImageProxyUrl(rawUrl: unknown): string | null {
-  const url = validExternalImageUrl(rawUrl);
+  const url = toExternalImageUrl(rawUrl);
   if (!url) return null;
   if (isCdnImageUrl(url)) return url;
-  const secret = proxySecret();
+  const secret = getProxySecret();
   if (!secret) return null;
-  const sig = computeSignature(url, secret);
+  const sig = createSignature(url, secret);
   return `/api/image?url=${encodeURIComponent(url)}&sig=${sig}`;
 }
 
 /** Verifies the HMAC-SHA256 signature for a `/api/image` request in constant time. */
-export function verifyImageProxySignature(url: string, sig: string): boolean {
+export function isImageProxySignatureValid(url: string, sig: string): boolean {
   if (!url || !sig) return false;
-  const valid = validExternalImageUrl(url);
+  const valid = toExternalImageUrl(url);
   if (!valid) return false;
-  const secret = proxySecret();
+  const secret = getProxySecret();
   if (!secret) return false;
-  const expected = Buffer.from(computeSignature(valid, secret), "utf8");
+  const expected = Buffer.from(createSignature(valid, secret), "utf8");
   const provided = Buffer.from(sig, "utf8");
   return expected.length === provided.length && timingSafeEqual(expected, provided);
 }

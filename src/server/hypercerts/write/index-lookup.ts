@@ -17,7 +17,7 @@ type IndexedLookup<T> =
  * Runs a pre-write index check and separates absence (`null`/`undefined`) from
  * lookup failure (`"unavailable"`), logging errors with `label` and `context`.
  */
-export async function lookupIndexed<T>(
+export async function findIndexed<T>(
   read: () => Promise<T | null | undefined>,
   label: string,
   context?: Record<string, unknown>,

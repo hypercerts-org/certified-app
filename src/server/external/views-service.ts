@@ -3,18 +3,19 @@ import "server-only";
 
 import { isPlainObject } from "@atproto/lex";
 import { cacheLife, cacheTag } from "next/cache";
-import { activityHref, projectHref } from "@/lib/navigation/routes";
+import { formatCount } from "@/lib/format";
+import { getActivityHref, getProjectHref } from "@/lib/navigation/routes";
 import {
-  DEFAULT_ORG_QUALITY,
+  DEFAULT_ORGANIZATION_QUALITY,
   FEED_EVENT_KINDS,
   type FeedEventKind,
   type NetworkFeedEntry,
-  type OrgQualityTier,
+  type OrganizationQualityTier,
 } from "@/lib/records/feed-grouping";
-import { itemUrisOf } from "@/lib/records/lists";
+import { getItemUris } from "@/lib/records/lists";
 import { isAtUri, isDid, isHandle } from "@/lib/records/validate";
 import { signImageProxyUrl } from "@/server/external/image-proxy";
-import { asRecord, asString, toWirePage } from "@/server/external/views-response";
+import { toNonEmptyString, toRecordOrNull, toWirePage } from "@/server/external/views-response";
 import { tags } from "@/server/hypercerts/cache";
 import { getActorCards, getList, getRecordTitles } from "@/server/hypercerts/queries";
 import {
@@ -41,7 +42,7 @@ const CERTIFIED_NETWORK_PARAMS_TYPE = "org.hypercerts.view.certifiedNetwork#netw
 const ITEM_VIEW_TYPE = "org.hypercerts.view.defs#itemView";
 const GROUP_VIEW_TYPE = "org.hypercerts.view.defs#groupView";
 
-function feedEventKindOf(rawKind: string | null): FeedEventKind | null {
+function getFeedEventKind(rawKind: string | null): FeedEventKind | null {
   return FEED_EVENT_KINDS.find((kind) => kind === rawKind) ?? null;
 }
 
@@ -76,7 +77,7 @@ export async function callView(
 ): Promise<unknown> {
   const url = new URL(`/xrpc/org.hypercerts.view.${method}`, FEED_SERVICE_URL);
   // upstream: feed-typed-client
-  const res = await fetch(url, {
+  const response = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify(body),
@@ -85,18 +86,18 @@ export async function callView(
     cache: "no-store",
   });
 
-  if (!res.ok) {
-    const raw: unknown = await res.json().catch(() => null);
+  if (!response.ok) {
+    const raw: unknown = await response.json().catch(() => null);
     const error = isPlainObject(raw) ? raw : {};
     const message = typeof error.message === "string" ? error.message.trim() : "";
     const code = typeof error.error === "string" ? error.error : null;
     throw new FeedServiceError(
-      message || `Feed service returned HTTP ${res.status}`,
-      res.status,
+      message || `Feed service returned HTTP ${response.status}`,
+      response.status,
       code,
     );
   }
-  return res.json();
+  return response.json();
 }
 
 export async function callFeed(
@@ -133,38 +134,39 @@ export async function callFeed(
   }
 }
 
-function trimmed(value: unknown): string | null {
-  return asString(value)?.trim() || null;
+function toTrimmedString(value: unknown): string | null {
+  return toNonEmptyString(value)?.trim() || null;
 }
-function accountRefDid(ref: unknown): string | null {
-  const did = trimmed(asRecord(ref)?.did);
+function getAccountRefDid(ref: unknown): string | null {
+  const did = toTrimmedString(toRecordOrNull(ref)?.did);
   return did && isDid(did) ? did : null;
 }
-function recordRefUri(ref: unknown): string | null {
-  const uri = trimmed(asRecord(ref)?.uri);
+function getRecordRefUri(ref: unknown): string | null {
+  const uri = toTrimmedString(toRecordOrNull(ref)?.uri);
   return uri && isAtUri(uri) ? uri : null;
 }
-function asNumber(value: unknown): number | null {
+function toNumberOrNull(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 function toFeedActor(raw: Record<string, unknown>): ActorCard | null {
-  const did = trimmed(raw.did);
+  const did = toTrimmedString(raw.did);
   if (!did || !isDid(did)) return null;
-  const rawHandle = trimmed(raw.handle);
+  const rawHandle = toTrimmedString(raw.handle);
   const handle =
     rawHandle && rawHandle !== "handle.invalid" && isHandle(rawHandle) ? rawHandle : null;
   // `avatarUrl` is the display URL. A string `avatar` is the older service's
   // shape; the current source-ref object is ignored.
   const avatarUrl =
-    signImageProxyUrl(trimmed(raw.avatarUrl)) ?? signImageProxyUrl(trimmed(raw.avatar));
-  const displayName = trimmed(raw.displayName) || (handle ? `@${handle}` : did);
-  const org = raw.isOrganization === true;
-  return { did, handle, displayName, description: null, avatarUrl, isOrganization: org };
+    signImageProxyUrl(toTrimmedString(raw.avatarUrl)) ??
+    signImageProxyUrl(toTrimmedString(raw.avatar));
+  const displayName = toTrimmedString(raw.displayName) || (handle ? `@${handle}` : did);
+  const isOrganization = raw.isOrganization === true;
+  return { did, handle, displayName, description: null, avatarUrl, isOrganization };
 }
 export function toActorsByDid(rawActors: unknown[]): Map<string, ActorCard> {
   const actors = new Map<string, ActorCard>();
   for (const raw of rawActors) {
-    const actor = toFeedActor(asRecord(raw) ?? {});
+    const actor = toFeedActor(toRecordOrNull(raw) ?? {});
     if (actor && !actors.has(actor.did)) actors.set(actor.did, actor);
   }
   return actors;
@@ -172,13 +174,13 @@ export function toActorsByDid(rawActors: unknown[]): Map<string, ActorCard> {
 function toRecordsByUri(rawRecords: unknown[]): Map<string, Record<string, unknown>> {
   const records = new Map<string, Record<string, unknown>>();
   for (const raw of rawRecords) {
-    const rec = asRecord(raw);
-    const uri = trimmed(rec?.uri);
+    const rec = toRecordOrNull(raw);
+    const uri = toTrimmedString(rec?.uri);
     if (rec && uri && isAtUri(uri)) records.set(uri, rec);
   }
   return records;
 }
-function requireActor(
+function getActorOrMarkMissing(
   actors: Map<string, ActorCard>,
   missingDids: Set<string>,
   did: string | null,
@@ -188,40 +190,38 @@ function requireActor(
   if (!actor) missingDids.add(did);
   return actor ?? null;
 }
-function targetUriOf(
+function getTargetUri(
   record: Record<string, unknown> | undefined,
   item: Record<string, unknown>,
 ): string | null {
-  return recordRefUri(record?.target) ?? recordRefUri(item.subject) ?? recordRefUri(item.context);
+  const refs = [record?.target, item.subject, item.context];
+  return refs.map(getRecordRefUri).find((uri) => uri !== null) ?? null;
 }
-function collectTargetUris(
-  feed: unknown[],
-  records: Map<string, Record<string, unknown>>,
-): string[] {
+function getTargetUris(feed: unknown[], records: Map<string, Record<string, unknown>>): string[] {
   const uris = new Set<string>();
   for (const raw of feed) {
-    const item = asRecord(raw);
+    const item = toRecordOrNull(raw);
     if (!item || item.$type !== ITEM_VIEW_TYPE) continue;
-    const kind = trimmed(item.kind);
+    const kind = toTrimmedString(item.kind);
     if (kind !== "update" && kind !== "evaluation" && kind !== "measurement") continue;
-    const uri = trimmed(item.uri);
-    const target = uri ? targetUriOf(records.get(uri), item) : null;
+    const uri = toTrimmedString(item.uri);
+    const target = uri ? getTargetUri(records.get(uri), item) : null;
     if (target) uris.add(target);
   }
   return [...uris];
 }
-function hrefForAtUri(uri: string): string | null {
+function getAtUriHref(uri: string): string | null {
   if (!isAtUri(uri)) return null;
   const [, , authorDid, collection, rkey] = uri.split("/");
   if (!authorDid || !collection || !rkey) return null;
-  if (collection === "org.hypercerts.claim.activity") return activityHref(uri);
-  if (collection === "org.hypercerts.collection") return projectHref({ authorDid, rkey });
+  if (collection === "org.hypercerts.claim.activity") return getActivityHref(uri);
+  if (collection === "org.hypercerts.collection") return getProjectHref({ authorDid, rkey });
   if (["app.certified.actor.profile", "app.certified.actor.organization"].includes(collection)) {
     return `/${authorDid}`;
   }
   return null;
 }
-function fallbackTitleForAtUri(uri: string): string {
+function getAtUriFallbackTitle(uri: string): string {
   const collection = uri.split("/")[3];
   if (collection === "org.hypercerts.claim.activity") return "an activity";
   if (collection === "org.hypercerts.collection") return "a project";
@@ -234,8 +234,8 @@ async function getTargetLinks(
   const links = new Map<string, FeedLink>();
   const missing: string[] = [];
   for (const uri of uris) {
-    const title = trimmed(records.get(uri)?.title);
-    const href = hrefForAtUri(uri);
+    const title = toTrimmedString(records.get(uri)?.title);
+    const href = getAtUriHref(uri);
     if (title && href) links.set(uri, { title, href });
     else missing.push(uri);
   }
@@ -246,61 +246,57 @@ async function getTargetLinks(
     logError("[feed] target link resolution failed", err);
   }
   for (const uri of missing) {
-    const href = links.has(uri) ? null : hrefForAtUri(uri);
-    if (href) links.set(uri, { title: fallbackTitleForAtUri(uri), href });
+    const href = links.has(uri) ? null : getAtUriHref(uri);
+    if (href) links.set(uri, { title: getAtUriFallbackTitle(uri), href });
   }
   return links;
 }
 
-function mapItemView(
+function toItemEntry(
   item: Record<string, unknown>,
   records: Map<string, Record<string, unknown>>,
   actors: Map<string, ActorCard>,
   missingActorDids: Set<string>,
   targetLinks: Map<string, FeedLink>,
 ): NetworkFeedEntry | null {
-  const uri = trimmed(item.uri);
+  const uri = toTrimmedString(item.uri);
   if (!uri || !isAtUri(uri)) return null;
-  const actor = requireActor(actors, missingActorDids, accountRefDid(item.actor));
+  const actor = getActorOrMarkMissing(actors, missingActorDids, getAccountRefDid(item.actor));
   if (!actor) return null;
-  const rawKind = trimmed(item.kind);
+  const rawKind = toTrimmedString(item.kind);
   if (!rawKind) return null;
 
-  const createdAt = trimmed(item.createdAt) ?? trimmed(item.sortAt);
+  const createdAt = toTrimmedString(item.createdAt) ?? toTrimmedString(item.sortAt);
   const base = { uri, actor, dateLabel: formatDate(createdAt), createdAt };
-  const kind = feedEventKindOf(rawKind);
+  const kind = getFeedEventKind(rawKind);
   if (!kind) return { ...base, kind: "unknown", rawKind };
 
   const view = records.get(uri);
-  const title = trimmed(view?.title);
-  const summary = trimmed(view?.shortDescription);
+  const title = toTrimmedString(view?.title);
+  const summary = toTrimmedString(view?.shortDescription);
   const mediaUrl = signImageProxyUrl(view?.imageUrl);
-  const targetUri = targetUriOf(view, item);
+  const targetUri = getTargetUri(view, item);
   const target = targetUri ? (targetLinks.get(targetUri) ?? null) : null;
 
   switch (kind) {
     case "cert": {
-      const href = hrefForAtUri(uri);
+      const href = getAtUriHref(uri);
       if (!title || !href) return null;
-      const locationCount = asNumber(view?.locationCount);
-      const locationMeta =
-        locationCount && locationCount > 0
-          ? `${locationCount} ${locationCount === 1 ? "location" : "locations"}`
-          : null;
-      const period = formatPeriod(trimmed(view?.startDate), trimmed(view?.endDate));
+      const locationCount = toNumberOrNull(view?.locationCount);
+      const locationMeta = locationCount
+        ? formatCount(locationCount, "location", "locations")
+        : null;
+      const period = formatPeriod(toTrimmedString(view?.startDate), toTrimmedString(view?.endDate));
       const meta = [period, locationMeta].filter(Boolean).join(" · ") || null;
       return { ...base, kind, href, title, summary, meta, imageUrl: mediaUrl };
     }
 
     case "collection":
     case "project-with-cert": {
-      const href = hrefForAtUri(uri);
+      const href = getAtUriHref(uri);
       if (!title || !href) return null;
-      const itemCount = asNumber(view?.itemCount);
-      const meta =
-        itemCount && itemCount > 0
-          ? `${itemCount} ${itemCount === 1 ? "activity" : "activities"}`
-          : null;
+      const itemCount = toNumberOrNull(view?.itemCount);
+      const meta = itemCount ? formatCount(itemCount, "activity", "activities") : null;
       return { ...base, kind, href, title, summary, meta, imageUrl: mediaUrl };
     }
     case "update":
@@ -310,39 +306,41 @@ function mapItemView(
     case "measurement":
       return { ...base, kind, metric: title, target };
     case "endorsement": {
-      const subject = requireActor(actors, missingActorDids, accountRefDid(item.subject));
+      const subjectDid = getAccountRefDid(item.subject);
+      const subject = getActorOrMarkMissing(actors, missingActorDids, subjectDid);
       return subject ? { ...base, kind, subject } : null;
     }
     default:
       return null;
   }
 }
-function mapGroupView(
+function toGroupEntries(
   group: Record<string, unknown>,
   actors: Map<string, ActorCard>,
   missingActorDids: Set<string>,
   skippedGroups: { emptySubjects: number },
 ): NetworkFeedEntry[] {
-  if (trimmed(group.kind) !== "endorsement") return [];
+  if (toTrimmedString(group.kind) !== "endorsement") return [];
   const actorMembers = Array.isArray(group.actors) ? group.actors : [];
-  const actorDid = accountRefDid(asRecord(actorMembers[0])?.ref);
-  const actor = requireActor(actors, missingActorDids, actorDid);
+  const actorDid = getAccountRefDid(toRecordOrNull(actorMembers[0])?.ref);
+  const actor = getActorOrMarkMissing(actors, missingActorDids, actorDid);
   if (!actor) return [];
   const subjects = Array.isArray(group.subjects) ? group.subjects : [];
-  const rawCount = asNumber(group.count);
+  const rawCount = toNumberOrNull(group.count);
   const groupCount = rawCount !== null && rawCount > 0 ? rawCount : undefined;
   if (subjects.length === 0) {
     if (groupCount !== undefined) skippedGroups.emptySubjects += 1;
     return [];
   }
-  const from = trimmed(group.from);
-  const createdAt = trimmed(group.sortAt) ?? from;
+  const from = toTrimmedString(group.from);
+  const createdAt = toTrimmedString(group.sortAt) ?? from;
   const dateLabel = formatDate(createdAt);
   // groupView names no record URI and caps subjects at 10 while count is exact.
   const groupKey = `at://${actor.did}/org.hypercerts.view.endorsementGroup/${from ?? createdAt ?? ""}`;
   const entries: NetworkFeedEntry[] = [];
   for (const member of subjects) {
-    const subject = requireActor(actors, missingActorDids, accountRefDid(asRecord(member)?.ref));
+    const subjectDid = getAccountRefDid(toRecordOrNull(member)?.ref);
+    const subject = getActorOrMarkMissing(actors, missingActorDids, subjectDid);
     if (!subject) continue;
     const uri = `${groupKey}-${subject.did}`;
     entries.push({
@@ -360,7 +358,7 @@ function mapGroupView(
 export type NetworkFeedQuery = {
   viewerDid: string;
   trustedEvaluators?: readonly string[];
-  organizationQuality?: { allowed: readonly OrgQualityTier[]; includeUnrated: boolean };
+  organizationQuality?: { allowed: readonly OrganizationQualityTier[]; includeUnrated: boolean };
   kinds?: readonly FeedEventKind[];
   limit?: number;
   cursor?: string;
@@ -371,7 +369,7 @@ export type NetworkFeedQuery = {
  * service, using the actors and records it includes.
  */
 export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<NetworkFeedEntry>> {
-  const orgQuality = query.organizationQuality ?? DEFAULT_ORG_QUALITY;
+  const organizationQuality = query.organizationQuality ?? DEFAULT_ORGANIZATION_QUALITY;
   const evaluators = (query.trustedEvaluators ?? []).filter(isDid);
   const kinds = query.kinds ?? [];
   const params: Record<string, unknown> = {
@@ -379,8 +377,8 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
     includeEngagement: true,
     ...(evaluators.length > 0 ? { trustedEvaluators: evaluators } : {}),
     organizationQuality: {
-      allowed: [...orgQuality.allowed],
-      includeUnrated: orgQuality.includeUnrated,
+      allowed: [...organizationQuality.allowed],
+      includeUnrated: organizationQuality.includeUnrated,
     },
     ...(kinds.length > 0 ? { kinds } : {}),
   };
@@ -396,20 +394,20 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
   });
   const records = toRecordsByUri(rawRecords);
   const actors = toActorsByDid(rawActors);
-  const targetLinks = await getTargetLinks(collectTargetUris(feed, records), records);
+  const targetLinks = await getTargetLinks(getTargetUris(feed, records), records);
   const missingActorDids = new Set<string>();
   const skippedGroups = { emptySubjects: 0 };
   const items: NetworkFeedEntry[] = [];
   for (const raw of feed) {
-    const row = asRecord(raw);
+    const row = toRecordOrNull(raw);
     if (row?.$type === ITEM_VIEW_TYPE) {
-      const entry = mapItemView(row, records, actors, missingActorDids, targetLinks);
+      const entry = toItemEntry(row, records, actors, missingActorDids, targetLinks);
       if (entry) {
         const counts = engagement.get(entry.uri);
         items.push(counts ? { ...entry, engagement: counts } : entry);
       }
     } else if (row?.$type === GROUP_VIEW_TYPE) {
-      items.push(...mapGroupView(row, actors, missingActorDids, skippedGroups));
+      items.push(...toGroupEntries(row, actors, missingActorDids, skippedGroups));
     }
   }
   for (const did of missingActorDids) {
@@ -431,7 +429,7 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
   return { items, cursor };
 }
 
-function itemUrisToDids(itemUris: readonly string[]): string[] {
+function getItemDids(itemUris: readonly string[]): string[] {
   return [...new Set(itemUris.map((uri) => uri.split("/")[2]))].filter((did) => did && isDid(did));
 }
 
@@ -441,8 +439,8 @@ function itemUrisToDids(itemUris: readonly string[]): string[] {
  */
 export async function readTrustedEvaluatorDidsFromPds(options?: { strict: boolean }) {
   const stored = await readPublicRecord(TRUSTED_EVALUATORS_URI, options);
-  const record = asRecord(stored?.value);
-  return record?.type === "list:accounts" ? itemUrisToDids(itemUrisOf(record)) : [];
+  const record = toRecordOrNull(stored?.value);
+  return record?.type === "list:accounts" ? getItemDids(getItemUris(record)) : [];
 }
 
 // Share the public list across instances: an index miss adds a PDS round trip
@@ -451,7 +449,7 @@ async function fetchTrustedEvaluatorDids(): Promise<string[]> {
   "use cache: remote";
   cacheTag(tags.list(TRUSTED_EVALUATORS_URI));
   const list = await getList(TRUSTED_EVALUATORS_DID, TRUSTED_EVALUATORS_RKEY);
-  const dids = list ? itemUrisToDids(list.itemUris) : await readTrustedEvaluatorDidsFromPds();
+  const dids = list ? getItemDids(list.itemUris) : await readTrustedEvaluatorDidsFromPds();
   // An empty list can mean the owner's PDS was down for a moment: ask again soon.
   if (dids.length === 0) cacheLife("seconds");
   else cacheLife("public");

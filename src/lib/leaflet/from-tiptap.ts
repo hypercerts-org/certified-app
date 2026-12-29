@@ -1,8 +1,8 @@
 // Converts the rich text editor's document (TipTap JSON) to a Leaflet document,
 // as records store it.
 
-import { safeUrl } from "@/lib/safe-url";
-import { isAllowedEmbedHost, normaliseEmbedUrl } from "./embed-url";
+import { toSafeUrl } from "@/lib/safe-url";
+import { isAllowedEmbedHost, normalizeEmbedUrl } from "./embed-url";
 import {
   BLOCK_HEADER,
   BLOCK_IFRAME,
@@ -41,22 +41,22 @@ interface TipTapMark {
  * Convert a TipTap / ProseMirror JSON document into a
  * `pub.leaflet.pages.linearDocument` value using UTF-8 byte offsets for facets.
  */
-export function tiptapToLinearDocument(doc: TipTapNode): LinearDocument {
+export function toLinearDocument(doc: TipTapNode): LinearDocument {
   const blocks: LinearBlockEntry[] = [];
   for (const node of doc.content ?? []) {
-    const block = nodeToBlock(node);
+    const block = toLeafletBlock(node);
     if (block) blocks.push({ block });
   }
   return { $type: LINEAR_DOC_TYPE, blocks };
 }
 
-function nodeToBlock(node: TipTapNode): LinearBlock | null {
+function toLeafletBlock(node: TipTapNode): LinearBlock | null {
   if (node.type === "heading") {
     const level =
       typeof node.attrs?.level === "number" && node.attrs.level >= 1
         ? Math.floor(node.attrs.level)
         : 1;
-    const { text, facets } = flattenInline(node.content ?? []);
+    const { text, facets } = toTextWithFacets(node.content ?? []);
     if (text.length === 0) return null;
     return {
       $type: BLOCK_HEADER,
@@ -67,7 +67,7 @@ function nodeToBlock(node: TipTapNode): LinearBlock | null {
   }
 
   if (node.type === "paragraph") {
-    const { text, facets } = flattenInline(node.content ?? []);
+    const { text, facets } = toTextWithFacets(node.content ?? []);
     if (text.length === 0) return null;
     return {
       $type: BLOCK_TEXT,
@@ -77,13 +77,13 @@ function nodeToBlock(node: TipTapNode): LinearBlock | null {
   }
 
   if (node.type === "bulletList") {
-    const items = listItemsFromContent(node.content ?? [], "bullet", 0);
+    const items = toLeafletListItems(node.content ?? [], "bullet", 0);
     if (items.length === 0) return null;
     return { $type: BLOCK_UL, children: items };
   }
 
   if (node.type === "orderedList") {
-    const items = listItemsFromContent(node.content ?? [], "ordered", 0);
+    const items = toLeafletListItems(node.content ?? [], "ordered", 0);
     if (items.length === 0) return null;
     const start =
       typeof node.attrs?.start === "number" && node.attrs.start >= 1
@@ -97,12 +97,13 @@ function nodeToBlock(node: TipTapNode): LinearBlock | null {
   }
 
   if (node.type === "leafletImage") {
-    const a = node.attrs ?? {};
-    const cid = typeof a.blobCid === "string" ? a.blobCid : null;
-    const mimeType = typeof a.blobMimeType === "string" ? a.blobMimeType : "image/jpeg";
-    const size = typeof a.blobSize === "number" ? a.blobSize : 0;
-    const width = typeof a.width === "number" ? Math.floor(a.width) : 0;
-    const height = typeof a.height === "number" ? Math.floor(a.height) : 0;
+    const attributes = node.attrs ?? {};
+    const cid = typeof attributes.blobCid === "string" ? attributes.blobCid : null;
+    const mimeType =
+      typeof attributes.blobMimeType === "string" ? attributes.blobMimeType : "image/jpeg";
+    const size = typeof attributes.blobSize === "number" ? attributes.blobSize : 0;
+    const width = typeof attributes.width === "number" ? Math.floor(attributes.width) : 0;
+    const height = typeof attributes.height === "number" ? Math.floor(attributes.height) : 0;
     if (!cid || width <= 0 || height <= 0) return null;
     return {
       $type: BLOCK_IMAGE,
@@ -113,20 +114,26 @@ function nodeToBlock(node: TipTapNode): LinearBlock | null {
         size,
       },
       aspectRatio: { width, height },
-      ...(typeof a.alt === "string" && a.alt.trim().length > 0 ? { alt: a.alt.trim() } : {}),
-      ...(a.fullBleed === true ? { fullBleed: true } : {}),
+      ...(typeof attributes.alt === "string" && attributes.alt.trim().length > 0
+        ? { alt: attributes.alt.trim() }
+        : {}),
+      ...(attributes.fullBleed === true ? { fullBleed: true } : {}),
     };
   }
 
   if (node.type === "leafletIframe") {
-    const a = node.attrs ?? {};
-    const rawUrl = typeof a.url === "string" ? a.url.trim() : "";
-    const url = normaliseEmbedUrl(rawUrl)?.embedUrl ?? (isAllowedEmbedHost(rawUrl) ? rawUrl : null);
+    const attributes = node.attrs ?? {};
+    const rawUrl = typeof attributes.url === "string" ? attributes.url.trim() : "";
+    const url = normalizeEmbedUrl(rawUrl)?.embedUrl ?? (isAllowedEmbedHost(rawUrl) ? rawUrl : null);
     if (!url) return null;
     const aspectWidth =
-      typeof a.aspectWidth === "number" && a.aspectWidth > 0 ? Math.floor(a.aspectWidth) : null;
+      typeof attributes.aspectWidth === "number" && attributes.aspectWidth > 0
+        ? Math.floor(attributes.aspectWidth)
+        : null;
     const aspectHeight =
-      typeof a.aspectHeight === "number" && a.aspectHeight > 0 ? Math.floor(a.aspectHeight) : null;
+      typeof attributes.aspectHeight === "number" && attributes.aspectHeight > 0
+        ? Math.floor(attributes.aspectHeight)
+        : null;
     return {
       $type: BLOCK_IFRAME,
       url,
@@ -139,7 +146,7 @@ function nodeToBlock(node: TipTapNode): LinearBlock | null {
   return null;
 }
 
-function listItemsFromContent(
+function toLeafletListItems(
   content: TipTapNode[],
   listKind: "bullet" | "ordered",
   depth: number,
@@ -153,17 +160,17 @@ function listItemsFromContent(
     let nestedOrdered: LeafletListItem[] | undefined;
     for (const child of node.content ?? []) {
       if (child.type === "paragraph" && !contentValue) {
-        const { text, facets } = flattenInline(child.content ?? []);
+        const { text, facets } = toTextWithFacets(child.content ?? []);
         contentValue = {
           $type: BLOCK_TEXT,
           plaintext: text,
           ...(facets.length ? { facets } : {}),
         };
       } else if (child.type === "bulletList") {
-        const nested = listItemsFromContent(child.content ?? [], "bullet", depth + 1);
+        const nested = toLeafletListItems(child.content ?? [], "bullet", depth + 1);
         if (nested.length > 0) nestedBullet = nested;
       } else if (child.type === "orderedList") {
-        const nested = listItemsFromContent(child.content ?? [], "ordered", depth + 1);
+        const nested = toLeafletListItems(child.content ?? [], "ordered", depth + 1);
         if (nested.length > 0) nestedOrdered = nested;
       }
     }
@@ -188,7 +195,7 @@ function listItemsFromContent(
   return listItems;
 }
 
-function flattenInline(nodes: TipTapNode[]): { text: string; facets: Facet[] } {
+function toTextWithFacets(nodes: TipTapNode[]): { text: string; facets: Facet[] } {
   let text = "";
   const encoder = new TextEncoder();
   const facets: Facet[] = [];
@@ -206,7 +213,7 @@ function flattenInline(nodes: TipTapNode[]): { text: string; facets: Facet[] } {
     const runEndBytes = runStartBytes + encoder.encode(segment).byteLength;
 
     if (!node.marks || node.marks.length === 0) continue;
-    const features = marksToFeatures(node.marks);
+    const features = toFacetFeatures(node.marks);
     if (features.length === 0) continue;
     facets.push({
       index: { byteStart: runStartBytes, byteEnd: runEndBytes },
@@ -217,14 +224,14 @@ function flattenInline(nodes: TipTapNode[]): { text: string; facets: Facet[] } {
   return { text, facets: mergeAdjacentFacets(facets) };
 }
 
-function marksToFeatures(marks: TipTapMark[]): FacetFeature[] {
+function toFacetFeatures(marks: TipTapMark[]): FacetFeature[] {
   const features: FacetFeature[] = [];
-  for (const m of marks) {
-    if (m.type === "bold") features.push({ $type: FEATURE_BOLD });
-    else if (m.type === "italic") features.push({ $type: FEATURE_ITALIC });
-    else if (m.type === "link") {
-      const href = typeof m.attrs?.href === "string" ? m.attrs.href : "";
-      const safe = safeUrl(href);
+  for (const mark of marks) {
+    if (mark.type === "bold") features.push({ $type: FEATURE_BOLD });
+    else if (mark.type === "italic") features.push({ $type: FEATURE_ITALIC });
+    else if (mark.type === "link") {
+      const href = typeof mark.attrs?.href === "string" ? mark.attrs.href : "";
+      const safe = toSafeUrl(href);
       if (safe) features.push({ $type: FEATURE_LINK, uri: safe });
     }
   }
@@ -236,24 +243,27 @@ function mergeAdjacentFacets(facets: Facet[]): Facet[] {
   const merged: Facet[] = [facets[0]];
   for (let i = 1; i < facets.length; i++) {
     const prev = merged[merged.length - 1];
-    const cur = facets[i];
-    if (prev.index.byteEnd === cur.index.byteStart && featuresEqual(prev.features, cur.features)) {
-      prev.index.byteEnd = cur.index.byteEnd;
+    const current = facets[i];
+    if (
+      prev.index.byteEnd === current.index.byteStart &&
+      isSameFeatures(prev.features, current.features)
+    ) {
+      prev.index.byteEnd = current.index.byteEnd;
     } else {
-      merged.push(cur);
+      merged.push(current);
     }
   }
   return merged;
 }
 
-function featuresEqual(a: FacetFeature[], b: FacetFeature[]): boolean {
-  if (a.length !== b.length) return false;
-  const aKeys = a.map(featureKey).sort();
-  const bKeys = b.map(featureKey).sort();
+function isSameFeatures(attributes: FacetFeature[], b: FacetFeature[]): boolean {
+  if (attributes.length !== b.length) return false;
+  const aKeys = attributes.map(getFeatureKey).sort();
+  const bKeys = b.map(getFeatureKey).sort();
   return aKeys.every((k, i) => k === bKeys[i]);
 }
 
-function featureKey(f: FacetFeature): string {
+function getFeatureKey(f: FacetFeature): string {
   if (f.$type === FEATURE_LINK) return `${f.$type}:${f.uri}`;
   return f.$type;
 }

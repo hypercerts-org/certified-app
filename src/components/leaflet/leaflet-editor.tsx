@@ -24,11 +24,11 @@ import {
 import { ImageCropDialog } from "@/components/ui/image-crop-dialog";
 import { lexiconLimits } from "@/lib/generated/lexicon-limits";
 import { MAX_RAW_CROP_BYTES } from "@/lib/images/image-crop";
-import { tiptapToLinearDocument } from "@/lib/leaflet/from-tiptap";
-import { asLinearDocument } from "@/lib/leaflet/guards";
-import { linearDocumentToTipTap } from "@/lib/leaflet/to-tiptap";
+import { toLinearDocument } from "@/lib/leaflet/from-tiptap";
+import { parseLinearDocument } from "@/lib/leaflet/guards";
+import { toTipTapDocument } from "@/lib/leaflet/to-tiptap";
 import type { LeafletBlobRef, LinearDocument } from "@/lib/leaflet/types";
-import { safeUrl } from "@/lib/safe-url";
+import { toSafeUrl } from "@/lib/safe-url";
 import EmbedDialog, { type EmbedDialogResult } from "./embed-dialog";
 import LinkDialog, { type LinkDialogResult } from "./link-dialog";
 import { LeafletIframe } from "./nodes/leaflet-iframe-node";
@@ -101,7 +101,7 @@ export default function LeafletEditor({
     editable: !readOnly,
     onUpdate({ editor: currentEditor }) {
       const json = currentEditor.getJSON() as { type: string; content?: unknown[] };
-      const next = tiptapToLinearDocument(json as Parameters<typeof tiptapToLinearDocument>[0]);
+      const next = toLinearDocument(json as Parameters<typeof toLinearDocument>[0]);
       lastProducedJsonRef.current = JSON.stringify(next);
       onChangeRef.current(next);
     },
@@ -183,7 +183,7 @@ export default function LeafletEditor({
       editor.chain().focus().unsetLink().run();
       return;
     }
-    const safe = safeUrl(url);
+    const safe = toSafeUrl(url);
     if (!safe) return;
 
     if (stash && !stash.empty) {
@@ -357,23 +357,23 @@ export default function LeafletEditor({
 function readImageDimensions(file: File): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
-    const img = new window.Image();
-    img.onload = () => {
+    const image = new window.Image();
+    image.onload = () => {
       URL.revokeObjectURL(url);
-      resolve({ width: img.naturalWidth, height: img.naturalHeight });
+      resolve({ width: image.naturalWidth, height: image.naturalHeight });
     };
-    img.onerror = () => {
+    image.onerror = () => {
       URL.revokeObjectURL(url);
       reject(new Error("Could not read image dimensions."));
     };
-    img.src = url;
+    image.src = url;
   });
 }
 
 function toInitialDoc(value: LinearDocument | string | null | undefined) {
   if (typeof value === "string") {
     const trimmed = value.trim();
-    if (trimmed.length === 0) return linearDocumentToTipTap(null);
+    if (trimmed.length === 0) return toTipTapDocument(null);
     return {
       type: "doc",
       content: value.split(/\n\s*\n/).map((part) => ({
@@ -382,7 +382,7 @@ function toInitialDoc(value: LinearDocument | string | null | undefined) {
       })),
     };
   }
-  return linearDocumentToTipTap(asLinearDocument(value));
+  return toTipTapDocument(parseLinearDocument(value));
 }
 
 function Toolbar({
@@ -399,7 +399,7 @@ function Toolbar({
   isUploadingImage: boolean;
 }) {
   const toolbarRef = useRef<HTMLDivElement>(null);
-  const rovingIdx = useRef(0);
+  const rovingIndex = useRef(0);
   const toolbarItems = () =>
     Array.from(
       toolbarRef.current?.querySelectorAll<HTMLButtonElement>(
@@ -409,9 +409,9 @@ function Toolbar({
 
   useEffect(() => {
     const items = toolbarItems();
-    if (rovingIdx.current >= items.length) rovingIdx.current = 0;
+    if (rovingIndex.current >= items.length) rovingIndex.current = 0;
     items.forEach((button, index) => {
-      button.tabIndex = index === rovingIdx.current ? 0 : -1;
+      button.tabIndex = index === rovingIndex.current ? 0 : -1;
     });
   });
 
@@ -428,25 +428,25 @@ function Toolbar({
     event.preventDefault();
     items[current].tabIndex = -1;
     items[next].tabIndex = 0;
-    rovingIdx.current = next;
+    rovingIndex.current = next;
     items[next].focus();
   };
 
   const onToolbarFocus = (event: React.FocusEvent<HTMLDivElement>) => {
     const items = toolbarItems();
     const index = items.indexOf(event.target as unknown as HTMLButtonElement);
-    if (index < 0 || index === rovingIdx.current) return;
+    if (index < 0 || index === rovingIndex.current) return;
     items.forEach((button, i) => {
       button.tabIndex = i === index ? 0 : -1;
     });
-    rovingIdx.current = index;
+    rovingIndex.current = index;
   };
 
   if (!editor) {
     return <div className="leaflet-editor__toolbar" aria-hidden />;
   }
 
-  const btn = (
+  const renderButton = (
     key: string,
     label: string,
     Icon: typeof BoldIcon,
@@ -481,31 +481,31 @@ function Toolbar({
       onKeyDown={onToolbarKeyDown}
       onFocus={onToolbarFocus}
     >
-      {btn("h1", "Heading 1", Heading1, editor.isActive("heading", { level: 1 }), () =>
+      {renderButton("h1", "Heading 1", Heading1, editor.isActive("heading", { level: 1 }), () =>
         editor.chain().focus().toggleHeading({ level: 1 }).run(),
       )}
-      {btn("h2", "Heading 2", Heading2, editor.isActive("heading", { level: 2 }), () =>
+      {renderButton("h2", "Heading 2", Heading2, editor.isActive("heading", { level: 2 }), () =>
         editor.chain().focus().toggleHeading({ level: 2 }).run(),
       )}
-      {btn("h3", "Heading 3", Heading3, editor.isActive("heading", { level: 3 }), () =>
+      {renderButton("h3", "Heading 3", Heading3, editor.isActive("heading", { level: 3 }), () =>
         editor.chain().focus().toggleHeading({ level: 3 }).run(),
       )}
       <span className="leaflet-editor__sep" aria-hidden />
-      {btn("bold", "Bold", BoldIcon, editor.isActive("bold"), () =>
+      {renderButton("bold", "Bold", BoldIcon, editor.isActive("bold"), () =>
         editor.chain().focus().toggleBold().run(),
       )}
-      {btn("italic", "Italic", ItalicIcon, editor.isActive("italic"), () =>
+      {renderButton("italic", "Italic", ItalicIcon, editor.isActive("italic"), () =>
         editor.chain().focus().toggleItalic().run(),
       )}
       <span className="leaflet-editor__sep" aria-hidden />
-      {btn("ul", "Bullet list", BulletIcon, editor.isActive("bulletList"), () =>
+      {renderButton("ul", "Bullet list", BulletIcon, editor.isActive("bulletList"), () =>
         editor.chain().focus().toggleBulletList().run(),
       )}
-      {btn("ol", "Numbered list", ListOrdered, editor.isActive("orderedList"), () =>
+      {renderButton("ol", "Numbered list", ListOrdered, editor.isActive("orderedList"), () =>
         editor.chain().focus().toggleOrderedList().run(),
       )}
       <span className="leaflet-editor__sep" aria-hidden />
-      {btn(
+      {renderButton(
         "link",
         editor.isActive("link") ? "Edit link" : "Add link",
         LinkIcon,
@@ -515,7 +515,7 @@ function Toolbar({
         true,
       )}
       {onImageClick
-        ? btn(
+        ? renderButton(
             "image",
             isUploadingImage ? "Uploading image..." : "Insert image",
             ImageIcon,
@@ -525,7 +525,7 @@ function Toolbar({
             true,
           )
         : null}
-      {btn("embed", "Embed video", VideoIcon, undefined, onEmbedClick, false, true)}
+      {renderButton("embed", "Embed video", VideoIcon, undefined, onEmbedClick, false, true)}
     </div>
   );
 }

@@ -15,9 +15,9 @@ import { ProfileTabsSkeleton } from "@/components/ui/route-tabs";
 import {
   type ExploreKind,
   type ExploreState,
-  exploreFrom,
-  exploreHref,
-  exploreSearch,
+  getExploreHref,
+  getExploreSearch,
+  parseExploreState,
 } from "@/lib/navigation/explore-state";
 
 const TABS: { kind: ExploreKind | "all"; label: string }[] = [
@@ -27,7 +27,7 @@ const TABS: { kind: ExploreKind | "all"; label: string }[] = [
 ];
 
 function useExploreState(): ExploreState {
-  return exploreFrom(Object.fromEntries(useSearchParams()));
+  return parseExploreState(Object.fromEntries(useSearchParams()));
 }
 
 /** The tabs, each keeping the search: a search on All carries over to Projects. */
@@ -41,9 +41,9 @@ export function ExploreTabs() {
         <Link
           prefetch
           key={tab.kind}
-          href={exploreHref(tab.kind, search)}
+          href={getExploreHref(tab.kind, search)}
           className="profile-tab"
-          aria-current={pathname === exploreHref(tab.kind) ? "page" : undefined}
+          aria-current={pathname === getExploreHref(tab.kind) ? "page" : undefined}
         >
           {tab.label}
           <LinkPending />
@@ -77,12 +77,12 @@ export function ExploreToolbar({ kind }: { kind: ExploreKind | "all" }) {
   const [pending, startTransition] = useTransition();
   const go = (patch: Partial<ExploreState>) =>
     startTransition(() =>
-      router.replace(`${pathname}${exploreSearch(state, patch)}`, { scroll: false }),
+      router.replace(`${pathname}${getExploreSearch(state, patch)}`, { scroll: false }),
     );
   // List or gallery shows the same data: the address changes without a
   // request, and the list (which reads it) switches at once.
   const setView = (view: ExploreState["view"]) =>
-    window.history.replaceState(null, "", `${pathname}${exploreSearch(state, { view })}`);
+    window.history.replaceState(null, "", `${pathname}${getExploreSearch(state, { view })}`);
 
   return (
     <div className="stack">
@@ -133,7 +133,7 @@ export function ExploreToolbar({ kind }: { kind: ExploreKind | "all" }) {
           {ACCOUNT_TYPES.map((type) => (
             <Link
               key={type.value}
-              href={`${pathname}${exploreSearch(state, { type: type.value })}`}
+              href={`${pathname}${getExploreSearch(state, { type: type.value })}`}
               replace
               scroll={false}
               className="segmented-link"

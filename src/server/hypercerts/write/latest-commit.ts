@@ -3,7 +3,7 @@
 import "server-only";
 
 import { l, xrpc } from "@atproto/lex";
-import { getPdsUrl, safeFetch } from "@/server/external/identity";
+import { fetchPublicUrl, getPdsUrl } from "@/server/external/identity";
 
 // Not among the lexicons bundled with Client; the SDK defines it the same way.
 const getLatestCommit = l.query(
@@ -14,8 +14,10 @@ const getLatestCommit = l.query(
 );
 
 /** The CID of `did`'s latest repository commit, asked of the PDS that hosts it. */
-export async function latestCommit(did: l.DidString): Promise<l.CidString> {
+export async function fetchLatestCommit(did: l.DidString): Promise<l.CidString> {
   const service = await getPdsUrl(did);
-  const { body } = await xrpc({ service, fetch: safeFetch }, getLatestCommit, { params: { did } });
+  const { body } = await xrpc({ service, fetch: fetchPublicUrl }, getLatestCommit, {
+    params: { did },
+  });
   return body.cid;
 }

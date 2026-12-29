@@ -4,7 +4,7 @@
 import "server-only";
 
 import type { GroupAuditEntry } from "@/server/groups/cgs";
-import { type GroupMember, type Membership, manages } from "@/server/groups/cgs-members";
+import { canManage, type GroupMember, type Membership } from "@/server/groups/cgs-members";
 import { getActorCards } from "@/server/hypercerts/queries";
 import type { ActorCard } from "@/server/hypercerts/views";
 
@@ -52,7 +52,7 @@ export const ROLE_ORDER: Record<string, number> = {
   member: 2,
 };
 
-export type ViewerOrgMembership = {
+export type ViewerMembership = {
   /** Calm sentence describing the viewer's role on the organization's profile header. */
   summary: string;
 };
@@ -61,12 +61,12 @@ export type ViewerOrgMembership = {
  * The viewer's membership in `orgDid`, or null when signed out, expired, or
  * not a member — keeping private organization indicators hidden from non-members.
  */
-export function viewerOrgMembership(
+export function getViewerMembership(
   memberships: readonly Membership[] | "expired" | null,
-  orgDid: string,
-): ViewerOrgMembership | null {
+  organizationDid: string,
+): ViewerMembership | null {
   if (!Array.isArray(memberships)) return null;
-  const match = memberships.find((m) => m.groupDid === orgDid);
+  const match = memberships.find((m) => m.groupDid === organizationDid);
   if (!match) return null;
   return {
     summary: ROLE_SUMMARY[match.role] ?? "You're a member",
@@ -89,7 +89,7 @@ export async function getOrganizations(memberships: Membership[]): Promise<Organ
       isOrganization: true as const,
       handle: card?.handle ?? null,
       roleLabel: ROLE_LABEL[membership.role] ?? membership.role,
-      manages: manages(membership),
+      manages: canManage(membership),
     };
   });
 }

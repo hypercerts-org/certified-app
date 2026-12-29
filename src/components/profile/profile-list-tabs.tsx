@@ -19,7 +19,7 @@ import {
 import type { Profile } from "@/server/routing/profile-route";
 
 /** A sub-tab's count, as the Badges tabs show theirs; none when there are none. */
-const tabCount = (n: number) => (n > 0 ? formatCount(n) : undefined);
+const formatTabCount = (n: number) => (n > 0 ? formatCount(n) : undefined);
 
 async function EndorsementsContent({
   loading,
@@ -42,12 +42,12 @@ async function EndorsementsContent({
           {
             label: "Received",
             href: `${base}/endorsements`,
-            count: tabCount(counts.endorsementsReceived),
+            count: formatTabCount(counts.endorsementsReceived),
           },
           {
             label: "Given",
             href: `${base}/endorsements/given`,
-            count: tabCount(counts.endorsementsGiven),
+            count: formatTabCount(counts.endorsementsGiven),
           },
         ]}
       />
@@ -107,12 +107,12 @@ async function FollowsContent({
           {
             label: "Followers",
             href: `${base}/followers`,
-            count: tabCount(counts.followers),
+            count: formatTabCount(counts.followers),
           },
           {
             label: "Following",
             href: `${base}/following`,
-            count: tabCount(counts.following),
+            count: formatTabCount(counts.following),
           },
         ]}
       />

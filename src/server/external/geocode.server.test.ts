@@ -17,40 +17,42 @@ vi.mock("@/server/valkey", () => ({
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
-import { placeLabel } from "./geocode";
+import { formatPlaceLabel } from "./geocode";
 
 // Nominatim's address fields, as it returns them at city level (zoom 10).
-describe("placeLabel", () => {
+describe("formatPlaceLabel", () => {
   it("names the city and the country", () => {
     expect(
-      placeLabel({
+      formatPlaceLabel({
         city: "Corvallis",
         county: "Benton County",
         state: "Oregon",
         country: "United States",
       }),
     ).toBe("Corvallis, United States");
-    expect(placeLabel({ city: "Nairobi", state: "Nairobi County", country: "Kenya" })).toBe(
+    expect(formatPlaceLabel({ city: "Nairobi", state: "Nairobi County", country: "Kenya" })).toBe(
       "Nairobi, Kenya",
     );
   });
 
   it("takes a town or village where there is no city", () => {
-    expect(placeLabel({ town: "Gnesta", county: "Södermanland", country: "Sweden" })).toBe(
+    expect(formatPlaceLabel({ town: "Gnesta", county: "Södermanland", country: "Sweden" })).toBe(
       "Gnesta, Sweden",
     );
-    expect(placeLabel({ village: "Timbi-Madina", country: "Guinea" })).toBe("Timbi-Madina, Guinea");
+    expect(formatPlaceLabel({ village: "Timbi-Madina", country: "Guinea" })).toBe(
+      "Timbi-Madina, Guinea",
+    );
   });
 
   it("falls back to the county or region in the countryside", () => {
     expect(
-      placeLabel({ county: "Dalaba Prefecture", state: "Mamou Region", country: "Guinea" }),
+      formatPlaceLabel({ county: "Dalaba Prefecture", state: "Mamou Region", country: "Guinea" }),
     ).toBe("Dalaba Prefecture, Guinea");
   });
 
   it("is the country alone, or nothing without one", () => {
-    expect(placeLabel({ country: "Kenya" })).toBe("Kenya");
-    expect(placeLabel({ city: "Somewhere" })).toBeNull();
+    expect(formatPlaceLabel({ country: "Kenya" })).toBe("Kenya");
+    expect(formatPlaceLabel({ city: "Somewhere" })).toBeNull();
   });
 });
 
@@ -80,7 +82,7 @@ describe("geocode rate limiting and bounded queue", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     // Render-triggered lookups (both getPlaceLabel and default searchPlaces
-    // used by placeOf) charge `geocode:render` and never touch `geocode:picker`.
+    // used by getPlaceFromRecord) charge `geocode:render` and never touch `geocode:picker`.
     await expect(getPlaceLabel({ lat: -1.29, lng: 36.82 })).resolves.toBeNull();
     const renderSearch = searchPlaces("Nairobi");
     await clock.advance(1_500);

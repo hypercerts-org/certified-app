@@ -11,39 +11,41 @@
 import { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app } from "@hypercerts-org/lexicon";
-import { awardBadge, deleteBadgeAward } from "@hypercerts-org/sdk/badge";
+import { type AwardBadgeInput, awardBadge, deleteBadgeAward } from "@hypercerts-org/sdk/badge";
 import { isAtUri } from "@/lib/records/validate";
-import { withinRateLimit } from "@/server/http/rate-limit";
 import {
-  badgeAwardIndexed,
   getIndexedEndorsement,
   getIndexedEndorsements,
+  isBadgeAwardIndexed,
 } from "@/server/hypercerts/queries";
 import { ReadPagesTruncatedError } from "@/server/hypercerts/read-pages";
-import { collectionOf, didOf, type EndorsementRef, rkeyOf } from "@/server/hypercerts/views";
+import {
+  type EndorsementRef,
+  getCollectionFromUri,
+  getDidFromUri,
+  getRkeyFromUri,
+} from "@/server/hypercerts/views";
 import { atUri, did, knownUris, parseInput, text } from "@/server/hypercerts/write/action-input";
-import { endorsementBadge, endorsementTags } from "@/server/hypercerts/write/endorsements";
-import { lookupIndexed } from "@/server/hypercerts/write/index-lookup";
+import { getEndorsementTags, toEndorsementBadge } from "@/server/hypercerts/write/endorsements";
+import { findIndexed } from "@/server/hypercerts/write/index-lookup";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import {
-  awardedBadgeUri,
   findEndorsementDefinition,
-  readRepositoryFor,
+  getReadRepository,
+  readAwardedBadgeUri,
 } from "@/server/hypercerts/write/repo-reads";
 import { resolveAccountDid } from "@/server/hypercerts/write/resolve-target";
-import { sdkContext, writeFailure, writeTo } from "@/server/hypercerts/write/sdk";
+import { getSdkContext, getWriteFailure, getWriteOptions } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import {
   type ActionFailed,
   type ActionFailure,
-  failed,
-  invalidInput,
-  tooFast,
+  buildFailure,
+  buildInvalidFailure,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 
 type Action = "endorse" | "unendorse";
-const ENDORSEMENT_RATE_LIMIT = 60;
 
 /**
  * `endorsement`: the award record after the action (null after revoking).
@@ -87,34 +89,37 @@ const MESSAGES: Record<Action, Record<ActionFailure, string>> = {
 };
 
 /** The record key of a badge award URI belonging to `actor`, or null. */
-function awardRkey(uri: string, actor: string): string | null {
-  if (!isAtUri(uri) || didOf(uri) !== actor || collectionOf(uri) !== AWARD_COLLECTION) {
+function getAwardRkey(uri: string, actor: string): string | null {
+  if (
+    !isAtUri(uri) ||
+    getDidFromUri(uri) !== actor ||
+    getCollectionFromUri(uri) !== AWARD_COLLECTION
+  ) {
     return null;
   }
-  return rkeyOf(uri);
+  return getRkeyFromUri(uri);
 }
 
-async function issueEndorsement(
+async function createEndorsement(
   session: OAuthSession,
   actor: l.DidString,
   target: l.DidString,
   note: string | undefined,
   waitUntilIndexed: (uri: string) => Promise<boolean>,
 ): Promise<EndorseResult> {
-  const repository = await readRepositoryFor(session, actor);
+  const repository = await getReadRepository(session, actor);
   const definitionUri = await findEndorsementDefinition(repository);
-  const made = await awardBadge(
-    await sdkContext(session),
-    {
-      definition: endorsementBadge(definitionUri),
-      subject: { did: target },
-      ...(note && { note }),
-    },
-    writeTo(session, actor),
-  );
+  const context = await getSdkContext(session);
+  const writeOptions = getWriteOptions(session, actor);
+  const newEndorsement: AwardBadgeInput = {
+    definition: toEndorsementBadge(definitionUri),
+    subject: { did: target },
+    ...(note && { note }),
+  };
+  const made = await awardBadge(context, newEndorsement, writeOptions);
   const indexed = await waitAndExpire(
     () => waitUntilIndexed(made.uri),
-    endorsementTags(actor, [target], [definitionUri]),
+    getEndorsementTags(actor, [target], [definitionUri]),
   );
   await trackServerEvent("Endorse", {
     props: { scope: session.did === actor ? "personal" : "organization" },
@@ -129,29 +134,27 @@ async function issueEndorsement(
  */
 export async function endorse(input: { repo: string; subject: string }): Promise<EndorseResult> {
   const checked = parseInput(WRITER_INPUT, input);
-  if (!checked) return failed("invalid", MESSAGES.endorse);
+  if (!checked) return buildFailure("invalid", MESSAGES.endorse);
   const { repo: actor, subject: target } = checked;
-  let asOrg = false;
+  let asOrganization = false;
   try {
     const access = await authorizeWrite(actor, "member");
-    asOrg = access.asOrg;
-    if (!access.ok) return failed(access.reason, MESSAGES.endorse, asOrg);
-    if (actor === target) return failed("invalid", MESSAGES.endorse);
+    asOrganization = access.asOrganization;
+    if (!access.ok) return buildFailure(access.reason, MESSAGES.endorse, asOrganization);
+    if (actor === target) return buildFailure("invalid", MESSAGES.endorse);
     const { session } = access;
-    if (!(await withinRateLimit(`write:endorsement:${session.did}`, ENDORSEMENT_RATE_LIMIT))) {
-      return tooFast();
-    }
-    const existing = await lookupIndexed(
+    const existing = await findIndexed(
       () => getIndexedEndorsement(actor, target),
       "[endorse] index check failed",
       { actor, target },
     );
-    if (existing.status === "unavailable") return failed("unavailable", MESSAGES.endorse, asOrg);
+    if (existing.status === "unavailable")
+      return buildFailure("unavailable", MESSAGES.endorse, asOrganization);
     if (existing.status === "found") {
       return { ok: true, endorsement: existing.value, indexed: true };
     }
 
-    return await issueEndorsement(
+    return await createEndorsement(
       session,
       actor,
       target,
@@ -159,7 +162,7 @@ export async function endorse(input: { repo: string; subject: string }): Promise
       async () => (await getIndexedEndorsement(actor, target)) !== null,
     );
   } catch (err) {
-    return failed(writeFailure(err, "endorse"), MESSAGES.endorse, asOrg);
+    return buildFailure(getWriteFailure(err, "endorse"), MESSAGES.endorse, asOrganization);
   }
 }
 
@@ -174,23 +177,20 @@ export async function unendorse(input: {
   uris: string[];
 }): Promise<UnendorseResult> {
   const checked = parseInput(WRITER_INPUT, input);
-  if (!checked) return failed("invalid", MESSAGES.unendorse);
+  if (!checked) return buildFailure("invalid", MESSAGES.unendorse);
   const { repo: actor, subject: target } = checked;
-  let asOrg = false;
+  let asOrganization = false;
   try {
     const access = await authorizeWrite(actor, "member");
-    asOrg = access.asOrg;
-    if (!access.ok) return failed(access.reason, MESSAGES.unendorse, asOrg);
-    if (actor === target) return failed("invalid", MESSAGES.unendorse);
+    asOrganization = access.asOrganization;
+    if (!access.ok) return buildFailure(access.reason, MESSAGES.unendorse, asOrganization);
+    if (actor === target) return buildFailure("invalid", MESSAGES.unendorse);
     const { session } = access;
     const known = parseInput(knownUris, input.uris);
-    if (!known || known.some((uri) => !awardRkey(uri, actor))) {
-      return failed("invalid", MESSAGES.unendorse);
+    if (!known || known.some((uri) => !getAwardRkey(uri, actor))) {
+      return buildFailure("invalid", MESSAGES.unendorse);
     }
-    if (!(await withinRateLimit(`write:endorsement:${session.did}`, ENDORSEMENT_RATE_LIMIT))) {
-      return tooFast();
-    }
-    const shown = await lookupIndexed(
+    const shown = await findIndexed(
       async () => {
         const awards = await getIndexedEndorsements(actor, target);
         return awards.length > 0 ? awards : null;
@@ -203,7 +203,7 @@ export async function unendorse(input: {
       (known.length === 0 || shown.cause instanceof ReadPagesTruncatedError)
     ) {
       // An incomplete scan may have discarded other matching awards.
-      return failed("unavailable", MESSAGES.unendorse, asOrg);
+      return buildFailure("unavailable", MESSAGES.unendorse, asOrganization);
     }
     const removed = [
       ...new Set([
@@ -211,16 +211,16 @@ export async function unendorse(input: {
         ...(shown.status === "found" ? shown.value.map((award) => award.uri) : []),
       ]),
     ];
-    const repo = await readRepositoryFor(session, actor);
-    const context = await sdkContext(session);
-    const targetOpt = writeTo(session, actor);
+    const repo = await getReadRepository(session, actor);
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, actor);
     // One at a time: each is its own write, and a failure stops the rest.
     const definitions: (string | null)[] = [];
     for (const uri of removed) {
-      const rkey = awardRkey(uri, actor);
-      if (!rkey) return failed("invalid", MESSAGES.unendorse);
-      const definition = await awardedBadgeUri(repo, rkey);
-      await deleteBadgeAward(context, { award: { uri } }, targetOpt);
+      const rkey = getAwardRkey(uri, actor);
+      if (!rkey) return buildFailure("invalid", MESSAGES.unendorse);
+      const definition = await readAwardedBadgeUri(repo, rkey);
+      await deleteBadgeAward(context, { award: { uri } }, writeOptions);
       definitions.push(definition);
     }
     // A duplicate still in the index means revocation isn't confirmed.
@@ -229,16 +229,16 @@ export async function unendorse(input: {
         const left = await getIndexedEndorsements(actor, target);
         return left.length === 0;
       },
-      endorsementTags(actor, [target], definitions),
+      getEndorsementTags(actor, [target], definitions),
     );
     if (removed.length > 0) {
       await trackServerEvent("Unendorse", {
-        props: { scope: asOrg ? "organization" : "personal" },
+        props: { scope: asOrganization ? "organization" : "personal" },
       });
     }
     return { ok: true, endorsement: null, indexed };
   } catch (err) {
-    return failed(writeFailure(err, "unendorse"), MESSAGES.unendorse, asOrg);
+    return buildFailure(getWriteFailure(err, "unendorse"), MESSAGES.unendorse, asOrganization);
   }
 }
 
@@ -252,45 +252,45 @@ export async function endorseFromWorkspace(
   input: { target: string; note?: string },
 ): Promise<EndorseResult> {
   const checked = parseInput(WORKSPACE_ENDORSE_INPUT, { repo, input });
-  if (!checked) return failed("invalid", MESSAGES.endorse);
+  if (!checked) return buildFailure("invalid", MESSAGES.endorse);
   const note = input.note?.trim();
-  let asOrg = false;
+  let asOrganization = false;
   try {
     const access = await authorizeWrite(checked.repo, "member");
-    asOrg = access.asOrg;
-    if (!access.ok) return failed(access.reason, MESSAGES.endorse, asOrg);
+    asOrganization = access.asOrganization;
+    if (!access.ok) return buildFailure(access.reason, MESSAGES.endorse, asOrganization);
     const { session } = access;
-    if (!(await withinRateLimit(`write:endorsement:${session.did}`, ENDORSEMENT_RATE_LIMIT))) {
-      return tooFast();
-    }
     const target = await resolveAccountDid(input.target);
     if (!target) {
-      return invalidInput(
+      return buildInvalidFailure(
         "Couldn't find that account. Enter a username, DID, or Certified profile link.",
       );
     }
     if (target === checked.repo) {
-      return invalidInput(asOrg ? "A group can't endorse itself." : "You can't endorse yourself.");
+      return buildInvalidFailure(
+        asOrganization ? "A group can't endorse itself." : "You can't endorse yourself.",
+      );
     }
-    const existing = await lookupIndexed(
+    const existing = await findIndexed(
       () => getIndexedEndorsement(checked.repo, target),
       "[endorse] workspace index check failed",
       { repo: checked.repo, target },
     );
-    if (existing.status === "unavailable") return failed("unavailable", MESSAGES.endorse, asOrg);
+    if (existing.status === "unavailable")
+      return buildFailure("unavailable", MESSAGES.endorse, asOrganization);
     if (existing.status === "found") {
-      return invalidInput("This account is already endorsed.");
+      return buildInvalidFailure("This account is already endorsed.");
     }
 
-    return await issueEndorsement(
+    return await createEndorsement(
       session,
       checked.repo,
       target as l.DidString,
       note || undefined,
-      (uri) => badgeAwardIndexed(uri),
+      (uri) => isBadgeAwardIndexed(uri),
     );
   } catch (err) {
-    return failed(writeFailure(err, "endorse"), MESSAGES.endorse, asOrg);
+    return buildFailure(getWriteFailure(err, "endorse"), MESSAGES.endorse, asOrganization);
   }
 }
 
@@ -300,35 +300,30 @@ export async function revokeEndorsement(
   input: { awardUri: string; subjectDid: string },
 ): Promise<UnendorseResult> {
   const checked = parseInput(REVOKE_INPUT, { repo, input });
-  if (!checked) return failed("invalid", MESSAGES.unendorse);
-  const rkey = awardRkey(input.awardUri, checked.repo);
-  if (!rkey) return failed("invalid", MESSAGES.unendorse);
+  if (!checked) return buildFailure("invalid", MESSAGES.unendorse);
+  const rkey = getAwardRkey(input.awardUri, checked.repo);
+  if (!rkey) return buildFailure("invalid", MESSAGES.unendorse);
 
-  let asOrg = false;
+  let asOrganization = false;
   try {
     const access = await authorizeWrite(checked.repo, "member");
-    asOrg = access.asOrg;
-    if (!access.ok) return failed(access.reason, MESSAGES.unendorse, asOrg);
+    asOrganization = access.asOrganization;
+    if (!access.ok) return buildFailure(access.reason, MESSAGES.unendorse, asOrganization);
     const { session } = access;
-    if (!(await withinRateLimit(`write:endorsement:${session.did}`, ENDORSEMENT_RATE_LIMIT))) {
-      return tooFast();
-    }
-    const repository = await readRepositoryFor(session, checked.repo);
-    const definition = await awardedBadgeUri(repository, rkey);
-    await deleteBadgeAward(
-      await sdkContext(session),
-      { award: { uri: input.awardUri } },
-      writeTo(session, checked.repo),
-    );
+    const repository = await getReadRepository(session, checked.repo);
+    const definition = await readAwardedBadgeUri(repository, rkey);
+    const context = await getSdkContext(session);
+    const writeOptions = getWriteOptions(session, checked.repo);
+    await deleteBadgeAward(context, { award: { uri: input.awardUri } }, writeOptions);
     const indexed = await waitAndExpire(
-      async () => !(await badgeAwardIndexed(input.awardUri)),
-      endorsementTags(repo, [input.subjectDid], [definition]),
+      async () => !(await isBadgeAwardIndexed(input.awardUri)),
+      getEndorsementTags(repo, [input.subjectDid], [definition]),
     );
     await trackServerEvent("Unendorse", {
-      props: { scope: asOrg ? "organization" : "personal" },
+      props: { scope: asOrganization ? "organization" : "personal" },
     });
     return { ok: true, endorsement: null, indexed };
   } catch (err) {
-    return failed(writeFailure(err, "unendorse"), MESSAGES.unendorse, asOrg);
+    return buildFailure(getWriteFailure(err, "unendorse"), MESSAGES.unendorse, asOrganization);
   }
 }

@@ -6,19 +6,17 @@ import {
 } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readProjectDraft } from "@/server/hypercerts/write/record-drafts";
-import { tooFast } from "@/server/hypercerts/write/write-messages";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
   isMember: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
   canEdit: vi.fn<(...args: unknown[]) => Promise<boolean>>(),
-  sdkContext: vi.fn(),
-  latestCommit: vi.fn<(...args: unknown[]) => Promise<string>>(),
+  getSdkContext: vi.fn(),
+  fetchLatestCommit: vi.fn<(...args: unknown[]) => Promise<string>>(),
   createProject: vi.fn(),
   sdkUpdateProject: vi.fn(),
   sdkDeleteProject: vi.fn(),
-  uploadBlob: vi.fn(),
-  projectIndexed: vi.fn(),
+  isProjectIndexed: vi.fn(),
   getIndexedProjectCid: vi.fn(),
   waitForIndex: vi.fn(),
   updateTag: vi.fn(),
@@ -41,22 +39,19 @@ vi.mock("@/server/groups/cgs-members", async (importOriginal) => ({
 }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
-  sdkContext: (...args: unknown[]) => mocks.sdkContext(...args),
+  getSdkContext: (...args: unknown[]) => mocks.getSdkContext(...args),
 }));
 vi.mock("@/server/hypercerts/write/latest-commit", () => ({
-  latestCommit: (...args: unknown[]) => mocks.latestCommit(...args),
+  fetchLatestCommit: (...args: unknown[]) => mocks.fetchLatestCommit(...args),
 }));
 vi.mock("@/server/hypercerts/write/index-wait", () => ({
   waitForIndex: (check: () => Promise<boolean>) => mocks.waitForIndex(check),
 }));
 vi.mock("@/server/hypercerts/queries", () => ({
-  projectIndexed: (...args: unknown[]) => mocks.projectIndexed(...args),
+  isProjectIndexed: (...args: unknown[]) => mocks.isProjectIndexed(...args),
   getIndexedProjectCid: (...args: unknown[]) => mocks.getIndexedProjectCid(...args),
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
-vi.mock("@hypercerts-org/sdk/blob", () => ({
-  uploadBlob: (...args: unknown[]) => mocks.uploadBlob(...args),
-}));
 vi.mock("@hypercerts-org/sdk/project", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@hypercerts-org/sdk/project")>()),
   createProject: (...args: unknown[]) => mocks.createProject(...args),
@@ -64,13 +59,7 @@ vi.mock("@hypercerts-org/sdk/project", async (importOriginal) => ({
   deleteProject: (...args: unknown[]) => mocks.sdkDeleteProject(...args),
 }));
 
-import {
-  deleteProject,
-  type ProjectDraft,
-  publishProject,
-  updateProject,
-  uploadDocumentImage,
-} from "./project";
+import { deleteProject, type ProjectDraft, publishProject, updateProject } from "./project";
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org111111111111111111111";
@@ -93,8 +82,8 @@ beforeEach(() => {
   mocks.getOAuthSession.mockResolvedValue(FAKE_SESSION);
   mocks.isMember.mockResolvedValue(true);
   mocks.canEdit.mockResolvedValue(true);
-  mocks.sdkContext.mockResolvedValue({});
-  mocks.latestCommit.mockResolvedValue("bafycommit");
+  mocks.getSdkContext.mockResolvedValue({});
+  mocks.fetchLatestCommit.mockResolvedValue("bafycommit");
   mocks.waitForIndex.mockResolvedValue(true);
   mocks.createProject.mockResolvedValue({ uri: PROJ_URI, cid: "bafyproj" });
   mocks.sdkUpdateProject.mockResolvedValue({ uri: PROJ_URI, cid: "bafyproj2" });
@@ -112,20 +101,15 @@ describe("publishProject", () => {
     ]) {
       expect(await publishProject(USER, draft)).toEqual({
         ok: false,
+        reason: "invalid",
         message: "The project couldn't be published as entered.",
       });
     }
     expect(await updateProject(PROJ_URI, "", baseDraft(), false)).toEqual({
       ok: false,
+      reason: "invalid",
       message: "The changes couldn't be saved as entered.",
     });
-    // A description that holds a bigger image couldn't be published.
-    for (const file of ["x", new Blob([new Uint8Array(1_000_001)])]) {
-      expect(await uploadDocumentImage(USER, file as never)).toEqual({
-        ok: false,
-        message: "Embedded images must be 1 MB or smaller.",
-      });
-    }
     // Another collection's record, a handle for the account, and no record key.
     for (const uri of [
       `at://${ORG}/org.hypercerts.claim.activity/a1`,
@@ -134,6 +118,7 @@ describe("publishProject", () => {
     ]) {
       expect(await deleteProject(uri)).toEqual({
         ok: false,
+        reason: "invalid",
         message: "This project couldn't be deleted.",
       });
       expect(await updateProject(uri, "bafy1", baseDraft(), false)).toMatchObject({ ok: false });
@@ -145,6 +130,7 @@ describe("publishProject", () => {
     mocks.createProject.mockRejectedValueOnce(new TypeError("createProject: invalid input"));
     expect(await publishProject(USER, baseDraft({ shortDescription: " " }))).toEqual({
       ok: false,
+      reason: "invalid",
       message: "The project couldn't be published as entered.",
     });
     // Left out, not cleared: a new project has nothing to clear, and the SDK refuses null.
@@ -195,7 +181,7 @@ describe("publishProject", () => {
   });
 });
 
-describe("updateProject, uploadDocumentImage, and deleteProject", () => {
+describe("updateProject and deleteProject", () => {
   it.each([false, true])(
     "keeps stored pictures on title edits (previews enabled: %s)",
     async (enabled) => {
@@ -278,22 +264,6 @@ describe("updateProject, uploadDocumentImage, and deleteProject", () => {
     });
   });
 
-  it("uploads a description's image to the project's repository", async () => {
-    const blob = {
-      $type: "blob",
-      ref: { $link: "bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyku" },
-      mimeType: "image/png",
-      size: 4,
-    };
-    mocks.uploadBlob.mockResolvedValueOnce(blob);
-    const file = new File([new Uint8Array(4)], "diagram.png", { type: "image/png" });
-
-    expect(await uploadDocumentImage(ORG, file)).toEqual({ ok: true, blob });
-    expect(mocks.uploadBlob).toHaveBeenCalledExactlyOnceWith(expect.anything(), file, {
-      repo: ORG,
-    });
-  });
-
   it("reports a missing project and CAS conflict errors cleanly on updateProject", async () => {
     mocks.sdkUpdateProject.mockRejectedValueOnce(
       new RecordResolutionError("not found", { target: PROJ_URI, reason: "not_found" }),
@@ -326,37 +296,5 @@ describe("updateProject, uploadDocumentImage, and deleteProject", () => {
       `likes:${PROJ_URI}`,
       `reposts:${PROJ_URI}`,
     ]);
-  });
-});
-
-describe("rate limits", () => {
-  it("allows 30 project writes a minute per user, and writes nothing past that", async () => {
-    mocks.countInWindow.mockResolvedValue(30);
-    expect(await publishProject(ORG, baseDraft())).toMatchObject({ ok: true });
-    mocks.createProject.mockClear();
-
-    mocks.countInWindow.mockResolvedValue(31);
-    expect(await publishProject(ORG, baseDraft())).toEqual(tooFast());
-    expect(await updateProject(PROJ_URI, "bafy1", baseDraft(), false)).toEqual(tooFast());
-    expect(await deleteProject(PROJ_URI)).toEqual(tooFast());
-    expect(mocks.countInWindow.mock.calls).toEqual(Array(4).fill([`write:project:${USER}`, 60, 1]));
-    expect(mocks.createProject).not.toHaveBeenCalled();
-    expect(mocks.sdkUpdateProject).not.toHaveBeenCalled();
-    expect(mocks.sdkDeleteProject).not.toHaveBeenCalled();
-  });
-
-  // Apart from saves: a description's images upload first, and mustn't use up its save.
-  it("counts image uploads on their own, 120 a minute per user", async () => {
-    const file = new File([new Uint8Array(4)], "a.png", { type: "image/png" });
-    mocks.uploadBlob.mockResolvedValueOnce({ $type: "blob" });
-
-    mocks.countInWindow.mockResolvedValueOnce(120);
-    expect(await uploadDocumentImage(ORG, file)).toMatchObject({ ok: true });
-    mocks.uploadBlob.mockClear();
-
-    mocks.countInWindow.mockResolvedValueOnce(121);
-    expect(await uploadDocumentImage(ORG, file)).toEqual(tooFast());
-    expect(mocks.countInWindow.mock.calls).toEqual(Array(2).fill([`write:image:${USER}`, 60, 1]));
-    expect(mocks.uploadBlob).not.toHaveBeenCalled();
   });
 });

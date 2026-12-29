@@ -6,7 +6,7 @@ import { Button, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { signOut } from "@/actions/auth";
-import { signInHref } from "@/lib/records/validate";
+import { getSignInHref } from "@/lib/records/validate";
 
 /**
  * Signs this browser out, first forgetting its cached reads.
@@ -44,7 +44,7 @@ export function SignInAgain({ path, children }: { path: string; children: ReactN
   return (
     <div className="stack">
       <Text>{children}</Text>
-      <SignOutForm next={signInHref(path)}>Sign in again</SignOutForm>
+      <SignOutForm next={getSignInHref(path)}>Sign in again</SignOutForm>
     </div>
   );
 }

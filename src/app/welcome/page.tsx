@@ -13,7 +13,7 @@ import OrganizationsStrip from "@/components/landing/organizations-strip";
 import PartnerApps from "@/components/landing/partner-apps";
 import WhatLivesHere from "@/components/landing/what-lives-here";
 import { JsonLd } from "@/components/ui/json-ld";
-import { pageMetadata, welcomeJsonLd } from "@/server/seo/metadata";
+import { buildPageMetadata, buildWelcomeJsonLd } from "@/server/seo/metadata";
 import "../landing.css";
 
 const TITLE = "Certified | One account. Your data.";
@@ -22,7 +22,7 @@ const DESCRIPTION =
 
 export const ensureStatic = "prefetch";
 
-export const metadata = pageMetadata({
+export const metadata = buildPageMetadata({
   absoluteTitle: TITLE,
   description: DESCRIPTION,
   path: "/welcome",
@@ -35,7 +35,7 @@ export const metadata = pageMetadata({
 export default function WelcomePage() {
   return (
     <div className="lp">
-      <JsonLd data={welcomeJsonLd(FAQ_ITEMS)} />
+      <JsonLd data={buildWelcomeJsonLd(FAQ_ITEMS)} />
       <LandingTopBar />
       <main>
         <Hero />

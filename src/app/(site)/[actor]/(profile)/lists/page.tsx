@@ -7,13 +7,13 @@ import { ListChecks } from "@/components/icons";
 import { ListGroups, ListGroupsSkeleton } from "@/components/profile/profile-lists";
 import { Empty } from "@/components/ui/empty";
 import { getAccountStats, getLists } from "@/server/hypercerts/queries";
-import { loadProfileTab, profileTabMetadata } from "@/server/routing/profile-route";
+import { buildProfileTabMetadata, loadProfileTab } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/lists">,
   parent: ResolvingMetadata,
 ): Promise<Metadata> {
-  return profileTabMetadata(
+  return buildProfileTabMetadata(
     params,
     parent,
     "Lists",

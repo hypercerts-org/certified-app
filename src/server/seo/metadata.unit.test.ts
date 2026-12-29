@@ -7,25 +7,25 @@ import type {
   ProjectDetail,
 } from "@/server/hypercerts/views";
 import {
-  activityJsonLd,
-  badgeJsonLd,
+  buildActivityJsonLd,
+  buildBadgeJsonLd,
+  buildPageMetadata,
+  buildProfileJsonLd,
+  buildProjectJsonLd,
+  buildReceiptJsonLd,
+  buildWelcomeJsonLd,
   DEFAULT_OG_IMAGE,
-  jsonLdScript,
-  metadataBaseUrl,
-  pageMetadata,
-  parentOgImage,
-  profileJsonLd,
-  projectJsonLd,
-  receiptJsonLd,
+  getMetadataBaseUrl,
+  getParentOgImage,
   SITE_URL,
-  trimMetaDescription,
-  welcomeJsonLd,
+  shortenMetaDescription,
+  toJsonLdScript,
 } from "./metadata";
 
-describe("metadataBaseUrl", () => {
+describe("getMetadataBaseUrl", () => {
   it("uses the Vercel preview branch host on preview deployments so OG previews resolve against the branch build", () => {
     expect(
-      metadataBaseUrl({
+      getMetadataBaseUrl({
         NODE_ENV: "production",
         VERCEL_ENV: "preview",
         VERCEL_BRANCH_URL: "certified-app-git-v2-pr-8.vercel.app",
@@ -36,7 +36,7 @@ describe("metadataBaseUrl", () => {
 
   it("falls back to VERCEL_URL on preview deployments when VERCEL_BRANCH_URL is absent", () => {
     expect(
-      metadataBaseUrl({
+      getMetadataBaseUrl({
         NODE_ENV: "production",
         VERCEL_ENV: "preview",
         VERCEL_URL: "certified-app-abc123.vercel.app",
@@ -46,35 +46,35 @@ describe("metadataBaseUrl", () => {
 
   it("uses SITE_URL in production and when VERCEL_ENV is unset", () => {
     expect(
-      metadataBaseUrl({
+      getMetadataBaseUrl({
         NODE_ENV: "production",
         VERCEL_ENV: "production",
         VERCEL_URL: "certified-app-abc123.vercel.app",
       }).href,
     ).toBe(`${SITE_URL}/`);
-    expect(metadataBaseUrl({ NODE_ENV: "test" }).href).toBe(`${SITE_URL}/`);
+    expect(getMetadataBaseUrl({ NODE_ENV: "test" }).href).toBe(`${SITE_URL}/`);
   });
 });
 
-describe("trimMetaDescription", () => {
+describe("shortenMetaDescription", () => {
   it("falls back when text is blank or nullish", () => {
-    expect(trimMetaDescription("   \n  ", "Fallback")).toBe("Fallback");
-    expect(trimMetaDescription(null, "Fallback")).toBe("Fallback");
-    expect(trimMetaDescription(undefined, "Fallback")).toBe("Fallback");
+    expect(shortenMetaDescription("   \n  ", "Fallback")).toBe("Fallback");
+    expect(shortenMetaDescription(null, "Fallback")).toBe("Fallback");
+    expect(shortenMetaDescription(undefined, "Fallback")).toBe("Fallback");
   });
 
   it("collapses whitespace and truncates cleanly on a word boundary", () => {
     const long = `${"impact ".repeat(40)}end`;
-    const result = trimMetaDescription(long, "Fallback");
+    const result = shortenMetaDescription(long, "Fallback");
     expect(result.length).toBeLessThanOrEqual(200);
     expect(result.endsWith("…")).toBe(true);
     expect(result).not.toMatch(/\s…$/);
   });
 });
 
-describe("pageMetadata", () => {
+describe("buildPageMetadata", () => {
   it("populates canonical, OpenGraph, and Twitter fields with the default OG image", () => {
-    const meta = pageMetadata({
+    const meta = buildPageMetadata({
       title: "Terms of Service",
       description: "Terms for Certified.",
       path: "/terms",
@@ -101,7 +101,7 @@ describe("pageMetadata", () => {
   });
 
   it("defers image tags to a colocated opengraph-image file when routeOgImage is true", () => {
-    const meta = pageMetadata({
+    const meta = buildPageMetadata({
       title: "Graph",
       description: "Explore who vouches for whom.",
       path: "/graph",
@@ -113,7 +113,7 @@ describe("pageMetadata", () => {
   });
 
   it("uses the explicit image and fills in a fallback alt title", () => {
-    const meta = pageMetadata({
+    const meta = buildPageMetadata({
       title: "Alice",
       description: "Bio",
       image: { url: "https://certified.app/alice/opengraph-image-abc", width: 1200, height: 630 },
@@ -137,7 +137,7 @@ describe("pageMetadata", () => {
   });
 
   it("marks pages as noindex when requested", () => {
-    const meta = pageMetadata({
+    const meta = buildPageMetadata({
       title: "Settings",
       description: "Account settings.",
       noIndex: true,
@@ -146,7 +146,7 @@ describe("pageMetadata", () => {
   });
 });
 
-describe("parentOgImage", () => {
+describe("getParentOgImage", () => {
   it("passes on the image supplied by a parent segment's opengraph-image file", async () => {
     const parent = Promise.resolve({
       openGraph: {
@@ -159,34 +159,34 @@ describe("parentOgImage", () => {
           },
         ],
       },
-    }) as unknown as Parameters<typeof parentOgImage>[0];
+    }) as unknown as Parameters<typeof getParentOgImage>[0];
 
-    const image = await parentOgImage(parent);
+    const image = await getParentOgImage(parent);
     expect(image).toEqual({
       url: "https://certified.app/x/opengraph-image-abc",
       width: 1200,
       height: 630,
       alt: "X",
     });
-    expect(pageMetadata({ description: "d", image }).openGraph?.images).toEqual([
+    expect(buildPageMetadata({ description: "d", image }).openGraph?.images).toEqual([
       { url: "https://certified.app/x/opengraph-image-abc", width: 1200, height: 630, alt: "X" },
     ]);
   });
 
   it("returns null when the parent has no image so the page falls back to the default", async () => {
     const parent = Promise.resolve({ openGraph: null }) as unknown as Parameters<
-      typeof parentOgImage
+      typeof getParentOgImage
     >[0];
-    expect(await parentOgImage(parent)).toBeNull();
-    expect(pageMetadata({ description: "d", image: null }).openGraph?.images).toEqual([
+    expect(await getParentOgImage(parent)).toBeNull();
+    expect(buildPageMetadata({ description: "d", image: null }).openGraph?.images).toEqual([
       DEFAULT_OG_IMAGE,
     ]);
   });
 });
 
-describe("jsonLdScript", () => {
+describe("toJsonLdScript", () => {
   it("escapes HTML, script-breaking, and JS line separator characters in user-authored strings", () => {
-    const out = jsonLdScript({
+    const out = toJsonLdScript({
       description: "</script><script>alert('xss')&</script>\u2028\u2029",
     });
     expect(out).not.toContain("</script>");
@@ -210,8 +210,8 @@ describe("structured data builders", () => {
     url: "https://hypercerts.org",
   };
 
-  it("builds welcomeJsonLd with WebSite (published by the Foundation), SoftwareApplication, and FAQPage", () => {
-    const data = welcomeJsonLd([{ question: "What is Certified?", answer: "Open identity." }]);
+  it("builds buildWelcomeJsonLd with WebSite (published by the Foundation), SoftwareApplication, and FAQPage", () => {
+    const data = buildWelcomeJsonLd([{ question: "What is Certified?", answer: "Open identity." }]);
     const graph = data["@graph"] as Record<string, unknown>[];
     expect(graph.map((n) => n["@type"])).toEqual(["WebSite", "SoftwareApplication", "FAQPage"]);
     expect(graph[0].publisher).toEqual(FOUNDATION);
@@ -227,7 +227,7 @@ describe("structured data builders", () => {
     };
     const org = { did: "did:plc:o1", handle: null, displayName: "Trees Org", isOrganization: true };
 
-    const project = projectJsonLd(
+    const project = buildProjectJsonLd(
       {
         uri: "at://did:plc:p1/org.hypercerts.collection/r1",
         title: "Trees",
@@ -235,7 +235,7 @@ describe("structured data builders", () => {
       } as ProjectDetail,
       "/ana.example/project/r1",
     );
-    const activity = activityJsonLd(
+    const activity = buildActivityJsonLd(
       {
         uri: "at://did:plc:o1/org.hypercerts.claim.activity/r2",
         title: "Planting",
@@ -243,7 +243,7 @@ describe("structured data builders", () => {
       } as ActivityCard,
       "/did:plc:o1/activity/r2",
     );
-    const badge = badgeJsonLd(
+    const badge = buildBadgeJsonLd(
       {
         uri: "at://did:plc:o1/app.certified.badge.definition/r3",
         title: "Planter",
@@ -308,7 +308,7 @@ describe("structured data builders", () => {
       joinedLabel: null,
     };
 
-    const org = profileJsonLd(baseActor);
+    const org = buildProfileJsonLd(baseActor);
     expect(org["@type"]).toBe("ProfilePage");
     expect(org.isPartOf).toMatchObject({ "@id": `${SITE_URL}/#website` });
     expect(org.mainEntity).toMatchObject({
@@ -325,7 +325,7 @@ describe("structured data builders", () => {
       foundingDate: "2024-01-15",
     });
 
-    const person = profileJsonLd({
+    const person = buildProfileJsonLd({
       ...baseActor,
       did: "did:plc:person1",
       handle: "ana.example",
@@ -341,7 +341,7 @@ describe("structured data builders", () => {
   });
 
   it("builds CreativeWork and BreadcrumbList structured data for funding receipts", () => {
-    const ld = receiptJsonLd(
+    const ld = buildReceiptJsonLd(
       {
         uri: "at://did:plc:maearth/org.hypercerts.funding.receipt/3rec1",
         title: "$500.00 donation to Trees Org",

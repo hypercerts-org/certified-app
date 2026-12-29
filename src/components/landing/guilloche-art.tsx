@@ -39,7 +39,7 @@ const CY = 400;
  * each point is rotated by twist*sin(t), so the lobe tips shear in
  * opposite directions — the signature guilloche loop.
  */
-function twistedLoopPath(reach: number, waist: number, twist: number, points = 160): string {
+function getTwistedLoopPath(reach: number, waist: number, twist: number, points = 160): string {
   let d = "";
   for (let i = 0; i <= points; i++) {
     const t = (i / points) * Math.PI * 2;
@@ -54,7 +54,7 @@ function twistedLoopPath(reach: number, waist: number, twist: number, points = 1
 }
 
 /** Closed scalloped ring r(t) = base + amp*sin(lobes*t). */
-function scallopPath(base: number, amp: number, lobes: number, points = 200): string {
+function getScallopPath(base: number, amp: number, lobes: number, points = 200): string {
   let d = "";
   for (let i = 0; i <= points; i++) {
     const t = (i / points) * Math.PI * 2;
@@ -68,7 +68,7 @@ function scallopPath(base: number, amp: number, lobes: number, points = 200): st
 
 /** Plain circle of radius r centered offsetY above the plate center,
  *  sampled like the other generators so it can SMIL-morph into them. */
-function offsetRingPath(r: number, offsetY: number, points = 200): string {
+function getOffsetRingPath(r: number, offsetY: number, points = 200): string {
   let d = "";
   for (let i = 0; i <= points; i++) {
     const t = (i / points) * Math.PI * 2;
@@ -131,7 +131,12 @@ function Layer({
   );
 }
 
-function stamps(href: string, copies: number, spreadDeg: number, opacity: (i: number) => number) {
+function renderStamps(
+  href: string,
+  copies: number,
+  spreadDeg: number,
+  opacity: (i: number) => number,
+) {
   return Array.from({ length: copies }, (_, i) => (
     <use
       key={i}
@@ -160,7 +165,7 @@ function Wanderer({
   href,
   rotate,
   dur,
-  delay,
+  delaySeconds,
   dash = 8,
   reverse = false,
   color = "currentColor",
@@ -168,7 +173,7 @@ function Wanderer({
   href: string;
   rotate: number;
   dur: number;
-  delay: number;
+  delaySeconds: number;
   dash?: number;
   reverse?: boolean;
   color?: string;
@@ -176,7 +181,7 @@ function Wanderer({
   const transform = `rotate(${rotate} ${CX} ${CY})`;
   const timing: React.CSSProperties = {
     animationDuration: `${dur}s`,
-    animationDelay: `${delay}s`,
+    animationDelay: `${delaySeconds}s`,
     animationDirection: reverse ? "reverse" : "normal",
   };
   return (
@@ -209,8 +214,8 @@ function Wanderer({
   );
 }
 
-const QUIET_OUTER = twistedLoopPath(320, 64, 0.55);
-const QUIET_INNER = twistedLoopPath(250, 48, -0.62);
+const QUIET_OUTER = getTwistedLoopPath(320, 64, 0.55);
+const QUIET_INNER = getTwistedLoopPath(250, 48, -0.62);
 
 /**
  * Quiet, non-morphing guilloche for the organizations band's
@@ -235,9 +240,9 @@ export function GuillocheQuiet() {
           opacity={0.3}
           vectorEffect="non-scaling-stroke"
         />
-        <Layer dur={104}>{stamps("#lpg-quiet-outer", 16, 360, () => 0.3)}</Layer>
+        <Layer dur={104}>{renderStamps("#lpg-quiet-outer", 16, 360, () => 0.3)}</Layer>
         <Layer dur={72} reverse>
-          {stamps("#lpg-quiet-inner", 12, 360, () => 0.24)}
+          {renderStamps("#lpg-quiet-inner", 12, 360, () => 0.24)}
         </Layer>
       </svg>
     </div>
@@ -245,16 +250,16 @@ export function GuillocheQuiet() {
 }
 
 const OUTER_SHAPES = [
-  offsetRingPath(135, -230, 200),
-  twistedLoopPath(335, 62, 0.58, 200),
-  scallopPath(230, 105, 6, 200),
+  getOffsetRingPath(135, -230, 200),
+  getTwistedLoopPath(335, 62, 0.58, 200),
+  getScallopPath(230, 105, 6, 200),
 ];
 const INNER_SHAPES = [
-  offsetRingPath(110, -245, 200),
-  twistedLoopPath(272, 54, -0.66, 200),
-  scallopPath(130, 60, 6, 200),
+  getOffsetRingPath(110, -245, 200),
+  getTwistedLoopPath(272, 54, -0.66, 200),
+  getScallopPath(130, 60, 6, 200),
 ];
-const STAR_PATH = scallopPath(150, 70, 6, 280);
+const STAR_PATH = getScallopPath(150, 70, 6, 280);
 const NEST_SCALES = Array.from({ length: 11 }, (_, i) => 0.22 + i * 0.123);
 const COUNTER_SCALES = Array.from({ length: 5 }, (_, i) => 0.28 + i * 0.11);
 const FAN_FADE = "1;1;0.3;1";
@@ -284,18 +289,18 @@ export default function GuillocheArt({
   const t = (seconds: number) => Number((seconds / s).toFixed(2));
 
   useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
+    const element = ref.current;
+    if (!element) return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
       // The CSS kill-switch freezes the rotations; SMIL needs its own
       // brake, and the scroll scrubbing stays off — a static plate.
-      el.querySelectorAll("svg").forEach((svg) => svg.pauseAnimations());
+      element.querySelectorAll("svg").forEach((svg) => svg.pauseAnimations());
       return;
     }
 
     // Pause SMIL morphing when scrolled out of view so off-screen plates
     // don't keep recalculating 200-point paths every frame.
-    const svgs = [...el.querySelectorAll("svg")];
+    const svgs = [...element.querySelectorAll("svg")];
     const visibilityObserver = new IntersectionObserver((entries) => {
       const visible = entries.some((entry) => entry.isIntersecting);
       for (const svg of svgs) {
@@ -303,7 +308,7 @@ export default function GuillocheArt({
         else svg.pauseAnimations();
       }
     });
-    visibilityObserver.observe(el);
+    visibilityObserver.observe(element);
 
     if (flat) {
       return () => visibilityObserver.disconnect();
@@ -312,8 +317,8 @@ export default function GuillocheArt({
     const update = () => {
       raf = 0;
       const y = window.scrollY;
-      el.style.setProperty("--lpg-scroll-spin", `${(y * 0.3).toFixed(2)}deg`);
-      el.style.setProperty("--lpg-scroll-tilt", `${Math.min(38 + y / 9, 62).toFixed(2)}deg`);
+      element.style.setProperty("--lpg-scroll-spin", `${(y * 0.3).toFixed(2)}deg`);
+      element.style.setProperty("--lpg-scroll-tilt", `${Math.min(38 + y / 9, 62).toFixed(2)}deg`);
     };
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(update);
@@ -363,19 +368,19 @@ export default function GuillocheArt({
         {/* Morphing fan — outer and inner counter-rotating zones */}
         <Layer dur={t(190)}>
           <CycleFade values={FAN_FADE} dur={flowDur} />
-          {stamps(`#${idPrefix}-outer`, 24, 360, (i) => (i % 2 === 0 ? 0.17 : 0.12))}
+          {renderStamps(`#${idPrefix}-outer`, 24, 360, (i) => (i % 2 === 0 ? 0.17 : 0.12))}
           <Wanderer
             href={`#${idPrefix}-outer`}
             rotate={15}
             dur={t(30)}
-            delay={t(-8)}
+            delaySeconds={t(-8)}
             color="var(--accent-pine)"
           />
           <Wanderer
             href={`#${idPrefix}-outer`}
             rotate={105}
             dur={t(34)}
-            delay={t(-16)}
+            delaySeconds={t(-16)}
             color="var(--accent-terracotta)"
             reverse
           />
@@ -383,19 +388,19 @@ export default function GuillocheArt({
             href={`#${idPrefix}-outer`}
             rotate={195}
             dur={t(38)}
-            delay={t(-21)}
+            delaySeconds={t(-21)}
             color="var(--accent-ochre)"
             reverse
           />
         </Layer>
         <Layer dur={t(130)} reverse>
           <CycleFade values={FAN_FADE} dur={flowDur} />
-          {stamps(`#${idPrefix}-inner`, 16, 360, () => 0.2)}
+          {renderStamps(`#${idPrefix}-inner`, 16, 360, () => 0.2)}
           <Wanderer
             href={`#${idPrefix}-inner`}
             rotate={45}
             dur={t(26)}
-            delay={t(-13)}
+            delaySeconds={t(-13)}
             dash={6}
             color="var(--accent-indigo)"
             reverse
@@ -404,7 +409,7 @@ export default function GuillocheArt({
             href={`#${idPrefix}-inner`}
             rotate={225}
             dur={t(34)}
-            delay={t(-3)}
+            delaySeconds={t(-3)}
             dash={6}
             color="var(--accent-pine)"
           />
@@ -424,16 +429,15 @@ export default function GuillocheArt({
               vectorEffect="non-scaling-stroke"
             />
           ))}
-          <Wanderer href={`#${idPrefix}-star`} rotate={0} dur={t(28)} delay={t(-7)} dash={8} />
+          <Wanderer href={`#${idPrefix}-star`} rotate={0} dur={t(28)} delaySeconds={t(-7)} />
           <Wanderer
             href={`#${idPrefix}-star`}
             rotate={120}
             dur={t(34)}
-            delay={t(-19)}
-            dash={8}
+            delaySeconds={t(-19)}
             reverse
           />
-          <Wanderer href={`#${idPrefix}-star`} rotate={240} dur={t(31)} delay={t(-12)} dash={8} />
+          <Wanderer href={`#${idPrefix}-star`} rotate={240} dur={t(31)} delaySeconds={t(-12)} />
         </Layer>
         <Layer dur={t(160)} reverse>
           <CycleFade values={NEST_FADE} dur={flowDur} />
@@ -441,11 +445,17 @@ export default function GuillocheArt({
             href={`#${idPrefix}-star`}
             rotate={30}
             dur={t(26)}
-            delay={t(-4)}
+            delaySeconds={t(-4)}
             dash={6}
             reverse
           />
-          <Wanderer href={`#${idPrefix}-star`} rotate={210} dur={t(36)} delay={t(-23)} dash={6} />
+          <Wanderer
+            href={`#${idPrefix}-star`}
+            rotate={210}
+            dur={t(36)}
+            delaySeconds={t(-23)}
+            dash={6}
+          />
           {COUNTER_SCALES.map((s, i) => (
             <use
               key={i}

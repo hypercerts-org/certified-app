@@ -5,14 +5,14 @@ import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
 import { WorkLanes, WorkLanesSkeleton } from "@/components/workspace/work-lists";
 import { getAccountProjects, getProjectCount, hasFunding } from "@/server/hypercerts/queries";
-import { loadProfileTab, profileTabMetadata } from "@/server/routing/profile-route";
+import { buildProfileTabMetadata, loadProfileTab } from "@/server/routing/profile-route";
 
 export function generateMetadata(
   { params }: PageProps<"/[actor]/projects">,
   parent: ResolvingMetadata,
 ): Promise<Metadata> {
   // Projects it created and projects it funded.
-  return profileTabMetadata(params, parent, "Projects", "/projects", async (did) => {
+  return buildProfileTabMetadata(params, parent, "Projects", "/projects", async (did) => {
     const [created, gave] = await Promise.all([getProjectCount(did), hasFunding({ from: did })]);
     return created.value === 0 && !gave;
   });

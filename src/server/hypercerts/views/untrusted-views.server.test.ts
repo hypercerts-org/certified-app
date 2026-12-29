@@ -4,7 +4,7 @@
 
 import { createRng } from "@test/rng";
 import { describe, expect, it } from "vitest";
-import { formatDate, formatMonth, formatValue, isoDate } from "./fields";
+import { formatDate, formatMonth, formatValue, toIsoDate } from "./fields";
 
 const ADVERSARIAL_DATES: readonly (string | null | undefined)[] = [
   null,
@@ -73,7 +73,7 @@ const ADVERSARIAL_TEXT_VALUES: readonly string[] = [
 ];
 
 describe("untrusted input fuzzing: views/fields", () => {
-  it("formatDate, formatMonth, and isoDate never throw or produce Invalid Date / NaN", () => {
+  it("formatDate, formatMonth, and toIsoDate never throw or produce Invalid Date / NaN", () => {
     const rng = createRng(0xda7e0001);
     const alphabet = "0123456789-:TZ+. abc\u0000\u202e";
 
@@ -97,7 +97,7 @@ describe("untrusted input fuzzing: views/fields", () => {
         expect(formattedMonth).not.toContain("NaN");
       }
 
-      const iso = isoDate(input);
+      const iso = toIsoDate(input);
       if (iso !== null) {
         expect(iso.length).toBeGreaterThan(0);
         expect(iso).not.toContain("Invalid");

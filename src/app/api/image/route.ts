@@ -2,17 +2,17 @@
 // images. The upstream sees the proxy's request on a cache miss.
 
 import { connection, type NextRequest } from "next/server";
-import { detectImageMime } from "@/lib/images/image-mime";
-import { safeUrl } from "@/lib/safe-url";
+import { getImageMime } from "@/lib/images/image-mime";
+import { toSafeUrl } from "@/lib/safe-url";
 import {
   IMAGE_PROXY_MAX_BYTES,
   IMAGE_PROXY_TIMEOUT_MS,
-  verifyImageProxySignature,
+  isImageProxySignatureValid,
 } from "@/server/external/image-proxy";
 import { createSafeFetch } from "@/server/external/safe-fetch";
 import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
-import { clientIp } from "@/server/http/client-ip";
-import { withinRateLimit } from "@/server/http/rate-limit";
+import { getClientIp } from "@/server/http/client-ip";
+import { consumeRateLimit } from "@/server/http/rate-limit";
 import { cancelBody, readBoundedBytes } from "@/server/seo/og/assets";
 import { logError } from "@/server/telemetry/log";
 
@@ -28,7 +28,7 @@ const imageProxyFetch = createSafeFetch({
 
 // The fetch wrapper enforces its cap both on headers and while streaming.
 // It currently reports both with the same plain Error, without a code.
-function upstreamError(label: string, err: unknown) {
+function createUpstreamErrorResponse(label: string, err: unknown) {
   if (err instanceof Error && err.message === "Response too large") {
     return new Response(null, { status: 413, headers: PRIVATE_NO_STORE_HEADERS });
   }
@@ -41,13 +41,13 @@ export async function GET(request: NextRequest) {
 
   const rawUrl = request.nextUrl.searchParams.get("url");
   const sig = request.nextUrl.searchParams.get("sig");
-  const targetUrl = safeUrl(rawUrl, true);
-  if (!targetUrl || !sig || !verifyImageProxySignature(targetUrl, sig)) {
+  const targetUrl = toSafeUrl(rawUrl, true);
+  if (!targetUrl || !sig || !isImageProxySignatureValid(targetUrl, sig)) {
     return new Response(null, { status: 403, headers: PRIVATE_NO_STORE_HEADERS });
   }
 
-  const ip = clientIp(request.headers);
-  if (!(await withinRateLimit(`rl:image-proxy:${ip}`, MAX_REQUESTS_PER_MINUTE))) {
+  const ip = getClientIp(request.headers);
+  if (!(await consumeRateLimit(`rl:image-proxy:${ip}`, MAX_REQUESTS_PER_MINUTE))) {
     return new Response(null, {
       status: 429,
       headers: { ...PRIVATE_NO_STORE_HEADERS, "Retry-After": "60" },
@@ -60,7 +60,7 @@ export async function GET(request: NextRequest) {
       headers: { Accept: IMAGE_ACCEPT_HEADER },
     });
   } catch (err) {
-    return upstreamError("[api/image] upstream fetch failed", err);
+    return createUpstreamErrorResponse("[api/image] upstream fetch failed", err);
   }
 
   if (!upstream.ok) {
@@ -79,14 +79,14 @@ export async function GET(request: NextRequest) {
   try {
     buffer = await readBoundedBytes(upstream, IMAGE_PROXY_MAX_BYTES);
   } catch (err) {
-    return upstreamError("[api/image] upstream body read failed", err);
+    return createUpstreamErrorResponse("[api/image] upstream body read failed", err);
   }
   if (!buffer) {
     return new Response(null, { status: 413, headers: PRIVATE_NO_STORE_HEADERS });
   }
 
   const bytes = new Uint8Array(buffer);
-  const mime = detectImageMime(bytes);
+  const mime = getImageMime(bytes);
   if (!mime) {
     return new Response(null, { status: 415, headers: PRIVATE_NO_STORE_HEADERS });
   }

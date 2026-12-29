@@ -11,7 +11,11 @@ import { logError } from "@/server/telemetry/log";
  * (prerendering, redirects) pass through; anything else is logged with
  * `prefix` and `extra`, and the read answers `fallback`.
  */
-export function softFail<T>(fallback: T, prefix: string, extra?: Record<string, unknown>) {
+export function createFallbackHandler<T>(
+  fallback: T,
+  prefix: string,
+  extra?: Record<string, unknown>,
+) {
   return (err: unknown): T => {
     unstable_rethrow(err);
     logError(prefix, err, extra);

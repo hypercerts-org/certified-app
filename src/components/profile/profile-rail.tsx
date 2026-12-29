@@ -5,12 +5,12 @@
 import { Card, CopyableId, Heading, Skeleton } from "@hypercerts-org/ui-react";
 import { connection } from "next/server";
 import { LocationCard } from "@/components/maps/location-card";
-import { OrgTeamCard } from "@/components/profile/profile-org-membership";
-import { skeletonSlots } from "@/components/records/cards";
-import { badgeStats, InNumbers } from "@/components/records/record-rail";
+import { OrganizationTeamCard } from "@/components/profile/profile-organization-membership";
+import { getSkeletonKeys } from "@/components/records/cards";
+import { getBadgeStats, InNumbers } from "@/components/records/record-rail";
 import type { Stat } from "@/components/ui/stat-row";
 import { TileSlot } from "@/components/ui/tile-slot";
-import { formatCount, nameOf, plural } from "@/lib/format";
+import { formatCount, getActorName, getPluralForm } from "@/lib/format";
 import { getAccountStats, getActorPlace, getFundingSummary } from "@/server/hypercerts/queries";
 import type { ActorDetail } from "@/server/hypercerts/views";
 
@@ -32,7 +32,7 @@ async function Figures({ did, base }: { did: string; base: string }) {
     });
   }
   stats.push(
-    ...badgeStats(
+    ...getBadgeStats(
       { value: account.badgesAccepted + account.badgesUnanswered, capped: false },
       base,
     ),
@@ -47,7 +47,7 @@ async function Figures({ did, base }: { did: string; base: string }) {
   }
   if (lists > 0) {
     stats.push({
-      label: plural(lists, "List", "Lists"),
+      label: getPluralForm(lists, "List", "Lists"),
       value: lists,
       href: `${base}/lists`,
       tone: "pine",
@@ -55,7 +55,7 @@ async function Figures({ did, base }: { did: string; base: string }) {
   }
   if (evaluations > 0) {
     stats.push({
-      label: plural(evaluations, "Evaluation", "Evaluations"),
+      label: getPluralForm(evaluations, "Evaluation", "Evaluations"),
       value: evaluations,
       href: `${base}/evaluations`,
       tone: "ochre",
@@ -69,7 +69,7 @@ async function Location({ actor, base }: { actor: ActorDetail; base: string }) {
   await connection(); // per visit: not in the cached page (profile layout)
   const place = await getActorPlace(base.slice(1));
   return place ? (
-    <LocationCard place={place} who={nameOf(actor)} imageUrl={actor.avatarUrl} />
+    <LocationCard place={place} who={getActorName(actor)} imageUrl={actor.avatarUrl} />
   ) : null;
 }
 
@@ -91,7 +91,7 @@ export function ProfileRail({ actor, base }: { actor: ActorDetail; base: string 
       )}
       {actor.isOrganization && (
         <TileSlot title="Team" skeleton={null}>
-          <OrgTeamCard
+          <OrganizationTeamCard
             organization={{
               did,
               handle: actor.handle,
@@ -108,12 +108,13 @@ export function ProfileRail({ actor, base }: { actor: ActorDetail; base: string 
         </Heading>
         <dl className="facts">
           {/* Only when it differs from the name the profile shows. */}
-          {actor.legalName && actor.legalName.toLowerCase() !== nameOf(actor).toLowerCase() && (
-            <div className="fact">
-              <dt>Legal name</dt>
-              <dd dir="auto">{actor.legalName}</dd>
-            </div>
-          )}
+          {actor.legalName &&
+            actor.legalName.toLowerCase() !== getActorName(actor).toLowerCase() && (
+              <div className="fact">
+                <dt>Legal name</dt>
+                <dd dir="auto">{actor.legalName}</dd>
+              </div>
+            )}
           {/* A person's joining is on the header's meta line. */}
           {actor.isOrganization && actor.joinedLabel && (
             <div className="fact">
@@ -150,7 +151,7 @@ export function ProfileRail({ actor, base }: { actor: ActorDetail; base: string 
 export function ProfileRailSkeleton() {
   return (
     <>
-      {skeletonSlots(1).map((slot) => (
+      {getSkeletonKeys(1).map((slot) => (
         <Skeleton key={slot} variant="box" className="skeleton-rail" />
       ))}
     </>

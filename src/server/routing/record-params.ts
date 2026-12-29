@@ -3,28 +3,28 @@
 
 import "server-only";
 
-import { isRkey, safeDecode } from "@/lib/records/validate";
+import { decodeOrNull, isRkey } from "@/lib/records/validate";
 import {
-  didOfSegment,
   getActivityRecord,
   getActor,
   getBadge,
   getList,
   getProjectRecord,
   getReceipt,
+  resolveSegmentDid,
 } from "@/server/hypercerts/queries";
 import type { ActorCard } from "@/server/hypercerts/views";
-import { softFail } from "@/server/telemetry/soft-fail";
+import { createFallbackHandler } from "@/server/telemetry/soft-fail";
 
 /** A record route's segments: a handle or DID, and the record key. */
 export type RecordSegments = { actor: string; rkey: string };
 
 /** The URL's account (handle or DID, as written) and its DID, for a valid record key. */
 async function resolveOwner({ actor, rkey }: RecordSegments) {
-  const id = safeDecode(actor);
+  const id = decodeOrNull(actor);
   if (!id || !isRkey(rkey)) return null;
   // The record's URI needs the DID, which a DID in the URL already is.
-  const did = await didOfSegment(id);
+  const did = await resolveSegmentDid(id);
   return did ? { id, did } : null;
 }
 
@@ -71,13 +71,13 @@ export async function getReceiptByRoute(segments: RecordSegments) {
 export async function withAuthorHandle<T extends ActorCard>(card: T): Promise<T> {
   if (card.handle) return card;
   const actor = await getActor(card.did).catch(
-    softFail(null, "[record] author handle failed", { did: card.did }),
+    createFallbackHandler(null, "[record] author handle failed", { did: card.did }),
   );
   return actor?.handle ? { ...card, handle: actor.handle } : card;
 }
 
 export async function getListByRoute({ actor, rkey }: RecordSegments) {
-  const id = safeDecode(actor);
+  const id = decodeOrNull(actor);
   if (!id || !isRkey(rkey)) return null;
   // Lists are read by the owner's DID; the account carries it (and the name).
   const owner = await getActor(id);

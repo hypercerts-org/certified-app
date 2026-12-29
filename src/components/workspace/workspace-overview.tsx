@@ -24,9 +24,9 @@ import {
 } from "@hypercerts-org/ui-react";
 import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, Suspense, useId } from "react";
-import { ActorHandle, avatarOf, identityOf } from "@/components/accounts/actor";
+import { ActorHandle, toAvatarProps, toIdentityProps } from "@/components/accounts/actor";
 import { ChevronRight, Link2 } from "@/components/icons";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 import { RecordRowSkeleton } from "@/components/records/records";
 import { IntentLink } from "@/components/ui/intent-link";
 import { OverviewOrganizationsList } from "@/components/workspace/workspace-groups-list";
@@ -43,8 +43,8 @@ import {
   WorkspaceOverviewHistory,
   WorkspaceOverviewStats,
 } from "@/components/workspace/workspace-overview-main";
-import { plural } from "@/lib/format";
-import { actorHref, withScope, workspaceHref } from "@/lib/navigation/routes";
+import { getPluralForm } from "@/lib/format";
+import { getActorHref, getWorkspaceHref, withScope } from "@/lib/navigation/routes";
 import { SessionUnavailableError } from "@/server/auth/dal";
 import { getMemberships } from "@/server/groups/memberships";
 import type { GroupMemberRow, Organization } from "@/server/groups/organizations";
@@ -179,7 +179,7 @@ function Section({
 function RowsSkeleton({ rows }: { rows: number }) {
   return (
     <div className="overview-rows divided" aria-hidden>
-      {skeletonSlots(rows).map((slot) => (
+      {getSkeletonKeys(rows).map((slot) => (
         <RecordRowSkeleton key={slot} />
       ))}
     </div>
@@ -241,7 +241,7 @@ export function OverviewSkeleton() {
 
 // Consolidated Stats ---------------------------------------------------------
 
-function totals(rows: Awaited<ReturnType<typeof getAccountStats>>) {
+function sumAccountStats(rows: Awaited<ReturnType<typeof getAccountStats>>) {
   const sum = { projects: 0, badges: 0, endorsementsReceived: 0, followers: 0, following: 0 };
   for (const row of rows) {
     sum.projects += row.projects;
@@ -253,26 +253,26 @@ function totals(rows: Awaited<ReturnType<typeof getAccountStats>>) {
   return sum;
 }
 
-function toOverviewFigures(did: string, raw: ReturnType<typeof totals>): OverviewFigure[] {
-  const base = workspaceHref(did);
+function toOverviewFigures(did: string, raw: ReturnType<typeof sumAccountStats>): OverviewFigure[] {
+  const base = getWorkspaceHref(did);
   return [
     {
-      label: plural(raw.projects, "Project", "Projects"),
+      label: getPluralForm(raw.projects, "Project", "Projects"),
       value: raw.projects,
       href: `${base}/projects`,
     },
     {
-      label: plural(raw.endorsementsReceived, "Endorsement", "Endorsements"),
+      label: getPluralForm(raw.endorsementsReceived, "Endorsement", "Endorsements"),
       value: raw.endorsementsReceived,
       href: `${base}/endorsements`,
     },
     {
-      label: plural(raw.badges, "Badge", "Badges"),
+      label: getPluralForm(raw.badges, "Badge", "Badges"),
       value: raw.badges,
       href: `${base}/badges`,
     },
     {
-      label: plural(raw.followers, "Follower", "Followers"),
+      label: getPluralForm(raw.followers, "Follower", "Followers"),
       value: raw.followers,
       href: `${base}/followers`,
     },
@@ -285,7 +285,7 @@ function toOverviewFigures(did: string, raw: ReturnType<typeof totals>): Overvie
 }
 
 async function StatsFigures({ did }: { did: string }) {
-  const raw = totals(await getAccountStats(did));
+  const raw = sumAccountStats(await getAccountStats(did));
   return <DossierFigures figures={toOverviewFigures(did, raw)} />;
 }
 
@@ -332,8 +332,8 @@ export async function loadFiguresByScope(
   groupDids: string[],
 ): Promise<Record<WorkspaceScope, OverviewFigure[]>> {
   const [personal, ...groups] = await getAccountStats(did, ...groupDids);
-  const personalStats = totals([personal]);
-  const combinedGroupsStats = totals(groups);
+  const personalStats = sumAccountStats([personal]);
+  const combinedGroupsStats = sumAccountStats(groups);
   // "All" adds up projects only, whose page shows the same scope. The other
   // figures open your own pages, so they show your own account's numbers.
   const allStats = {
@@ -347,13 +347,13 @@ export async function loadFiguresByScope(
   const groupFigures =
     groups.length === 1
       ? toOverviewFigures(groups[0].did, combinedGroupsStats)
-      : toOverviewFigures(did, combinedGroupsStats).map((figure, idx) =>
-          idx === 0
+      : toOverviewFigures(did, combinedGroupsStats).map((figure, index) =>
+          index === 0
             ? { ...figure, href: withScope(figure.href, "groups") }
-            : { ...figure, href: `${workspaceHref(did)}/groups` },
+            : { ...figure, href: `${getWorkspaceHref(did)}/groups` },
         );
-  const personalFigures = toOverviewFigures(did, personalStats).map((figure, idx) =>
-    idx === 0 ? { ...figure, href: withScope(figure.href, "personal") } : figure,
+  const personalFigures = toOverviewFigures(did, personalStats).map((figure, index) =>
+    index === 0 ? { ...figure, href: withScope(figure.href, "personal") } : figure,
   );
 
   return {
@@ -384,7 +384,7 @@ async function PersonalOverviewHistory({ did }: { did: string }) {
 // Identity and ID ------------------------------------------------------------
 
 /** The first non-empty line of a bio, so the box stays short. */
-function firstLine(text: string | null): string | null {
+function getFirstLine(text: string | null): string | null {
   return (
     text
       ?.split(/\r?\n/)
@@ -400,16 +400,20 @@ async function IdentityBox({ did }: { did: string }) {
 function IdentityView({ did, actor }: { did: string; actor: ActorDetail | null }) {
   // An account the index doesn't know yet: by its DID.
   const account = actor ?? { did, handle: null, displayName: did, avatarUrl: null };
-  const bio = firstLine(actor?.description ?? null);
+  const bio = getFirstLine(actor?.description ?? null);
   const website = actor?.website ?? null;
 
   return (
     <>
       <div className="overview-identity">
-        <Avatar {...avatarOf(account)} size="lg" className="overview-avatar" />
+        <Avatar {...toAvatarProps(account)} size="lg" className="overview-avatar" />
         <div className="overview-identity-text">
           <Heading level={2} size="heading">
-            <IdentityLink {...identityOf(account)} href={actorHref(account)} avatar={false} />
+            <IdentityLink
+              {...toIdentityProps(account)}
+              href={getActorHref(account)}
+              avatar={false}
+            />
           </Heading>
           {bio ? (
             <Text size="body-sm" tone="muted" className="overview-bio" dir="auto">
@@ -471,7 +475,7 @@ export function OrganizationsSection({
   organizations: Organization[] | "unavailable" | "expired";
 }) {
   return (
-    <Section title="Your organizations" titleHref={`${workspaceHref(did)}/groups`}>
+    <Section title="Your organizations" titleHref={`${getWorkspaceHref(did)}/groups`}>
       {organizations === "unavailable" || organizations === "expired" ? (
         <Text size="body-sm" tone="muted">
           {organizations === "expired"
@@ -498,7 +502,7 @@ export function GroupMembersSection({
   members: GroupMemberRow[] | "unavailable" | "expired";
 }) {
   return (
-    <Section title="Members" titleHref={`${workspaceHref(groupDid)}/members`}>
+    <Section title="Members" titleHref={`${getWorkspaceHref(groupDid)}/members`}>
       {members === "unavailable" || members === "expired" ? (
         <Text size="body-sm" tone="muted">
           {members === "expired"
@@ -514,8 +518,8 @@ export function GroupMembersSection({
           {members.map((member) => (
             <li key={member.actor.did}>
               <IdentityRow
-                {...identityOf(member.actor)}
-                href={actorHref(member.actor)}
+                {...toIdentityProps(member.actor)}
+                href={getActorHref(member.actor)}
                 secondary={[member.roleLabel, member.actor.handle && `@${member.actor.handle}`]
                   .filter(Boolean)
                   .join(" · ")}

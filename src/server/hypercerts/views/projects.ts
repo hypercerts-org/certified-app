@@ -3,12 +3,12 @@
 import "server-only";
 
 import type { org } from "@hypercerts-org/api";
-import { collectionOf, rkeyOf } from "@/lib/records/at-uri";
-import { itemUrisOf } from "@/lib/records/lists";
-import { type RichText, richTextOf } from "@/lib/records/rich-text";
+import { getCollectionFromUri, getRkeyFromUri } from "@/lib/records/at-uri";
+import { getItemUris } from "@/lib/records/lists";
+import { type RichText, toRichText } from "@/lib/records/rich-text";
 import type { ActivityCard } from "./activities";
 import { type ActorCard, toActorCard } from "./actors";
-import { avatarUrl, formatDate, imageUrl, isoDate } from "./fields";
+import { formatDate, getAvatarUrl, getImageUrl, toIsoDate } from "./fields";
 import { type Place, toPlace } from "./places";
 
 export type CollectionView = org.hypercerts.collection.getCollection.CollectionView;
@@ -57,7 +57,7 @@ export type ProjectTimeframe = {
  * shown on the activity row). Returns formatted label plus UTC timestamps for
  * chronological sorting.
  */
-export function projectTimeframe(
+export function getProjectTimeframe(
   activities: readonly Pick<ActivityCard, "startDate" | "endDate" | "createdAt">[],
 ): ProjectTimeframe {
   let minMs = Number.POSITIVE_INFINITY;
@@ -103,35 +103,35 @@ type ProjectProjection = {
 export function toProjectCard(collection: CollectionView | ProjectProjection): ProjectCard {
   const { did, record } = collection;
   const activityUris = (
-    "author" in collection ? itemUrisOf(collection.record) : (collection.record.activityUris ?? [])
+    "author" in collection ? getItemUris(collection.record) : (collection.record.activityUris ?? [])
   )
     .slice(0, MAX_PROJECT_ITEMS)
-    .filter((uri) => collectionOf(uri) === "org.hypercerts.claim.activity");
+    .filter((uri) => getCollectionFromUri(uri) === "org.hypercerts.claim.activity");
   // The project refers to its location; the API adds that record when it has it.
   const location = collection.location?.record;
   const place = location ? toPlace(location.record) : null;
   return {
     uri: collection.uri,
-    rkey: rkeyOf(collection.uri),
+    rkey: getRkeyFromUri(collection.uri),
     authorDid: did,
     title: record.title || "Untitled project",
     summary: record.shortDescription || null,
     activityUris,
-    coverUrl: imageUrl(did, record.banner, "card") ?? imageUrl(did, record.avatar, "card"),
-    avatarUrl: avatarUrl(did, record.avatar),
+    coverUrl: getImageUrl(did, record.banner, "card") ?? getImageUrl(did, record.avatar, "card"),
+    avatarUrl: getAvatarUrl(did, record.avatar),
     location: place?.short ?? null,
     point: place?.point ?? null,
     createdLabel: formatDate(record.createdAt),
-    createdAt: isoDate(record.createdAt),
+    createdAt: toIsoDate(record.createdAt),
   };
 }
 
 export function toProjectDetail(collection: CollectionView): ProjectDetail {
   return {
     ...toProjectCard(collection),
-    description: richTextOf(collection.record.description, collection.did),
+    description: toRichText(collection.record.description, collection.did),
     locationUri: collection.record.location?.uri ?? null,
-    bannerUrl: imageUrl(collection.did, collection.record.banner, "banner"),
+    bannerUrl: getImageUrl(collection.did, collection.record.banner, "banner"),
     author: toActorCard(collection.author),
   };
 }

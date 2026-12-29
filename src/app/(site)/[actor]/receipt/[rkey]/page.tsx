@@ -4,17 +4,17 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import {
+  getReceiptCanonicalPath,
+  getReceiptPageDescription,
+  getReceiptPageTitle,
   ReceiptPage,
   ReceiptPageSkeleton,
-  receiptCanonicalPath,
-  receiptPageDescription,
-  receiptPageTitle,
 } from "@/components/funding/receipt-page";
 import { JsonLd } from "@/components/ui/json-ld";
 import type { ReceiptDetail } from "@/server/hypercerts/queries";
-import { indexableRecord } from "@/server/routing/profile-route";
+import { isRecordIndexable } from "@/server/routing/profile-route";
 import { getReceiptByRoute } from "@/server/routing/record-params";
-import { pageMetadata, receiptJsonLd } from "@/server/seo/metadata";
+import { buildPageMetadata, buildReceiptJsonLd } from "@/server/seo/metadata";
 
 // Keep App Shell and hover per-link prefetches static (see the profile layout).
 export const ensureStatic = "prefetch";
@@ -31,24 +31,24 @@ export async function generateMetadata({
   const receiptRoute = await getReceiptByRoute(await params);
   if (!receiptRoute) notFound();
   const { receipt } = receiptRoute;
-  return pageMetadata({
-    title: receiptPageTitle(receipt),
-    description: receiptPageDescription(receipt),
-    path: receiptCanonicalPath(receipt),
+  return buildPageMetadata({
+    title: getReceiptPageTitle(receipt),
+    description: getReceiptPageDescription(receipt),
+    path: getReceiptCanonicalPath(receipt),
     routeOgImage: true,
-    noIndex: !(await indexableRecord(receipt.recorder.did)),
+    noIndex: !(await isRecordIndexable(receipt.recorder.did)),
   });
 }
 
 function ReceiptStructuredData({ receipt }: { receipt: ReceiptDetail }) {
-  const path = receiptCanonicalPath(receipt);
+  const path = getReceiptCanonicalPath(receipt);
   return (
     <JsonLd
-      data={receiptJsonLd(
+      data={buildReceiptJsonLd(
         {
           uri: receipt.uri,
-          title: receiptPageTitle(receipt),
-          description: receiptPageDescription(receipt),
+          title: getReceiptPageTitle(receipt),
+          description: getReceiptPageDescription(receipt),
           recorder: receipt.recorder,
           date: receipt.occurredAt ?? receipt.createdAt,
         },

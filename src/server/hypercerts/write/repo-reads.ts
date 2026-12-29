@@ -14,11 +14,11 @@ import {
 } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app, org } from "@hypercerts-org/lexicon";
-import { blobCid, blobImageUrl, type ImageSize } from "@/lib/images/blob-image";
-import { asLinearDocument } from "@/lib/leaflet/guards";
+import { getBlobCid, getBlobImageUrl, type ImageSize } from "@/lib/images/blob-image";
+import { parseLinearDocument } from "@/lib/leaflet/guards";
 import type { LinearDocument } from "@/lib/leaflet/types";
 import { isAtUri, isDid, isRkey } from "@/lib/records/validate";
-import { getPdsUrl, safeFetch } from "@/server/external/identity";
+import { fetchPublicUrl, getPdsUrl } from "@/server/external/identity";
 import { signImageProxyUrl } from "@/server/external/image-proxy";
 import { canEdit } from "@/server/groups/cgs-members";
 import { ENDORSEMENT_BADGE_TYPE, PLAIN_ENDORSEMENT } from "@/server/hypercerts/views";
@@ -46,7 +46,7 @@ export type ReadRepository = {
 };
 
 /** Whether `uri` is a valid AT-URI belonging to `repo`'s `collection` with a valid rkey. */
-function belongsToRepoCollection(uri: string, repo: string, collection: string): boolean {
+function isInRepoCollection(uri: string, repo: string, collection: string): boolean {
   const prefix = `at://${repo}/${collection}/`;
   if (!uri.startsWith(prefix) || !isAtUri(uri)) return false;
   return isRkey(uri.slice(prefix.length));
@@ -77,7 +77,10 @@ async function getRecordFrom(
  * the badge's page can be refreshed. Null when the award or its badge is
  * gone; a failed read is logged, and the delete goes ahead without it.
  */
-export async function awardedBadgeUri(repo: ReadRepository, rkey: string): Promise<string | null> {
+export async function readAwardedBadgeUri(
+  repo: ReadRepository,
+  rkey: string,
+): Promise<string | null> {
   try {
     const award = await repo.getRecord(app.certified.badge.award.$type, rkey);
     const badge = (award?.value as { badge?: { uri?: unknown } } | undefined)?.badge;
@@ -98,23 +101,23 @@ async function getRecordsFrom(
   const records = Array.isArray(body.records)
     ? body.records.filter(
         (record) =>
-          typeof record?.uri === "string" && belongsToRepoCollection(record.uri, repo, collection),
+          typeof record?.uri === "string" && isInRepoCollection(record.uri, repo, collection),
       )
     : [];
   return { records, cursor: body.cursor };
 }
 
 /** Unauthenticated PDS client for reading `did`'s public records (SSRF-safe). */
-async function pdsClientFor(did: string): Promise<Client> {
-  return new Client({ service: await getPdsUrl(did), fetch: safeFetch });
+async function getPdsClient(did: string): Promise<Client> {
+  return new Client({ service: await getPdsUrl(did), fetch: fetchPublicUrl });
 }
 
 /** Read-only PDS handle for `did`: the user's own session client, or `did`'s public PDS. */
-export async function readRepositoryFor(
+export async function getReadRepository(
   session: OAuthSession,
   did: l.DidString,
 ): Promise<ReadRepository> {
-  const client = did === session.did ? new Client(session) : await pdsClientFor(did);
+  const client = did === session.did ? new Client(session) : await getPdsClient(did);
   return {
     did,
     getRecord: (collection, rkey) => getRecordFrom(client, did, collection, rkey),
@@ -126,12 +129,12 @@ export async function readRepositoryFor(
  * Authoritative PDS read handle for `did` when the session's user may edit it
  * (their own account, or an organization they manage on CGS); null otherwise.
  */
-export async function editableRepository(
+export async function getEditableRepository(
   session: OAuthSession,
   did: l.DidString,
 ): Promise<ReadRepository | null> {
   if (!(await canEdit(session, did))) return null;
-  return readRepositoryFor(session, did);
+  return getReadRepository(session, did);
 }
 
 // ---------------------------------------------------------------------------
@@ -204,15 +207,15 @@ function toLongDescription(value: unknown): { text: string; readOnly: boolean } 
  * repository holds, and a form that misses a picture would remove it on save,
  * so any object with an image counts, whatever type it names.
  */
-export function storedImageUrl(
+export function getStoredImageUrl(
   did: string,
   field: LexValue | undefined,
   size: ImageSize,
 ): string | null {
   if (!isLexMap(field)) return null;
   if (field.$type === "org.hypercerts.defs#uri") return signImageProxyUrl(field.uri);
-  const cid = blobCid(field.image);
-  return cid ? blobImageUrl(did, cid, size) : null;
+  const cid = getBlobCid(field.image);
+  return cid ? getBlobImageUrl(did, cid, size) : null;
 }
 
 /** Reads `app.certified.actor.profile/self` from `repo`'s PDS. */
@@ -224,8 +227,8 @@ export async function readProfileDetails(repo: ReadRepository): Promise<ProfileD
     displayName: typeof record?.displayName === "string" ? record.displayName : "",
     description: typeof record?.description === "string" ? record.description : "",
     website: typeof record?.website === "string" ? record.website : "",
-    avatarUrl: storedImageUrl(repo.did, record?.avatar, "thumbnail"),
-    bannerUrl: storedImageUrl(repo.did, record?.banner, "banner"),
+    avatarUrl: getStoredImageUrl(repo.did, record?.avatar, "thumbnail"),
+    bannerUrl: getStoredImageUrl(repo.did, record?.banner, "banner"),
   };
 }
 
@@ -233,10 +236,10 @@ export async function readProfileDetails(repo: ReadRepository): Promise<ProfileD
 export async function readOrganizationDetails(repo: ReadRepository): Promise<OrganizationDetails> {
   const current = await repo.getRecord(organization.$type, "self");
   const record = current?.value;
-  const longDesc = toLongDescription(record?.longDescription);
+  const longDescription = toLongDescription(record?.longDescription);
   const rawFounded = typeof record?.foundedDate === "string" ? record.foundedDate : "";
   const foundedDate = /^\d{4}-\d{2}-\d{2}/.test(rawFounded) ? rawFounded.slice(0, 10) : "";
-  const loc = record?.location as { uri?: unknown } | undefined;
+  const location = record?.location as { uri?: unknown } | undefined;
   const additionalLocationUris = Array.isArray(record?.additionalLocations)
     ? record.additionalLocations
         .map((item) => (item && typeof item === "object" ? (item as { uri?: unknown }).uri : null))
@@ -246,15 +249,15 @@ export async function readOrganizationDetails(repo: ReadRepository): Promise<Org
     exists: current !== null,
     cid: current?.cid ?? null,
     legalName: typeof record?.legalName === "string" ? record.legalName : "",
-    logoUrl: storedImageUrl(repo.did, record?.logo, "card"),
+    logoUrl: getStoredImageUrl(repo.did, record?.logo, "card"),
     publicEmail: typeof record?.publicEmail === "string" ? record.publicEmail : "",
     organizationType: toStrings(record?.organizationType),
     foundedDate,
     urls: toOrganizationUrls(record?.urls),
-    locationUri: typeof loc?.uri === "string" ? loc.uri : null,
+    locationUri: typeof location?.uri === "string" ? location.uri : null,
     additionalLocationUris,
-    longDescription: longDesc.text,
-    longDescriptionReadOnly: longDesc.readOnly,
+    longDescription: longDescription.text,
+    longDescriptionReadOnly: longDescription.readOnly,
     visibility: record?.visibility === "unlisted" ? "unlisted" : "public",
   };
 }
@@ -290,14 +293,14 @@ export function classifyAttachmentContentEntry(
   | { kind: "other-blob"; cid: string }
   | { kind: "other" } {
   if (!entry || typeof entry !== "object") return { kind: "other" };
-  const obj = entry as { uri?: unknown; blob?: unknown };
-  if (typeof obj.uri === "string" && obj.uri.trim()) {
-    return { kind: "link", uri: obj.uri.trim() };
+  const content = entry as { uri?: unknown; blob?: unknown };
+  if (typeof content.uri === "string" && content.uri.trim()) {
+    return { kind: "link", uri: content.uri.trim() };
   }
-  if (obj.blob && typeof obj.blob === "object") {
-    const mime = (obj.blob as { mimeType?: unknown }).mimeType;
-    const cid = blobCid(obj.blob);
-    const thumbnailUrl = cid ? blobImageUrl(did, cid, "card") : null;
+  if (content.blob && typeof content.blob === "object") {
+    const mime = (content.blob as { mimeType?: unknown }).mimeType;
+    const cid = getBlobCid(content.blob);
+    const thumbnailUrl = cid ? getBlobImageUrl(did, cid, "card") : null;
     if (typeof mime === "string" && mime.startsWith("image/") && cid && thumbnailUrl) {
       return { kind: "image", cid, thumbnailUrl };
     }
@@ -313,18 +316,18 @@ export async function readUpdateDraft(
 ): Promise<StoredUpdate | null> {
   const current = await repo.getRecord(attachment.$type, rkey);
   if (!current) return null;
-  const val = current.value;
-  const plainDesc = toLongDescription(val.description);
+  const record = current.value;
+  const plainDescription = toLongDescription(record.description);
   const leafletDoc =
-    plainDesc.readOnly && val.description && typeof val.description === "object"
-      ? asLinearDocument(lexToJson(val.description))
+    plainDescription.readOnly && record.description && typeof record.description === "object"
+      ? parseLinearDocument(lexToJson(record.description))
       : null;
-  const description: string | LinearDocument = leafletDoc ?? plainDesc.text;
-  const descriptionReadOnly = leafletDoc ? false : plainDesc.readOnly;
+  const description: string | LinearDocument = leafletDoc ?? plainDescription.text;
+  const descriptionReadOnly = leafletDoc ? false : plainDescription.readOnly;
   const images: StoredUpdateImage[] = [];
   const links: string[] = [];
-  if (Array.isArray(val.content)) {
-    for (const entry of val.content) {
+  if (Array.isArray(record.content)) {
+    for (const entry of record.content) {
       const parsed = classifyAttachmentContentEntry(repo.did, entry);
       if (parsed.kind === "image") {
         images.push({ cid: parsed.cid, thumbnailUrl: parsed.thumbnailUrl });
@@ -333,16 +336,16 @@ export async function readUpdateDraft(
       }
     }
   }
-  const firstSubject = Array.isArray(val.subjects)
-    ? val.subjects.find(
+  const firstSubject = Array.isArray(record.subjects)
+    ? record.subjects.find(
         (s): s is { uri: string } =>
           !!s && typeof s === "object" && typeof (s as { uri?: unknown }).uri === "string",
       )?.uri
     : undefined;
   return {
     cid: current.cid,
-    title: typeof val.title === "string" ? val.title : "",
-    shortDescription: typeof val.shortDescription === "string" ? val.shortDescription : "",
+    title: typeof record.title === "string" ? record.title : "",
+    shortDescription: typeof record.shortDescription === "string" ? record.shortDescription : "",
     description,
     descriptionReadOnly,
     images,
@@ -370,17 +373,23 @@ export async function findEndorsementDefinition(repo: ReadRepository): Promise<s
   for (let page = 0; page < MAX_DEFINITION_PAGES; page++) {
     const batch = await repo.listRecords(badgeDefinition.$type, { limit: 100, cursor });
     for (const record of batch.records) {
-      if (!belongsToRepoCollection(record.uri, repo.did, badgeDefinition.$type)) continue;
+      if (!isInRepoCollection(record.uri, repo.did, badgeDefinition.$type)) continue;
       const checked = badgeDefinition.$safeValidate(record.value);
       if (!checked.success) continue;
-      const def = checked.value;
-      if (def.badgeType !== ENDORSEMENT_BADGE_TYPE || def.title.trim() !== PLAIN_ENDORSEMENT) {
+      const definition = checked.value;
+      if (
+        definition.badgeType !== ENDORSEMENT_BADGE_TYPE ||
+        definition.title.trim() !== PLAIN_ENDORSEMENT
+      ) {
         continue;
       }
-      if (def.allowedIssuers && !def.allowedIssuers.some((issuer) => issuer.did === repo.did)) {
+      if (
+        definition.allowedIssuers &&
+        !definition.allowedIssuers.some((issuer) => issuer.did === repo.did)
+      ) {
         continue;
       }
-      matches.push({ uri: record.uri, createdAt: def.createdAt });
+      matches.push({ uri: record.uri, createdAt: definition.createdAt });
     }
     if (!batch.cursor || batch.cursor === cursor) break;
     cursor = batch.cursor;
@@ -402,7 +411,7 @@ export async function readPublicRecord(
   if (!did || !collectionNsid || !rkey) return null;
   if (!isDid(did) || !l.isNsidString(collectionNsid) || !isRkey(rkey)) return null;
   try {
-    const pds = await pdsClientFor(did);
+    const pds = await getPdsClient(did);
     const record = await getRecordFrom(
       pds,
       did as l.DidString,
@@ -424,7 +433,7 @@ export async function readPublicRecord(
  */
 export async function resolveAccountProfileRef(did: l.DidString): Promise<StoredRecordRef | null> {
   try {
-    const pds = await pdsClientFor(did);
+    const pds = await getPdsClient(did);
     for (const nsid of ["app.certified.actor.profile", "app.bsky.actor.profile"] as const) {
       const profile = await getRecordFrom(pds, did, nsid as l.NsidString, "self");
       if (profile) return { uri: `at://${did}/${nsid}/self`, cid: profile.cid };

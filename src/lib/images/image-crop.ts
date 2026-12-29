@@ -138,23 +138,28 @@ export const FLEXIBLE_ASPECT_OPTIONS: readonly AspectOption[] = [
 export const MAX_RAW_CROP_BYTES = 50_000_000;
 
 /** Minimum scale so an image completely covers a crop box with no empty letterbox edges. */
-export function computeCoverScale(imgW: number, imgH: number, boxW: number, boxH: number): number {
-  if (imgW <= 0 || imgH <= 0 || boxW <= 0 || boxH <= 0) return 1;
-  return Math.max(boxW / imgW, boxH / imgH);
+export function getCoverScale(
+  imageWidth: number,
+  imageHeight: number,
+  boxW: number,
+  boxH: number,
+): number {
+  if (imageWidth <= 0 || imageHeight <= 0 || boxW <= 0 || boxH <= 0) return 1;
+  return Math.max(boxW / imageWidth, boxH / imageHeight);
 }
 
 /** Clamps pan offsets (in box CSS pixels from center) so the image always covers the crop box. */
 export function clampPan(
   offsetX: number,
   offsetY: number,
-  imgW: number,
-  imgH: number,
+  imageWidth: number,
+  imageHeight: number,
   boxW: number,
   boxH: number,
   scale: number,
 ): { x: number; y: number } {
-  const scaledW = imgW * scale;
-  const scaledH = imgH * scale;
+  const scaledW = imageWidth * scale;
+  const scaledH = imageHeight * scale;
   const maxX = Math.max(0, (scaledW - boxW) / 2);
   const maxY = Math.max(0, (scaledH - boxH) / 2);
   return {
@@ -166,27 +171,27 @@ export function clampPan(
 type SourceRect = { sx: number; sy: number; sw: number; sh: number };
 
 /** Maps the centered crop box back to exact pixel coordinates in the source image. */
-export function computeSourceRect(
-  imgW: number,
-  imgH: number,
+export function getSourceRect(
+  imageWidth: number,
+  imageHeight: number,
   boxW: number,
   boxH: number,
   scale: number,
   offsetX: number,
   offsetY: number,
 ): SourceRect {
-  const clamped = clampPan(offsetX, offsetY, imgW, imgH, boxW, boxH, scale);
-  const sw = Math.min(imgW, boxW / scale);
-  const sh = Math.min(imgH, boxH / scale);
-  const centerX = imgW / 2 - clamped.x / scale;
-  const centerY = imgH / 2 - clamped.y / scale;
-  const sx = Math.max(0, Math.min(imgW - sw, centerX - sw / 2));
-  const sy = Math.max(0, Math.min(imgH - sh, centerY - sh / 2));
+  const clamped = clampPan(offsetX, offsetY, imageWidth, imageHeight, boxW, boxH, scale);
+  const sw = Math.min(imageWidth, boxW / scale);
+  const sh = Math.min(imageHeight, boxH / scale);
+  const centerX = imageWidth / 2 - clamped.x / scale;
+  const centerY = imageHeight / 2 - clamped.y / scale;
+  const sx = Math.max(0, Math.min(imageWidth - sw, centerX - sw / 2));
+  const sy = Math.max(0, Math.min(imageHeight - sh, centerY - sh / 2));
   return { sx, sy, sw, sh };
 }
 
 /** Computes clean integer output pixel dimensions for a crop rectangle and preset. */
-export function computeOutputSize(
+export function getOutputSize(
   sw: number,
   sh: number,
   preset: ImageCropPreset,
@@ -224,7 +229,7 @@ export function computeOutputSize(
   return { width, height };
 }
 
-function canvasToBlob(
+function toCanvasBlob(
   canvas: HTMLCanvasElement,
   mime: string,
   quality?: number,
@@ -290,7 +295,7 @@ export async function exportCroppedImage(options: {
 
   let lastBlob: { blob: Blob; mime: string; ext: string } | null = null;
   for (const attempt of attempts) {
-    const blob = await canvasToBlob(canvas, attempt.mime, attempt.quality);
+    const blob = await toCanvasBlob(canvas, attempt.mime, attempt.quality);
     if (!blob) continue;
     lastBlob = { blob, mime: attempt.mime, ext: attempt.ext };
     if (blob.size <= maxBytes) {

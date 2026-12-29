@@ -4,14 +4,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { BadgeListSkeleton } from "@/components/badges/badges";
-import { workspaceDid } from "@/components/workspace/workspace-access";
+import { getWorkspaceDid } from "@/components/workspace/workspace-access";
 import { ReceivedBadges } from "@/components/workspace/workspace-badges";
 import { getBadges, getRejectedBadges } from "@/server/hypercerts/queries";
 
 export const metadata: Metadata = { title: "Badges received", robots: { index: false } };
 
 async function Content({ params }: { params: Promise<{ actor: string }> }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
   const [{ awaiting, accepted }, rejected] = await Promise.all([
     getBadges(did),

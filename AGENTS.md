@@ -100,45 +100,68 @@ Before writing a helper, use the one that exists. Most problems in `docs/ecosyst
 | Read from the Hypercerts API                        | a query in `src/server/hypercerts/queries/`, mapped in `src/server/hypercerts/views/`; check the `hypercerts-api` skill for filters and totals                                                                                                 |
 | Read a cursor-paged list                            | `readPages` (`src/server/hypercerts/read-pages.ts`), after checking the API can't answer directly                                                                                                                                              |
 | Read a feed, with one cursor                        | Views via `src/server/external/views-service.ts`; see `src/server/hypercerts/queries/event-pages.ts` and `workspace-history.ts`                                                                                                                |
-| Write a record                                      | a Server Action in `src/actions/`, through `sdk.ts` (`sdkContext`, `writeTo`, `editTo`); see the `hypercerts-sdk` skill                                                                                                                        |
+| Write a record                                      | a Server Action in `src/actions/`, through `sdk.ts` (`getSdkContext`, `getWriteOptions`, `getEditOptions`); see the `hypercerts-sdk` skill                                                                                                     |
 | Check and parse an action's input                   | `parseInput` (`src/server/hypercerts/write/action-input.ts`) and `authorizeWrite` (`write-access.ts`)                                                                                                                                          |
-| Limit how often an action runs                      | `withinRateLimit` (`src/server/http/rate-limit.ts`)                                                                                                                                                                                            |
-| Answer that an action failed                        | `failed` and `invalidInput` (`src/server/hypercerts/write/write-messages.ts`)                                                                                                                                                                  |
+| Limit how often an action runs                      | `authorizeWrite` counts every write; `consumeRateLimit` (`src/server/http/rate-limit.ts`) for batches and other work                                                                                                                           |
+| Answer that an action failed                        | `buildFailure` and `buildInvalidFailure` (`src/server/hypercerts/write/write-messages.ts`)                                                                                                                                                     |
 | Wait for the index after a write, then refresh      | `waitAndExpire` (`src/server/hypercerts/write/index-refresh.ts`), with tags from `cache.ts`                                                                                                                                                    |
 | Read a record from its PDS (edit forms)             | `src/server/hypercerts/write/repo-reads.ts`                                                                                                                                                                                                    |
 | Call the Certified Group Service; check memberships | Membership helpers (`isMember`, `canEdit`, lists) in `src/server/groups/cgs-members.ts`; direct CGS ops (register/import/destroy/audit/ownership transfer) in `src/server/groups/cgs.ts`; display caches in `src/server/groups/memberships.ts` |
 | Resolve a handle or DID                             | `src/server/external/identity.ts` (`getDid`, `getHandle`), or the API's `getActor`                                                                                                                                                             |
 | Check a DID, AT-URI, handle or record key           | `src/lib/records/validate.ts`                                                                                                                                                                                                                  |
 | Build a form                                        | `useActionForm` (`src/components/forms/use-action-form.ts`) with its fields, dialog and buttons; rules from `src/lib/forms/form-rules.ts`                                                                                                      |
-| Check form fields against the Lexicon               | `stringFieldValidator` (`src/lib/forms/form-rules.ts`) with limits from `src/lib/generated/lexicon-limits.ts`, never a typed-in number                                                                                                         |
+| Check form fields against the Lexicon               | `createStringFieldValidator` (`src/lib/forms/form-rules.ts`) with limits from `src/lib/generated/lexicon-limits.ts`, never a typed-in number                                                                                                   |
 | Format counts, names and labels                     | `src/lib/format.ts`                                                                                                                                                                                                                            |
 | Work with list kinds                                | `src/lib/records/lists.ts`                                                                                                                                                                                                                     |
 | Link to a page                                      | `src/lib/navigation/routes.ts`                                                                                                                                                                                                                 |
-| Accept a URL from a record; fetch an outside URL    | `safeUrl` (`src/lib/safe-url.ts`); `safeFetch` (`src/server/external/safe-fetch.ts`)                                                                                                                                                           |
+| Accept a URL from a record; fetch an outside URL    | `toSafeUrl` (`src/lib/safe-url.ts`); `fetchPublicUrl` (`src/server/external/safe-fetch.ts`)                                                                                                                                                    |
 | Build UI                                            | `@hypercerts-org/ui-react` first; a gap goes in `docs/toolkit-gaps.md`                                                                                                                                                                         |
 
-Start a function's name with the word that says what it does:
+## Names
 
-| Prefix     | Use it to                                                                                                                        |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `get…`     | Give the caller exactly the item or items it asks for. One that doesn't exist is `null`                                          |
-| `fetch…`   | Make the network call itself. It stays inside its folder; the rest of the app uses the `get…` built on it                        |
-| `read…`    | Read what is stored: a cookie, a file, the account's own repository                                                              |
-| `find…`    | Look through several for a match                                                                                                 |
-| `resolve…` | Turn a name or address into the ID it stands for, or back (a handle and a DID)                                                   |
-| `load…`    | Gather what a page or component shows. A route's `load…` calls `notFound()`, and gives its components the item, not the `params` |
-| `to…`      | Turn one object into another, without fetching anything                                                                          |
-| `with…`    | Return the same items with something added (`withHandles`)                                                                       |
+A reader should be able to tell what a function does, what it returns and whether it changes anything without opening it. Choose the name that removes the doubt, not the longest one: TypeScript already says the type, so the name says the meaning.
 
-A name says what a thing is or does, not how it got there: `location`, not `hydrated`; `fetchReactionCounts`, not `cachedReactionCounts`.
+**Functions** start with a verb, then name what they return or act on: `getProjectHref`, not `projectHref`; `getWriteOptions`, not `writeTo` (it wrote nothing). Use the same verb for the same thing everywhere:
 
-A field named after a date holds the date itself, as the API gives it (`createdAt`, `startDate`). Text made for showing a date ends in `Label` (`createdLabel`: "12 Mar 2026").
+| Verb                                  | Use it to                                                                                                                        |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `get…`                                | Give the caller exactly the item or value it asks for. One that doesn't exist is `null`                                          |
+| `fetch…`                              | Make the network call itself. It stays inside its folder; the rest of the app uses the `get…` built on it                        |
+| `read…`                               | Read what is stored: a cookie, a file, the account's own repository                                                              |
+| `find…`                               | Look through several for a match, which may not be there                                                                         |
+| `resolve…`                            | Turn a name or address into the ID it stands for, or back (a handle and a DID)                                                   |
+| `load…`                               | Gather what a page or component shows. A route's `load…` calls `notFound()`, and gives its components the item, not the `params` |
+| `parse…`                              | Make sense of input from outside (a URL, a form, a cookie), and refuse what isn't valid                                          |
+| `to…`                                 | Turn one value into another, without fetching anything (`toProjectCard`)                                                         |
+| `with…`                               | Return the same items with something added (`withHandles`)                                                                       |
+| `format…`                             | Make the text a person reads (`formatCount`)                                                                                     |
+| `build…`                              | Put a new value together from several parts (`buildProfileJsonLd`)                                                               |
+| `create…`                             | Make a new record, or a client, response or function to use later (`createProject`, `createQueryClient`)                         |
+| `save…`, `update…`, `delete…`, `set…` | Change what is stored                                                                                                            |
+| `consume…`                            | Count one use against a limit, and say whether it was allowed (`consumeRateLimit`)                                               |
+| `is…`, `has…`, `can…`, `should…`      | Answer yes or no (`isProjectIndexed`)                                                                                            |
 
-Use our word for a thing in our code, and the API's only in the call: a "project", though the API calls it a collection.
+- Name the side effect: a function that also saves, counts or sends something doesn't start with `get…` or `is…`.
+- Take a verb the app already uses. `guardrails/naming.test.ts` holds the full list, and fails on a name without one, a shortened word or a time without its unit.
+- Leave out how a thing got there: `location`, not `hydrated`; `fetchReactionCounts`, not `cachedReactionCounts`.
+- Use our word for a thing in our code, and the API's only in the call: a "project", though the API calls it a collection.
+
+**Variables** say what they hold: `publishedActivities`, not `data`; `answer`, not `r`. A single letter is for a loop's index, a coordinate, or the parameter of a one-line callback. Write words out (`organizationIds`, not `orgIds`); the AT Protocol's own words stay as they are (`did`, `uri`, `cid`, `rkey`). A length of time or a size ends in its unit: `timeoutMs`, `ttlSeconds`, `maxBytes`.
+
+**Dates.** A field named after a date holds the date itself, as the API gives it (`createdAt`, `startDate`). Text made for showing a date ends in `Label` (`createdLabel`: "12 Mar 2026").
+
+**Calls.** Give each argument of an SDK call a name first, and an input of several fields its SDK type, so that the call says what it takes:
+
+```ts
+const context = await getSdkContext(session);
+const writeOptions = getWriteOptions(session, repo);
+const newProject = toNewProject(draft);
+const created = await createProject(context, newProject, writeOptions);
+```
 
 ## Guardrails
 
-`pnpm test` includes the guardrail tests in `guardrails/` (`pnpm guardrails` runs only them). They fail when a change adds a copy of an existing helper, imports a package outside its module, adds code nothing uses, copies a block of code, pages through the API in a loop of its own, or grows the counts in `guardrails/ratchet.json`. Each failure says what to use instead. Server Actions must authenticate, parse their input with `parseInput` and save edits with `editTo`. Code that works around something missing upstream is tagged `// upstream: <key>`, with the key listed in `docs/ecosystem-friction.md`. Every pull request gets a guardrails report comment listing the exceptions it adds. Fix the code; don't raise a baseline to get green. When a change is deliberate, run `pnpm guardrails:update` and explain it in the pull request. When a fix lowers a count, the tests ask you to run it too, so the improvement stays. `pnpm guardrails:all` lists every existing problem, for cleanup work. See `guardrails/README.md`.
+`pnpm test` includes the guardrail tests in `guardrails/` (`pnpm guardrails` runs only them). They fail when a change adds a copy of an existing helper, imports a package outside its module, adds code nothing uses, copies a block of code, pages through the API in a loop of its own, or grows the counts in `guardrails/ratchet.json`. Each failure says what to use instead. Server Actions must authenticate, parse their input with `parseInput` and save edits with `getEditOptions`. Code that works around something missing upstream is tagged `// upstream: <key>`, with the key listed in `docs/ecosystem-friction.md`. Every pull request gets a guardrails report comment listing the exceptions it adds. Fix the code; don't raise a baseline to get green. When a change is deliberate, run `pnpm guardrails:update` and explain it in the pull request. When a fix lowers a count, the tests ask you to run it too, so the improvement stays. `pnpm guardrails:all` lists every existing problem, for cleanup work. See `guardrails/README.md`.
 
 The block below is maintained by `next dev`. Leave it in place; edit only outside the markers.
 

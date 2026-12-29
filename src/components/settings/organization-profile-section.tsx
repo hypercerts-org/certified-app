@@ -19,24 +19,24 @@ import { ArrowRight, Location, Organization } from "@/components/icons";
 import { LocationMap } from "@/components/maps/location-map";
 import { LocationField, LocationPicker } from "@/components/maps/location-picker";
 import type { LocationChoice } from "@/lib/forms/location-choice";
-import { safeUrl } from "@/lib/safe-url";
+import { toSafeUrl } from "@/lib/safe-url";
 import type { SavedPlace } from "@/server/hypercerts/queries";
 import type { OrganizationDetails } from "@/server/hypercerts/write/repo-reads";
 import { EditableRow, NotSet } from "./editable-row";
 import {
+  getTypeLabel,
   LinkFields,
   OrganizationTypeFields,
   toLinks,
   toTypeFields,
   toTypes,
-  typeLabel,
 } from "./organization-fields";
 import { ProfileMediaRow } from "./profile-media-row";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 
-function dateLabel(iso: string): string {
+function formatDateLabel(iso: string): string {
   const date = fromISODate(iso);
   return date ? dateFormat.format(date) : iso;
 }
@@ -45,7 +45,7 @@ export type SaveOrganization = (
   patch: OrganizationPatch,
 ) => ReturnType<typeof saveOrganizationFields>;
 
-type RowProps = { org: OrganizationDetails; save: SaveOrganization };
+type RowProps = { organization: OrganizationDetails; save: SaveOrganization };
 
 /** Callout prompting personal accounts to add organization metadata or convert to a group. */
 export function OrganizationCallout({ onAddDetails }: { onAddDetails: () => void }) {
@@ -74,20 +74,20 @@ export function OrganizationCallout({ onAddDetails }: { onAddDetails: () => void
   );
 }
 
-export function OrganizationTypeRow({ org, save }: RowProps) {
+export function OrganizationTypeRow({ organization, save }: RowProps) {
   return (
     <EditableRow
       label="Organization type"
       description="How this organization is structured."
-      values={{ types: toTypeFields(org.organizationType) }}
+      values={{ types: toTypeFields(organization.organizationType) }}
       save={({ types }) => save({ organizationType: toTypes(types) })}
       fields={(form) => <OrganizationTypeFields form={form} fields="types" />}
     >
-      {org.organizationType.length > 0 && (
+      {organization.organizationType.length > 0 && (
         <div className="settings-tag-list">
-          {org.organizationType.map((type) => (
+          {organization.organizationType.map((type) => (
             <Badge key={type} variant="neutral">
-              {typeLabel(type)}
+              {getTypeLabel(type)}
             </Badge>
           ))}
         </div>
@@ -96,12 +96,12 @@ export function OrganizationTypeRow({ org, save }: RowProps) {
   );
 }
 
-export function FoundedDateRow({ org, save }: RowProps) {
+export function FoundedDateRow({ organization, save }: RowProps) {
   return (
     <EditableRow
       label="Founded date"
       description="When the organization was founded."
-      values={{ foundedDate: org.foundedDate }}
+      values={{ foundedDate: organization.foundedDate }}
       save={save}
       fields={(form) => (
         <form.AppField name="foundedDate">
@@ -109,24 +109,24 @@ export function FoundedDateRow({ org, save }: RowProps) {
         </form.AppField>
       )}
     >
-      {org.foundedDate && <Text>{dateLabel(org.foundedDate)}</Text>}
+      {organization.foundedDate && <Text>{formatDateLabel(organization.foundedDate)}</Text>}
     </EditableRow>
   );
 }
 
-export function LinksRow({ org, save }: RowProps) {
+export function LinksRow({ organization, save }: RowProps) {
   return (
     <EditableRow
       label="Links"
       description="Additional websites, social profiles, or donation pages."
-      values={{ links: org.urls }}
+      values={{ links: organization.urls }}
       save={({ links }) => save({ urls: toLinks(links) })}
       fields={(form) => <LinkFields form={form} fields={{ links: "links" }} max={20} />}
     >
-      {org.urls.length > 0 && (
+      {organization.urls.length > 0 && (
         <ul className="settings-url-list">
-          {org.urls.map(({ url, label }) => {
-            const href = safeUrl(url);
+          {organization.urls.map(({ url, label }) => {
+            const href = toSafeUrl(url);
             const text = label ? `${label} (${url})` : url;
             return (
               <li key={`${url}-${label}`}>
@@ -151,12 +151,12 @@ export function LinksRow({ org, save }: RowProps) {
   );
 }
 
-export function VisibilityRow({ org, save }: RowProps) {
+export function VisibilityRow({ organization, save }: RowProps) {
   return (
     <EditableRow
       label="Visibility"
       description="Whether this organization appears in public directories. Unlisted hides it from directories, but its profile and records remain publicly readable."
-      values={{ visibility: org.visibility }}
+      values={{ visibility: organization.visibility }}
       save={save}
       fields={(form) => (
         <form.AppField name="visibility">
@@ -172,14 +172,14 @@ export function VisibilityRow({ org, save }: RowProps) {
         </form.AppField>
       )}
     >
-      <Text>{org.visibility === "unlisted" ? "Unlisted" : "Public"}</Text>
+      <Text>{organization.visibility === "unlisted" ? "Unlisted" : "Public"}</Text>
     </EditableRow>
   );
 }
 
 /** Where the organization is based. `shown` is how its profile names the place. */
 export function PrimaryLocationRow({
-  org,
+  organization,
   save,
   places,
   shown,
@@ -189,15 +189,15 @@ export function PrimaryLocationRow({
   shown: Pick<SavedPlace, "name" | "point"> | null;
   avatarUrl: string | null;
 }) {
-  const saved = places.find(({ uri }) => uri === org.locationUri);
-  const name = shown?.name ?? saved?.name ?? org.locationUri;
+  const saved = places.find(({ uri }) => uri === organization.locationUri);
+  const name = shown?.name ?? saved?.name ?? organization.locationUri;
   const point = shown?.point ?? saved?.point ?? null;
   const values: { location: LocationChoice | null } = {
-    location: org.locationUri
+    location: organization.locationUri
       ? {
           kind: "saved",
-          uri: org.locationUri,
-          name: saved?.name ?? name ?? org.locationUri,
+          uri: organization.locationUri,
+          name: saved?.name ?? name ?? organization.locationUri,
           point: saved?.point ?? point,
         }
       : null,
@@ -232,21 +232,21 @@ export function PrimaryLocationRow({
 }
 
 /** The wide logo, beside the profile icon every account has. */
-export function LogoRow({ org, save }: RowProps) {
+export function LogoRow({ organization, save }: RowProps) {
   return (
     <ProfileMediaRow
       cropPreset="logo"
       label="Full logo"
       description="Optional horizontal logo or wordmark (with your name included), used in partner listings and apps where your logo stands alone. Transparent PNG or WebP, up to 1200 px wide."
       ariaLabel="Upload full organization logo"
-      hasImage={Boolean(org.logoUrl)}
+      hasImage={Boolean(organization.logoUrl)}
       updatedToast="Full logo updated."
       removedToast="Full logo removed."
       save={(logo) => save({ logo })}
     >
-      {org.logoUrl ? (
+      {organization.logoUrl ? (
         /* biome-ignore lint/performance/noImgElement: AT Protocol blob CDN image */
-        <img src={org.logoUrl} alt="" className="settings-logo-preview" />
+        <img src={organization.logoUrl} alt="" className="settings-logo-preview" />
       ) : (
         <NotSet />
       )}
@@ -255,12 +255,16 @@ export function LogoRow({ org, save }: RowProps) {
 }
 
 /** Not a form: a location is added as soon as it is picked, and removed at once. */
-export function AdditionalLocationsRow({ org, save, places }: RowProps & { places: SavedPlace[] }) {
+export function AdditionalLocationsRow({
+  organization,
+  save,
+  places,
+}: RowProps & { places: SavedPlace[] }) {
   const [picking, setPicking] = useState(false);
   // The location being removed, or "new" while one is added.
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const uris = org.additionalLocationUris;
+  const uris = organization.additionalLocationUris;
 
   const change = async (what: string, patch: OrganizationPatch, done: string) => {
     setSaving(what);
@@ -316,7 +320,9 @@ export function AdditionalLocationsRow({ org, save, places }: RowProps & { place
       {error && <ErrorMessage live>{error}</ErrorMessage>}
       {picking && (
         <LocationPicker
-          saved={places.filter(({ uri }) => uri !== org.locationUri && !uris.includes(uri))}
+          saved={places.filter(
+            ({ uri }) => uri !== organization.locationUri && !uris.includes(uri),
+          )}
           initial={null}
           onClose={() => setPicking(false)}
           onPick={(choice) => {

@@ -11,16 +11,16 @@ vi.mock("@/server/auth/dal", () => ({
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
-const { apiUnavailable, jsonError } = await import("./api-response");
+const { createUnavailableResponse, createErrorResponse } = await import("./api-response");
 
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe("apiUnavailable", () => {
+describe("createUnavailableResponse", () => {
   it("logs unexpected upstream failures and returns an uncached 503", async () => {
     const err = new Error("upstream down");
-    const res = apiUnavailable("[api/test] failed", err, {
+    const res = createUnavailableResponse("[api/test] failed", err, {
       error: "TestUnavailable",
       context: { id: "123" },
     });
@@ -32,7 +32,10 @@ describe("apiUnavailable", () => {
   });
 
   it("suppresses duplicate logging when the session store outage was already logged", async () => {
-    const res = apiUnavailable("[api/test] failed", new MockSessionUnavailableError("valkey down"));
+    const res = createUnavailableResponse(
+      "[api/test] failed",
+      new MockSessionUnavailableError("valkey down"),
+    );
 
     expect(res.status).toBe(503);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
@@ -41,7 +44,7 @@ describe("apiUnavailable", () => {
   });
 
   it("preserves custom response headers when supplied", () => {
-    const res = apiUnavailable("[api/test] failed", new Error("down"), {
+    const res = createUnavailableResponse("[api/test] failed", new Error("down"), {
       headers: { "Cache-Control": "no-store", "Retry-After": "30" },
     });
 
@@ -51,9 +54,9 @@ describe("apiUnavailable", () => {
   });
 });
 
-describe("jsonError", () => {
+describe("createErrorResponse", () => {
   it("answers bad input on public routes without cache headers, so the CDN keeps none", async () => {
-    const res = jsonError("InvalidSubject", 400);
+    const res = createErrorResponse("InvalidSubject", 400);
 
     expect(res.status).toBe(400);
     expect(res.headers.get("cache-control")).toBeNull();
@@ -61,7 +64,7 @@ describe("jsonError", () => {
   });
 
   it("keeps the given headers, such as private no-store on per-viewer routes", () => {
-    const res = jsonError("SignedOut", 401, { "Cache-Control": "private, no-store" });
+    const res = createErrorResponse("SignedOut", 401, { "Cache-Control": "private, no-store" });
 
     expect(res.status).toBe(401);
     expect(res.headers.get("cache-control")).toBe("private, no-store");

@@ -11,25 +11,25 @@ import { PhoneHeaderAction } from "@/components/layout/phone-header-action";
 import { ProfileSettingsLoader } from "@/components/settings/profile-settings-loader";
 import { SettingsRowsSkeleton } from "@/components/settings/settings-access";
 import { SettingsGroup, SettingsRow, SettingsSection } from "@/components/settings/settings-frame";
-import { isOwnWorkspace, workspaceDid } from "@/components/workspace/workspace-access";
+import { getWorkspaceDid, isOwnWorkspace } from "@/components/workspace/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace/workspace-nav";
-import { actorHref, workspaceHref } from "@/lib/navigation/routes";
+import { getActorHref, getWorkspaceHref } from "@/lib/navigation/routes";
 import { readOAuthSession, SessionUnavailableError } from "@/server/auth/dal";
-import { getMemberships, mayEditAccount } from "@/server/groups/memberships";
+import { canEditAccount, getMemberships } from "@/server/groups/memberships";
 import { getActor } from "@/server/hypercerts/queries";
 import { logError } from "@/server/telemetry/log";
 
 export const metadata: Metadata = { title: "Profile", robots: { index: false } };
 
 async function ViewPublicProfileAction({ params }: { params: Promise<{ actor: string }> }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null;
   const actor = await getActor(did).catch((err) => {
     unstable_rethrow(err);
     logError("[workspace/profile] actor lookup failed", err, { did });
     return null;
   });
-  const href = actorHref({ did, handle: actor?.handle ?? null });
+  const href = getActorHref({ did, handle: actor?.handle ?? null });
   return (
     <>
       <Button href={href} variant="secondary" size="sm" className="desktop-only">
@@ -45,12 +45,12 @@ async function ViewPublicProfileAction({ params }: { params: Promise<{ actor: st
 }
 
 async function ProfileEditor({ params }: { params: Promise<{ actor: string }> }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
 
   const [own, canEdit, actor, memberships] = await Promise.all([
     isOwnWorkspace(did),
-    mayEditAccount(did),
+    canEditAccount(did),
     getActor(did).catch((err) => {
       unstable_rethrow(err);
       logError("[workspace/profile] actor lookup failed", err, { did });
@@ -103,7 +103,7 @@ async function ProfileEditor({ params }: { params: Promise<{ actor: string }> })
 
   if (session === null || session === "expired") {
     return (
-      <SignInAgain path={`${workspaceHref(did)}/profile`}>
+      <SignInAgain path={`${getWorkspaceHref(did)}/profile`}>
         Your sign-in has expired. Sign in again to edit this profile.
       </SignInAgain>
     );

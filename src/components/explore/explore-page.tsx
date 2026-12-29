@@ -19,12 +19,12 @@ import { ChevronRight } from "@/components/icons";
 import {
   type ExploreKind,
   type ExploreState,
-  exploreFrom,
-  exploreHref,
-  exploreSearch,
+  getExploreHref,
+  getExploreSearch,
+  parseExploreState,
 } from "@/lib/navigation/explore-state";
-import { exploreFeatured } from "@/server/hypercerts/queries";
-import { explorePage, explorePreview } from "@/server/hypercerts/queries/explore-page";
+import { getExploreFeatured } from "@/server/hypercerts/queries";
+import { getExplorePage, getExplorePreview } from "@/server/hypercerts/queries/explore-page";
 import type { Page } from "@/server/hypercerts/views";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -37,7 +37,7 @@ const NOUN: Record<ExploreKind, string> = {
 const SECTION_ROWS = 5;
 const FEATURED_ROW_COUNT = 3;
 
-function emptyText(kind: ExploreKind, state: ExploreState) {
+function getEmptyText(kind: ExploreKind, state: ExploreState) {
   if (state.query) return `No ${NOUN[kind]} match "${state.query}"`;
   if (state.featured) return `No featured ${NOUN[kind]}`;
   return `No ${NOUN[kind]} yet`;
@@ -78,11 +78,11 @@ function Section({
 }
 
 async function SectionRows({ kind, state }: { kind: ExploreKind; state: ExploreState }) {
-  const { items } = await explorePreview(kind, state.query, SECTION_ROWS);
+  const { items } = await getExplorePreview(kind, state.query, SECTION_ROWS);
   if (items.length === 0) {
     return (
       <Text size="body-sm" tone="muted">
-        {emptyText(kind, state)}.
+        {getEmptyText(kind, state)}.
       </Text>
     );
   }
@@ -95,7 +95,7 @@ function TypeSection({ kind, state }: { kind: ExploreKind; state: ExploreState }
     <Section
       title={title}
       more={`All ${NOUN[kind]}`}
-      moreHref={exploreHref(kind, exploreSearch(state))}
+      moreHref={getExploreHref(kind, getExploreSearch(state))}
     >
       <Suspense fallback={<ExploreRowsSkeleton kind={kind} rows={SECTION_ROWS} />}>
         <SectionRows kind={kind} state={state} />
@@ -105,11 +105,11 @@ function TypeSection({ kind, state }: { kind: ExploreKind; state: ExploreState }
 }
 
 async function FeaturedRow({ state }: { state: ExploreState }) {
-  const { items } = await exploreFeatured("projects", 0, FEATURED_ROW_COUNT);
+  const { items } = await getExploreFeatured("projects", 0, FEATURED_ROW_COUNT);
   if (items.length === 0) {
     return (
       <Text size="body-sm" tone="muted">
-        {emptyText("projects", state)}.
+        {getEmptyText("projects", state)}.
       </Text>
     );
   }
@@ -117,7 +117,7 @@ async function FeaturedRow({ state }: { state: ExploreState }) {
 }
 
 async function AllSections({ searchParams }: { searchParams: SearchParams }) {
-  const state = exploreFrom(await searchParams);
+  const state = parseExploreState(await searchParams);
   return (
     <>
       {!state.query && (
@@ -125,7 +125,7 @@ async function AllSections({ searchParams }: { searchParams: SearchParams }) {
           title="Featured"
           description="Projects in Ma Earth Funding Round 3."
           more="All featured"
-          moreHref={exploreHref("projects", "?list=featured")}
+          moreHref={getExploreHref("projects", "?list=featured")}
         >
           <Suspense fallback={<ExploreFeaturedRowSkeleton count={FEATURED_ROW_COUNT} />}>
             <FeaturedRow state={{ ...state, featured: true }} />
@@ -188,7 +188,7 @@ function FeaturedNote({ kind, state }: { kind: ExploreKind; state: ExploreState 
     <div className="explore-note">
       <Text>Showing Ma Earth Funding Round 3.</Text>
       <Link
-        href={exploreHref(kind, exploreSearch(state, { featured: false }))}
+        href={getExploreHref(kind, getExploreSearch(state, { featured: false }))}
         className="explore-more"
       >
         Show everything
@@ -204,19 +204,19 @@ async function KindResults({
   kind: ExploreKind;
   searchParams: SearchParams;
 }) {
-  const state = exploreFrom(await searchParams);
+  const state = parseExploreState(await searchParams);
   const featured = state.featured && !state.query;
-  const initial = (await explorePage(kind, state)) as Page<ExploreItem>;
+  const initial = (await getExplorePage(kind, state)) as Page<ExploreItem>;
   return (
     <>
       {featured && <FeaturedNote kind={kind} state={state} />}
       <ExploreList
         // A new list for new results: each keeps its own pages.
-        key={exploreSearch(state, { view: "gallery" })}
+        key={getExploreSearch(state, { view: "gallery" })}
         kind={kind}
         state={{ ...state, featured }}
         initial={initial}
-        empty={emptyText(kind, state)}
+        empty={getEmptyText(kind, state)}
       />
     </>
   );

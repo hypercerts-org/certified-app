@@ -45,7 +45,7 @@ vi.mock("@/server/telemetry/log", () => ({
 vi.resetModules();
 const {
   groupSettingsLayoutAccess,
-  personalSettingsLayoutAccess,
+  getPersonalSettingsLayoutAccess,
   requireGroupPage,
   requireGroupSettings,
   requirePersonalPage,
@@ -99,7 +99,7 @@ describe("resolveGroupParam", () => {
 
 describe("personal settings access", () => {
   it("grants layout and page access to regular signed-in users without restoring OAuth", async () => {
-    expect(await personalSettingsLayoutAccess()).toEqual({ status: "ok", user: { did: USER } });
+    expect(await getPersonalSettingsLayoutAccess()).toEqual({ status: "ok", user: { did: USER } });
     expect(mocks.readOAuthSession).not.toHaveBeenCalled();
 
     const page = await requirePersonalPage("/settings/appearance");
@@ -109,7 +109,7 @@ describe("personal settings access", () => {
 
   it("redirects self-owned groups from personal settings to group settings", async () => {
     mocks.getMemberships.mockResolvedValue([{ groupDid: USER, role: "owner" }]);
-    expect(await personalSettingsLayoutAccess()).toEqual({ status: "self-group", did: USER });
+    expect(await getPersonalSettingsLayoutAccess()).toEqual({ status: "self-group", did: USER });
 
     await expect(requirePersonalPage("/settings/appearance")).rejects.toThrow(
       `redirect /${USER}/settings/appearance`,

@@ -7,25 +7,25 @@ const MOTIF_COUNT = 4;
 
 /** FNV-1a 32-bit hash for deterministic SSR-safe palette & motif selection. */
 export function hashSeed(seed: string): number {
-  let h = 0x811c9dc5;
+  let hash = 0x811c9dc5;
   for (let i = 0; i < seed.length; i++) {
-    h ^= seed.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
   }
-  return h >>> 0;
+  return hash >>> 0;
 }
 
 /** First displayable letter/digit from a project title, uppercased. */
-function coverMonogram(title: string): string {
+function getCoverMonogram(title: string): string {
   const match = title.trim().match(/[\p{L}\p{N}]/u);
   return match ? match[0].toUpperCase() : "P";
 }
 
-function coverVariant(seed: string): { palette: number; motif: number } {
-  const h = hashSeed(seed || "certified");
+function getCoverVariant(seed: string): { palette: number; motif: number } {
+  const hash = hashSeed(seed || "certified");
   return {
-    palette: h % PALETTE_COUNT,
-    motif: Math.floor(h / PALETTE_COUNT) % MOTIF_COUNT,
+    palette: hash % PALETTE_COUNT,
+    motif: Math.floor(hash / PALETTE_COUNT) % MOTIF_COUNT,
   };
 }
 
@@ -121,8 +121,8 @@ export function ProjectCoverFallback({
   seed: string;
   label?: string;
 }) {
-  const { palette, motif } = coverVariant(seed);
-  const monogram = coverMonogram(title);
+  const { palette, motif } = getCoverVariant(seed);
+  const monogram = getCoverMonogram(title);
 
   return (
     <span className="project-cover-plate" data-palette={palette} aria-hidden>

@@ -2,16 +2,16 @@
 // account, or for a record. Public data, so the CDN may cache each page.
 
 import type { NextRequest } from "next/server";
-import { cursorParam, isAtUri, isDid } from "@/lib/records/validate";
+import { isAtUri, isDid, parseCursorParam } from "@/lib/records/validate";
 import {
-  apiUnavailable,
-  jsonError,
+  createErrorResponse,
+  createUnavailableResponse,
   PRIVATE_NO_STORE_HEADERS,
   PUBLIC_CACHE_HEADERS,
 } from "@/server/http/api-response";
 import { getReceipts, type ReceiptFilter } from "@/server/hypercerts/queries";
 
-function filterOf(params: URLSearchParams): ReceiptFilter | null {
+function parseReceiptFilter(params: URLSearchParams): ReceiptFilter | null {
   const to = params.get("to");
   if (to) return isDid(to) ? { to } : null;
   const from = params.get("from");
@@ -25,17 +25,17 @@ function filterOf(params: URLSearchParams): ReceiptFilter | null {
 
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
-  const filter = filterOf(params);
-  if (!filter) return jsonError("InvalidFilter", 400);
+  const filter = parseReceiptFilter(params);
+  if (!filter) return createErrorResponse("InvalidFilter", 400);
   try {
     const { confirmationsUnavailable, ...page } = await getReceipts(
       filter,
-      cursorParam(params.get("cursor")),
+      parseCursorParam(params.get("cursor")),
     );
     return Response.json(page, {
       headers: confirmationsUnavailable ? PRIVATE_NO_STORE_HEADERS : PUBLIC_CACHE_HEADERS,
     });
   } catch (err) {
-    return apiUnavailable("[api/receipts] GET /api/receipts failed", err);
+    return createUnavailableResponse("[api/receipts] GET /api/receipts failed", err);
   }
 }
