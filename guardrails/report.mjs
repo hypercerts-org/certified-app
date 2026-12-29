@@ -7,17 +7,27 @@
 // the machine that runs it, which matters because the workflow has a token
 // that can comment.
 //
-//   GITHUB_TOKEN=… GITHUB_REPOSITORY=owner/name node guardrails/report.mjs <base> <head>
+//   GITHUB_TOKEN=… GITHUB_REPOSITORY=owner/name node guardrails/report.mjs [--fail-on-weaken] <base> <head>
 //
 // prints the report; with PR_NUMBER set as well, it posts it as one comment on
 // the pull request, updated on every push. <base> and <head> are commits or
-// branches that GitHub has.
+// branches that GitHub has. With `--fail-on-weaken` (or `GUARDRAILS_STRICT=1`),
+// it exits non-zero when baselines are raised, rule files change, or checks are
+// weakened, unless `--allow-exception` or `ALLOW_GUARDRAIL_EXCEPTION=1` is set
+// (from the `allow-guardrail-exception` PR label).
 
-const [base, head] = process.argv.slice(2);
+const EXCEPTION_LABEL = "allow-guardrail-exception";
+const rawArgs = process.argv.slice(2);
+const failOnWeaken = rawArgs.includes("--fail-on-weaken") || process.env.GUARDRAILS_STRICT === "1";
+const allowException =
+  rawArgs.includes("--allow-exception") || process.env.ALLOW_GUARDRAIL_EXCEPTION === "1";
+const [base, head] = rawArgs.filter(
+  (arg) => arg !== "--fail-on-weaken" && arg !== "--allow-exception",
+);
 const { GITHUB_TOKEN, GITHUB_REPOSITORY, PR_NUMBER } = process.env;
 if (!base || !head || !GITHUB_TOKEN || !GITHUB_REPOSITORY) {
   console.error(
-    "Usage: GITHUB_TOKEN=… GITHUB_REPOSITORY=owner/name node guardrails/report.mjs <base> <head>",
+    "Usage: GITHUB_TOKEN=… GITHUB_REPOSITORY=owner/name node guardrails/report.mjs [--fail-on-weaken] <base> <head>",
   );
   process.exit(2);
 }
@@ -76,9 +86,21 @@ const FLATTEN = {
       `input not parsed with parseInput: ${action}`,
       1,
     ]),
+    ...(data.unrateLimited ?? []).map((action) => [`unrate-limited ${action}`, 1]),
     ...Object.entries(data.updatesWithWriteTo ?? {}).map(([file, count]) => [
       `updates with writeTo in ${file}`,
       count,
+    ]),
+  ],
+  "guardrails/route-handlers.json": (data) => [
+    ...(data.uncachedGet ?? []).map((route) => [`GET without cache policy: ${route}`, 1]),
+    ...(data.unguardedMutation ?? []).map((route) => [
+      `mutation without auth or same-origin check: ${route}`,
+      1,
+    ]),
+    ...(data.unrateLimitedMutation ?? []).map((route) => [
+      `mutation without rate limit: ${route}`,
+      1,
     ]),
   ],
   "guardrails/security.json": (data) =>
@@ -141,13 +163,15 @@ function list(items) {
     ? `<details><summary>${items.length} items</summary>\n\n${lines}\n\n</details>`
     : lines;
 }
-const sections = [
-  MARKER,
-  "## Guardrails",
-  raised.length || weakened.length || changedRules.length
-    ? "This pull request changes what the guardrails accept. A reviewer should check each item below is deliberate."
-    : "No baseline raised and no check weakened.",
-];
+const hasWeakenings = raised.length > 0 || weakened.length > 0 || changedRules.length > 0;
+const summaryLine = !hasWeakenings
+  ? "No baseline raised and no check weakened."
+  : failOnWeaken && allowException
+    ? `This pull request changes what the guardrails accept. The \`${EXCEPTION_LABEL}\` label is set, so this check passes; a reviewer should still confirm each item below is deliberate.`
+    : failOnWeaken
+      ? `This pull request changes what the guardrails accept. Fix the items below, or have a reviewer add the \`${EXCEPTION_LABEL}\` label once each change is confirmed deliberate.`
+      : "This pull request changes what the guardrails accept. A reviewer should check each item below is deliberate.";
+const sections = [MARKER, "## Guardrails", summaryLine];
 if (raised.length) {
   sections.push(
     `### Exceptions added (${raised.length})`,
@@ -189,4 +213,11 @@ if (!PR_NUMBER) {
     body: JSON.stringify({ body }),
   });
   console.log(existing ? "Updated the guardrails report." : "Posted the guardrails report.");
+}
+
+if (failOnWeaken && hasWeakenings && !allowException) {
+  console.error(
+    `Guardrails report failed: baselines raised (${raised.length}), checks weakened (${weakened.length}), or rule files changed (${changedRules.length}). Add the \`${EXCEPTION_LABEL}\` label once reviewed.`,
+  );
+  process.exit(1);
 }

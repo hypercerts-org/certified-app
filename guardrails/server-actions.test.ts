@@ -7,6 +7,8 @@
 //   instead of checking `typeof` by hand, directly or through its own helpers.
 //   An action that takes no parameters has no input to parse, and one whose
 //   only parameter is `groupDid` has it parsed by `runWithScope`.
+// - It rate-limits: it calls one of RATE_LIMITS below, directly or through
+//   helpers defined in its own file.
 // - It saves an edit form through `editTo`, not `writeTo`: an organization's
 //   edit that also creates a record is one CGS `applyWrites`, which only
 //   `editTo`'s `swapCommit` protects against a concurrent change.
@@ -47,6 +49,19 @@ const PARSES = ["parseInput"];
  * that is only `groupDid`. Any other parameter still needs `parseInput`.
  */
 const PARSES_GROUP_DID = "runWithScope";
+/**
+ * Calls that rate-limit. `allowGroupCreate` (src/server/groups/create-limit.ts)
+ * and `establishElevatedSession` (src/server/auth/elevated-session.ts, via
+ * `checkUnlockRateLimit`) enforce fail-closed `countInWindow` limits before
+ * doing their work.
+ */
+const RATE_LIMITS = [
+  "withinRateLimit",
+  "countInWindow",
+  "allowGroupCreate",
+  "establishElevatedSession",
+  "checkUnlockRateLimit",
+];
 
 type TopLevelFunction = { name: string; body: unknown; exported: boolean; params: string[] };
 
@@ -155,16 +170,23 @@ function sdkUpdates(source: Source): Set<string> {
 type Baseline = {
   unauthenticated: string[];
   unparsedInput: string[];
+  unrateLimited: string[];
   updatesWithWriteTo: Record<string, number>;
 };
 
 const BASELINE_FILE = "server-actions.json";
 
 function current(): Baseline {
-  const result: Baseline = { unauthenticated: [], unparsedInput: [], updatesWithWriteTo: {} };
+  const result: Baseline = {
+    unauthenticated: [],
+    unparsedInput: [],
+    unrateLimited: [],
+    updatesWithWriteTo: {},
+  };
   for (const source of sourceFiles().filter(isServerActionFile)) {
     const authenticates = reachability(source, AUTHENTICATES);
     const parses = reachability(source, PARSES);
+    const rateLimits = reachability(source, RATE_LIMITS);
     for (const { name, body, exported, params } of topLevelFunctions(source)) {
       if (!exported) continue;
       const calls = [...callsIn(body)];
@@ -174,6 +196,8 @@ function current(): Baseline {
       const parsed =
         calls.some((call) => parses(call)) || (onlyGroupDid && calls.includes(PARSES_GROUP_DID));
       if (params.length > 0 && !parsed) result.unparsedInput.push(`${source.file}#${name}`);
+      if (!calls.some((call) => rateLimits(call)))
+        result.unrateLimited.push(`${source.file}#${name}`);
     }
     const updates = sdkUpdates(source);
     let withWriteTo = 0;
@@ -188,6 +212,7 @@ function current(): Baseline {
   }
   result.unauthenticated.sort();
   result.unparsedInput.sort();
+  result.unrateLimited.sort();
   return result;
 }
 
@@ -209,46 +234,56 @@ describe("server actions", { timeout: 30_000 }, () => {
     writeBaseline(BASELINE_FILE, current());
   });
 
-  it.skipIf(UPDATING)("authenticate, parse their input and save edits with editTo", () => {
-    const baseline = readBaseline<Baseline>(BASELINE_FILE, {
-      unauthenticated: [],
-      unparsedInput: [],
-      updatesWithWriteTo: {},
-    });
-    const now = current();
-    const problems = [
-      ...compareLists(
-        "unauthenticated",
-        baseline.unauthenticated,
-        now.unauthenticated,
-        "this Server Action never authenticates. Call `authorizeWrite` (src/server/hypercerts/write/write-access.ts) or `getOAuthSession` (src/server/auth/dal.ts) before doing anything.",
-      ),
-      ...compareLists(
-        "unparsedInput",
-        baseline.unparsedInput,
-        now.unparsedInput,
-        "this Server Action checks its input by hand. Describe it with `parseInput` and the field parsers in src/server/hypercerts/write/action-input.ts.",
-      ),
-    ];
-    for (const [file, count] of Object.entries(now.updatesWithWriteTo)) {
-      const limit = baseline.updatesWithWriteTo[file] ?? 0;
-      if (count > limit) {
-        problems.push(
-          `${file}: ${count} SDK update call(s) with \`writeTo\` (allowed ${limit}). Save an edit with \`editTo\` (src/server/hypercerts/write/sdk.ts), which guards an organization's multi-record write with \`swapCommit\`. ${RAISE_HINT}`,
-        );
-      } else if (count < limit) {
-        problems.push(
-          `${file}: SDK update calls with \`writeTo\` went down from ${limit} to ${count}. Lock the improvement in: run \`pnpm guardrails:update\`.`,
-        );
+  it.skipIf(UPDATING)(
+    "authenticate, parse their input, rate-limit and save edits with editTo",
+    () => {
+      const baseline = readBaseline<Baseline>(BASELINE_FILE, {
+        unauthenticated: [],
+        unparsedInput: [],
+        unrateLimited: [],
+        updatesWithWriteTo: {},
+      });
+      const now = current();
+      const problems = [
+        ...compareLists(
+          "unauthenticated",
+          baseline.unauthenticated,
+          now.unauthenticated,
+          "this Server Action never authenticates. Call `authorizeWrite` (src/server/hypercerts/write/write-access.ts) or `getOAuthSession` (src/server/auth/dal.ts) before doing anything.",
+        ),
+        ...compareLists(
+          "unparsedInput",
+          baseline.unparsedInput,
+          now.unparsedInput,
+          "this Server Action checks its input by hand. Describe it with `parseInput` and the field parsers in src/server/hypercerts/write/action-input.ts.",
+        ),
+        ...compareLists(
+          "unrateLimited",
+          baseline.unrateLimited ?? [],
+          now.unrateLimited,
+          "this Server Action has no rate limit. Call `withinRateLimit` (src/server/http/rate-limit.ts) or `countInWindow` (src/server/valkey.ts) before writing or calling external services.",
+        ),
+      ];
+      for (const [file, count] of Object.entries(now.updatesWithWriteTo)) {
+        const limit = baseline.updatesWithWriteTo[file] ?? 0;
+        if (count > limit) {
+          problems.push(
+            `${file}: ${count} SDK update call(s) with \`writeTo\` (allowed ${limit}). Save an edit with \`editTo\` (src/server/hypercerts/write/sdk.ts), which guards an organization's multi-record write with \`swapCommit\`. ${RAISE_HINT}`,
+          );
+        } else if (count < limit) {
+          problems.push(
+            `${file}: SDK update calls with \`writeTo\` went down from ${limit} to ${count}. Lock the improvement in: run \`pnpm guardrails:update\`.`,
+          );
+        }
       }
-    }
-    for (const file of Object.keys(baseline.updatesWithWriteTo)) {
-      if (!(file in now.updatesWithWriteTo)) {
-        problems.push(
-          `${file} no longer updates with \`writeTo\`. Lock the improvement in: run \`pnpm guardrails:update\`.`,
-        );
+      for (const file of Object.keys(baseline.updatesWithWriteTo)) {
+        if (!(file in now.updatesWithWriteTo)) {
+          problems.push(
+            `${file} no longer updates with \`writeTo\`. Lock the improvement in: run \`pnpm guardrails:update\`.`,
+          );
+        }
       }
-    }
-    expectNone("Server Actions", problems);
-  });
+      expectNone("Server Actions", problems);
+    },
+  );
 });
