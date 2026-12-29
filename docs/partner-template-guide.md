@@ -13,6 +13,10 @@ Install the official packages from npm instead of hand-rolling protocol clients,
 
 Keep all four package versions in step so they share one `@atproto/lex`.
 
+For feeds, timelines, account statistics, portfolios and funding totals, start with [Views rollout](../README.md#views-rollout) and `src/server/external/views-service.ts`. Check the deployed procedures. Supply your own membership rules and trusted funding sources. Keep viewer-specific reactions out of shared caches.
+
+Before copying a workaround, check [ecosystem friction](ecosystem-friction.md) and [toolkit gaps](toolkit-gaps.md) against the packages you installed.
+
 ### What to copy, adapt, or replace
 
 | Strategy          | Files in `certified-app`                                                                                                                                                                                                                                 | Notes                                                                                                                                                                                     |
@@ -51,7 +55,7 @@ Keep every invariant below intact when copying or extending `certified-app`.
 
 1. **Key permissions and data by DID, never by slug, name, or handle.** Handles and org slugs change or collide; DIDs do not. Compare and store actor identity strictly by DID (`src/server/groups/cgs-members.ts`, `src/server/hypercerts/write/write-access.ts`, `src/components/workspace/workspace-access.tsx`).
 2. **Verify `getServiceAuth` JWT `iss`, `aud`, and `lxm` before calling CGS.** CGS verifies the JWT signature against `payload.iss`, not against your app's signed-in session. Decode the JWT immediately after `com.atproto.server.getServiceAuth` returns and refuse it unless `iss === session.did`, `aud` matches the requested CGS audience, and `lxm` matches the method being called (`src/server/groups/cgs.ts`).
-3. **Never trust PDS-reported emails unless `emailConfirmed === true` on a trusted PDS (`CERTIFIED_PDS_URL`).** Any self-hosted PDS can report any victim's email address as confirmed. Default `emailConfirmed` to `false` when absent, and never send automated emails or run subscriber/account lookups from an untrusted PDS (`src/server/auth/config.ts`, `src/components/settings/settings-access.tsx`, `src/app/api/feedback/route.ts`).
+3. **Only trust confirmed email from a trusted PDS (`CERTIFIED_PDS_URL`).** A self-hosted PDS can claim someone else's address. Use `src/server/auth/account-email.ts` for normal and elevated sessions. Require `emailConfirmed === true` and a trusted source before sending mail or matching a subscriber.
 4. **Verify handles bidirectionally; treat profile fields as claims, not identity proof.** Resolve handle to DID and DID back to handle before displaying a handle or redirecting to it. Treat display names, websites, descriptions, and co-evaluator lists as unverified claims, never proof of organization identity or authorship (`src/server/external/identity.ts`).
 5. **Verify `at://<repo>/<collection>/<rkey>` authority on every PDS read.** When calling `getRecord` or `listRecords` on an account's PDS, verify that each returned `uri` parses to the requested `repo` DID, the requested `collection` NSID, and a valid `rkey` (`src/server/hypercerts/write/repo-reads.ts`, `src/lib/records/validate.ts`).
 6. **Always use `fetchPublicUrl` bound to `fetchUnpatched` (unwrapping Next.js `_nextOriginalFetch`).** Next.js patches global `fetch` and can drop custom Undici dispatchers used for SSRF blocking. Route every fetch to user- or record-derived hosts through `fetchPublicUrl` and fail loud if `_nextOriginalFetch` cannot be resolved (`src/server/external/safe-fetch.ts`, `src/server/auth/oauth-client.ts`).
@@ -101,6 +105,10 @@ Keep every invariant below intact when copying or extending `certified-app`.
 
 ## 5. Testing and pre-launch review
 
-- **Test `server-only` code directly:** Copy `vitest.config.mts`'s `server-only` alias so permission checks, CGS claim verification, state transitions, and Server Actions have unit tests. Write intent tests that fail when an auth check, pre-write guard, or invariant is removed.
-- **Keep automated guardrails:** Copy `guardrails/` and run it as part of `pnpm test` (`guardrails/boundaries.test.ts`, `guardrails/server-actions.test.ts`, `guardrails/security.test.ts`, `guardrails/unused.test.ts`, `guardrails/structure.test.ts`). Automated guardrails catch structural regressions from both humans and AI agents on every pull request.
-- **Run an independent multi-angle review before launch:** Model your pre-launch check on `.agents/skills/review-changes/SKILL.md`. Review the codebase in separate passes across architecture, data and caching, permissions and ATProto trust boundaries, Next.js rendering and hydration, security, and simplicity, rather than reviewing everything in one pass or trusting the session that wrote the code.
+Copy this checklist into the partner's launch PR and record the results there.
+
+- [ ] Verify public URLs, OAuth metadata, service endpoints, trusted email source, proxy headers and separate production credentials. Test the image proxy with and without `IMAGE_PROXY_SECRET`.
+- [ ] Test `server-only` code directly using the alias in `vitest.config.mts`. Cover denied roles, mismatched CGS claims, stale edits and ambiguous write results.
+- [ ] Follow `authorizeWrite`, `getEditOptions` and `waitAndExpire` through a real edit. Check immediate reload, index delay and switching accounts on subsequent pages.
+- [ ] Adapt the relevant [guardrails](../guardrails/README.md) to your boundaries. Run the tests and CI checks against the partner app.
+- [ ] Get an independent review using `.agents/skills/review-changes/SKILL.md`. Cover architecture, caching, trust boundaries, rendering, security and simplicity.

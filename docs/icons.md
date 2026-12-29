@@ -22,15 +22,15 @@ import { Evaluation, Plus, Projects } from "@/components/icons";
 <Plus size={16} title="Create project" />
 ```
 
-The library ships **164 icons** across 8 categories (`navigation`, `domain`, `arrows`, `actions`, `communication`, `status`, `media`, `editor`), exported from `src/components/icons/index.ts` and enumerated in `ICON_REGISTRY` (`src/components/icons/registry.ts`). Automated guardrails live in `src/components/icons/icons.test.ts`.
+The app exports **164 icons** across 8 categories (`navigation`, `domain`, `arrows`, `actions`, `communication`, `status`, `media`, `editor`) from `src/components/icons/index.ts`. `ICON_REGISTRY` enumerates them in `src/components/icons/registry.ts`.
 
-> **Upstream source of truth:** The same 164 icons and authoring spec also live in `hypercerts-org/hypercerts-design` (`packages/shared/icons/`, `brand/10-icons.md`) and compile into `@hypercerts-org/ui-react/icons` and `@hypercerts-org/ui-svelte/icons`. When adding or editing an icon, keep `hypercerts-design` in sync (and once `@hypercerts-org/ui-react` publishes `./icons`, `certified-app` can import directly from `@hypercerts-org/ui-react/icons` and drop its local copy).
+> **Shared source:** [hypercerts-design](https://github.com/hypercerts-org/hypercerts-design/tree/main/packages/shared/icons) and `brand/10-icons.md`. The names match, but `ui-react@0.3.5` does not export `./icons`. Keep changes in sync until the [toolkit migration](toolkit-gaps.md#icons) lands.
 
 ### Asking an AI to add a new icon
 
 Point any coding agent at this file:
 
-> _"Create a `<IconName>` icon for certified.app following the AI Authoring Specification in `docs/icons.md`, add it to `src/components/icons/`, verify it passes `icons.test.ts`, and render a visual preview to check it at 14px, 18px, and 32px."_
+> _"Check for an existing `<IconName>` in the shared and local registries. If missing, follow the authoring checklist in `docs/icons.md`, run the icon tests and show the visual checks."_
 
 ---
 
@@ -40,7 +40,7 @@ Point any coding agent at this file:
 
 ## AI Authoring Specification
 
-Read this entire section before authoring or editing any icon in `src/components/icons/`. Every rule below is either statically enforced by `src/components/icons/icons.test.ts` or required to preserve visual cohesion across `14px`, `18px`, `24px`, and `32px`.
+Read this section before changing `src/components/icons/`. Check geometry and rendering at `14px`, `18px`, `24px`, and `32px` alongside the unit and component tests.
 
 ### 1. Canvas, Optical Keylines, and Hard Invariants
 
@@ -178,21 +178,23 @@ const FLOATING_ARROW = [
 
 - **Splitting `Plus` or `X`:** Breaking the vertical arm of `+` makes it read as `÷` (division) at `14–18px`.
 - **Using raster generation or PNG-to-SVG tracing:** Traced vectors produce inconsistent stroke weights, bloated cubic Beziers, and blurry sub-pixel edges. Always author clean geometric SVG primitives directly in code.
-- **Using partial opacities or duotone fills:** Breaks the Pure Aperture pure-ink spec and fails `icons.test.ts`.
+- **Using partial opacities or duotone fills:** Breaks the Pure Aperture pure-ink spec.
 - **Over-detailing for `14px`:** Limit icons to **≤ 6–8 primitives**. If two lines sit closer than `2.75px` apart, simplify the metaphor.
 - **Uncomputed trig arcs:** Never guess arc start/end coordinates on circles or polygons — compute them with `cx + r * cos(θ)`, `cy + r * sin(θ)` so arcs stay circular and symmetric.
 - **Third-party brand logos:** External brand marks (e.g. YouTube, Bluesky, GitHub) do not belong in the Pure Aperture set; keep them separate if needed.
 
 ### 6. Step-by-Step Authoring & Verification Protocol
 
-1. **Audit first:** Check `ICON_REGISTRY` in `src/components/icons/index.ts` to verify no equivalent icon or semantic alias already exists.
-2. **Classify:** Choose the target file (`navigation.tsx`, `domain.tsx`, `arrows.tsx`, `actions.tsx`, `communication.tsx`, `status.tsx`, `media.tsx`, or `editor.tsx`), choose the archetype (`trust-ne | aperture | floating | stroke`), and pick a clear PascalCase name matching standard UI vocabulary.
-3. **Draft mathematically:** Compute exact `24×24` coordinates within `[2.5, 21.5]`. For any arc or radial symmetry (gears, rosettes, clocks, circles), compute vertices with a short script before writing the path.
-4. **Register:** Add `export const MyIcon = createIcon({ name, category, archetype, tags, nodes })` in the category file. `src/components/icons/index.ts` re-exports all category modules and auto-populates `ICON_REGISTRY`.
-5. **Run automated checks:**
-   - `pnpm test src/components/icons/icons.test.ts` (enforces pure ink, bounds, naming, accessibility)
-   - `pnpm lint && pnpm format:check && pnpm typecheck`
-6. **Mandatory visual QA (do not skip):**
-   - Render the new icon alongside reference anchors (`Projects`, `Recognition`, `Explore`, `Settings`) at **`64px` (with 24×24 grid)**, **`24px`**, **`18px`**, and **`14px`** in **both Light (`#ffffff` / `#121211`) and Dark (`#141918` / `#f3f3ef`) mode**.
-   - Inspect the rendered image for: (a) 50ms silhouette recognition at `14px` and `18px`, (b) optical mass parity with neighbors, (c) clean aperture visibility (`≥ 3px` clear air), and (d) zero unintended stroke collisions or miter spikes.
-   - Refine coordinates and re-render until spotless.
+Copy this checklist into each icon PR.
+
+- [ ] **Audit first:** Check both registries and semantic aliases for an equivalent.
+- [ ] **Classify:** Choose a category, archetype (`trust-ne | aperture | floating | stroke`) and clear PascalCase name.
+- [ ] **Draft mathematically:** Compute exact `24×24` coordinates within `[2.5, 21.5]`. Compute arc and radial vertices with a short script.
+- [ ] **Register:** Add `export const MyIcon = createIcon({ name, category, archetype, tags, nodes })` in the category file. Verify its export and registry entry and link the matching shared change.
+- [ ] **Run automated checks:**
+  - `pnpm test src/components/icons` (includes `icons.unit.test.ts` and `icons.component.test.tsx`)
+  - `pnpm lint && pnpm format:check && pnpm typecheck`
+- [ ] **Mandatory visual QA (do not skip):**
+  - Render the new icon alongside reference anchors (`Projects`, `Recognition`, `Explore`, `Settings`) at **`64px` (with 24×24 grid)**, **`24px`**, **`18px`**, and **`14px`** in **both Light (`#ffffff` / `#121211`) and Dark (`#141918` / `#f3f3ef`) mode**.
+  - Inspect the rendered image for: (a) 50ms silhouette recognition at `14px` and `18px`, (b) optical mass parity with neighbors, (c) clean aperture visibility (`≥ 3px` clear air), and (d) zero unintended stroke collisions or miter spikes.
+  - Refine coordinates and re-render until spotless.
