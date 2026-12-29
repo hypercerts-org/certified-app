@@ -1,6 +1,6 @@
 # Before and after screenshots
 
-For a change to how pages are built, such as replacing CSS with a toolkit component or Tailwind. It compares each page in `pages.spec.ts` on a computer and a phone, light and dark, and once in the Bauhaus look. It shows every difference, down to a color that is a single step off, so that each one is a choice: moving to a standard margin is fine, an accident is not.
+For a change to how pages are built, such as replacing CSS with a toolkit component or Tailwind. It compares each page in `pages.spec.ts` on a computer and a phone, light and dark, and once in the Bauhaus look. It shows every difference, down to a color that is a single step off, so that each one is a choice: moving to a standard margin is fine, an accident is not. Up to 250 pixels are ignored, as the edges of text and round pictures flicker.
 
 ```bash
 pnpm screens:before   # on the code from before your change

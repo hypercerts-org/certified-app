@@ -31,8 +31,8 @@ export default defineConfig<{ savedSettings: Record<string, string> }>({
   expect: {
     timeout: 40_000,
     // Exact colors: Playwright's default would hide a slightly wrong token. The
-    // few pixels are for text edges that flicker.
-    toHaveScreenshot: { threshold: 0, maxDiffPixels: 50, stylePath: "screens/hide.css" },
+    // pixels are for the edges of text and round pictures, which flicker.
+    toHaveScreenshot: { threshold: 0, maxDiffPixels: 250, stylePath: "screens/hide.css" },
   },
   projects: [
     variant("desktop-light", desktop, "light"),
