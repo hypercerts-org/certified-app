@@ -33,9 +33,10 @@ and WCAG AA contrast in both light and dark modes.
 3. **A CSS rule** only for what neither can reach: the map and the text
    editor, whose HTML isn't ours, and animations.
 
-A component of our own that other apps in the ecosystem would use, such as a
-new dashboard, is a candidate for the toolkit: suggest it in
-`docs/toolkit-gaps.md`. One that only makes sense here stays here.
+The toolkit holds the basic parts nearly every interface uses: a button, a
+select, a card, a dialog. If one of those is missing, suggest it in
+`docs/toolkit-gaps.md`. What is built from them, such as a settings row, is up
+to each app and stays here.
 
 Tailwind reads the same tokens as the toolkit, through its theme:
 
