@@ -1,10 +1,9 @@
 // Security invariants for forms, service auth, and cached reads:
 //
 // - Interactive `<form>` elements declare `method="post"` (unless they are an
-//   explicit search form via `method="get"`, `role="search"`, or `<search>`, a
-//   Server Action `action={fn}`, or spread `formProps`, which
-//   `src/components/records/record-form.tsx` gives `method: "post"`), so
-//   a pre-hydration submit cannot leak answers into the URL query string.
+//   explicit search form via `method="get"`, `role="search"`, or `<search>`, or
+//   a Server Action `action={fn}`), so a pre-hydration submit cannot leak
+//   answers into the URL query string.
 // - `getServiceAuth` is called only in `src/server/groups/cgs.ts`, which
 //   verifies `iss`, `aud`, and `lxm` via `assertServiceAuthToken`.
 // - `com.atproto.server.getSession` is called only in
@@ -62,11 +61,6 @@ function jsxStringValue(attr: Node): string | undefined {
 
 function isSafeForm(attributes: Node[]): boolean {
   for (const attr of attributes) {
-    // `{...formProps}` from src/components/records/record-form.tsx sets `method: "post"`.
-    if (attr.type === "JSXSpreadAttribute") {
-      if ((attr.argument as Node & { name?: string }).name === "formProps") return true;
-      continue;
-    }
     if (attr.type !== "JSXAttribute") continue;
     const name = (attr.name as Node & { name?: string }).name;
     if (name === "method") {
