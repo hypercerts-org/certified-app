@@ -59,6 +59,10 @@ it("reports fewer assertions as advice and ignores matcher rewrites", () => {
 });
 
 it("requires review for a new skipped test even if assertion counts are unchanged", () => {
+  const fixture = report([
+    { filename, patch: `+ const text = "it.skip('checks access', checkAccess)";` },
+  ]);
+  expect(fixture.status).toBe(0);
   const result = report([{ filename, patch: "+ it.skip('checks access', checkAccess)" }]);
   expect(result.status).toBe(1);
   expect(result.stdout).toContain("it.skip");

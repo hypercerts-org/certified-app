@@ -132,10 +132,11 @@ for (const { filename, patch } of files) {
   // Counts cannot distinguish a lost test from a move or a table-driven rewrite.
   let removed = 0;
   for (const line of patch.split("\n")) {
-    if (
-      line.startsWith("+") &&
-      /\b(it|test|describe)\.(skip|only|todo)\b|\bbiome-ignore\b/.test(line)
-    ) {
+    // Match test declarations and suppression comments, not fixture strings
+    // containing those words. The test harness checks the full src/ syntax tree.
+    const skippedOrFocused = /^\+\s*(it|test|describe)\.(skip|only|todo)\b/.test(line);
+    const suppression = /^\+\s*\{?\/[/*]\s*biome-ignore\b/.test(line);
+    if (skippedOrFocused || suppression) {
       weakened.push(`${filename}: adds \`${line.slice(1).trim().slice(0, 100)}\``);
     }
     if (/\.test\.tsx?$/.test(filename) && /^[+-]/.test(line)) {
