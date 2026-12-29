@@ -189,7 +189,13 @@ describe("GivenEndorsementRows and RevokeEndorsementButton", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Revoke" }));
+    const region = screen.getByRole("region", { name: "Given endorsements" });
+    expect(within(region).getByRole("table", { name: "Given endorsements" })).toBeInTheDocument();
+    await user.tab();
+    expect(region).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Revoke" })).toHaveFocus();
+    await user.keyboard("{Enter}");
 
     const dialog = screen.getByRole("dialog", { name: "Revoke endorsement?" });
     expect(dialog).toHaveTextContent(/Your endorsement of Alice will be removed/);

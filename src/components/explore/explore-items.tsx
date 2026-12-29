@@ -2,7 +2,7 @@
 // and sortable panel List table. Plain view models only: the first page renders
 // on the server, later ones in the browser.
 
-import { Avatar, Card, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Avatar, Card, Heading, Skeleton, Table, Text } from "@hypercerts-org/ui-react";
 import { ActorHandle, ActorName, toAvatarProps } from "@/components/accounts/actor";
 import { OwnerPill } from "@/components/accounts/owner-pill";
 import { Folder } from "@/components/icons";
@@ -158,63 +158,58 @@ function ProjectsGallery({ projects }: { projects: ExploreProject[] }) {
 function ProjectsTable({ projects }: { projects: ExploreProject[] }) {
   return (
     <Card variant="panel" className="work-table-card">
-      <div className="work-table-scroll">
-        <table className="work-table">
-          <thead>
-            <tr>
-              <TableHeaderCell label="Project" />
-              <TableHeaderCell label="Owner" />
-              <TableHeaderCell label="Location" className="work-table-col-location" />
-              <TableHeaderCell label="Published" alignEnd className="work-table-col-period" />
-            </tr>
-          </thead>
-          <tbody>
-            {projects.map((project) => {
-              const thumbUrl = project.avatarUrl ?? project.coverUrl;
-              return (
-                <tr key={project.uri} className="work-table-row">
-                  <td className="work-table-cell-project">
-                    <IntentLink href={getProjectHref(project)} className="work-table-project-link">
-                      <span className="work-table-thumb" aria-hidden>
-                        {thumbUrl ? (
-                          // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
-                          <img src={thumbUrl} alt="" loading="lazy" />
-                        ) : (
-                          <Folder size={16} strokeWidth={1.5} />
-                        )}
-                      </span>
-                      <span className="work-table-title" dir="auto">
-                        {project.title}
-                      </span>
-                    </IntentLink>
-                  </td>
-                  <td className="work-table-cell-owner">
-                    <IntentLink
-                      href={getActorHref(project.author)}
-                      className="work-table-owner-link"
-                    >
-                      <OwnerPill
-                        label={getActorName(project.author)}
-                        isGroup={project.author.isOrganization}
-                      />
-                    </IntentLink>
-                  </td>
-                  <td className="work-table-cell-location" dir="auto">
-                    {project.location ?? <span className="work-table-empty">–</span>}
-                  </td>
-                  <td className="work-table-cell-period">
-                    {project.age ? (
-                      <AgeText age={project.age} />
-                    ) : (
-                      (project.createdLabel ?? <span className="work-table-empty">–</span>)
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <Table caption="Projects" containerClassName="work-table-scroll" className="work-table">
+        <thead>
+          <tr>
+            <TableHeaderCell label="Project" />
+            <TableHeaderCell label="Owner" />
+            <TableHeaderCell label="Location" className="work-table-col-location" />
+            <TableHeaderCell label="Published" alignEnd className="work-table-col-period" />
+          </tr>
+        </thead>
+        <tbody>
+          {projects.map((project) => {
+            const thumbUrl = project.avatarUrl ?? project.coverUrl;
+            return (
+              <tr key={project.uri} className="work-table-row">
+                <td className="work-table-cell-project">
+                  <IntentLink href={getProjectHref(project)} className="work-table-project-link">
+                    <span className="work-table-thumb" aria-hidden>
+                      {thumbUrl ? (
+                        // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
+                        <img src={thumbUrl} alt="" loading="lazy" />
+                      ) : (
+                        <Folder size={16} strokeWidth={1.5} />
+                      )}
+                    </span>
+                    <span className="work-table-title" dir="auto">
+                      {project.title}
+                    </span>
+                  </IntentLink>
+                </td>
+                <td className="work-table-cell-owner">
+                  <IntentLink href={getActorHref(project.author)} className="work-table-owner-link">
+                    <OwnerPill
+                      label={getActorName(project.author)}
+                      isGroup={project.author.isOrganization}
+                    />
+                  </IntentLink>
+                </td>
+                <td className="work-table-cell-location" dir="auto">
+                  {project.location ?? <span className="work-table-empty">–</span>}
+                </td>
+                <td className="work-table-cell-period">
+                  {project.age ? (
+                    <AgeText age={project.age} />
+                  ) : (
+                    (project.createdLabel ?? <span className="work-table-empty">–</span>)
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </Table>
     </Card>
   );
 }
@@ -250,46 +245,44 @@ function AccountsGallery({ accounts }: { accounts: ExploreAccount[] }) {
 function AccountsTable({ accounts }: { accounts: ExploreAccount[] }) {
   return (
     <Card variant="panel" className="work-table-card">
-      <div className="work-table-scroll">
-        <table className="work-table">
-          <thead>
-            <tr>
-              <TableHeaderCell label="Account" />
-              <TableHeaderCell label="Username" />
-              <TableHeaderCell label="Joined" alignEnd className="work-table-col-period" />
+      <Table caption="Accounts" containerClassName="work-table-scroll" className="work-table">
+        <thead>
+          <tr>
+            <TableHeaderCell label="Account" />
+            <TableHeaderCell label="Username" />
+            <TableHeaderCell label="Joined" alignEnd className="work-table-col-period" />
+          </tr>
+        </thead>
+        <tbody>
+          {accounts.map((account) => (
+            <tr key={account.did} className="work-table-row">
+              <td className="work-table-cell-project">
+                <IntentLink href={getActorHref(account)} className="work-table-project-link">
+                  <Avatar {...toAvatarProps(account)} size="sm" />
+                  <span className="explore-account-table-text">
+                    <ActorName actor={account} className="work-table-title" />
+                    {account.description && (
+                      <span className="explore-account-table-bio" dir="auto">
+                        {account.description}
+                      </span>
+                    )}
+                  </span>
+                </IntentLink>
+              </td>
+              <td className="work-table-cell-location">
+                {account.handle ? (
+                  <ActorHandle actor={account} />
+                ) : (
+                  <span className="work-table-empty">–</span>
+                )}
+              </td>
+              <td className="work-table-cell-period">
+                <AgeText age={account.age} />
+              </td>
             </tr>
-          </thead>
-          <tbody>
-            {accounts.map((account) => (
-              <tr key={account.did} className="work-table-row">
-                <td className="work-table-cell-project">
-                  <IntentLink href={getActorHref(account)} className="work-table-project-link">
-                    <Avatar {...toAvatarProps(account)} size="sm" />
-                    <span className="explore-account-table-text">
-                      <ActorName actor={account} className="work-table-title" />
-                      {account.description && (
-                        <span className="explore-account-table-bio" dir="auto">
-                          {account.description}
-                        </span>
-                      )}
-                    </span>
-                  </IntentLink>
-                </td>
-                <td className="work-table-cell-location">
-                  {account.handle ? (
-                    <ActorHandle actor={account} />
-                  ) : (
-                    <span className="work-table-empty">–</span>
-                  )}
-                </td>
-                <td className="work-table-cell-period">
-                  <AgeText age={account.age} />
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+          ))}
+        </tbody>
+      </Table>
     </Card>
   );
 }
