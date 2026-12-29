@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   callElevated: vi.fn(),
 }));
 
+vi.mock("./config", () => ({ CERTIFIED_PDS_URL: "https://certified.one" }));
 vi.mock("./elevated-session", () => ({
   callOAuthPds: (...args: unknown[]) => mocks.callOAuthPds(...args),
 }));
