@@ -32,7 +32,7 @@ describe("ogRateLimitedResponse", () => {
   it("allows traffic within the per-IP window and returns 429 once exceeded", async () => {
     mocks.countInWindow.mockResolvedValueOnce(60);
     expect(await ogRateLimitedResponse()).toBeNull();
-    expect(mocks.countInWindow).toHaveBeenCalledWith("og:203.0.113.10", 60);
+    expect(mocks.countInWindow).toHaveBeenCalledWith("og:203.0.113.10", 60, 1);
 
     mocks.countInWindow.mockResolvedValueOnce(61);
     const res = await ogRateLimitedResponse();

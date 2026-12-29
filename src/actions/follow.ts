@@ -17,6 +17,7 @@ import {
   unfollowEntity,
 } from "@hypercerts-org/sdk/social";
 import { isAtUri, isDid } from "@/lib/records/validate";
+import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedEntityFollow, getIndexedFollow } from "@/server/hypercerts/queries";
 import { collectionOf, didOf, type FollowRef } from "@/server/hypercerts/views";
@@ -32,7 +33,6 @@ import {
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
-import { withinRateLimit } from "@/server/valkey";
 
 type Action = "follow" | "unfollow";
 type Kind = "account" | "project";
@@ -182,10 +182,8 @@ export async function unfollow(input: {
     if (!access.ok) return failed(access.reason, problems, asOrg);
     const { session } = access;
     const repo = writeTo(session, actor);
-    const known = Array.isArray(input.uris) ? input.uris : [];
-    if (!parseInput(knownUris, known)) {
-      return failed("invalid", problems);
-    }
+    const known = parseInput(knownUris, input.uris);
+    if (!known) return failed("invalid", problems);
     if (!(await withinRateLimit(`write:follow:${session.did}`, FOLLOW_RATE_LIMIT))) {
       return tooFast();
     }

@@ -4,8 +4,7 @@ import "server-only";
 
 import { headers } from "next/headers";
 import { clientIp } from "@/server/http/client-ip";
-import { logError } from "@/server/telemetry/log";
-import { countInWindow, StoreUnavailableError } from "@/server/valkey";
+import { withinRateLimit } from "@/server/http/rate-limit";
 
 // Share images are cached as PNG bytes, not drawn per request: a `use cache`
 // function can hold bytes but not a Response. Each image route caches its
@@ -20,27 +19,15 @@ export async function pngBytes(image: Promise<Uint8Array>): Promise<Uint8Array> 
   return image;
 }
 
-/** Per-IP rate limit for dynamic OG card endpoints (fails open if Valkey is unavailable). */
+/** The answer when this visitor asks for too many cards, or null when they may have one. */
 export async function ogRateLimitedResponse(): Promise<Response | null> {
-  const reqHeaders = await headers();
-  try {
-    const ip = clientIp(reqHeaders);
-    const count = await countInWindow(`og:${ip}`, OG_RATE_WINDOW_SECONDS);
-    if (count > OG_RATE_LIMIT) {
-      return new Response("Too many requests", {
-        status: 429,
-        headers: {
-          "Cache-Control": "no-store",
-          "Retry-After": String(OG_RATE_WINDOW_SECONDS),
-        },
-      });
-    }
-  } catch (err) {
-    if (!(err instanceof StoreUnavailableError)) {
-      logError("[og] rate limit check failed", err);
-    }
-  }
-  return null;
+  const ip = clientIp(await headers());
+  if (await withinRateLimit(`og:${ip}`, OG_RATE_LIMIT, { seconds: OG_RATE_WINDOW_SECONDS }))
+    return null;
+  return new Response("Too many requests", {
+    status: 429,
+    headers: { "Cache-Control": "no-store", "Retry-After": String(OG_RATE_WINDOW_SECONDS) },
+  });
 }
 
 /** Serves a card: the CDN keeps it five minutes and serves it stale while it refreshes. */

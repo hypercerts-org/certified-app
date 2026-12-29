@@ -13,21 +13,15 @@ import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app } from "@hypercerts-org/lexicon";
 import { awardBadge, deleteBadgeAward } from "@hypercerts-org/sdk/badge";
 import { isAtUri } from "@/lib/records/validate";
-import { tags } from "@/server/hypercerts/cache";
+import { withinRateLimit } from "@/server/http/rate-limit";
 import {
   badgeAwardIndexed,
   getIndexedEndorsement,
   getIndexedEndorsements,
 } from "@/server/hypercerts/queries";
-import {
-  collectionOf,
-  didOf,
-  ENDORSEMENT_BADGE_TYPE,
-  type EndorsementRef,
-  PLAIN_ENDORSEMENT,
-  rkeyOf,
-} from "@/server/hypercerts/views";
+import { collectionOf, didOf, type EndorsementRef, rkeyOf } from "@/server/hypercerts/views";
 import { atUri, did, knownUris, parseInput, text } from "@/server/hypercerts/write/action-input";
+import { endorsementBadge, endorsementTags } from "@/server/hypercerts/write/endorsements";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import {
   awardedBadgeUri,
@@ -46,7 +40,6 @@ import {
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
-import { withinRateLimit } from "@/server/valkey";
 
 type Action = "endorse" | "unendorse";
 const ENDORSEMENT_RATE_LIMIT = 60;
@@ -100,23 +93,6 @@ function awardRkey(uri: string, actor: string): string | null {
   return rkeyOf(uri);
 }
 
-/**
- * Cache tags an endorsement of `subject` by `actor` changes: what shows it,
- * both accounts' pages and its badge's page.
- */
-function endorsementTags(
-  actor: string,
-  subject: string,
-  definitions: (string | null | undefined)[],
-): string[] {
-  const badgePages = [...new Set(definitions)].flatMap((uri) => (uri ? [tags.badge(uri)] : []));
-  return [
-    tags.badges(actor),
-    ...badgePages,
-    ...[actor, subject].flatMap((did) => [tags.endorsements(did), tags.feed(did)]),
-  ];
-}
-
 async function issueEndorsement(
   session: OAuthSession,
   actor: l.DidString,
@@ -129,9 +105,7 @@ async function issueEndorsement(
   const made = await awardBadge(
     await sdkContext(session),
     {
-      definition: definitionUri
-        ? { uri: definitionUri }
-        : { title: PLAIN_ENDORSEMENT, badgeType: ENDORSEMENT_BADGE_TYPE },
+      definition: endorsementBadge(definitionUri),
       subject: { did: target },
       ...(note && { note }),
     },
@@ -139,7 +113,7 @@ async function issueEndorsement(
   );
   const indexed = await waitAndExpire(
     () => waitUntilIndexed(made.uri),
-    endorsementTags(actor, target, [definitionUri]),
+    endorsementTags(actor, [target], [definitionUri]),
   );
   await trackServerEvent("Endorse", {
     props: { scope: session.did === actor ? "personal" : "organization" },
@@ -207,8 +181,8 @@ export async function unendorse(input: {
     if (!access.ok) return failed(access.reason, MESSAGES.unendorse, asOrg);
     if (actor === target) return failed("invalid", MESSAGES.unendorse);
     const { session } = access;
-    const known = Array.isArray(input.uris) ? input.uris : [];
-    if (!parseInput(knownUris, known) || known.some((uri) => !awardRkey(uri, actor))) {
+    const known = parseInput(knownUris, input.uris);
+    if (!known || known.some((uri) => !awardRkey(uri, actor))) {
       return failed("invalid", MESSAGES.unendorse);
     }
     if (!(await withinRateLimit(`write:endorsement:${session.did}`, ENDORSEMENT_RATE_LIMIT))) {
@@ -241,7 +215,7 @@ export async function unendorse(input: {
         const left = await getIndexedEndorsements(actor, target);
         return left.every((award) => !removed.includes(award.uri));
       },
-      endorsementTags(actor, target, definitions),
+      endorsementTags(actor, [target], definitions),
     );
     if (removed.length > 0) {
       await trackServerEvent("Unendorse", {
@@ -256,7 +230,7 @@ export async function unendorse(input: {
 
 /**
  * Endorses an account (by handle, DID, or Certified profile URL) from a
- * workspace, with an optional note (up to 500 characters). Reuses or creates
+ * workspace, with an optional note. Reuses or creates
  * `repo`'s canonical "Endorsement" definition.
  */
 export async function endorseFromWorkspace(
@@ -265,10 +239,7 @@ export async function endorseFromWorkspace(
 ): Promise<EndorseResult> {
   const checked = parseInput(WORKSPACE_ENDORSE_INPUT, { repo, input });
   if (!checked) return failed("invalid", MESSAGES.endorse);
-  const note = (input.note ?? "").trim();
-  if (note.length > 500) {
-    return invalidInput("Note must be 500 characters or fewer.");
-  }
+  const note = input.note?.trim();
   let asOrg = false;
   try {
     const access = await authorizeWrite(repo, "member");
@@ -338,7 +309,7 @@ export async function revokeEndorsement(
     );
     const indexed = await waitAndExpire(
       async () => !(await badgeAwardIndexed(input.awardUri)),
-      endorsementTags(repo, input.subjectDid, [definition]),
+      endorsementTags(repo, [input.subjectDid], [definition]),
     );
     await trackServerEvent("Unendorse", {
       props: { scope: asOrg ? "organization" : "personal" },

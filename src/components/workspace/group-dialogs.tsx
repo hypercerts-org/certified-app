@@ -3,15 +3,20 @@
 // Workspace group controls: managing an organization's members (add, remove,
 // change role). Group creation lives on its own page (`new-group-form.tsx`).
 
-import { Button, Field, SegmentedControl, Text } from "@hypercerts-org/ui-react";
+import { Button, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
+import dynamic from "next/dynamic";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import * as groupActions from "@/actions/group";
-import { ActorPicker } from "@/components/accounts/actor-picker";
+import { useFormDialog } from "@/components/forms/use-form-dialog";
 import { UserPlus } from "@/components/icons";
-import { ConfirmDialog, FormDialog } from "@/components/ui/action-dialogs";
+import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { queryKeys } from "@/lib/query-keys";
+
+const AddMemberForm = dynamic(() => import("./add-member-form").then((m) => m.AddMemberForm), {
+  ssr: false,
+});
 
 /** "Add member": invites an account into a group with member or admin role. */
 export function AddMemberDialog({
@@ -21,86 +26,14 @@ export function AddMemberDialog({
   groupDid: string;
   triggerVariant?: "primary" | "secondary" | "ghost";
 }) {
-  const queryClient = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const [target, setTarget] = useState("");
-  const [role, setRole] = useState<"member" | "admin">("member");
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  const reset = () => {
-    setTarget("");
-    setRole("member");
-    setError(null);
-  };
-
-  const submit = async () => {
-    if (submitting) return;
-    if (!target.trim()) {
-      setError("Enter a username, profile link, or Permanent ID.");
-      return;
-    }
-    setSubmitting(true);
-    setError(null);
-    try {
-      const result = await groupActions
-        .addMember(groupDid, { target: target.trim(), role })
-        .catch(() => ({
-          ok: false as const,
-          message: "We couldn't confirm whether the member was added. Reload to check.",
-        }));
-      if (!result.ok) {
-        setError(result.message);
-        return;
-      }
-      setOpen(false);
-      reset();
-      void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
-      toast("Member added");
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
+  const { opened, show, dialog } = useFormDialog();
   return (
     <>
-      <Button
-        variant={triggerVariant}
-        size="sm"
-        onClick={() => {
-          setError(null);
-          setOpen(true);
-        }}
-      >
+      <Button variant={triggerVariant} size="sm" onClick={show}>
         <UserPlus size={16} aria-hidden />
         Add member
       </Button>
-      <FormDialog
-        open={open}
-        onClose={() => setOpen(false)}
-        title="Add member"
-        description="Members can publish and endorse as this organization. Admins can also edit the profile and manage members."
-        submitLabel="Add member"
-        submitting={submitting}
-        error={error}
-        onSubmit={() => void submit()}
-      >
-        <Field
-          label="Account"
-          description="Search by name or username, or paste a profile link or Permanent ID."
-        >
-          {(field) => <ActorPicker {...field} value={target} onChange={setTarget} required />}
-        </Field>
-        <SegmentedControl
-          label="Role"
-          options={[
-            { value: "member", label: "Member" },
-            { value: "admin", label: "Admin" },
-          ]}
-          value={role}
-          onChange={(next) => setRole(next as "member" | "admin")}
-        />
-      </FormDialog>
+      {opened && <AddMemberForm groupDid={groupDid} {...dialog} />}
     </>
   );
 }

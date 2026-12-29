@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/cache", () => ({ updateTag: mocks.updateTag }));
-vi.mock("@/server/valkey", () => ({ withinRateLimit: mocks.withinRateLimit }));
+vi.mock("@/server/http/rate-limit", () => ({ withinRateLimit: mocks.withinRateLimit }));
 vi.mock("@hypercerts-org/sdk/context", () => ({
   deleteEvaluation: mocks.deleteEvaluation,
 }));

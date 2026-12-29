@@ -9,7 +9,7 @@ export type SimpleResult = { ok: true } | ActionFailure;
 
 export type UnlockActionResult =
   | { ok: true; status: EstablishResult["status"]; message?: string }
-  | { ok: false; message: string };
+  | { ok: false; message?: string };
 
 export type EmailInfoResult =
   { ok: true; email: string | null; emailConfirmed: boolean } | ActionFailure;

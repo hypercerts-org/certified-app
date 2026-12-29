@@ -24,7 +24,10 @@ vi.mock("@/server/external/geocode", () => ({
   searchPlaces: mocks.searchPlaces,
   nameOfPoint: mocks.nameOfPoint,
 }));
-vi.mock("@/server/valkey", () => ({ countInWindow: mocks.countInWindow }));
+vi.mock("@/server/valkey", () => ({
+  countInWindow: mocks.countInWindow,
+  StoreUnavailableError: class StoreUnavailableError extends Error {},
+}));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
 const { GET } = await import("./route");
@@ -65,7 +68,7 @@ describe("GET /api/places", () => {
     expect(res.status).toBe(429);
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     expect(await res.json()).toEqual({ error: "RateLimited" });
-    expect(mocks.countInWindow).toHaveBeenCalledWith(`places:${USER}`, 60);
+    expect(mocks.countInWindow).toHaveBeenCalledWith(`places:${USER}`, 60, 1);
     expect(mocks.searchPlaces).not.toHaveBeenCalled();
   });
 

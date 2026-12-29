@@ -1,8 +1,6 @@
 {
   "families": {
-    "collection-items": {
-      "src/server/hypercerts/write/record-drafts.ts": 2
-    },
+    "collection-items": {},
     "graphemes": {
       "src/lib/records/comments.ts": 1
     },
@@ -11,15 +9,16 @@
       "src/server/hypercerts/queries/network-graph.ts": 3
     },
     "identifier-regex": {
-      "src/components/lists/list-dialogs.tsx": 3,
+      "src/components/lists/list-forms.tsx": 3,
       "src/lib/navigation/routes.ts": 1,
       "src/server/hypercerts/queries/explore.ts": 1
     },
     "list-types": {
-      "src/actions/list.ts": 6,
+      "src/actions/list.ts": 5,
       "src/server/external/views-service.ts": 1,
       "src/server/hypercerts/queries/client.ts": 4,
-      "src/server/hypercerts/queries/lists.ts": 5
+      "src/server/hypercerts/queries/lists.ts": 5,
+      "src/server/hypercerts/write/list-lines.ts": 1
     },
     "number-format": {
       "src/components/landing/network-stats-view.tsx": 1,

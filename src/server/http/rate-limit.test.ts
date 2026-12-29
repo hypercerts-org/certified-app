@@ -38,7 +38,7 @@ function valkey() {
 }
 
 describe("withinRateLimit", () => {
-  let withinRateLimit: typeof import("./valkey").withinRateLimit;
+  let withinRateLimit: typeof import("./rate-limit").withinRateLimit;
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -47,7 +47,7 @@ describe("withinRateLimit", () => {
     mocks.connect.mockResolvedValue(valkey());
     // Each test connects anew: the connection is kept in the module.
     vi.resetModules();
-    ({ withinRateLimit } = await import("./valkey"));
+    ({ withinRateLimit } = await import("./rate-limit"));
     return () => {
       vi.useRealTimers();
       vi.unstubAllEnvs();
@@ -67,9 +67,9 @@ describe("withinRateLimit", () => {
 
   // Counting calls would let one action that writes 200 records through 200 times over.
   it("counts every record of a batch", async () => {
-    expect(await withinRateLimit("write:x:alice", 400, 200)).toBe(true);
-    expect(await withinRateLimit("write:x:alice", 400, 200)).toBe(true);
-    expect(await withinRateLimit("write:x:alice", 400, 1)).toBe(false);
+    expect(await withinRateLimit("write:x:alice", 400, { count: 200 })).toBe(true);
+    expect(await withinRateLimit("write:x:alice", 400, { count: 200 })).toBe(true);
+    expect(await withinRateLimit("write:x:alice", 400)).toBe(false);
   });
 
   // The limit protects against abuse; losing Valkey must not stop everyone from writing.

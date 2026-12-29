@@ -35,7 +35,6 @@ These need no upstream change.
 
 **Simplify in the app**
 
-- `settings/organization-profile-section.tsx`: a 230-line edit state machine with twelve `useState`s and a browser-side location cache, instead of the Server Action pattern the other forms use.
 - The force-directed layout in `graph-model.ts` and the canvas in `graph-canvas.tsx` (about 1,500 lines): use a graph library such as `d3-force`.
 - `src/server/seo/og/` re-implements `next/og` (satori, resvg, a font loader with an LRU cache). Check whether `ImageResponse` with self-hosted fonts would do.
 - `graph-explorer.tsx` parses and rebuilds seven URL parameters by hand.
@@ -66,10 +65,9 @@ These need no upstream change.
 
 - **Batch writes.** `awardBadge` takes one subject and there is no batch delete, so bulk awards (up to 200), endorsement lists, unfollow and unlike run one call at a time, each with its own partial-failure path (about 200 lines). One `applyWrites` would do. Code: `upstream: sdk-batch-writes`.
 - **Element edits on list fields.** Contributors, locations and attachment content can only be replaced whole, so the app reads them back and rebuilds them (`record-drafts.ts`, `actions/activity.ts`, `actions/profile.ts`, about 200 lines), with caps that exist because the SDK re-resolves every kept URI. Code: `upstream: sdk-list-field-edits`.
-- **Badge awards as collection items.** An endorsement list creates awards, then appends them, then deletes them on removal: three non-atomic steps (about 260 lines in `actions/list.ts`). Code: `upstream: sdk-awards-as-items`.
+- **Badge awards as collection items.** An endorsement list creates awards, then appends them, then deletes them on removal: three non-atomic steps (`actions/list.ts` and `write/endorsements.ts`). Code: `upstream: sdk-awards-as-items`.
 - **`swapCommit` for multi-record organization writes**, fetched automatically when `cid` is passed (see the race above). Code: `upstream: sdk-swapcommit`.
 - **Structured errors.** Validation throws a `TypeError` naming the field in text, and the capacity error is a plain `Error`, so the app re-validates every form to get per-field messages and copies Lexicon limits by hand into `*-rules.ts`. `sdk.ts` classifies errors with a regex over `ServiceAuthError.cause` (about 75 lines). Wanted: a `ValidationError` with a field path, flags such as `outcomeUnknown` and `missingScope`, and exported limits. Code: `upstream: sdk-structured-errors`.
-- **Blob checks before upload.** Images are sniffed and size-checked in the app (`image-mime.ts`, eleven call sites); the SDK checks only after uploading. Code: `upstream: sdk-blob-checks`.
 - **Leaflet documents as JSON.** The SDK takes only the lex form, so the app casts through `jsonToLex(... as unknown as ...)`. Code: `upstream: sdk-leaflet-json`.
 - **The plain endorsement definition.** The app scans up to ten PDS pages for it before each endorsement (`repo-reads.ts`). A fixed rkey or find-or-create would replace it. Code: `upstream: sdk-endorsement-definition`.
 - **A read layer, or a decision against one** (1.2 before). SDK 3 has no record read layer (it is writes only apart from the group membership read helpers `listGroupMembers` and `listGroupMemberships`), but its README still says "reading and writing" and "not published yet". `queries/index.ts` still waits for "the SDK's read layer". Code: `upstream: sdk-read-layer`.
@@ -109,9 +107,9 @@ These need no upstream change.
 
 ## Resolved
 
+- **Image checks.** The SDK checks an image's type and size before it uploads it, and the PDS records the type it finds in the bytes, so the app no longer inspects uploads itself.
 - **Workspace and profile figures.** Views counts projects, follows and recognition for the requested accounts in one call. Certified decides which accounts belong to a workspace and which figures combine across organizations.
 - **Funding sums** (`TECH-929`) **and portfolio.** Views aggregates receipts and resolves created and funded projects. Certified supplies trusted recorder DIDs, formats amounts and reads individual ledger entries through the API.
-
 - **Profile feeds and timelines** (`TECH-963`). Views selects, groups and pages profile events, workspace history and record timelines. Certified supplies workspace membership and funding policy, maps the display records and checks update permissions on each visit.
 - **Hydrated views** (`TECH-963`). The Views service now includes an `actors[]` entry for every account a feed page references, so the network feed builds its actor map from the response and no longer looks up missing accounts per DID.
 - **`role.set` response shape** (`TECH-936`). The app no longer works around CGS's missing `updatedAt`: all membership operations use `@hypercerts-org/sdk/group`, whose `setGroupMemberRole` accepts and checks both response shapes itself.
@@ -126,6 +124,7 @@ These need no upstream change.
   - Every Server Action parses its input with `parseInput`.
 - **List name limit and organization edit race** ([#353](https://github.com/hypercerts-org/certified-app/pull/353)). List names allow 80 graphemes, as the Lexicon does; organization edits pass `swapCommit` through `editTo`.
 - **One copy of small helpers** ([#359](https://github.com/hypercerts-org/certified-app/pull/359), [#360](https://github.com/hypercerts-org/certified-app/pull/360)): `under`, `isSameOrigin`, `itemUrisOf` and the form validation helpers.
+- **One form base.** Every form that sends something uses `useActionForm` (`src/components/forms/`), instead of its own state for values, errors and progress. The organization settings lost their edit state machine with it.
 - **Form limits from the Lexicon** ([#355](https://github.com/hypercerts-org/certified-app/pull/355)). The forms take their limits from `src/lib/generated/lexicon-limits.ts`, generated from `@hypercerts-org/lexicon`, instead of copies in `*-rules.ts`. (`@atproto/lex` still doesn't expose typed field constraints, `bluesky-social/atproto#5738`; the generator reads the Lexicon JSON instead.)
 - **SDK on npm, with signing and atomic organization writes** (#335). The vendored tarball, `PartialWriteError` and the deferred signing are gone; records carry `createdVia` signatures.
 - **SDK updates and deletes, any-record collection items and a caller-supplied `fetch`.** `writes.ts` is deleted; every write goes through `sdk.ts`, whose `sdkFetchFor` checks each service-auth token, then routes the configured `CGS_URL.origin` through bounded `cgsFetch` and every other host through SSRF-safe `safeFetch`. `createListWithItem` is one `createCollection`.

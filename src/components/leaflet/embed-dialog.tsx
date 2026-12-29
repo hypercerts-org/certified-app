@@ -2,8 +2,8 @@
 
 // The rich text editor's dialog for embedding a video.
 
-import { Button, Field, Input, ResponsiveDialog } from "@hypercerts-org/ui-react";
-import { useState } from "react";
+import { useSelector } from "@tanstack/react-form";
+import { checking, useAppForm } from "@/components/forms/use-action-form";
 import { normaliseEmbedUrl } from "@/lib/leaflet/embed-url";
 
 export interface EmbedDialogResult {
@@ -11,75 +11,53 @@ export interface EmbedDialogResult {
   aspectRatio: { width: number; height: number };
 }
 
-interface EmbedDialogProps {
-  open: boolean;
-  initialUrl?: string;
-  onClose: () => void;
-  onConfirm: (result: EmbedDialogResult) => void;
-}
-
 export default function EmbedDialog({
-  open,
-  initialUrl = "",
   onClose,
   onConfirm,
-}: EmbedDialogProps) {
-  const [url, setUrl] = useState(initialUrl);
-  const normalised = normaliseEmbedUrl(url);
-  const isValid = normalised !== null;
-
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    event.stopPropagation();
-    if (!normalised) return;
-    onConfirm({ url: normalised.embedUrl, aspectRatio: normalised.aspectRatio });
-  };
+}: {
+  onClose: () => void;
+  onConfirm: (result: EmbedDialogResult) => void;
+}) {
+  const form = useAppForm({
+    ...checking,
+    defaultValues: { url: "" },
+    onSubmit: ({ value }) => {
+      const embed = normaliseEmbedUrl(value.url);
+      if (embed) onConfirm({ url: embed.embedUrl, aspectRatio: embed.aspectRatio });
+    },
+  });
+  const provider = useSelector(
+    form.store,
+    (state) => normaliseEmbedUrl(state.values.url)?.provider,
+  );
 
   return (
-    <ResponsiveDialog open={open} onClose={onClose} title="Embed video" size="sm">
-      <form method="post" className="leaflet-dialog-form" onSubmit={handleSubmit} noValidate>
-        <Field
-          label="YouTube or Vimeo URL"
-          description={
-            url.length === 0
-              ? "Paste a YouTube or Vimeo link to embed it in your description."
-              : isValid
-                ? `Recognized as ${normalised.provider}.`
-                : undefined
-          }
-          error={
-            url.length > 0 && !isValid
-              ? "Doesn't look like a supported YouTube or Vimeo URL."
-              : undefined
-          }
+    <form.AppForm>
+      <form.FormDialog open onClose={onClose} title="Embed video" size="sm" submitLabel="Embed">
+        <form.AppField
+          name="url"
+          validators={{
+            onDynamic: ({ value }) =>
+              normaliseEmbedUrl(value)
+                ? undefined
+                : "Doesn't look like a supported YouTube or Vimeo URL.",
+          }}
         >
-          {(wiring) => (
-            <Input
-              {...wiring}
+          {(field) => (
+            <field.TextField
+              label="YouTube or Vimeo URL"
+              description={
+                provider
+                  ? `Recognized as ${provider}.`
+                  : "Paste a YouTube or Vimeo link to embed it in your description."
+              }
               type="url"
-              inputMode="url"
-              value={url}
               placeholder="https://www.youtube.com/watch?v=..."
-              onChange={(event) => setUrl(event.target.value)}
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck={false}
               autoFocus
             />
           )}
-        </Field>
-
-        <div className="leaflet-dialog-actions">
-          <div className="leaflet-dialog-actions-right">
-            <Button type="button" variant="ghost" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" variant="primary" disabled={!isValid}>
-              Embed
-            </Button>
-          </div>
-        </div>
-      </form>
-    </ResponsiveDialog>
+        </form.AppField>
+      </form.FormDialog>
+    </form.AppForm>
   );
 }

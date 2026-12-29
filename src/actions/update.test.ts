@@ -20,7 +20,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ updateTag: mocks.updateTag }));
-vi.mock("@/server/valkey", () => ({ withinRateLimit: mocks.withinRateLimit }));
+vi.mock("@/server/http/rate-limit", () => ({ withinRateLimit: mocks.withinRateLimit }));
 vi.mock("@hypercerts-org/sdk/context", () => ({
   createAttachment: mocks.createAttachment,
   updateAttachment: mocks.updateAttachment,
@@ -53,23 +53,33 @@ vi.mock("@/server/hypercerts/write/repo-reads", async (importOriginal) => {
 });
 vi.mock("@/server/hypercerts/write/index-wait", () => ({ waitForIndex: mocks.waitForIndex }));
 
-import { deleteUpdate, publishUpdate, saveUpdate } from "./update";
+import { deleteUpdate, publishUpdate, saveUpdate, type UpdateDraft } from "./update";
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org222222222222222222222";
 const SUBJECT = `at://${USER}/org.hypercerts.collection/3k2a`;
 const UPDATE_URI = `at://${USER}/org.hypercerts.context.attachment/3k2u`;
 
-function makePublishForm(overrides: Record<string, string> = {}) {
-  const fd = new FormData();
-  fd.set("repo", overrides.repo ?? USER);
-  fd.set("subjectUri", overrides.subjectUri ?? SUBJECT);
-  fd.set("title", overrides.title ?? "Spring planting complete");
-  fd.set("shortDescription", overrides.shortDescription ?? "500 saplings planted.");
-  fd.set("description", overrides.description ?? "Detailed field notes.");
-  fd.set("links", overrides.links ?? JSON.stringify(["https://example.org/report"]));
-  return fd;
-}
+const draft = (overrides: Partial<UpdateDraft> = {}): UpdateDraft => ({
+  title: "Spring planting complete",
+  shortDescription: "500 saplings planted.",
+  description: "Detailed field notes.",
+  links: ["example.org/report", ""],
+  keptImages: [],
+  newPhotos: [],
+  ...overrides,
+});
+const publish = (overrides?: Partial<UpdateDraft>, repo = USER) =>
+  publishUpdate({ repo, subjectUri: SUBJECT, draft: draft(overrides) });
+const save = (overrides?: Partial<UpdateDraft>, keptDescription = false) =>
+  saveUpdate({
+    repo: USER,
+    rkey: "3k2u",
+    expectedCid: "bafy1",
+    subjectUri: SUBJECT,
+    draft: draft(overrides),
+    keptDescription,
+  });
 
 describe("update-actions", () => {
   beforeEach(() => {
@@ -88,29 +98,32 @@ describe("update-actions", () => {
 
   it("rejects publishing when signed out", async () => {
     mocks.getOAuthSession.mockResolvedValue(null);
-    const res = await publishUpdate(makePublishForm());
+    const res = await publish();
     expect(res).toMatchObject({ ok: false, reason: "signed-out" });
     expect(mocks.createAttachment).not.toHaveBeenCalled();
   });
 
   it("rejects publishing when caller is not a member of the repo", async () => {
     mocks.isMember.mockResolvedValue(false);
-    const res = await publishUpdate(makePublishForm({ repo: ORG }));
+    const res = await publish({}, ORG);
     expect(res).toMatchObject({ ok: false, reason: "forbidden" });
     expect(mocks.createAttachment).not.toHaveBeenCalled();
   });
 
-  it("rejects invalid non-http links before writing", async () => {
-    const res = await publishUpdate(
-      makePublishForm({ links: JSON.stringify(["javascript:alert(1)"]) }),
-    );
-    expect(res).toMatchObject({ ok: false, reason: "invalid" });
-    expect(mocks.createAttachment).not.toHaveBeenCalled();
+  it("refuses what the form wouldn't send before calling auth", async () => {
+    for (const wrong of [
+      { links: ["javascript:alert(1)"] },
+      { newPhotos: ["photo.png" as unknown as File] },
+      { description: { blocks: "none" } as never },
+    ]) {
+      expect(await publish(wrong)).toMatchObject({ ok: false, reason: "invalid" });
+    }
+    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
   });
 
   it("publishes an update via SDK and expires timeline/project/feed cache tags", async () => {
     mocks.createAttachment.mockResolvedValue({ uri: UPDATE_URI, cid: "bafy1" });
-    const res = await publishUpdate(makePublishForm());
+    const res = await publish();
     expect(res).toEqual({ ok: true, uri: UPDATE_URI, indexed: true });
     expect(mocks.createAttachment).toHaveBeenCalledWith(
       {},
@@ -133,19 +146,49 @@ describe("update-actions", () => {
     mocks.updateAttachment.mockRejectedValue(
       new WriteRejectedError("stale", [], { status: 400, code: "InvalidSwap" }),
     );
-    const fd = new FormData();
-    fd.set("repo", USER);
-    fd.set("rkey", "3k2u");
-    fd.set("expectedCid", "bafy1");
-    fd.set("subjectUri", SUBJECT);
-    fd.set("title", "Updated title");
-    fd.set("shortDescription", "");
-    fd.set("description", "New text");
-    fd.set("keptImageCids", "[]");
-    fd.set("links", "[]");
-
-    const res = await saveUpdate(fd);
+    const res = await save();
     expect(res).toMatchObject({ ok: false, reason: "conflict" });
+  });
+
+  it("keeps the chosen photos, other files and a description the form can't show", async () => {
+    const blob = (cid: string, mimeType: string) => ({
+      $type: "org.hypercerts.defs#smallBlob",
+      blob: { $type: "blob", ref: { $link: cid }, mimeType, size: 4 },
+    });
+    const [KEPT, REMOVED, PDF] = ["a", "b", "c"].map(
+      (end) => `bafkreihdwdcefgh4dqkjv67uzcmw7ojee6xedzdetojuzjevtenxquvyk${end}`,
+    );
+    mocks.readRepositoryFor.mockResolvedValue({
+      did: USER,
+      getRecord: async () => ({
+        cid: "bafy1",
+        value: {
+          content: [
+            blob(KEPT, "image/png"),
+            blob(REMOVED, "image/png"),
+            blob(PDF, "application/pdf"),
+          ],
+        },
+      }),
+    });
+    mocks.updateAttachment.mockResolvedValue({ uri: UPDATE_URI, cid: "bafy2" });
+    const photo = new File([new Uint8Array(4)], "new.png", { type: "image/png" });
+
+    await save(
+      { keptImages: [{ cid: KEPT, thumbnailUrl: "" }], newPhotos: [photo], shortDescription: "" },
+      true,
+    );
+
+    expect(mocks.updateAttachment).toHaveBeenCalledWith(
+      {},
+      {
+        attachment: { uri: UPDATE_URI, cid: "bafy1" },
+        title: "Spring planting complete",
+        shortDescription: null,
+        content: [{ blobCid: KEPT }, { blobCid: PDF }, photo, "https://example.org/report"],
+      },
+      undefined,
+    );
   });
 
   it("deletes an update via SDK deleteAttachment and expires cache tags", async () => {
@@ -165,19 +208,8 @@ describe("update-actions", () => {
   it("rejects update writes when rate-limited without calling the SDK", async () => {
     mocks.withinRateLimit.mockResolvedValue(false);
 
-    expect(await publishUpdate(makePublishForm())).toEqual(tooFast());
-
-    const fd = new FormData();
-    fd.set("repo", USER);
-    fd.set("rkey", "3k2u");
-    fd.set("expectedCid", "bafy1");
-    fd.set("subjectUri", SUBJECT);
-    fd.set("title", "Updated title");
-    fd.set("shortDescription", "");
-    fd.set("description", "New text");
-    fd.set("keptImageCids", "[]");
-    fd.set("links", "[]");
-    expect(await saveUpdate(fd)).toEqual(tooFast());
+    expect(await publish()).toEqual(tooFast());
+    expect(await save()).toEqual(tooFast());
 
     expect(await deleteUpdate({ repo: USER, rkey: "3k2u", subjectUri: SUBJECT })).toEqual(
       tooFast(),

@@ -7,17 +7,15 @@ import {
   Avatar,
   Button,
   Card,
-  CharacterCount,
-  ErrorMessage,
   Heading,
   IdentityLink,
   ResponsiveDialog,
   Skeleton,
   Text,
-  Textarea,
   Tooltip,
 } from "@hypercerts-org/ui-react";
 import { type InfiniteData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -36,9 +34,12 @@ import {
   type FeedBatchData,
   queryKeys,
 } from "@/lib/query-keys";
-import { type CommentItem, commentDraftProblem, MAX_COMMENT_LENGTH } from "@/lib/records/comments";
+import type { CommentItem } from "@/lib/records/comments";
 import { signInHref } from "@/lib/records/validate";
 import type { Page } from "@/server/hypercerts/views";
+
+/** Loaded for those who can comment: readers don't need a form. */
+const CommentComposer = dynamic(() => import("./comment-composer"), { ssr: false });
 
 type CommentScopeValue = {
   stateOf: (subject: string) => {
@@ -217,9 +218,6 @@ function CommentThread({
 }) {
   const pathname = usePathname() ?? "/";
   const queryClient = useQueryClient();
-  const [draft, setDraft] = useState("");
-  const [posting, setPosting] = useState(false);
-  const [postError, setPostError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<CommentItem | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -239,50 +237,15 @@ function CommentThread({
     return comments;
   }, [query.data]);
 
-  const handlePost = async () => {
-    if (!actor || posting) return;
-    const problem = commentDraftProblem(draft);
-    if (problem === "empty") {
-      setPostError("Write a comment first.");
-      return;
-    }
-    if (problem === "too-long") {
-      setPostError(`Comments can be at most ${MAX_COMMENT_LENGTH} characters.`);
-      return;
-    }
-
-    setPosting(true);
-    setPostError(null);
-    try {
-      const res = await commentActions
-        .postComment({ repo: actor, subject, text: draft })
-        .catch(() => ({
-          ok: false as const,
-          reason: "unknown" as const,
-          message: "We couldn't confirm whether the comment was posted. Reload to check.",
-        }));
-      if (!res.ok) {
-        setPostError(res.message);
-        return;
+  const showPosted = (comment: CommentItem) => {
+    queryClient.setQueryData<InfiniteData<Page<CommentItem>>>(threadKey, (prev) => {
+      if (!prev || prev.pages.length === 0) {
+        return { pages: [{ items: [comment], cursor: null }], pageParams: [undefined] };
       }
-      setDraft("");
-      queryClient.setQueryData<InfiniteData<Page<CommentItem>>>(threadKey, (prev) => {
-        if (!prev || prev.pages.length === 0) {
-          return {
-            pages: [{ items: [res.comment], cursor: null }],
-            pageParams: [undefined],
-          };
-        }
-        const [first, ...rest] = prev.pages;
-        return {
-          ...prev,
-          pages: [{ ...first, items: [res.comment, ...first.items] }, ...rest],
-        };
-      });
-      onCountChange?.(1);
-    } finally {
-      setPosting(false);
-    }
+      const [first, ...rest] = prev.pages;
+      return { ...prev, pages: [{ ...first, items: [comment, ...first.items] }, ...rest] };
+    });
+    onCountChange?.(1);
   };
 
   const handleDelete = async () => {
@@ -321,34 +284,7 @@ function CommentThread({
   return (
     <div className="comment-thread">
       {actor ? (
-        <form
-          method="post"
-          className="comment-composer"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            void handlePost();
-          }}
-        >
-          <Textarea
-            value={draft}
-            onChange={(event) => {
-              setDraft(event.currentTarget.value);
-              if (postError) setPostError(null);
-            }}
-            placeholder="Add a comment…"
-            aria-label="Add a comment"
-            rows={2}
-            disabled={posting}
-          />
-          <div className="comment-composer-bar">
-            <CharacterCount value={draft} max={MAX_COMMENT_LENGTH} />
-            <Button type="submit" variant="primary" size="sm" loading={posting}>
-              Comment
-            </Button>
-          </div>
-          {postError && <ErrorMessage live>{postError}</ErrorMessage>}
-        </form>
+        <CommentComposer repo={actor} subject={subject} onPosted={showPosted} />
       ) : actor === null ? (
         <Text size="body-sm" tone="muted">
           <IntentLink href={signInHref(pathname)} className="post-name">

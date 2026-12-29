@@ -25,7 +25,7 @@ const mocks = {
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
-vi.mock("@/server/valkey", () => ({
+vi.mock("@/server/http/rate-limit", () => ({
   withinRateLimit: (...args: unknown[]) => mocks.withinRateLimit(...args),
 }));
 vi.mock("@/server/auth/dal", () => ({
@@ -58,13 +58,12 @@ vi.mock("@hypercerts-org/sdk/project", async (importOriginal) => {
   };
 });
 
-const { deleteProject, publishProject, updateProject, uploadProjectDocumentImage } = await import(
+const { deleteProject, publishProject, updateProject, uploadDocumentImage } = await import(
   "./project"
 );
 
 const USER = "did:plc:user11111111111111111111";
 const ORG = "did:plc:org111111111111111111111";
-const OTHER = "did:plc:othr11111111111111111111";
 const PROJ_URI = `at://${ORG}/org.hypercerts.collection/proj1`;
 const FAKE_SESSION = { did: USER, fetchHandler: vi.fn() } as unknown as OAuthSession;
 
@@ -72,8 +71,8 @@ const baseDraft = (overrides: Partial<ProjectDraft> = {}): ProjectDraft => ({
   title: "Watershed restoration",
   shortDescription: "Restoring highland streams.",
   description: "",
+  avatar: null,
   banner: null,
-  activities: [],
   location: null,
   ...overrides,
 });
@@ -94,72 +93,56 @@ describe("publishProject", () => {
   it("refuses malformed arguments from the browser before calling auth", async () => {
     for (const draft of [
       baseDraft({ description: { blocks: "x" } as never }),
-      baseDraft({ activities: [1] as never }),
+      baseDraft({ location: "x" as never }),
+      baseDraft({ location: { kind: "new", name: "Nowhere", point: { lat: 91, lng: 0 } } }),
       baseDraft({ avatar: "x" as never }),
+      baseDraft({ description: { blocks: Array(201).fill({ block: { $type: "x" } }) } }),
     ]) {
       expect(await publishProject(USER, draft)).toEqual({
         ok: false,
         message: "The project couldn't be published as entered.",
-        fields: undefined,
       });
     }
-    expect(await updateProject(USER, "p1", "", baseDraft(), false)).toEqual({
+    expect(await updateProject(PROJ_URI, "", baseDraft(), false)).toEqual({
       ok: false,
       message: "The changes couldn't be saved as entered.",
     });
-    expect(await uploadProjectDocumentImage(USER, "x" as never)).toEqual({
-      ok: false,
-      message: "Invalid image upload.",
-    });
-    expect(await deleteProject(USER, "..")).toEqual({
-      ok: false,
-      message: "This project couldn't be deleted.",
-    });
+    // A description that holds a bigger image couldn't be published.
+    for (const file of ["x", new Blob([new Uint8Array(1_000_001)])]) {
+      expect(await uploadDocumentImage(USER, file as never)).toEqual({
+        ok: false,
+        message: "Embedded images must be 1 MB or smaller.",
+      });
+    }
+    // Another collection's record, a handle for the account, and no record key.
+    for (const uri of [
+      `at://${ORG}/org.hypercerts.claim.activity/a1`,
+      "at://alice.example.com/org.hypercerts.collection/proj1",
+      `at://${ORG}/org.hypercerts.collection/..`,
+    ]) {
+      expect(await deleteProject(uri)).toEqual({
+        ok: false,
+        message: "This project couldn't be deleted.",
+      });
+      expect(await updateProject(uri, "bafy1", baseDraft(), false)).toMatchObject({ ok: false });
+    }
     expect(mocks.getOAuthSession).not.toHaveBeenCalled();
   });
 
-  // The browser names a file's type; only the bytes say what it is.
-  it("stores an uploaded banner as the type its bytes show, and refuses one that is no image", async () => {
-    const notImage = new Blob(["<svg onload=alert(1)>"], { type: "image/png" });
-    const refused = await publishProject(USER, baseDraft({ banner: notImage }));
-    expect(refused).toMatchObject({
+  it("leaves the record's own rules to the SDK, and says when it refuses", async () => {
+    mocks.createProject.mockRejectedValueOnce(new TypeError("createProject: invalid input"));
+    expect(await publishProject(USER, baseDraft({ shortDescription: " " }))).toEqual({
       ok: false,
-      fields: { banner: "Use a JPEG, PNG or WebP image." },
+      message: "The project couldn't be published as entered.",
     });
-    expect(mocks.createProject).not.toHaveBeenCalled();
-
-    const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], { type: "image/png" });
-    await publishProject(USER, baseDraft({ banner: jpeg }));
-    const stored = mocks.createProject.mock.calls[0][1].banner;
-    expect(stored).toBeInstanceOf(Blob);
-    expect(stored.type).toBe("image/jpeg");
-    expect("activities" in mocks.createProject.mock.calls[0][1]).toBe(false);
-  });
-
-  it("rejects foreign or malformed activity URIs and empty shortDescription with no activities", async () => {
-    const foreign = await publishProject(
-      USER,
-      baseDraft({
-        shortDescription: "",
-        activities: [`at://${OTHER}/org.hypercerts.claim.activity/a1`],
-      }),
-    );
-    expect(foreign.ok).toBe(false);
-    if (!foreign.ok) expect(foreign.fields?.activities).toBeDefined();
-
-    const noDesc = await publishProject(USER, baseDraft({ shortDescription: "", activities: [] }));
-    expect(noDesc.ok).toBe(false);
-    if (!noDesc.ok) expect(noDesc.fields?.shortDescription).toBeDefined();
-    expect(mocks.getOAuthSession).not.toHaveBeenCalled();
+    // Left out, not cleared: a new project has nothing to clear, and the SDK refuses null.
+    expect(mocks.createProject.mock.calls[0][1]).toEqual({ title: "Watershed restoration" });
   });
 
   it("publishes via SDK for an organization and expires project, activity, actor, and explore tags", async () => {
-    const ownActivity = `at://${ORG}/org.hypercerts.claim.activity/a1`;
     const res = await publishProject(
       ORG,
       baseDraft({
-        shortDescription: "",
-        activities: [ownActivity],
         location: { kind: "new", name: "Mt Elgon", point: { lat: 1.1, lng: 34.5 } },
       }),
     );
@@ -174,7 +157,7 @@ describe("publishProject", () => {
       expect.anything(),
       expect.objectContaining({
         title: "Watershed restoration",
-        activities: [{ activity: { uri: ownActivity } }],
+        shortDescription: "Restoring highland streams.",
       }),
       { repo: ORG },
     );
@@ -203,14 +186,11 @@ describe("publishProject", () => {
 
 describe("updateProject & deleteProject", () => {
   it("updates a project via SDK with CAS and expires project tags", async () => {
-    const ownActivity = `at://${ORG}/org.hypercerts.claim.activity/a1`;
     const res = await updateProject(
-      ORG,
-      "proj1",
+      PROJ_URI,
       "bafy1",
       baseDraft({
         shortDescription: "",
-        activities: [ownActivity],
         banner: { kept: "https://cdn.bsky.app/banner.jpg" },
       }),
       true,
@@ -223,41 +203,36 @@ describe("updateProject & deleteProject", () => {
         project: { uri: PROJ_URI, cid: "bafy1" },
         title: "Watershed restoration",
         shortDescription: null,
-        activities: [{ activity: { uri: ownActivity } }],
       }),
       { repo: ORG, swapCommit: "bafycommit" },
     );
     const patchArg = mocks.sdkUpdateProject.mock.calls[0]?.[1] as Record<string, unknown>;
-    expect("description" in patchArg).toBe(false);
-    expect("banner" in patchArg).toBe(false);
+    // Kept as stored, while the avatar taken away is cleared.
+    expect(patchArg.description).toBeUndefined();
+    expect(patchArg.banner).toBeUndefined();
+    expect(patchArg.avatar).toBeNull();
+    // Left out, so the project keeps the activities it has, other accounts' too.
+    expect("activities" in patchArg).toBe(false);
     expect(mocks.updateTag).toHaveBeenCalledWith(`project:${PROJ_URI}`);
   });
 
-  it("reports missing activity and CAS conflict errors cleanly on updateProject", async () => {
-    const missingUri = `at://${ORG}/org.hypercerts.claim.activity/gone`;
+  it("reports a missing project and CAS conflict errors cleanly on updateProject", async () => {
     mocks.sdkUpdateProject.mockRejectedValueOnce(
-      new RecordResolutionError("not found", { target: missingUri, reason: "not_found" }),
+      new RecordResolutionError("not found", { target: PROJ_URI, reason: "not_found" }),
     );
-    const missing = await updateProject(
-      ORG,
-      "proj1",
-      "bafy1",
-      baseDraft({ activities: [missingUri] }),
-      false,
-    );
-    expect(missing.ok).toBe(false);
-    if (!missing.ok) expect(missing.fields?.activities).toBeDefined();
+    const missing = await updateProject(PROJ_URI, "bafy1", baseDraft(), false);
+    expect(missing).toEqual({ ok: false, message: "This project no longer exists." });
 
     mocks.sdkUpdateProject.mockRejectedValueOnce(
       new WriteRejectedError("stale", [], { status: 400, code: "InvalidSwap" }),
     );
-    const conflict = await updateProject(ORG, "proj1", "bafy1", baseDraft(), false);
+    const conflict = await updateProject(PROJ_URI, "bafy1", baseDraft(), false);
     expect(conflict.ok).toBe(false);
     if (!conflict.ok) expect(conflict.message).toContain("changed somewhere else");
   });
 
   it("deletes a project via SDK and expires project, feed, and explore tags", async () => {
-    const res = await deleteProject(ORG, "proj1");
+    const res = await deleteProject(PROJ_URI);
     expect(res).toEqual({ ok: true, href: `/${ORG}/workspace/projects`, indexed: true });
     expect(mocks.sdkDeleteProject).toHaveBeenCalledWith(
       expect.anything(),
@@ -268,41 +243,20 @@ describe("updateProject & deleteProject", () => {
     expect(mocks.updateTag).toHaveBeenCalledWith(`project:${PROJ_URI}`);
   });
 
-  it("caps activity fan-out at 200, deduplicates activity URIs on publish, and enforces per-user rate limits (#341)", async () => {
-    const tooMany = Array.from(
-      { length: 201 },
-      (_, i) => `at://${USER}/org.hypercerts.claim.activity/a${i}`,
-    );
-    expect((await publishProject(USER, baseDraft({ activities: tooMany }))).ok).toBe(false);
+  it("enforces per-user rate limits (#341)", async () => {
+    mocks.withinRateLimit.mockResolvedValueOnce(false);
+    expect(await publishProject(USER, baseDraft())).toEqual(tooFast());
+    expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:project:${USER}`, 30);
     expect(mocks.createProject).not.toHaveBeenCalled();
 
-    const dup = `at://${USER}/org.hypercerts.claim.activity/dup1`;
-    expect((await publishProject(USER, baseDraft({ activities: [dup, dup] }))).ok).toBe(true);
-    expect(mocks.createProject).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({ activities: [{ activity: { uri: dup } }] }),
-      undefined,
-    );
-
     mocks.withinRateLimit.mockResolvedValueOnce(false);
-    const limited = await publishProject(USER, baseDraft());
-    expect(limited).toEqual(tooFast());
-    expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:project:${USER}`, 30);
-    expect(mocks.createProject).toHaveBeenCalledTimes(1);
-
-    mocks.withinRateLimit.mockResolvedValueOnce(false);
-    const pngFile = new File(
-      [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
-      "a.png",
-      {
-        type: "image/png",
-      },
-    );
-    expect(await uploadProjectDocumentImage(USER, pngFile)).toEqual(tooFast());
+    expect(
+      await uploadDocumentImage(USER, new File(["png"], "a.png", { type: "image/png" })),
+    ).toEqual(tooFast());
     expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:image:${USER}`, 120);
 
     mocks.withinRateLimit.mockResolvedValueOnce(false);
-    expect(await deleteProject(ORG, "proj1")).toEqual(tooFast());
+    expect(await deleteProject(PROJ_URI)).toEqual(tooFast());
     expect(mocks.withinRateLimit).toHaveBeenLastCalledWith(`write:project:${USER}`, 30);
     expect(mocks.sdkDeleteProject).not.toHaveBeenCalled();
   });

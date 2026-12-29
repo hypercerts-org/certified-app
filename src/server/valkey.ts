@@ -89,22 +89,6 @@ export async function countInWindow(name: string, seconds: number, by = 1): Prom
   return Number(count);
 }
 
-/**
- * Counts `count` more writes against `name` and says whether they fit within
- * `limit` a minute. An action that writes many records counts each. Fails open:
- * a Valkey outage must not block writes. Unexpected errors are logged.
- */
-export async function withinRateLimit(name: string, limit: number, count = 1): Promise<boolean> {
-  try {
-    return (await countInWindow(name, 60, count)) <= limit;
-  } catch (err) {
-    if (!(err instanceof StoreUnavailableError)) {
-      logError("[valkey] rate limit check failed", err, { name });
-    }
-    return true;
-  }
-}
-
 /** Takes back one request `countInWindow` counted, when it turned out not to use the allowance. */
 export async function uncountInWindow(name: string, seconds: number): Promise<void> {
   const key = storeKey(`ratelimit:${name}:${Math.floor(Date.now() / (seconds * 1_000))}`);

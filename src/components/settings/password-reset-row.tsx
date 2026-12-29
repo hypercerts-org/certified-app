@@ -2,251 +2,222 @@
 
 // Settings: resetting the account's password by email.
 
-import { Banner, Field, Input, Text } from "@hypercerts-org/ui-react";
+import { Banner, Text } from "@hypercerts-org/ui-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { confirmPasswordReset, requestPasswordReset } from "@/actions/settings/account";
-import type { SimpleResult } from "@/actions/settings/types";
+import { useActionForm } from "@/components/forms/use-action-form";
+import { required } from "@/lib/forms/form-rules";
 import { isEmail } from "@/lib/records/validate";
-import { SettingsAction, SettingsFormActions, SettingsRow } from "./settings-frame";
+import { SettingsAction, SettingsRow } from "./settings-frame";
 
-/**
- * Password reset row shared by personal settings and non-self group settings
- * (pass custom `onRequest` / `onConfirm` and copy overrides for groups).
- */
+const PERSONAL = {
+  description: "Lets you sign in with your Certified account on connected apps and Bluesky.",
+  edit: "Edit",
+  emailLabel: "Account email",
+  emailHint: "Enter the sign-in email for your account.",
+  emailPlaceholder: "you@example.org",
+  emailProblem: "Enter your account's email address.",
+  codeProblem: "Enter the code from your email.",
+  save: "Save password",
+  saved: "Password updated successfully.",
+  toast: "Password updated",
+};
+
+const ORGANIZATION: typeof PERSONAL = {
+  description: "Reset this organization's account password with a code sent to its sign-in email.",
+  edit: "Reset",
+  emailLabel: "Organization email",
+  emailHint: "Enter the organization's own email address, not your personal email.",
+  emailPlaceholder: "team@example.org",
+  emailProblem: "Enter a valid email address for this organization.",
+  codeProblem: "Enter the code sent to the organization's email.",
+  save: "Reset password",
+  saved: "The organization's password has been reset.",
+  toast: "Organization password reset",
+};
+
+/** The Password row: your own account's, or (with `groupDid`) an organization's. */
 export function PasswordResetRow({
-  email,
-  description = "Lets you sign in with your Certified account on connected apps and Bluesky.",
-  actionLabel = "Edit",
-  emailLabel = "Account email",
-  emailDescription = "Enter the sign-in email for your account.",
-  emailPlaceholder = "you@example.org",
-  invalidEmailMessage = "Enter your account's email address.",
-  sendCodeLabel = "Send code",
-  missingCodeMessage = "Enter the code from your email.",
-  submitLabel = "Save password",
-  doneMessage = "Password updated successfully.",
-  toastMessage = "Password updated",
-  onRequest = requestPasswordReset,
-  onConfirm = confirmPasswordReset,
+  email = null,
+  groupDid,
+  description = groupDid ? ORGANIZATION.description : PERSONAL.description,
 }: {
-  email: string | null;
+  /** The account's sign-in email, when known; asked for otherwise. */
+  email?: string | null;
+  groupDid?: string;
   description?: string;
-  actionLabel?: string;
-  emailLabel?: string;
-  emailDescription?: string;
-  emailPlaceholder?: string;
-  invalidEmailMessage?: string;
-  sendCodeLabel?: string;
-  missingCodeMessage?: string;
-  submitLabel?: string;
-  doneMessage?: string;
-  toastMessage?: string;
-  onRequest?: (email: string) => Promise<SimpleResult>;
-  onConfirm?: (input: { token: string; password: string }) => Promise<SimpleResult>;
 }) {
-  const [step, setStep] = useState<"idle" | "asking" | "form" | "done">("idle");
-  const [targetEmail, setTargetEmail] = useState(email ?? "");
-  const [token, setToken] = useState("");
-  const [password, setPassword] = useState("");
-  const [confirm, setConfirm] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const sendCode = async () => {
-    const addr = (email || targetEmail).trim();
-    if (!isEmail(addr)) {
-      setError(invalidEmailMessage);
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await onRequest(addr);
-      if (!res.ok) {
-        setError(res.message);
-        return;
-      }
-      setToken("");
-      setPassword("");
-      setConfirm("");
-      setStep("form");
-    } catch {
-      setError("Couldn't reach the server. Please try again.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const savePassword = async () => {
-    if (!token.trim()) {
-      setError(missingCodeMessage);
-      return;
-    }
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
-      return;
-    }
-    if (password !== confirm) {
-      setError("Passwords don't match.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await onConfirm({ token: token.trim(), password });
-      if (!res.ok) {
-        setError(res.message);
-        return;
-      }
-      setStep("done");
-      setPassword("");
-      setConfirm("");
-      setToken("");
-      toast(toastMessage);
-    } catch {
-      setError("Couldn't confirm whether the password was updated. Reload to check.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const editing = step === "asking" || step === "form";
+  const [step, setStep] = useState<"idle" | "asking" | "reset" | "done">("idle");
+  const [sentTo, setSentTo] = useState("");
+  const words = groupDid ? ORGANIZATION : PERSONAL;
+  const cancel = () => setStep("idle");
 
   return (
     <SettingsRow
       label="Password"
       description={description}
       actions={
-        editing ? null : (
-          <SettingsAction
-            disabled={busy}
-            onClick={() => {
-              setError(null);
-              setStep("asking");
-            }}
-          >
-            {actionLabel}
-          </SettingsAction>
-        )
+        step === "idle" || step === "done" ? (
+          <SettingsAction onClick={() => setStep("asking")}>{words.edit}</SettingsAction>
+        ) : null
       }
     >
-      {step === "form" ? (
-        <form
-          method="post"
-          className="settings-form"
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            void savePassword();
+      {step === "reset" ? (
+        <NewPassword
+          words={words}
+          sentTo={sentTo}
+          groupDid={groupDid}
+          onCancel={cancel}
+          onSaved={() => {
+            setStep("done");
+            toast(words.toast);
           }}
-        >
-          <Field label="Reset code" description={`Sent to ${email || targetEmail}.`}>
-            {(field) => (
-              <Input
-                {...field}
-                value={token}
-                onChange={(e) => setToken(e.currentTarget.value)}
-                autoComplete="one-time-code"
-                placeholder="Code from your email"
-                disabled={busy}
-                required
-              />
-            )}
-          </Field>
-          <Field label="New password" description="At least 8 characters.">
-            {(field) => (
-              <Input
-                {...field}
-                type="password"
-                autoComplete="new-password"
-                value={password}
-                onChange={(e) => setPassword(e.currentTarget.value)}
-                disabled={busy}
-                required
-              />
-            )}
-          </Field>
-          <Field label="Confirm new password">
-            {(field) => (
-              <Input
-                {...field}
-                type="password"
-                autoComplete="new-password"
-                value={confirm}
-                onChange={(e) => setConfirm(e.currentTarget.value)}
-                disabled={busy}
-                required
-              />
-            )}
-          </Field>
-          {error && (
-            <Banner tone="danger" role="alert">
-              {error}
-            </Banner>
-          )}
-          <SettingsFormActions
-            saveLabel={submitLabel}
-            saving={busy}
-            onCancel={() => {
-              setStep("idle");
-              setError(null);
-            }}
-          />
-        </form>
+        />
       ) : (
         <>
           <Text as="span" tone="ink">
             ••••••••••••
           </Text>
           {step === "asking" && (
-            <form
-              method="post"
-              className="settings-form"
-              noValidate
-              onSubmit={(e) => {
-                e.preventDefault();
-                void sendCode();
+            <SendCode
+              words={words}
+              email={email}
+              groupDid={groupDid}
+              onCancel={cancel}
+              onSent={(address) => {
+                setSentTo(address);
+                setStep("reset");
               }}
-            >
-              {email ? (
-                <Text size="body-sm" tone="muted">
-                  We&apos;ll email a code to <strong className="break-anywhere">{email}</strong> so
-                  you can set a new password.
-                </Text>
-              ) : (
-                <Field label={emailLabel} description={emailDescription}>
-                  {(field) => (
-                    <Input
-                      {...field}
-                      type="email"
-                      value={targetEmail}
-                      onChange={(e) => setTargetEmail(e.currentTarget.value)}
-                      placeholder={emailPlaceholder}
-                      disabled={busy}
-                      required
-                    />
-                  )}
-                </Field>
-              )}
-              <SettingsFormActions
-                saveLabel={sendCodeLabel}
-                saving={busy}
-                onCancel={() => {
-                  setStep("idle");
-                  setError(null);
-                }}
-              />
-            </form>
+            />
           )}
-          {step === "done" && <Banner tone="success">{doneMessage}</Banner>}
-          {error && (
-            <Banner tone="danger" role="alert">
-              {error}
-            </Banner>
-          )}
+          {step === "done" && <Banner tone="success">{words.saved}</Banner>}
         </>
       )}
     </SettingsRow>
+  );
+}
+
+type StepProps = { words: typeof PERSONAL; groupDid?: string; onCancel: () => void };
+
+/** Sends the code: to the known address, or the one filled in. */
+function SendCode({
+  words,
+  groupDid,
+  onCancel,
+  email,
+  onSent,
+}: StepProps & { email: string | null; onSent: (email: string) => void }) {
+  const form = useActionForm({
+    defaultValues: { email: email ?? "" },
+    action: ({ email }) => requestPasswordReset(email.trim(), groupDid),
+    onDone: (_, { email }) => onSent(email.trim()),
+    lost: "Couldn't reach the server. Please try again.",
+  });
+  return (
+    <form.AppForm>
+      <form.Form className="settings-form">
+        {email ? (
+          <Text size="body-sm" tone="muted">
+            We&apos;ll email a code to <strong className="break-anywhere">{email}</strong> so you
+            can set a new password.
+          </Text>
+        ) : (
+          <form.AppField
+            name="email"
+            validators={{
+              onDynamic: ({ value }) => (isEmail(value.trim()) ? undefined : words.emailProblem),
+            }}
+          >
+            {(field) => (
+              <field.TextField
+                label={words.emailLabel}
+                description={words.emailHint}
+                type="email"
+                placeholder={words.emailPlaceholder}
+                required
+              />
+            )}
+          </form.AppField>
+        )}
+        <form.SaveActions label={groupDid ? "Send reset code" : "Send code"} onCancel={onCancel} />
+      </form.Form>
+    </form.AppForm>
+  );
+}
+
+/** The code from the email, and the new password twice. */
+function NewPassword({
+  words,
+  groupDid,
+  onCancel,
+  sentTo,
+  onSaved,
+}: StepProps & { sentTo: string; onSaved: () => void }) {
+  const form = useActionForm({
+    defaultValues: { token: "", password: "", again: "" },
+    action: ({ token, password }) =>
+      confirmPasswordReset({ token: token.trim(), password }, groupDid),
+    onDone: onSaved,
+    lost: "Couldn't confirm whether the password was updated. Reload to check.",
+  });
+  return (
+    <form.AppForm>
+      <form.Form className="settings-form">
+        <form.AppField
+          name="token"
+          validators={{
+            onDynamic: required(words.codeProblem),
+          }}
+        >
+          {(field) => (
+            <field.TextField
+              label="Reset code"
+              description={`Sent to ${sentTo}.`}
+              autoComplete="one-time-code"
+              placeholder="Code from your email"
+              required
+            />
+          )}
+        </form.AppField>
+        <form.AppField
+          name="password"
+          validators={{
+            onDynamic: ({ value }) =>
+              value.length < 8 ? "Password must be at least 8 characters." : undefined,
+          }}
+        >
+          {(field) => (
+            <field.TextField
+              label="New password"
+              description="At least 8 characters."
+              type="password"
+              autoComplete="new-password"
+              required
+            />
+          )}
+        </form.AppField>
+        <form.AppField
+          name="again"
+          validators={{
+            onChangeListenTo: ["password"],
+            onDynamic: ({ value, fieldApi }) =>
+              value === fieldApi.form.getFieldValue("password")
+                ? undefined
+                : "Passwords don't match.",
+          }}
+        >
+          {(field) => (
+            <field.TextField
+              label="Confirm new password"
+              type="password"
+              autoComplete="new-password"
+              required
+            />
+          )}
+        </form.AppField>
+        <form.SaveActions label={words.save} onCancel={onCancel} />
+      </form.Form>
+    </form.AppForm>
   );
 }

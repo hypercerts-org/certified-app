@@ -88,13 +88,13 @@ describe("geocode rate limiting and bounded queue", () => {
     await vi.advanceTimersByTimeAsync(1_500);
     await expect(renderSearch).resolves.toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(mocks.countInWindow).not.toHaveBeenCalledWith("geocode:picker", 60);
+    expect(mocks.countInWindow).not.toHaveBeenCalledWith("geocode:picker", 60, 1);
 
     // Signed-in picker search still succeeds using its reserved 20/min bucket.
     const pickerPromise = searchPlaces("Nairobi", { bucket: "picker" });
     await vi.advanceTimersByTimeAsync(1_500);
     await expect(pickerPromise).resolves.toHaveLength(1);
-    expect(mocks.countInWindow).toHaveBeenCalledWith("geocode:picker", 60);
+    expect(mocks.countInWindow).toHaveBeenCalledWith("geocode:picker", 60, 1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -152,9 +152,6 @@ describe("geocode rate limiting and bounded queue", () => {
     const second = searchPlaces("Mombasa");
     await vi.advanceTimersByTimeAsync(1_500);
     expect(await second).toHaveLength(1);
-    expect(mocks.logError).toHaveBeenCalledWith(
-      "[geocode] global rate limit check failed",
-      expect.any(Error),
-    );
+    expect(mocks.logError).toHaveBeenCalledWith("[rate-limit] check failed", expect.any(Error));
   });
 });

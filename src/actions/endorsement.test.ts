@@ -24,7 +24,7 @@ const mocks = {
 };
 
 vi.mock("next/cache", () => ({ updateTag: (...args: unknown[]) => mocks.updateTag(...args) }));
-vi.mock("@/server/valkey", () => ({
+vi.mock("@/server/http/rate-limit", () => ({
   withinRateLimit: (...args: unknown[]) => mocks.withinRateLimit(...args),
 }));
 vi.mock("@/server/auth/dal", () => ({

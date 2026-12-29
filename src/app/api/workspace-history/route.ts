@@ -7,24 +7,14 @@ import { getUser } from "@/server/auth/dal";
 import { getMemberships, mayPublishForAccount } from "@/server/groups/memberships";
 import { jsonError, PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 import { checkFeedCursor, feedPageError } from "@/server/http/feed-page";
+import { withinRateLimit } from "@/server/http/rate-limit";
 import {
   getCombinedWorkspaceHistory,
   getWorkspaceHistory,
   type WorkspaceScope,
 } from "@/server/hypercerts/queries";
-import { countInWindow } from "@/server/valkey";
 
 const MAX_HISTORY_PAGES_PER_MINUTE = 30;
-
-// Each page reads the current membership scope afresh.
-async function allowHistoryPage(did: string): Promise<boolean> {
-  try {
-    return (await countInWindow(`workspace-history:${did}`, 60)) <= MAX_HISTORY_PAGES_PER_MINUTE;
-  } catch {
-    // Valkey unavailable: answer anyway, as the other rate-limited reads do.
-    return true;
-  }
-}
 
 /**
  * GET /api/workspace-history?did=<did>&cursor=...
@@ -47,7 +37,7 @@ export async function GET(request: NextRequest) {
   try {
     const user = await getUser();
     if (!user) return jsonError("Unauthorized", 401, PRIVATE_NO_STORE_HEADERS);
-    if (!(await allowHistoryPage(user.did))) {
+    if (!(await withinRateLimit(`workspace-history:${user.did}`, MAX_HISTORY_PAGES_PER_MINUTE))) {
       return jsonError("RateLimited", 429, PRIVATE_NO_STORE_HEADERS);
     }
     if (!(await mayPublishForAccount(did))) {

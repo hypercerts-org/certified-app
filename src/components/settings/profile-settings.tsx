@@ -3,23 +3,60 @@
 // The profile form: name, bio, website and pictures, plus the rows only
 // organizations have.
 
+import type { l } from "@atproto/lex";
 import { Avatar, Button, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { toast } from "sonner";
-import { saveProfileField } from "@/actions/profile";
+import { useRef, useState } from "react";
+import { type ProfilePatch, saveOrganizationFields, saveProfileFields } from "@/actions/profile";
 import { avatarOf } from "@/components/accounts/actor";
 import { ArrowRight } from "@/components/icons";
+import { optionalUrl } from "@/lib/forms/form-rules";
 import type { Point } from "@/lib/forms/location-choice";
+import { checkProfileField, profileLimits } from "@/lib/forms/profile-rules";
 import { queryKeys } from "@/lib/query-keys";
+import { isEmail } from "@/lib/records/validate";
 import { safeUrl } from "@/lib/safe-url";
 import type { SavedPlace } from "@/server/hypercerts/queries";
 import type { OrganizationDetails, ProfileDetails } from "@/server/hypercerts/write/repo-reads";
-import { OrganizationCallout, useOrganizationRows } from "./organization-profile-section";
-import { NotSet, ProfileMediaRow, TextSettingsRow } from "./profile-media-row";
+import { NotSet, TextRow } from "./editable-row";
+import {
+  AdditionalLocationsRow,
+  FoundedDateRow,
+  LinksRow,
+  LogoRow,
+  OrganizationCallout,
+  OrganizationTypeRow,
+  PrimaryLocationRow,
+  type SaveOrganization,
+  VisibilityRow,
+} from "./organization-profile-section";
+import { ProfileMediaRow } from "./profile-media-row";
 import { SettingsGroup } from "./settings-frame";
 
-type ProfileEditableRow = "displayName" | "description" | "website";
+/**
+ * A stored record and how to save it. Several rows edit the same record, so a save waits for the
+ * one before and starts from the version that left: else it would be refused as out of date.
+ */
+function useSavedRecord<Stored>(initial: Stored) {
+  const [stored, setStored] = useState(initial);
+  const latest = useRef(initial);
+  const previous = useRef<Promise<unknown>>(Promise.resolve());
+  const saveNext = <Failure extends { ok: false }>(
+    save: (stored: Stored) => Promise<{ ok: true; data: Stored } | Failure>,
+  ) => {
+    const saving = previous.current.then(async () => {
+      const result = await save(latest.current);
+      if (result.ok) {
+        latest.current = result.data;
+        setStored(result.data);
+      }
+      return result;
+    });
+    previous.current = saving.catch(() => {});
+    return saving;
+  };
+  return [stored, saveNext] as const;
+}
 
 export function ProfileSettings({
   repo,
@@ -31,7 +68,7 @@ export function ProfileSettings({
   initialLocationName,
   initialLocationPoint,
 }: {
-  repo: string;
+  repo: l.DidString;
   handle: string | null;
   isGroup: boolean;
   initialProfile: ProfileDetails;
@@ -41,134 +78,81 @@ export function ProfileSettings({
   initialLocationPoint: Point | null;
 }) {
   const queryClient = useQueryClient();
-  const [profile, setProfile] = useState(initialProfile);
-  const [org, setOrg] = useState(initialOrganization);
+  const [profile, saveNextProfile] = useSavedRecord(initialProfile);
+  const [org, saveNextOrganization] = useSavedRecord(initialOrganization);
+  const [places, setPlaces] = useState(savedLocations);
   const [showOrgFields, setShowOrgFields] = useState(isGroup || initialOrganization.exists);
-  const [editing, setEditing] = useState<ProfileEditableRow | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [rowError, setRowError] = useState<string | null>(null);
-  const [textDraft, setTextDraft] = useState("");
-
   const isOrgShape = isGroup || org.exists || showOrgFields;
 
-  const cancelEdit = () => {
-    setEditing(null);
-    setRowError(null);
+  const saveProfile = async (patch: ProfilePatch) => {
+    const result = await saveNextProfile(({ cid }) =>
+      saveProfileFields({ repo, expectedCid: cid, patch }),
+    );
+    if (!result.ok) return result;
+    void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
+    return result;
   };
 
-  const orgEditor = useOrganizationRows({
-    repo,
-    organization: org,
-    onOrganizationChange: setOrg,
-    savedLocations,
-    initialLocationName,
-    initialLocationPoint,
-    avatarUrl: profile.avatarUrl,
-    onOpenEdit: cancelEdit,
-  });
-
-  const openEdit = (row: ProfileEditableRow) => {
-    orgEditor.cancelEdit();
-    setRowError(null);
-    setEditing(row);
-    switch (row) {
-      case "displayName":
-        setTextDraft(profile.displayName);
-        break;
-      case "description":
-        setTextDraft(profile.description);
-        break;
-      case "website":
-        setTextDraft(profile.website);
-        break;
+  const saveOrganization: SaveOrganization = async (patch) => {
+    let before: (string | null)[] = [];
+    const result = await saveNextOrganization((current) => {
+      before = [current.locationUri, ...current.additionalLocationUris];
+      return saveOrganizationFields({ repo, expectedCid: current.cid, patch });
+    });
+    if (!result.ok) return result;
+    const { locationUri, additionalLocationUris } = result.data;
+    const choice = patch.location ?? patch.addLocation;
+    if (choice?.kind === "new") {
+      // The place it just published: the one the organization didn't have before.
+      const uri = [locationUri, ...additionalLocationUris].find((uri) => !before.includes(uri));
+      if (uri) setPlaces((places) => [...places, { uri, name: choice.name, point: choice.point }]);
     }
+    void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
+    return result;
   };
 
-  const submitProfilePatch = async (
-    patch: Parameters<typeof saveProfileField>[0]["patch"],
-    successMessage: string,
-  ) => {
-    setSaving(true);
-    setRowError(null);
-    try {
-      const result = await saveProfileField({
-        repo,
-        expectedCid: profile.cid,
-        patch,
-      });
-      if (!result.ok) {
-        setRowError(result.message);
-        return;
-      }
-      setProfile(result.data);
-      setEditing(null);
-      toast.success(successMessage);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.myOrganizations });
-    } catch {
-      setRowError("Couldn't confirm whether your changes were saved. Reload to check.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const safeWebsite = profile.website ? safeUrl(profile.website) : null;
+  const website = safeUrl(profile.website);
 
   const displayNameRow = (
-    <TextSettingsRow
+    <TextRow
       label="Display name"
       description={
         isOrgShape
           ? "Public name shown across Certified."
           : "How your name appears across Certified."
       }
-      maxLength={640}
-      characterLimit={64}
+      limit={profileLimits.displayName.maxGraphemes}
+      check={checkProfileField.displayName}
       placeholder={isOrgShape ? "Organization name" : "Your name"}
-      editing={editing === "displayName"}
-      saving={saving}
-      draft={textDraft}
-      error={rowError}
-      onDraftChange={setTextDraft}
-      onEdit={() => openEdit("displayName")}
-      onCancel={cancelEdit}
-      onSubmit={() => void submitProfilePatch({ displayName: textDraft }, "Display name saved.")}
+      value={profile.displayName}
+      save={(displayName) => saveProfile({ displayName })}
     >
-      {profile.displayName ? <Text dir="auto">{profile.displayName}</Text> : <NotSet />}
-    </TextSettingsRow>
+      {profile.displayName && <Text dir="auto">{profile.displayName}</Text>}
+    </TextRow>
   );
 
   const bioRow = (
-    <TextSettingsRow
+    <TextRow
       label="Bio"
       description="A short summary shown at the top of your profile."
-      characterLimit={256}
+      limit={profileLimits.description.maxGraphemes}
+      check={checkProfileField.description}
       rows={4}
       placeholder="What you work on…"
-      editing={editing === "description"}
-      saving={saving}
-      draft={textDraft}
-      error={rowError}
-      onDraftChange={setTextDraft}
-      onEdit={() => openEdit("description")}
-      onCancel={cancelEdit}
-      onSubmit={() => void submitProfilePatch({ description: textDraft }, "Bio saved.")}
+      value={profile.description}
+      save={(description) => saveProfile({ description })}
     >
-      {profile.description ? (
+      {profile.description && (
         <Text className="settings-multiline" dir="auto">
           {profile.description}
         </Text>
-      ) : (
-        <NotSet />
       )}
-    </TextSettingsRow>
+    </TextRow>
   );
 
   const photoRow = (
     <ProfileMediaRow
-      repo={repo}
-      slot="avatar"
       cropPreset={isOrgShape ? "icon" : "avatar"}
-      expectedCid={profile.cid}
       label={isOrgShape ? "Profile icon" : "Photo"}
       description={
         isOrgShape
@@ -177,10 +161,9 @@ export function ProfileSettings({
       }
       ariaLabel={isOrgShape ? "Upload organization profile icon" : "Upload profile photo"}
       hasImage={Boolean(profile.avatarUrl)}
-      disabled={saving}
       updatedToast={isOrgShape ? "Profile icon updated." : "Photo updated."}
       removedToast={isOrgShape ? "Profile icon removed." : "Photo removed."}
-      onChange={({ cid, url }) => setProfile((prev) => ({ ...prev, cid, avatarUrl: url }))}
+      save={(avatar) => saveProfile({ avatar })}
     >
       {isOrgShape ? (
         <div className="settings-org-icon-preview">
@@ -235,17 +218,14 @@ export function ProfileSettings({
 
   const bannerRow = (
     <ProfileMediaRow
-      repo={repo}
-      slot="banner"
-      expectedCid={profile.cid}
+      cropPreset="banner"
       label="Banner"
       description="Wide cover image at the top of your profile. Recommended: 1500 × 500 px (3:1)."
       ariaLabel="Upload profile banner"
       hasImage={Boolean(profile.bannerUrl)}
-      disabled={saving}
       updatedToast="Banner updated."
       removedToast="Banner removed."
-      onChange={({ cid, url }) => setProfile((prev) => ({ ...prev, cid, bannerUrl: url }))}
+      save={(banner) => saveProfile({ banner })}
     >
       {profile.bannerUrl ? (
         /* biome-ignore lint/performance/noImgElement: AT Protocol blob CDN image */
@@ -257,31 +237,26 @@ export function ProfileSettings({
   );
 
   const websiteRow = (
-    <TextSettingsRow
+    <TextRow
       label="Website"
       description="Your main website or homepage."
       fieldLabel="Website URL"
       type="url"
       placeholder="https://example.org"
-      editing={editing === "website"}
-      saving={saving}
-      draft={textDraft}
-      error={rowError}
-      onDraftChange={setTextDraft}
-      onEdit={() => openEdit("website")}
-      onCancel={cancelEdit}
-      onSubmit={() => void submitProfilePatch({ website: textDraft }, "Website saved.")}
+      value={profile.website}
+      check={optionalUrl(
+        "Enter a valid website URL (for example, example.org or https://example.org).",
+      )}
+      save={(website) => saveProfile({ website })}
     >
-      {safeWebsite ? (
-        <a href={safeWebsite} target="_blank" rel="noopener noreferrer" className="break-anywhere">
+      {website ? (
+        <a href={website} target="_blank" rel="noopener noreferrer" className="break-anywhere">
           {profile.website}
         </a>
-      ) : profile.website ? (
-        <Text className="break-anywhere">{profile.website}</Text>
       ) : (
-        <NotSet />
+        profile.website && <Text className="break-anywhere">{profile.website}</Text>
       )}
-    </TextSettingsRow>
+    </TextRow>
   );
 
   if (!isOrgShape) {
@@ -313,26 +288,88 @@ export function ProfileSettings({
         }
       >
         {displayNameRow}
-        {orgEditor.rows.legalName}
+        <TextRow
+          label="Legal name"
+          description="Registered or formal organization name."
+          limit={profileLimits.legalName.maxGraphemes}
+          check={checkProfileField.legalName}
+          placeholder="Registered entity name"
+          value={org.legalName}
+          save={(legalName) => saveOrganization({ legalName })}
+        >
+          {org.legalName && <Text dir="auto">{org.legalName}</Text>}
+        </TextRow>
         {bioRow}
-        {orgEditor.rows.description}
-        {orgEditor.rows.organizationType}
-        {orgEditor.rows.foundedDate}
-        {orgEditor.rows.primaryLocation}
-        {orgEditor.rows.additionalLocations}
-        {orgEditor.rows.visibility}
+        <TextRow
+          label="Description"
+          description="Extended description shown on your profile."
+          rows={6}
+          placeholder="Describe your organization's mission and work…"
+          readOnly={org.longDescriptionReadOnly}
+          check={checkProfileField.longDescription}
+          value={org.longDescription}
+          save={(longDescription) => saveOrganization({ longDescription })}
+        >
+          {org.longDescriptionReadOnly ? (
+            <Text size="body-sm" tone="muted">
+              Managed as a formatted document in another app; editing here is disabled to preserve
+              its formatting.
+            </Text>
+          ) : (
+            org.longDescription && (
+              <Text className="settings-multiline" dir="auto">
+                {org.longDescription}
+              </Text>
+            )
+          )}
+        </TextRow>
+        <OrganizationTypeRow org={org} save={saveOrganization} />
+        <FoundedDateRow org={org} save={saveOrganization} />
+        <PrimaryLocationRow
+          org={org}
+          save={saveOrganization}
+          places={places}
+          shown={
+            initialLocationName && org.locationUri === initialOrganization.locationUri
+              ? { name: initialLocationName, point: initialLocationPoint }
+              : null
+          }
+          avatarUrl={profile.avatarUrl}
+        />
+        <AdditionalLocationsRow org={org} save={saveOrganization} places={places} />
+        <VisibilityRow org={org} save={saveOrganization} />
       </SettingsGroup>
 
       <SettingsGroup title="Images">
         {photoRow}
-        {orgEditor.rows.fullLogo}
+        <LogoRow org={org} save={saveOrganization} />
         {bannerRow}
       </SettingsGroup>
 
       <SettingsGroup title="Contact & links">
         {websiteRow}
-        {orgEditor.rows.links}
-        {orgEditor.rows.publicEmail}
+        <LinksRow org={org} save={saveOrganization} />
+        <TextRow
+          label="Public email"
+          description="Shown publicly on your profile for inquiries."
+          fieldLabel="Public contact email"
+          fieldDescription="Visible to everyone, separate from your private sign-in email."
+          type="email"
+          placeholder="hello@example.org"
+          value={org.publicEmail}
+          check={({ value }) =>
+            value && !isEmail(value) ? "Enter a valid public email address." : undefined
+          }
+          save={(publicEmail) => saveOrganization({ publicEmail })}
+        >
+          {isEmail(org.publicEmail) ? (
+            <a href={`mailto:${org.publicEmail}`} className="break-anywhere">
+              {org.publicEmail}
+            </a>
+          ) : (
+            org.publicEmail && <Text className="break-anywhere">{org.publicEmail}</Text>
+          )}
+        </TextRow>
       </SettingsGroup>
     </>
   );

@@ -4,42 +4,35 @@
 // `type: "project"`), to the user's own repository or (through CGS) an
 // organization's they belong to, with the Hypercerts SDK.
 
-import { jsonToLex, l, lexToJson } from "@atproto/lex";
+import { l, lexToJson } from "@atproto/lex";
 import { org } from "@hypercerts-org/lexicon";
 import { uploadBlob } from "@hypercerts-org/sdk/blob";
 import {
   createProject,
-  type LeafletDocument,
   deleteProject as sdkDeleteProject,
   updateProject as sdkUpdateProject,
 } from "@hypercerts-org/sdk/project";
-import { fieldProblems, titleProblem } from "@/lib/forms/form-rules";
-import { type ImageChoice, imageProblem, isKept } from "@/lib/forms/image-choice";
-import { type LocationChoice, locationProblem, locationRef } from "@/lib/forms/location-choice";
-import {
-  avatarLimits,
-  bannerLimits,
-  checkProjectField,
-  shortDescriptionProblem,
-} from "@/lib/forms/project-rules";
-import { sniffImage } from "@/lib/images/image-mime";
-import { asLinearDocument, isEmptyLinearDocument } from "@/lib/leaflet/guards";
+import type { DescriptionDraft } from "@/lib/forms/description-draft";
+import { type ImageChoice, isKept } from "@/lib/forms/image-choice";
+import { type LocationChoice, locationRef } from "@/lib/forms/location-choice";
+import { lexiconLimits } from "@/lib/generated/lexicon-limits";
 import type { LeafletBlobRef } from "@/lib/leaflet/types";
 import { projectHref, workspaceHref } from "@/lib/navigation/routes";
-import { isAtUri } from "@/lib/records/validate";
+import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedProjectCid, projectIndexed } from "@/server/hypercerts/queries";
-import { rkeyOf } from "@/server/hypercerts/views";
+import { didOf, rkeyOf } from "@/server/hypercerts/views";
 import {
   cid,
+  description,
   did,
   image,
-  isText,
   location,
   parseInput,
-  rkey as recordKey,
+  recordUri,
   text,
 } from "@/server/hypercerts/write/action-input";
+import { toDescription } from "@/server/hypercerts/write/description-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import {
   editFailureReason,
@@ -52,29 +45,19 @@ import {
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import { recordMessages, tooFast } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
-import { withinRateLimit } from "@/server/valkey";
 
 const COLLECTION = org.hypercerts.collection.$type;
-const MAX_LEAFLET_DOC_BYTES = 250_000;
-const encoder = new TextEncoder();
+const EMBEDDED_IMAGE = lexiconLimits["pub.leaflet.blocks.image"].image;
 
-/**
- * Non-recursive wire shape for `ProjectDraft.description` so TanStack Form's
- * `DeepKeys<ProjectDraft>` doesn't recurse infinitely into nested list items.
- */
-type ProjectDescriptionDraft =
-  string | { $type?: "pub.leaflet.pages.linearDocument"; blocks: unknown[] };
-
-/** The form's values. `activities`: URIs of the account's own activities to put in it. */
+/** The form's values. The project's activities aren't among them: a save keeps them as stored. */
 export type ProjectDraft = {
   title: string;
   shortDescription: string;
-  description: ProjectDescriptionDraft;
+  description: DescriptionDraft;
   /** A new square project avatar, the current one kept (editing), or none. */
-  avatar?: ImageChoice;
+  avatar: ImageChoice;
   /** A new picture, the current one kept (editing), or none. */
   banner: ImageChoice;
-  activities: string[];
   /** Where the work happens: one of the account's places, or a new one; or none. */
   location: LocationChoice | null;
 };
@@ -93,91 +76,70 @@ const {
   delete: DELETE_MESSAGES,
 } = recordMessages("project");
 
-const fail = (reason: keyof typeof MESSAGES, fields?: Record<string, string>) => ({
+const fail = (reason: keyof typeof MESSAGES) => ({
   ok: false as const,
   message: MESSAGES[reason],
-  fields,
 });
 
-const MAX_PROJECT_ACTIVITIES = 200;
 const MAX_PROJECT_SAVES_PER_MINUTE = 30;
 const MAX_IMAGE_UPLOADS_PER_MINUTE = 120;
 const underProjectLimit = (callerDid: string) =>
   withinRateLimit(`write:project:${callerDid}`, MAX_PROJECT_SAVES_PER_MINUTE);
 
+// The form tells people what to fix. This only refuses what the form wouldn't
+// send; the SDK checks the record itself.
 const DRAFT = l.object({
   title: text,
   shortDescription: text,
-  description: l.custom(
-    (value): value is ProjectDescriptionDraft => isText(value) || asLinearDocument(value) !== null,
-    "description",
-  ),
-  activities: l.array(text, { maxLength: MAX_PROJECT_ACTIVITIES }),
-  avatar: l.optional(image),
+  description,
+  avatar: image,
   banner: image,
   location,
 });
 const PUBLISH_INPUT = l.object({ repo: did, draft: DRAFT });
 const UPDATE_INPUT = l.object({
-  repo: did,
-  rkey: recordKey,
+  uri: recordUri(COLLECTION),
   expectedCid: cid,
   draft: DRAFT,
   keptDescription: l.boolean(),
 });
 const UPLOAD_INPUT = l.object({
   repo: did,
-  file: l.custom((value): value is Blob => value instanceof Blob, "file"),
+  file: l.custom(
+    (value): value is Blob => value instanceof Blob && value.size <= EMBEDDED_IMAGE.maxSize,
+    "image",
+  ),
 });
-const DELETE_INPUT = l.object({ repo: did, rkey: recordKey });
+const DELETE_INPUT = l.object({ uri: recordUri(COLLECTION) });
 
-/** What is wrong with the draft, by field, before anything is written. */
-function projectProblems(
-  repo: string,
-  draft: ProjectDraft,
-  options?: { editing?: boolean; keptDescription?: boolean },
-): Record<string, string> {
-  const { fields, add } = fieldProblems();
-  add("title", titleProblem(draft.title, checkProjectField.title));
-  add(
-    "shortDescription",
-    shortDescriptionProblem(draft.shortDescription, options?.editing ? 1 : draft.activities.length),
-  );
-  if (!options?.keptDescription) {
-    if (typeof draft.description === "string") {
-      add("description", checkProjectField.description({ value: draft.description.trim() }));
-    } else {
-      const doc = asLinearDocument(draft.description);
-      if (!doc || doc.blocks.length > 200) {
-        add("description", "Description has too many blocks.");
-      } else if (encoder.encode(JSON.stringify(doc)).length > MAX_LEAFLET_DOC_BYTES) {
-        add("description", "Description is too long.");
-      }
-    }
-  }
-  // Only the account's own activities are offered.
-  const own = `at://${repo}/org.hypercerts.claim.activity/`;
-  if (draft.activities.some((uri) => !isAtUri(uri) || !uri.startsWith(own))) {
-    add("activities", "Choose from this account's activities.");
-  }
-  add("location", locationProblem(draft.location, repo));
-  add("avatar", imageProblem(draft.avatar ?? null, avatarLimits));
-  add("banner", imageProblem(draft.banner, bannerLimits));
-  return fields;
+/**
+ * `draft` as the SDK takes it. `none` says that a field is empty: `undefined`
+ * leaves it out of a new project, `null` clears it in an edit. A kept picture
+ * is left out, so it stays as stored.
+ */
+function toProjectInput<None extends null | undefined>(draft: ProjectDraft, none: None) {
+  const orNone = <T>(value: T | null): T | None => value ?? none;
+  const picture = (choice: ImageChoice) => (isKept(choice) ? undefined : orNone(choice));
+  return {
+    title: draft.title.trim(),
+    shortDescription: orNone(draft.shortDescription.trim() || null),
+    description: orNone(toDescription(draft.description)),
+    avatar: picture(draft.avatar),
+    banner: picture(draft.banner),
+    location: orNone(draft.location && locationRef(draft.location)),
+  };
 }
 
 /**
  * Publishes `draft` as a new project of account `repo`, waits for the index
- * to show it, and expires the pages it changes. With no activities chosen,
- * the SDK makes one from the project. Never retried automatically.
+ * to show it, and expires the pages it changes. The SDK also makes the project's
+ * first activity from it. Never retried automatically.
  */
 export async function publishProject(
   repo: string,
   draft: ProjectDraft,
 ): Promise<PublishProjectResult> {
   if (!parseInput(PUBLISH_INPUT, { repo, draft })) return fail("invalid");
-  const fields = projectProblems(repo, draft);
-  if (Object.keys(fields).length > 0) return fail("invalid", fields);
 
   try {
     const access = await authorizeWrite(repo, "member");
@@ -185,40 +147,13 @@ export async function publishProject(
     const { session } = access;
     if (!(await underProjectLimit(session.did))) return tooFast();
 
-    // The browser names the file's type; its bytes decide what is stored.
-    const avatar = draft.avatar instanceof Blob ? await sniffImage(draft.avatar) : undefined;
-    if (avatar === null) return fail("invalid", { avatar: "Use a JPEG, PNG or WebP image." });
-    const banner = draft.banner instanceof Blob ? await sniffImage(draft.banner) : undefined;
-    if (banner === null) return fail("invalid", { banner: "Use a JPEG, PNG or WebP image." });
-
-    const text = (value: string) => value.trim() || undefined;
-    const descriptionInput: string | LeafletDocument | undefined =
-      typeof draft.description === "string"
-        ? text(draft.description)
-        : isEmptyLinearDocument(draft.description)
-          ? undefined
-          : // upstream: sdk-leaflet-json
-            (jsonToLex(
-              asLinearDocument(draft.description) as unknown as Parameters<typeof jsonToLex>[0],
-            ) as unknown as LeafletDocument);
-    const activities = [...new Set(draft.activities)];
     const created = await createProject(
       await sdkContext(session),
-      {
-        title: draft.title.trim(),
-        shortDescription: text(draft.shortDescription),
-        description: descriptionInput,
-        avatar,
-        banner,
-        ...(activities.length > 0 && {
-          activities: activities.map((uri) => ({ activity: { uri } })),
-        }),
-        location: draft.location ? locationRef(draft.location) : undefined,
-      },
+      toProjectInput<undefined>(draft, undefined),
       writeTo(session, repo),
     );
 
-    // The account's projects and activities (a default activity may be new),
+    // The account's projects and activities (its first activity is new too),
     // its profile feed, and Explore's lists.
     const rkey = rkeyOf(created.uri);
     const indexed = await waitAndExpire(
@@ -242,85 +177,34 @@ export async function publishProject(
 }
 
 /**
- * Updates an existing project (`org.hypercerts.collection` with `type: "project"`)
- * of account `repo` with compare-and-swap on `expectedCid`, preserving untouched
- * fields, non-activity items, and existing weights. Never retried automatically.
+ * Updates the project at `uri` (`org.hypercerts.collection` with `type: "project"`)
+ * with compare-and-swap on `expectedCid`, preserving untouched
+ * fields and the project's items (its activities among them). Never retried automatically.
  */
 export async function updateProject(
-  repo: string,
-  rkey: string,
+  uri: string,
   expectedCid: string,
   draft: ProjectDraft,
   keptDescription: boolean,
 ): Promise<PublishProjectResult> {
-  if (!parseInput(UPDATE_INPUT, { repo, rkey, expectedCid, draft, keptDescription })) {
+  if (!parseInput(UPDATE_INPUT, { uri, expectedCid, draft, keptDescription })) {
     return { ok: false, message: EDIT_MESSAGES.invalid };
   }
-  const fields = projectProblems(repo, draft, { editing: true, keptDescription });
-  if (Object.keys(fields).length > 0) {
-    return { ok: false, message: EDIT_MESSAGES.invalid, fields };
-  }
+  const repo = didOf(uri);
 
   const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
-  const uniqueActivityUris = [...new Set(draft.activities)];
-  const uri = `at://${repo}/${COLLECTION}/${rkey}`;
   try {
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return { ok: false, message: EDIT_MESSAGES[access.reason] };
     const { session } = access;
     if (!(await underProjectLimit(session.did))) return tooFast();
 
-    let avatarPatch: Blob | null | undefined;
-    if (draft.avatar === null) {
-      avatarPatch = null;
-    } else if (draft.avatar !== undefined && !isKept(draft.avatar)) {
-      const sniffed = await sniffImage(draft.avatar);
-      if (!sniffed) {
-        return {
-          ok: false,
-          message: EDIT_MESSAGES.invalid,
-          fields: { avatar: "Use a JPEG, PNG or WebP image." },
-        };
-      }
-      avatarPatch = sniffed;
-    }
-
-    let bannerPatch: Blob | null | undefined;
-    if (draft.banner === null) {
-      bannerPatch = null;
-    } else if (!isKept(draft.banner)) {
-      const sniffed = await sniffImage(draft.banner);
-      if (!sniffed) {
-        return {
-          ok: false,
-          message: EDIT_MESSAGES.invalid,
-          fields: { banner: "Use a JPEG, PNG or WebP image." },
-        };
-      }
-      bannerPatch = sniffed;
-    }
-
-    const descriptionPatch: string | LeafletDocument | null | undefined = keptDescription
-      ? undefined
-      : typeof draft.description === "string"
-        ? draft.description.trim() || null
-        : isEmptyLinearDocument(draft.description)
-          ? null
-          : (jsonToLex(
-              asLinearDocument(draft.description) as unknown as Parameters<typeof jsonToLex>[0],
-            ) as unknown as LeafletDocument);
-
     const stored = await sdkUpdateProject(
       await sdkContext(session),
       {
         project: { uri, cid: expectedCid },
-        title: draft.title.trim(),
-        shortDescription: draft.shortDescription.trim() || null,
-        ...(descriptionPatch !== undefined ? { description: descriptionPatch } : {}),
-        ...(avatarPatch !== undefined ? { avatar: avatarPatch } : {}),
-        ...(bannerPatch !== undefined ? { banner: bannerPatch } : {}),
-        location: draft.location ? locationRef(draft.location) : null,
-        activities: uniqueActivityUris.map((activityUri) => ({ activity: { uri: activityUri } })),
+        ...toProjectInput(draft, null),
+        ...(keptDescription && { description: undefined }),
       },
       await editTo(session, repo),
     );
@@ -338,7 +222,7 @@ export async function updateProject(
     await trackServerEvent("Edit project", {
       props: { scope: access.asOrg ? "organization" : "personal" },
     });
-    return { ok: true, href: projectHref({ authorDid: repo, rkey }), indexed };
+    return { ok: true, href: projectHref({ authorDid: repo, rkey: rkeyOf(uri) }), indexed };
   } catch (err) {
     if (isNotFound(err, uri)) {
       return { ok: false, message: "This project no longer exists." };
@@ -350,15 +234,6 @@ export async function updateProject(
         fields: { location: "That saved location could not be found. Pick another location." },
       };
     }
-    if (uniqueActivityUris.some((activityUri) => isNotFound(err, activityUri))) {
-      return {
-        ok: false,
-        message: EDIT_MESSAGES.invalid,
-        fields: {
-          activities: "One or more chosen activities could not be found. Reload and try again.",
-        },
-      };
-    }
     return { ok: false, message: EDIT_MESSAGES[editFailureReason(err, "update project")] };
   }
 }
@@ -367,15 +242,11 @@ export async function updateProject(
  * Uploads an inline image blob (max 1 MB) for a Leaflet linearDocument block
  * inside a project or update description. Authenticates and verifies repo membership first.
  */
-export async function uploadProjectDocumentImage(
+export async function uploadDocumentImage(
   repo: string,
   file: File,
 ): Promise<{ ok: true; blob: LeafletBlobRef } | { ok: false; message: string }> {
   if (!parseInput(UPLOAD_INPUT, { repo, file })) {
-    return { ok: false, message: "Invalid image upload." };
-  }
-  const MAX_BYTES = 1_048_576;
-  if (file.size === 0 || file.size > MAX_BYTES) {
     return { ok: false, message: "Embedded images must be 1 MB or smaller." };
   }
   try {
@@ -387,25 +258,19 @@ export async function uploadProjectDocumentImage(
       return tooFast();
     }
 
-    const sniffed = await sniffImage(file);
-    if (!sniffed) return { ok: false, message: "Use a JPEG, PNG, or WebP image." };
-
-    const bytes = new Uint8Array(await sniffed.arrayBuffer());
-    const uploaded = await uploadBlob(await sdkContext(session), bytes, {
-      mimeType: sniffed.type,
-      ...writeTo(session, repo),
-    });
+    const uploaded = await uploadBlob(await sdkContext(session), file, writeTo(session, repo));
     return { ok: true, blob: lexToJson(uploaded) as unknown as LeafletBlobRef };
   } catch (err) {
     return { ok: false, message: MESSAGES[writeFailure(err, "upload project image")] };
   }
 }
 
-/** Deletes a project (`org.hypercerts.collection` with `type: "project"`) from account `repo`. */
-export async function deleteProject(repo: string, rkey: string): Promise<DeleteProjectResult> {
-  if (!parseInput(DELETE_INPUT, { repo, rkey })) {
+/** Deletes the project at `uri` (`org.hypercerts.collection` with `type: "project"`). */
+export async function deleteProject(uri: string): Promise<DeleteProjectResult> {
+  if (!parseInput(DELETE_INPUT, { uri })) {
     return { ok: false, message: DELETE_MESSAGES.invalid };
   }
+  const repo = didOf(uri);
 
   try {
     const access = await authorizeWrite(repo, "editor");
@@ -413,7 +278,6 @@ export async function deleteProject(repo: string, rkey: string): Promise<DeleteP
     const { session } = access;
     if (!(await underProjectLimit(session.did))) return tooFast();
 
-    const uri = `at://${repo}/${COLLECTION}/${rkey}`;
     await sdkDeleteProject(await sdkContext(session), { project: { uri } }, writeTo(session, repo));
     const indexed = await waitAndExpire(
       async () => !(await projectIndexed(uri)),

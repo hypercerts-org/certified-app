@@ -8,6 +8,7 @@ import { followAccount } from "@hypercerts-org/sdk/social";
 import { updateTag } from "next/cache";
 import { isDid } from "@/lib/records/validate";
 import { getOAuthSession, SessionUnavailableError } from "@/server/auth/dal";
+import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import { actorCards } from "@/server/hypercerts/queries/actors";
 import { readPages } from "@/server/hypercerts/read-pages";
@@ -18,7 +19,6 @@ import { sdkContext, writeFailure, writeTo } from "@/server/hypercerts/write/sdk
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
-import { countInWindow, StoreUnavailableError } from "@/server/valkey";
 import type { ActionFailure, SocialGraphComparison, SocialGraphSyncBatchResult } from "./types";
 
 const MAX_FOLLOW_SCAN = 10_000;
@@ -39,20 +39,6 @@ function extractSubjectDid(value: Record<string, unknown>): string | null {
     if (typeof did === "string" && isDid(did)) return did;
   }
   return null;
-}
-
-async function allowSocialGraphScan(callerDid: string, repoDid: string): Promise<boolean> {
-  try {
-    return (
-      (await countInWindow(`bsky-sync:${callerDid}:${repoDid}`, FOLLOW_SCAN_WINDOW_SECONDS)) <=
-      FOLLOW_SCAN_LIMIT_PER_WINDOW
-    );
-  } catch (err) {
-    if (!(err instanceof StoreUnavailableError)) {
-      logError("[settings] bluesky sync rate limit check failed", err);
-    }
-    return true;
-  }
 }
 
 async function readFollowSubjects(
@@ -107,7 +93,11 @@ export async function compareSocialGraph(
       return { ok: false, message };
     }
     const { session } = access;
-    if (!(await allowSocialGraphScan(session.did, repoDid))) {
+    if (
+      !(await withinRateLimit(`bsky-sync:${session.did}:${repoDid}`, FOLLOW_SCAN_LIMIT_PER_WINDOW, {
+        seconds: FOLLOW_SCAN_WINDOW_SECONDS,
+      }))
+    ) {
       return {
         ok: false,
         message: "Too many sync checks. Wait a few minutes and try again.",

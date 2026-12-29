@@ -8,10 +8,10 @@
 import { l } from "@atproto/lex";
 import { like, repost, unlike, unrepost } from "@hypercerts-org/sdk/social";
 import { isReactionKind, type ReactionKind } from "@/lib/records/reactions";
-import { isAtUri } from "@/lib/records/validate";
+import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedActorReaction } from "@/server/hypercerts/queries";
-import { atUri, did, parseInput } from "@/server/hypercerts/write/action-input";
+import { atUri, did, knownUris, parseInput } from "@/server/hypercerts/write/action-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import { sdkContext, writeFailure, writeTo } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
@@ -23,7 +23,6 @@ import {
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
-import { withinRateLimit } from "@/server/valkey";
 
 type Step = "add" | "remove";
 const REACTION_RATE_LIMIT = 120;
@@ -151,10 +150,8 @@ export async function removeReaction(input: {
   const checked = parseInput(REACTION_INPUT, input);
   if (!checked) return failed("invalid", MESSAGES[kind].remove);
   const { repo, subject } = checked;
-  const known = Array.isArray(input.uris) ? input.uris : [];
-  if (known.length > 5 || known.some((uri) => typeof uri !== "string" || !isAtUri(uri))) {
-    return failed("invalid", MESSAGES[kind].remove);
-  }
+  const known = parseInput(knownUris, input.uris);
+  if (!known) return failed("invalid", MESSAGES[kind].remove);
 
   let asOrg = false;
   try {

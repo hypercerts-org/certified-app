@@ -28,7 +28,7 @@ const {
 }));
 
 vi.mock("next/cache", () => ({ updateTag }));
-vi.mock("@/server/valkey", () => ({ withinRateLimit }));
+vi.mock("@/server/http/rate-limit", () => ({ withinRateLimit }));
 vi.mock("@hypercerts-org/sdk/social", () => ({ like, unlike, repost, unrepost }));
 vi.mock("@/server/auth/dal", () => ({ getOAuthSession }));
 vi.mock("@/server/groups/cgs-members", async (importOriginal) => ({

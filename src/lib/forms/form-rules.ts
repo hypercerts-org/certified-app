@@ -1,7 +1,8 @@
-// Rules the activity and project forms share beyond the lexicon's, used by
-// the forms and by the actions that save them.
+// Rules the forms share, beyond each record's own (activity-rules, badge-rules
+// and so on).
 
 import { plural } from "@/lib/format";
+import { normalizeUrl } from "@/lib/safe-url";
 
 /** A title needs at least this many characters: a product floor, as on staging. */
 export const TITLE_MIN = 5;
@@ -70,6 +71,22 @@ export function stringFieldValidator(limit: StringFieldLimit) {
   };
 }
 
+type Check = (input: { value: string }) => string | undefined;
+
+/** A form field's rule: `check` on its text without the space around it. */
+export const textRule =
+  (check: Check): Check =>
+  ({ value }) =>
+    check({ value: value.trim() });
+
+/** A form field's rule: `message` when it is left empty, else what `check` says. */
+export const required = (message: string, check?: Check): Check =>
+  textRule(({ value }) => (value ? check?.({ value }) : message));
+
+/** A form field's rule: `message` unless it is a web address, or left empty. */
+export const optionalUrl = (message: string): Check =>
+  textRule(({ value }) => (!value || normalizeUrl(value) ? undefined : message));
+
 /**
  * What is wrong with a title: what its lexicon check (`check`) says, or too
  * short (the product floor). Checks the upper bound first so oversized input
@@ -85,29 +102,4 @@ export function titleProblem(
   return hasFewerGraphemes(trimmed, TITLE_MIN)
     ? `Use at least ${TITLE_MIN} characters.`
     : undefined;
-}
-
-/**
- * Messages for the fields at fault, by the form's field names. `add` keeps the
- * first message for a field and ignores an undefined one.
- */
-export function fieldProblems() {
-  const fields: Record<string, string> = {};
-  const add = (name: string, message: string | undefined) => {
-    if (message && !fields[name]) fields[name] = message;
-  };
-  return { fields, add };
-}
-
-/**
- * Names a field for a form's summary of problems: by `labels`, else a row of a
- * list (`links[0].url`) by `list.label` when its name starts with `list.prefix`,
- * else as it is named.
- */
-export function fieldLabels(
-  labels: Record<string, string>,
-  list?: { prefix: string; label: string },
-) {
-  return (name: string) =>
-    labels[name] ?? (list && name.startsWith(list.prefix) ? list.label : name);
 }

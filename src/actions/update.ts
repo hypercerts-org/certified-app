@@ -4,31 +4,31 @@
 // `contentType: "update"`) on a project or activity using
 // `@hypercerts-org/sdk/context`.
 
-import { jsonToLex, l } from "@atproto/lex";
+import { l } from "@atproto/lex";
 import { org } from "@hypercerts-org/lexicon";
-import {
-  createAttachment,
-  deleteAttachment,
-  type LeafletDocument,
-  type UpdateAttachmentContentItem,
-  updateAttachment,
-} from "@hypercerts-org/sdk/context";
-import {
-  checkUpdateField,
-  MAX_UPDATE_IMAGE_BYTES,
-  MAX_UPDATE_IMAGES,
-  MAX_UPDATE_LINKS,
-} from "@/lib/forms/update-rules";
-import { sniffImage } from "@/lib/images/image-mime";
-import { asLinearDocument, isEmptyLinearDocument } from "@/lib/leaflet/guards";
+import { createAttachment, deleteAttachment, updateAttachment } from "@hypercerts-org/sdk/context";
+import type { DescriptionDraft } from "@/lib/forms/description-draft";
 import { normalizeUrl } from "@/lib/safe-url";
+import { withinRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import { attachmentIndexed, getIndexedAttachmentCid } from "@/server/hypercerts/queries";
-import { atUri, did, parseInput, rkey, text } from "@/server/hypercerts/write/action-input";
+import {
+  atUri,
+  cid,
+  description,
+  did,
+  newImage,
+  parseInput,
+  rkey,
+  text,
+  webAddress,
+} from "@/server/hypercerts/write/action-input";
+import { toDescription } from "@/server/hypercerts/write/description-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import {
   classifyAttachmentContentEntry,
   readRepositoryFor,
+  type StoredUpdateImage,
 } from "@/server/hypercerts/write/repo-reads";
 import { editFailureReason, sdkContext, writeTo } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
@@ -40,34 +40,40 @@ import {
   tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
-import { withinRateLimit } from "@/server/valkey";
 
 const ATTACHMENT = org.hypercerts.context.attachment.$type;
 const UPDATE_RATE_LIMIT = 30;
-const MAX_DESC_BYTES = 250_000;
-const MAX_IMAGE_BYTES = MAX_UPDATE_IMAGE_BYTES;
-const MAX_IMAGES = MAX_UPDATE_IMAGES;
-const MAX_LINKS = MAX_UPDATE_LINKS;
-const encoder = new TextEncoder();
 
-// An update's text limits: its title in bytes; its summary and details in
-// characters (graphemes) and bytes.
+/** The form's values. */
+export type UpdateDraft = {
+  title: string;
+  shortDescription: string;
+  description: DescriptionDraft;
+  links: string[];
+  /** Photos already on the update (editing) that stay. */
+  keptImages: StoredUpdateImage[];
+  /** Photos added here. */
+  newPhotos: File[];
+};
 
-const PUBLISH_INPUT = l.object({
-  repo: did,
-  subjectUri: atUri,
+// The form tells people what to fix. This only refuses what the form wouldn't
+// send; the SDK checks the record itself.
+const DRAFT = l.object({
   title: text,
   shortDescription: text,
-  description: text,
+  description,
+  links: l.array(webAddress),
+  keptImages: l.array(l.object({ cid, thumbnailUrl: text })),
+  newPhotos: l.array(newImage),
 });
+const PUBLISH_INPUT = l.object({ repo: did, subjectUri: atUri, draft: DRAFT });
 const SAVE_INPUT = l.object({
   repo: did,
   rkey,
-  expectedCid: text,
+  expectedCid: cid,
   subjectUri: atUri,
-  title: text,
-  shortDescription: text,
-  description: l.nullable(text),
+  draft: DRAFT,
+  keptDescription: l.boolean(),
 });
 const DELETE_INPUT = l.object({ repo: did, rkey, subjectUri: atUri });
 
@@ -91,109 +97,8 @@ const MESSAGES: Record<UpdateFailure, string> = {
 /** Posting needs only membership, so its refusal says so. */
 const POST_FORBIDDEN = "You can't post updates for this account. Check that you're still a member.";
 
-function parseJsonStringArray(raw: FormDataEntryValue | null, max: number): string[] | null {
-  if (raw === null || raw === "") return [];
-  if (typeof raw !== "string") return null;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed) || parsed.length > max) return null;
-    if (!parsed.every((item): item is string => typeof item === "string")) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function parseDescriptionDoc(
-  raw: FormDataEntryValue | null,
-):
-  | { ok: true; present: false }
-  | { ok: true; present: true; doc: LeafletDocument | null }
-  | { ok: false; message: string } {
-  if (raw === null || raw === "") return { ok: true, present: false };
-  if (typeof raw !== "string") return { ok: false, message: MESSAGES.invalid };
-  if (raw.length > MAX_DESC_BYTES || encoder.encode(raw).length > MAX_DESC_BYTES) {
-    return { ok: false, message: "Description is too long." };
-  }
-  try {
-    const parsed = asLinearDocument(JSON.parse(raw));
-    if (!parsed) return { ok: false, message: MESSAGES.invalid };
-    if (parsed.blocks.length > 200) {
-      return { ok: false, message: "Description has too many blocks." };
-    }
-    if (isEmptyLinearDocument(parsed)) {
-      return { ok: true, present: true, doc: null };
-    }
-    const lex = jsonToLex(
-      parsed as unknown as Parameters<typeof jsonToLex>[0],
-    ) as unknown as LeafletDocument;
-    return { ok: true, present: true, doc: lex };
-  } catch {
-    return { ok: false, message: MESSAGES.invalid };
-  }
-}
-
-function validateTextFields(
-  title: string,
-  shortDescription: string,
-  description: string | undefined,
-): string | null {
-  const trimmedTitle = title.trim();
-  if (!trimmedTitle) return "Add a title for this update.";
-  if (checkUpdateField.title({ value: trimmedTitle }))
-    return "Title is too long (at most 256 bytes).";
-  if (checkUpdateField.shortDescription({ value: shortDescription.trim() })) {
-    return "Summary can be at most 300 characters.";
-  }
-  if (description !== undefined && checkUpdateField.description({ value: description.trim() })) {
-    return "Details are too long.";
-  }
-  return null;
-}
-
-function validateLinks(
-  links: string[],
-): { ok: true; cleaned: string[] } | { ok: false; message: string } {
-  const cleaned: string[] = [];
-  for (const raw of links) {
-    const trimmed = raw.trim();
-    if (!trimmed) continue;
-    const normalized = normalizeUrl(trimmed);
-    if (!normalized) {
-      return { ok: false, message: `Link "${trimmed}" must be a valid URL.` };
-    }
-    cleaned.push(normalized);
-  }
-  if (cleaned.length > MAX_LINKS) {
-    return { ok: false, message: `Add at most ${MAX_LINKS} links.` };
-  }
-  return { ok: true, cleaned };
-}
-
-async function readImageFiles(
-  entries: FormDataEntryValue[],
-  maxCount: number,
-): Promise<{ ok: true; images: Blob[] } | { ok: false; message: string }> {
-  const blobs: Blob[] = [];
-  for (const entry of entries) {
-    if (entry instanceof Blob && entry.size > 0) blobs.push(entry);
-  }
-  if (blobs.length > maxCount) {
-    return { ok: false, message: `Attach at most ${MAX_IMAGES} images.` };
-  }
-  const images: Blob[] = [];
-  for (const file of blobs) {
-    if (file.size > MAX_IMAGE_BYTES) {
-      return { ok: false, message: "Each image must be under 10 MB." };
-    }
-    const image = await sniffImage(file);
-    if (!image) {
-      return { ok: false, message: "Unsupported image format. Use JPEG, PNG, or WebP." };
-    }
-    images.push(image);
-  }
-  return { ok: true, images };
-}
+/** The draft's links, complete, without the rows left empty. */
+const linkUrls = (links: string[]) => links.flatMap((link) => normalizeUrl(link) ?? []);
 
 /** Cache tags an update on `subjectUri` by `repo` changes. */
 function updateTags(subjectUri: string, repo: string) {
@@ -211,34 +116,14 @@ async function authorizeUpdate(repo: string, role: "member" | "editor", messages
 }
 
 /** Publishes a new `contentType: "update"` attachment on a project or activity. */
-export async function publishUpdate(formData: FormData): Promise<PublishUpdateResult> {
-  const checked = parseInput(PUBLISH_INPUT, {
-    repo: formData.get("repo"),
-    subjectUri: formData.get("subjectUri"),
-    title: formData.get("title"),
-    shortDescription: formData.get("shortDescription"),
-    description: formData.get("description"),
-  });
-  const descriptionDocCheck = parseDescriptionDoc(formData.get("descriptionDoc"));
-  const linksRaw = parseJsonStringArray(formData.get("links"), MAX_LINKS);
-
-  if (!checked || linksRaw === null) {
-    return failed("invalid", MESSAGES);
-  }
-  const { repo, subjectUri, title, shortDescription, description } = checked;
-  if (!descriptionDocCheck.ok) {
-    return invalidInput(descriptionDocCheck.message);
-  }
-
-  const textProblem = validateTextFields(
-    title,
-    shortDescription,
-    descriptionDocCheck.present ? undefined : description,
-  );
-  if (textProblem) return invalidInput(textProblem);
-
-  const linksCheck = validateLinks(linksRaw);
-  if (!linksCheck.ok) return invalidInput(linksCheck.message);
+export async function publishUpdate(input: {
+  repo: string;
+  subjectUri: string;
+  draft: UpdateDraft;
+}): Promise<PublishUpdateResult> {
+  const checked = parseInput(PUBLISH_INPUT, input);
+  if (!checked) return failed("invalid", MESSAGES);
+  const { repo, subjectUri, draft } = checked;
 
   try {
     const access = await authorizeUpdate(repo, "member", {
@@ -248,23 +133,16 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
     if (!access.ok) return access;
     const { session } = access;
 
-    const imagesCheck = await readImageFiles(formData.getAll("files"), MAX_IMAGES);
-    if (!imagesCheck.ok) return invalidInput(imagesCheck.message);
-
-    const content: (Blob | string)[] = [...imagesCheck.images, ...linksCheck.cleaned];
-    const descriptionInput: string | LeafletDocument | undefined = descriptionDocCheck.present
-      ? (descriptionDocCheck.doc ?? undefined)
-      : description.trim() || undefined;
-
+    const content = [...draft.newPhotos, ...linkUrls(draft.links)];
     const created = await createAttachment(
       await sdkContext(session),
       {
-        title: title.trim(),
+        title: draft.title.trim(),
         contentType: "update",
         subjects: [{ uri: subjectUri }],
-        ...(shortDescription.trim() ? { shortDescription: shortDescription.trim() } : {}),
-        ...(descriptionInput ? { description: descriptionInput } : {}),
-        ...(content.length > 0 ? { content } : {}),
+        shortDescription: draft.shortDescription.trim() || undefined,
+        description: toDescription(draft.description) ?? undefined,
+        content: content.length > 0 ? content : undefined,
       },
       writeTo(session, repo),
     );
@@ -282,42 +160,29 @@ export async function publishUpdate(formData: FormData): Promise<PublishUpdateRe
   }
 }
 
-/** Saves edits to an existing update record using compare-and-swap on its CID. */
-export async function saveUpdate(formData: FormData): Promise<SaveUpdateResult> {
-  const checked = parseInput(SAVE_INPUT, {
-    repo: formData.get("repo"),
-    rkey: formData.get("rkey"),
-    expectedCid: formData.get("expectedCid"),
-    subjectUri: formData.get("subjectUri"),
-    title: formData.get("title"),
-    shortDescription: formData.get("shortDescription"),
-    description: formData.get("description"),
+/** The stored files that stay: the pictures in `keptImages`, and any file that is no picture. */
+function keptFiles(repo: string, content: unknown, keptImages: Set<string>) {
+  const entries = Array.isArray(content) ? content : [];
+  return entries.flatMap((entry) => {
+    const file = classifyAttachmentContentEntry(repo, entry);
+    const kept = file.kind === "other-blob" || (file.kind === "image" && keptImages.has(file.cid));
+    return kept ? [{ blobCid: file.cid }] : [];
   });
-  const descriptionDocCheck = parseDescriptionDoc(formData.get("descriptionDoc"));
-  const keptRaw = parseJsonStringArray(formData.get("keptImageCids"), MAX_IMAGES);
-  const linksRaw = parseJsonStringArray(formData.get("links"), MAX_LINKS);
+}
 
-  if (!checked?.expectedCid || keptRaw === null || linksRaw === null) {
-    return failed("invalid", MESSAGES);
-  }
-  const { repo, rkey, expectedCid, subjectUri, title, shortDescription } = checked;
-  const descriptionRaw = checked.description;
-  if (!descriptionDocCheck.ok) {
-    return invalidInput(descriptionDocCheck.message);
-  }
-
-  const description = descriptionRaw === null ? undefined : descriptionRaw;
-  const textProblem = validateTextFields(
-    title,
-    shortDescription,
-    descriptionDocCheck.present ? undefined : description,
-  );
-  if (textProblem) return invalidInput(textProblem);
-
-  const linksCheck = validateLinks(linksRaw);
-  if (!linksCheck.ok) return invalidInput(linksCheck.message);
-
-  const remainingSlots = Math.max(0, MAX_IMAGES - keptRaw.length);
+/** Saves edits to an existing update record using compare-and-swap on its CID. */
+export async function saveUpdate(input: {
+  repo: string;
+  rkey: string;
+  expectedCid: string;
+  subjectUri: string;
+  draft: UpdateDraft;
+  /** Whether the stored description stays, as the form can't show it. */
+  keptDescription: boolean;
+}): Promise<SaveUpdateResult> {
+  const checked = parseInput(SAVE_INPUT, input);
+  if (!checked) return failed("invalid", MESSAGES);
+  const { repo, rkey, expectedCid, subjectUri, draft, keptDescription } = checked;
 
   try {
     const access = await authorizeUpdate(repo, "editor");
@@ -325,48 +190,25 @@ export async function saveUpdate(formData: FormData): Promise<SaveUpdateResult> 
     const { session } = access;
     const repository = await readRepositoryFor(session, repo);
 
-    const imagesCheck = await readImageFiles(formData.getAll("files"), remainingSlots);
-    if (!imagesCheck.ok) return invalidInput(imagesCheck.message);
-
     const current = await repository.getRecord(ATTACHMENT, rkey);
     if (!current) {
       return invalidInput("This update no longer exists.");
     }
 
-    // Preserve selected existing images and any non-image blobs (e.g. PDFs) by blobCid.
-    const keptSet = new Set(keptRaw);
-    const preservedBlobs: UpdateAttachmentContentItem[] = [];
-    if (Array.isArray(current.value.content)) {
-      for (const entry of current.value.content) {
-        const parsed = classifyAttachmentContentEntry(repo, entry);
-        if (parsed.kind === "image" && keptSet.has(parsed.cid)) {
-          preservedBlobs.push({ blobCid: parsed.cid });
-        } else if (parsed.kind === "other-blob") {
-          preservedBlobs.push({ blobCid: parsed.cid });
-        }
-      }
-    }
-
-    const content: UpdateAttachmentContentItem[] = [
-      ...preservedBlobs,
-      ...imagesCheck.images,
-      ...linksCheck.cleaned,
+    const keptImages = new Set(draft.keptImages.map((image) => image.cid));
+    const content = [
+      ...keptFiles(repo, current.value.content, keptImages),
+      ...draft.newPhotos,
+      ...linkUrls(draft.links),
     ];
-    const descriptionPatch: string | LeafletDocument | null | undefined =
-      descriptionDocCheck.present
-        ? descriptionDocCheck.doc
-        : description === undefined
-          ? undefined
-          : description.trim() || null;
-
     const uri = `at://${repo}/${ATTACHMENT}/${rkey}`;
     const stored = await updateAttachment(
       await sdkContext(session),
       {
         attachment: { uri, cid: expectedCid },
-        title: title.trim(),
-        shortDescription: shortDescription.trim() || null,
-        ...(descriptionPatch !== undefined ? { description: descriptionPatch } : {}),
+        title: draft.title.trim(),
+        shortDescription: draft.shortDescription.trim() || null,
+        description: keptDescription ? undefined : toDescription(draft.description),
         content: content.length > 0 ? content : null,
       },
       writeTo(session, repo),
