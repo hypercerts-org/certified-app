@@ -74,6 +74,15 @@ export const PLAIN_ENDORSEMENT = "Endorsement";
 
 export const ENDORSEMENT_BADGE_TYPE = "endorsement";
 
+export function isPlainEndorsement(
+  definition: Pick<ProjectedDefinition["record"], "title" | "badgeType"> | undefined,
+): boolean {
+  return (
+    definition?.badgeType === ENDORSEMENT_BADGE_TYPE &&
+    definition.title.trim() === PLAIN_ENDORSEMENT
+  );
+}
+
 // upstream: api-badge-award-filters
 /**
  * True when `issuerDid` is allowed to issue a badge defined by `definition`.
@@ -121,10 +130,7 @@ export function toBadgeCard(
   if (!award.badge || (award.responseStatus === "rejected" && !withRejected)) return null;
   const badge = toBadgeDefinition(award.badge);
   if (!badge) return null;
-  const definition = award.badge.record;
-  if (definition.badgeType === ENDORSEMENT_BADGE_TYPE && badge.title === PLAIN_ENDORSEMENT) {
-    return null;
-  }
+  if (isPlainEndorsement(award.badge.record)) return null;
   if ("author" in award && !isAllowedBadgeIssuer(award.badge.record, award.author.did)) return null;
 
   const until = award.record.validUntil;

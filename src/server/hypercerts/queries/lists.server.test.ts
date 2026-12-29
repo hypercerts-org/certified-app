@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AtUri, Did } from "@/lib/records/identifiers";
-import { getIndexedEndorsementsOf, getItemsByUris } from "./lists";
+import { getItemsByUris } from "./lists";
+import { getIndexedEndorsements, getIndexedEndorsementsOf } from "./social";
 import { buildBadgeAwardView, CID } from "./test-views";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
@@ -74,6 +75,28 @@ describe("list queries", () => {
     ]);
   });
 
+  it("only shows resolved plain endorsements as endorsements", async () => {
+    const subject = "did:plc:aaaaaaaaaaaaaaaaaaaaaaaa";
+    const awards = [
+      { title: " Endorsement ", badgeType: "endorsement" },
+      { title: "Endorsement", badgeType: "certificate" },
+      { title: " ", badgeType: "endorsement" },
+      null,
+    ].map((badge, index) => {
+      const award = buildBadgeAwardView(`at://${subject}/app.certified.badge.award/${index}`, {
+        subject,
+        badgeUri: `at://${subject}/app.certified.badge.definition/d`,
+        badge: badge ?? {},
+      });
+      return badge ? award : { ...award, badge: null };
+    });
+    vi.stubGlobal("fetch", async (url: URL) =>
+      Response.json(url.pathname.endsWith(".getActors") ? { actors: [] } : { badgeAwards: awards }),
+    );
+    const items = await getItemsByUris(awards.map((award) => award.uri));
+    expect(items.map((item) => item.kind)).toEqual(["endorsement", "badge", "missing", "missing"]);
+  });
+
   it("finds an actor's plain endorsements across many accounts in one batch request", async () => {
     const actor = "did:plc:actor111111111111111111111" as const;
     const [a, b, c] = ["a", "b", "c"].map((key): Did => `did:plc:${key.repeat(24)}`);
@@ -81,7 +104,7 @@ describe("list queries", () => {
       buildBadgeAwardView(`at://${actor}/app.certified.badge.award/${key}`, {
         subject,
         badgeUri: `at://${actor}/app.certified.badge.definition/d`,
-        badge: { title },
+        badge: { title, badgeType: "endorsement" },
       });
     const requests: URLSearchParams[] = [];
     vi.stubGlobal("fetch", async (url: URL) => {
@@ -105,19 +128,19 @@ describe("list queries", () => {
     expect(requests[0].getAll("authors")).toEqual([actor]);
   });
 
-  it("falls back to per-subject lookups only for unresolved subjects when the batch page is truncated", async () => {
+  it("keeps the same filters and first match across pages, stopping once everyone is found", async () => {
     const actor = "did:plc:actor111111111111111111111" as const;
     const [a, b, c] = ["a", "b", "c"].map((key): Did => `did:plc:${key.repeat(24)}`);
     const award = (key: string, subject: string, title: string) =>
       buildBadgeAwardView(`at://${actor}/app.certified.badge.award/${key}`, {
         subject,
         badgeUri: `at://${actor}/app.certified.badge.definition/d`,
-        badge: { title },
+        badge: { title, badgeType: "endorsement" },
       });
     const requests: URLSearchParams[] = [];
     vi.stubGlobal("fetch", async (url: URL) => {
       requests.push(url.searchParams);
-      if (url.searchParams.getAll("subjects").length > 1) {
+      if (!url.searchParams.has("cursor")) {
         return Response.json({
           badgeAwards: [
             award("a1", a, "Endorsement"),
@@ -127,10 +150,54 @@ describe("list queries", () => {
           cursor: "next",
         });
       }
-      return Response.json({ badgeAwards: [] });
+      return Response.json({
+        badgeAwards: [award("a2", a, "Endorsement"), award("b2", b, "Endorsement")],
+        cursor: "more",
+      });
     });
 
-    await getIndexedEndorsementsOf(actor, [a, b, c]);
-    expect(requests.map((params) => params.getAll("subjects"))).toEqual([[a, b, c], [b]]);
+    const found = await getIndexedEndorsementsOf(actor, [a, b, c]);
+    expect(found.get(a)?.uri).toMatch(/\/a1$/);
+    expect(found.get(b)?.uri).toMatch(/\/b2$/);
+    expect(requests.map((params) => params.getAll("subjects"))).toEqual([
+      [a, b, c],
+      [a, b, c],
+    ]);
+    expect(requests[1].get("cursor")).toBe("next");
+  });
+
+  it("finds every copy for revocation even after the first page matched", async () => {
+    const actor = "did:web:issuer.org";
+    const subject = "did:web:subject.org";
+    vi.stubGlobal("fetch", async (url: URL) => {
+      const key = url.searchParams.get("cursor") ?? "first";
+      return Response.json({
+        badgeAwards: [
+          buildBadgeAwardView(`at://${actor}/app.certified.badge.award/${key}`, {
+            subject,
+            badgeUri: `at://${actor}/app.certified.badge.definition/d`,
+            badge: { badgeType: "endorsement", title: "Endorsement" },
+          }),
+        ],
+        cursor: key === "first" ? "second" : undefined,
+      });
+    });
+    expect(await getIndexedEndorsements(actor, subject)).toHaveLength(2);
+  });
+
+  it("stops an unresolved batch at five pages instead of issuing duplicate awards", async () => {
+    let calls = 0;
+    vi.stubGlobal("fetch", async () => Response.json({ badgeAwards: [], cursor: String(++calls) }));
+    await expect(
+      getIndexedEndorsementsOf("did:web:issuer.org", ["did:web:subject.org"]),
+    ).rejects.toThrow(/Incomplete paged read/);
+    expect(calls).toBe(5);
+  });
+
+  it("doesn't infer missing endorsements before a write when pagination stalls", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ badgeAwards: [], cursor: "same" }));
+    await expect(
+      getIndexedEndorsementsOf("did:web:issuer.org", ["did:web:subject.org"]),
+    ).rejects.toThrow();
   });
 });

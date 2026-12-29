@@ -83,7 +83,6 @@ export {
 } from "./funding";
 export {
   getEndorsementLists,
-  getIndexedEndorsementsOf,
   getIndexedList,
   getIndexedListsByType,
   getList,
@@ -116,6 +115,7 @@ export {
   getFollows,
   getIndexedEndorsement,
   getIndexedEndorsements,
+  getIndexedEndorsementsOf,
   getIndexedEntityFollow,
   getIndexedFollow,
   getProjectFollowerCount,

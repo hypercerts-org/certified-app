@@ -39,6 +39,7 @@ export {
   ENDORSEMENT_BADGE_TYPE,
   type EndorsementRef,
   isAllowedBadgeIssuer,
+  isPlainEndorsement,
   PLAIN_ENDORSEMENT,
   sortBadges,
   toBadgeCard,

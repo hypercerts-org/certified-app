@@ -9,8 +9,6 @@ import { isAtUri, isDid } from "@/lib/records/validate";
 import { tags } from "../cache";
 import {
   type ActivityCard,
-  ENDORSEMENT_BADGE_TYPE,
-  type EndorsementRef,
   formatDate,
   getAwardSubject,
   getCollectionFromUri,
@@ -18,15 +16,14 @@ import {
   getPlainText,
   getRkeyFromUri,
   isAllowedBadgeIssuer,
+  isPlainEndorsement,
   type ListCard,
   type ListItem,
   type Page,
-  PLAIN_ENDORSEMENT,
   type ProjectCard,
   toActivityCard,
   toActorCard,
   toBadgeCard,
-  toEndorsementCard,
   toProjectCard,
 } from "../views";
 import { getActorCardsByDid } from "./actors";
@@ -42,7 +39,6 @@ import {
   splitIntoChunks,
 } from "./client";
 import { getRecordTitles } from "./record-titles";
-import { getIndexedEndorsement } from "./social";
 
 const LIST_PAGE = 100;
 
@@ -198,46 +194,6 @@ export async function getIndexedListsByType(
   });
 }
 
-/**
- * The index's plain endorsement by `actor` of each of `subjects` (DIDs, up to
- * 100), by subject, in one request; subjects past its one page are asked one
- * at a time ({@link getIndexedEndorsement}). Never cached: adding accounts to
- * an endorsement list asks it before endorsing.
- */
-export async function getIndexedEndorsementsOf(
-  actor: Did,
-  subjects: Did[],
-): Promise<Map<string, EndorsementRef>> {
-  const endorsements = new Map<string, EndorsementRef>();
-  if (subjects.length === 0) return endorsements;
-  const page = await api.call(
-    app.certified.badge.listBadgeAwards,
-    { authors: [actor], subjects, badgeTypes: [ENDORSEMENT_BADGE_TYPE], limit: 100 },
-    getRequestOptions(),
-  );
-  for (const award of page.badgeAwards) {
-    const subject = getAwardSubject(award.record.subject);
-    if (
-      subject &&
-      !endorsements.has(subject) &&
-      toEndorsementCard(award).badge === PLAIN_ENDORSEMENT
-    ) {
-      endorsements.set(subject, { uri: award.uri, cid: award.cid });
-    }
-  }
-  if (page.cursor) {
-    await Promise.all(
-      subjects
-        .filter((subject) => !endorsements.has(subject))
-        .map(async (subject) => {
-          const endorsement = await getIndexedEndorsement(actor, subject);
-          if (endorsement) endorsements.set(subject, endorsement);
-        }),
-    );
-  }
-  return endorsements;
-}
-
 // upstream: api-collection-item-kinds
 /**
  * The list items `uris` name, in their order: up to a hundred records per call.
@@ -327,7 +283,6 @@ export async function getItemsByUris(uris: AtUri[], listUri?: AtUri): Promise<Li
       }
       const subject = getAwardSubject(award.record.subject);
       const issuer = actors.get(award.author.did) ?? toActorCard(award.author);
-      // toBadgeCard returns null for plain endorsements, so non-null means a badge award.
       const card = toBadgeCard(award, now, { withRejected: true });
       if (card) {
         const subjectActor = subject?.startsWith("did:") ? actors.get(subject) : undefined;
@@ -345,6 +300,7 @@ export async function getItemsByUris(uris: AtUri[], listUri?: AtUri): Promise<Li
               : null,
         };
       }
+      if (!isPlainEndorsement(award.badge?.record)) return { kind: "missing", uri };
       return {
         kind: "endorsement",
         uri,
