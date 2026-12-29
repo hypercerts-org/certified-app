@@ -62,6 +62,51 @@ function mentionsCursor(node: Node): boolean {
   return found;
 }
 
+/** `as X` (but not `as const`) or `x!`. */
+function isCast(node: Node): boolean {
+  if (node.type === "TSNonNullExpression") return true;
+  if (node.type !== "TSAsExpression") return false;
+  const { typeName } = node.typeAnnotation as Node & { typeName?: { name?: string } };
+  return typeName?.name !== "const";
+}
+
+/**
+ * Uses of `unknown`, except where it is the right type: a caught error, and
+ * what a type guard (`value is X`) or a `parse…` function is given to check.
+ * One inside a cast isn't counted either, as the cast is.
+ */
+function countUntypedValues(source: Source): number {
+  const allowed = new Set<Node>();
+  const allowIn = (node: unknown) =>
+    walk(node, (inner) => {
+      allowed.add(inner);
+      return undefined;
+    });
+  walk(source.program, (node) => {
+    const { name, key, id, init } = node as Node & {
+      name?: string;
+      key?: { name?: string };
+      id?: { name?: string };
+      init?: Node;
+    };
+    if (node.type === "TSAsExpression") allowIn(node.typeAnnotation);
+    const isNamed = node.type === "Identifier" || node.type === "TSPropertySignature";
+    if (isNamed && /^(err|error|cause)$/.test(name ?? key?.name ?? "")) {
+      allowIn(node.typeAnnotation);
+    }
+    const fn = (init ?? node) as Node & {
+      params?: Node[];
+      returnType?: { typeAnnotation: Node };
+    };
+    const checks =
+      fn.returnType?.typeAnnotation.type === "TSTypePredicate" ||
+      /^parse[A-Z]/.test(id?.name ?? "");
+    if (checks && Array.isArray(fn.params)) allowIn(fn.params);
+    return undefined;
+  });
+  return countNodes(source, (node) => node.type === "TSUnknownKeyword" && !allowed.has(node));
+}
+
 const METRICS: Record<string, Metric> = {
   lines: {
     cap: 400,
@@ -171,18 +216,17 @@ const METRICS: Record<string, Metric> = {
         );
       }),
   },
-  typeEscapes: {
+  typeCasts: {
     cap: 0,
     advice:
-      "`as unknown as` switches the type checker off. Use the type the package exports, or convert with its helpers (for example `jsonToLex`).",
-    count: (source) =>
-      countNodes(
-        source,
-        (node) =>
-          node.type === "TSAsExpression" &&
-          (node.expression as Node).type === "TSAsExpression" &&
-          ((node.expression as Node).typeAnnotation as Node).type === "TSUnknownKeyword",
-      ),
+      "`as X` and `x!` tell the type checker to trust you, so a wrong one compiles. Ask for the type you need (`did: Did`, not `did: string`), use the type the package exports, or check the value with a schema or a type guard.",
+    count: (source) => countNodes(source, isCast),
+  },
+  untypedValues: {
+    cap: 0,
+    advice:
+      "`unknown` is for a caught error (`err`, `cause`) and for the value a type guard or a `parse…` function checks. Say what the value is everywhere else: the type from the API, the SDK or the lexicon package, whose schemas also check one (`contributorIdentity.$matches(value)`).",
+    count: countUntypedValues,
   },
   defensiveParsing: {
     cap: 0,

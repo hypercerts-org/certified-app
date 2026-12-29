@@ -245,7 +245,7 @@ describe("CGS direct client", () => {
 
 describe("getCgsErrorMessage and CgsAuthError unwrapping", () => {
   it("ignores prototype keys in specific error map and does not reflect unmapped 4xx upstream messages", () => {
-    const makeErr = (status: number, error: string, message: string) =>
+    const makeErr = (status: number, error: string, message: string): XrpcResponseError =>
       Object.defineProperties(Object.create(XrpcResponseError.prototype), {
         status: { value: status },
         error: { value: error },
