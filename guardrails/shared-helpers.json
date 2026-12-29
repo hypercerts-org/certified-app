@@ -9,7 +9,7 @@
       "src/server/hypercerts/queries/network-graph.ts": 3
     },
     "identifier-regex": {
-      "src/components/lists/list-dialogs.tsx": 3,
+      "src/components/lists/list-forms.tsx": 3,
       "src/lib/navigation/routes.ts": 1,
       "src/server/hypercerts/queries/explore.ts": 1
     },

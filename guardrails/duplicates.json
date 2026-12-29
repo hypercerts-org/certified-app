@@ -17,7 +17,7 @@
   "src/components/badges/badges.tsx": 1,
   "src/components/feed/network-feed.tsx": 1,
   "src/components/layout/site-nav.tsx": 1,
-  "src/components/lists/list-dialogs.tsx": 1,
+  "src/components/lists/list-forms.tsx": 1,
   "src/components/network/graph-canvas.tsx": 3,
   "src/components/records/activity-form.tsx ⇄ src/components/records/project-form.tsx": 1,
   "src/components/records/project-form.tsx ⇄ src/components/workspace/new-group-form.tsx": 1,

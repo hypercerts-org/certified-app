@@ -4,18 +4,18 @@
 // and awarding one of the account's badges to an account or record. Badge
 // creation lives on its own page (`badge-form.tsx`).
 
-import { Banner, Button, Text } from "@hypercerts-org/ui-react";
-import { useSelector } from "@tanstack/react-form";
+import { Button } from "@hypercerts-org/ui-react";
+import dynamic from "next/dynamic";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import * as badgeActions from "@/actions/badge";
-import { AccountsField, entries, type PickedAccount } from "@/components/badges/accounts-field";
-import { useActionForm } from "@/components/forms/use-action-form";
+import { useFormDialog } from "@/components/forms/use-form-dialog";
 import { Badge, Check, X } from "@/components/icons";
 import { ROW_ACTION } from "@/components/ui/button-roles";
-import { plural } from "@/lib/format";
-import { checkAwardNote, MAX_RECIPIENTS } from "@/lib/forms/badge-rules";
-import { optionalUrl, textRule } from "@/lib/forms/form-rules";
+
+const AwardBadgeForm = dynamic(() => import("./award-badge-form").then((m) => m.AwardBadgeForm), {
+  ssr: false,
+});
 
 /** Accept / Reject buttons and clear state indicator on a received badge row. */
 export function BadgeResponseButtons({
@@ -122,207 +122,20 @@ export function BadgeResponseButtons({
   );
 }
 
-type AwardDraft = {
-  mode: "search" | "paste";
-  accounts: PickedAccount[];
-  /** In the search input, not added to the list yet. */
-  typed: string;
-  pasted: string;
-  note: string;
-  url: string;
-  validUntil: string;
-};
-
-const EMPTY: AwardDraft = {
-  mode: "search",
-  accounts: [],
-  typed: "",
-  pasted: "",
-  note: "",
-  url: "",
-  validUntil: "",
-};
-
-/** Everyone the badge goes to, also what is typed but not added yet. */
-const recipientsOf = ({ mode, accounts, typed, pasted }: AwardDraft) => [
-  ...new Set(
-    mode === "paste"
-      ? entries(pasted)
-      : [...accounts.map((account) => account.value), ...entries(typed)],
-  ),
-];
-
-type Awarded = Extract<Awaited<ReturnType<typeof badgeActions.awardBadgeToSubjects>>, { ok: true }>;
-
-/** "Award": awards an issued badge definition to one or many accounts, projects, or activities. */
-export function AwardBadgeDialog({
-  repo,
-  definitionUri,
-  badgeTitle,
-}: {
+/** "Award": the form loads when it is opened. */
+export function AwardBadgeDialog(badge: {
   repo: string;
   definitionUri: string;
   badgeTitle: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const form = useActionForm({
-    defaultValues: EMPTY,
-    action: (draft) =>
-      badgeActions.awardBadgeToSubjects(repo, {
-        definitionUri,
-        subjects: recipientsOf(draft),
-        note: draft.note,
-        url: draft.url,
-        validUntil: draft.validUntil,
-      }),
-    onDone: ({ count }: Awarded) => {
-      setOpen(false);
-      toast(
-        plural(count, `Awarded "${badgeTitle}"`, `Awarded "${badgeTitle}" to ${count} recipients`),
-      );
-    },
-    lost: "We couldn't confirm whether the badge was awarded. Reload to check.",
-  });
-  const count = useSelector(form.store, (state) => recipientsOf(state.values).length);
-  const { mode, accounts, typed } = useSelector(form.store, (state) => state.values);
-
+  const { opened, show, dialog } = useFormDialog();
   return (
     <>
-      <Button {...ROW_ACTION} onClick={() => setOpen(true)}>
+      <Button {...ROW_ACTION} onClick={show}>
         <Badge size={16} aria-hidden />
         Award
       </Button>
-      <form.AppForm>
-        <form.FormDialog
-          open={open}
-          onClose={() => setOpen(false)}
-          title={`Award "${badgeTitle}"`}
-          description="Award this badge to one or more accounts or projects. Each recipient decides whether to accept it."
-          submitLabel={count > 1 ? `Award badge to ${count} recipients` : "Award badge"}
-        >
-          <div className="award-recipients-mode">
-            <form.AppField
-              name="mode"
-              listeners={{
-                // What was added so far is there to go on from in the pasted list.
-                onChange: ({ value }) => {
-                  if (value !== "paste" || form.state.values.pasted.trim()) return;
-                  form.setFieldValue(
-                    "pasted",
-                    accounts.map(({ handle, value }) => (handle ? `@${handle}` : value)).join("\n"),
-                  );
-                },
-              }}
-            >
-              {(field) => (
-                <field.ChoiceField
-                  label="How to enter recipients"
-                  options={[
-                    { value: "search", label: "Search & add" },
-                    { value: "paste", label: "Paste list" },
-                  ]}
-                />
-              )}
-            </form.AppField>
-          </div>
-
-          {mode === "search" ? (
-            <form.AppField
-              name="accounts"
-              validators={{
-                onChangeListenTo: ["typed"],
-                onDynamic: () => recipientsProblem(recipientsOf(form.state.values).length),
-              }}
-            >
-              {(field) => (
-                <div className="award-recipients-block">
-                  <AccountsField
-                    label="Recipients (required)"
-                    description="Search by name or @username, or enter comma-separated usernames, links, or Permanent IDs."
-                    placeholder="@hypercerts.org, @maearth.com, or https://…"
-                    listLabel="Selected recipients"
-                    error={field.state.meta.errors[0]}
-                    max={MAX_RECIPIENTS}
-                    accounts={field.state.value}
-                    typed={typed}
-                    onTyped={(next) => form.setFieldValue("typed", next)}
-                    onChange={field.handleChange}
-                  />
-                </div>
-              )}
-            </form.AppField>
-          ) : (
-            <>
-              <form.AppField
-                name="pasted"
-                validators={{ onDynamic: ({ value }) => recipientsProblem(entries(value).length) }}
-              >
-                {(field) => (
-                  <field.TextField
-                    label="Recipients (required)"
-                    description={`Paste usernames, profile or project links, or Permanent IDs separated by new lines or commas (up to ${MAX_RECIPIENTS}).`}
-                    rows={5}
-                    placeholder={"@hypercerts.org\n@maearth.com\nhttps://certified.app/…"}
-                  />
-                )}
-              </form.AppField>
-              <Text size="body-sm" tone="muted" aria-live="polite">
-                {count === 0
-                  ? "No recipients entered yet."
-                  : `${count} ${plural(count, "recipient", "recipients")} to award.`}
-              </Text>
-            </>
-          )}
-
-          {count > 1 && (
-            <Banner tone="info">
-              Be aware: all {count} recipients will receive the same note, reference link, and valid
-              until date.
-            </Banner>
-          )}
-
-          <form.AppField name="note" validators={{ onDynamic: textRule(checkAwardNote) }}>
-            {(field) => (
-              <field.TextField
-                label="Note"
-                description="Why this badge is being awarded."
-                rows={3}
-                maxLength={500}
-                limit={500}
-              />
-            )}
-          </form.AppField>
-          <form.AppField
-            name="url"
-            validators={{
-              onDynamic: optionalUrl("Enter a valid URL (for example, example.org)."),
-            }}
-          >
-            {(field) => (
-              <field.TextField
-                label="Reference link"
-                description="URL with supporting context."
-                type="url"
-                placeholder="https://example.org"
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="validUntil">
-            {(field) => (
-              <field.DateField
-                label="Valid until"
-                description="Expiration date for this badge award."
-              />
-            )}
-          </form.AppField>
-        </form.FormDialog>
-      </form.AppForm>
+      {opened && <AwardBadgeForm {...badge} {...dialog} />}
     </>
   );
 }
-
-const recipientsProblem = (count: number) => {
-  if (count === 0)
-    return "Add at least one recipient username, profile or project link, or Permanent ID.";
-  if (count > MAX_RECIPIENTS) return `You can award up to ${MAX_RECIPIENTS} recipients at once.`;
-};
