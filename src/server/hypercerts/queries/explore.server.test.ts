@@ -1,10 +1,14 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/search/route";
-import { exploreFrom, explorePage, explorePreview } from "@/server/hypercerts/queries/explore-page";
+import {
+  getExplorePage,
+  getExplorePreview,
+  parseExploreState,
+} from "@/server/hypercerts/queries/explore-page";
 import { TEST_ACCOUNTS } from "@/server/hypercerts/test-accounts";
-import { exploreAccounts, exploreFeatured, exploreProjects } from "./explore";
-import { actorView, badgeAwardView, CID, collectionView } from "./test-views";
+import { getExploreAccounts, getExploreFeatured, getExploreProjects } from "./explore";
+import { buildActorView, buildBadgeAwardView, buildCollectionView, CID } from "./test-views";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("@/server/external/identity", () => ({ getHandle: vi.fn() }));
@@ -22,10 +26,10 @@ describe("explore queries", () => {
       createdAt: `2026-01-0${6 - i}T00:00:00Z`,
     }));
     const actors = matches.map(({ name, did, createdAt }) =>
-      actorView(did, { profile: { displayName: name, description: "Solar", createdAt } }),
+      buildActorView(did, { profile: { displayName: name, description: "Solar", createdAt } }),
     );
     const collections = matches.map(({ name, did, createdAt }) =>
-      collectionView(`at://${did}/org.hypercerts.collection/project`, {
+      buildCollectionView(`at://${did}/org.hypercerts.collection/project`, {
         title: name,
         shortDescription: "Solar",
         createdAt,
@@ -46,10 +50,10 @@ describe("explore queries", () => {
 
     const response = await GET(new NextRequest("http://localhost/api/search?q=Solar"));
     const sidebar = await response.json();
-    const state = exploreFrom({ q: "Solar" });
+    const state = parseExploreState({ q: "Solar" });
     for (const kind of ["projects", "accounts"] as const) {
-      const all = await explorePreview(kind, state.query, 5);
-      const tab = await explorePage(kind, state);
+      const all = await getExplorePreview(kind, state.query, 5);
+      const tab = await getExplorePage(kind, state);
       const titles = tab.items.map((item) => ("title" in item ? item.title : item.displayName));
       expect(titles.slice(0, 3)).toEqual(["Solar", "Solar New", "Solar Old"]);
       expect(all.items).toEqual(tab.items.slice(0, 5));
@@ -66,21 +70,24 @@ describe("explore queries", () => {
       expect(url.searchParams.has("hasOrganizationRecord")).toBe(false);
       expect(url.searchParams.get("excludeUnlisted")).toBe("true");
       if (url.searchParams.get("search") === "") {
-        return Response.json({ actors: [actorView("did:plc:org", { organization })] });
+        return Response.json({ actors: [buildActorView("did:plc:org", { organization })] });
       }
       return Response.json({
         actors: [
-          actorView("did:plc:org", { organization, profile: { displayName: "Community Energy" } }),
-          actorView("did:plc:person", { profile: { displayName: "Solar House" } }),
+          buildActorView("did:plc:org", {
+            organization,
+            profile: { displayName: "Community Energy" },
+          }),
+          buildActorView("did:plc:person", { profile: { displayName: "Solar House" } }),
         ],
       });
     });
 
     const options = { sort: "newest", type: "all", limit: 6 } as const;
-    expect((await exploreAccounts(options)).items).toMatchObject([
+    expect((await getExploreAccounts(options)).items).toMatchObject([
       { displayName: "Solar", isOrganization: true },
     ]);
-    const results = await exploreAccounts({ ...options, query: "Solar" });
+    const results = await getExploreAccounts({ ...options, query: "Solar" });
     expect(results.items.map((item) => item.displayName)).toEqual([
       "Community Energy",
       "Solar House",
@@ -99,8 +106,8 @@ describe("explore queries", () => {
     });
 
     const options = { query: "forest", sort: "oldest", limit: 6 } as const;
-    await exploreAccounts({ ...options, type: "people" });
-    await exploreProjects(options);
+    await getExploreAccounts({ ...options, type: "people" });
+    await getExploreProjects(options);
   });
 
   it("sends one phrase per search and preserves literal plus signs and pagination", async () => {
@@ -111,9 +118,9 @@ describe("explore queries", () => {
     });
 
     const options = { query: "C++ basics", type: "all", sort: "newest", limit: 6 } as const;
-    const first = await exploreAccounts(options);
+    const first = await getExploreAccounts(options);
     expect(first.cursor).toBe("next+/=");
-    const second = await exploreAccounts({ ...options, cursor: first.cursor ?? undefined });
+    const second = await getExploreAccounts({ ...options, cursor: first.cursor ?? undefined });
     expect(second.cursor).toBeNull();
     expect(requests).toHaveLength(2);
     for (const url of requests) {
@@ -132,8 +139,8 @@ describe("explore queries", () => {
     });
 
     const options = { query: "good market", sort: "newest", limit: 6 } as const;
-    await exploreProjects(options);
-    await exploreAccounts({ ...options, type: "organizations" });
+    await getExploreProjects(options);
+    await getExploreAccounts({ ...options, type: "organizations" });
     expect(requests.map((url) => url.pathname)).toEqual([
       "/xrpc/org.hypercerts.collection.searchCollections",
       "/xrpc/app.certified.actor.searchActors",
@@ -149,29 +156,29 @@ describe("explore queries", () => {
       if (url.pathname.endsWith(".listCollections")) {
         return Response.json({
           collections: dids.map((did) =>
-            collectionView(`at://${did}/org.hypercerts.collection/project`),
+            buildCollectionView(`at://${did}/org.hypercerts.collection/project`),
           ),
         });
       }
       if (url.pathname.endsWith(".searchActors")) {
         return Response.json({
-          actors: dids.map((did) => actorView(did, { profile: { displayName: did } })),
+          actors: dids.map((did) => buildActorView(did, { profile: { displayName: did } })),
         });
       }
       if (url.pathname.endsWith(".getActor")) {
-        return Response.json({ actor: actorView(TEST_ACCOUNT, { profile: {} }) });
+        return Response.json({ actor: buildActorView(TEST_ACCOUNT, { profile: {} }) });
       }
       throw new Error(`Unexpected request: ${url}`);
     });
 
     const options = { sort: "newest", limit: 6 } as const;
-    const projects = await exploreProjects(options);
+    const projects = await getExploreProjects(options);
     expect(projects.items.map((item) => item.author.did)).toEqual(["did:plc:real"]);
-    const accounts = await exploreAccounts({ ...options, type: "all" });
+    const accounts = await getExploreAccounts({ ...options, type: "all" });
     expect(accounts.items.map((item) => item.did)).toEqual(["did:plc:real"]);
-    const byDid = await exploreAccounts({ ...options, type: "all", query: TEST_ACCOUNT });
+    const byDid = await getExploreAccounts({ ...options, type: "all", query: TEST_ACCOUNT });
     expect(byDid.items).toEqual([]);
-    const picker = await exploreAccounts({ ...options, type: "all", withTestAccounts: true });
+    const picker = await getExploreAccounts({ ...options, type: "all", withTestAccounts: true });
     expect(picker.items.map((item) => item.did)).toEqual(dids);
   });
 
@@ -189,7 +196,7 @@ describe("explore queries", () => {
       if (!page) throw new Error(`Unexpected read: ${key}`);
       return Response.json({
         collections: page.dids.map((did, i) =>
-          collectionView(
+          buildCollectionView(
             `at://${did}/org.hypercerts.collection/${url.searchParams.get("cursor")}${i}`,
           ),
         ),
@@ -197,7 +204,7 @@ describe("explore queries", () => {
       });
     });
 
-    const result = await exploreProjects({ sort: "newest", limit: 3 });
+    const result = await getExploreProjects({ sort: "newest", limit: 3 });
     expect(result.items.map((item) => item.author.did)).toEqual([
       "did:plc:a",
       "did:plc:b",
@@ -210,12 +217,12 @@ describe("explore queries", () => {
     vi.stubGlobal("fetch", async () =>
       Response.json({
         collections: [
-          collectionView(
+          buildCollectionView(
             "at://did:plc:hiddenorg111111111111111/org.hypercerts.collection/p1",
             { title: "Hidden Project" },
             { organization: { visibility: "unlisted" } },
           ),
-          collectionView(
+          buildCollectionView(
             "at://did:plc:publicorg111111111111111/org.hypercerts.collection/p2",
             { title: "Public Project" },
             { organization: { visibility: "public" } },
@@ -224,7 +231,7 @@ describe("explore queries", () => {
       }),
     );
 
-    const result = await exploreProjects({ sort: "newest", limit: 6 });
+    const result = await getExploreProjects({ sort: "newest", limit: 6 });
     expect(result.items.map((item) => item.title)).toEqual(["Public Project"]);
   });
 
@@ -232,7 +239,7 @@ describe("explore queries", () => {
     const [hidden, first, second] = ["did:plc:hidden", "did:plc:first", "did:plc:second"];
     const projectOf = (did: string) => `at://${did}/org.hypercerts.collection/project`;
     const awardTo = (did: string) => {
-      const award = badgeAwardView(
+      const award = buildBadgeAwardView(
         `at://did:plc:funder/app.certified.badge.award/${did.slice(8)}`,
         {
           subject: did,
@@ -249,7 +256,7 @@ describe("explore queries", () => {
       if (url.pathname.endsWith(".listCollections")) {
         return Response.json({
           collections: url.searchParams.getAll("uris").map((uri, i) =>
-            collectionView(
+            buildCollectionView(
               uri,
               { createdAt: `2026-01-0${9 - i}T00:00:00Z` },
               {
@@ -261,15 +268,17 @@ describe("explore queries", () => {
       }
       if (url.pathname.endsWith(".getActors")) {
         return Response.json({
-          actors: url.searchParams.getAll("actors").map((did) => actorView(did, { profile: {} })),
+          actors: url.searchParams
+            .getAll("actors")
+            .map((did) => buildActorView(did, { profile: {} })),
         });
       }
       throw new Error(`Unexpected request: ${url}`);
     });
 
-    const projects = await exploreFeatured("projects", 0, 2);
+    const projects = await getExploreFeatured("projects", 0, 2);
     expect(projects.items.map((item) => item.author.did)).toEqual([first, second]);
-    const accounts = await exploreFeatured("accounts", 0, 2);
+    const accounts = await getExploreFeatured("accounts", 0, 2);
     expect(accounts.items.map((item) => item.did)).toEqual([first, second]);
   });
 });

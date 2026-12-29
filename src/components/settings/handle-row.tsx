@@ -28,7 +28,7 @@ function isSubdomainOfPds(handle: string | null, pdsDomain: string): boolean {
   );
 }
 
-function suffixOf(handle: string | null, pdsDomain: string): string {
+function getHandleSuffix(handle: string | null, pdsDomain: string): string {
   if (handle?.includes(".") && isSubdomainOfPds(handle, pdsDomain)) {
     return handle.slice(handle.indexOf(".") + 1);
   }
@@ -90,7 +90,7 @@ export function HandleRow({
       {step === "subdomain" ? (
         <SubdomainForm
           prefix={handle && isSubdomainOfPds(handle, pdsDomain) ? handle.split(".")[0] : ""}
-          suffix={suffixOf(handle, pdsDomain)}
+          suffix={getHandleSuffix(handle, pdsDomain)}
           save={onSave}
           onSaved={(next) => {
             saved(next);

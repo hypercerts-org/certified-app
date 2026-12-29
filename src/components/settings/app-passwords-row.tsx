@@ -20,8 +20,8 @@ import {
 import type { AppPasswordInfo, CreatedAppPassword } from "@/actions/settings/types";
 import { useActionForm } from "@/components/forms/use-action-form";
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
-import { plural } from "@/lib/format";
-import { required } from "@/lib/forms/form-rules";
+import { getPluralForm } from "@/lib/format";
+import { createRequiredRule } from "@/lib/forms/form-rules";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 import { UnlockDialog } from "./unlock-session";
 
@@ -34,8 +34,8 @@ function formatDate(iso: string): string {
 const DESCRIPTION =
   "Passwords that let other apps sign in as you. Each is shown once, and you can revoke it any time.";
 
-const passwordCountLabel = (n: number) =>
-  n === 0 ? "None yet" : `${n} ${plural(n, "app password", "app passwords")}`;
+const formatPasswordCount = (n: number) =>
+  n === 0 ? "None yet" : `${n} ${getPluralForm(n, "app password", "app passwords")}`;
 
 /** The App passwords row: closed, a count when known; open, create and revoke. */
 export function AppPasswordsRow() {
@@ -175,7 +175,7 @@ export function AppPasswordsRow() {
           ) : (
             <Text size="body-sm" tone="muted">
               {items
-                ? passwordCountLabel(items.length)
+                ? formatPasswordCount(items.length)
                 : "App passwords are protected. Unlock with your account password to view, create or revoke them; they lock again after about 10 minutes."}
             </Text>
           )
@@ -187,7 +187,7 @@ export function AppPasswordsRow() {
                   name="name"
                   validators={{
                     // Only once sent: the row is also opened just to see or revoke passwords.
-                    onSubmit: required("Name the app password."),
+                    onSubmit: createRequiredRule("Name the app password."),
                   }}
                 >
                   {(field) => (

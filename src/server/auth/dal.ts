@@ -10,7 +10,7 @@ import { cache } from "react";
 import { tags } from "@/server/hypercerts/cache";
 import { logError } from "@/server/telemetry/log";
 import { getOAuthClient } from "./oauth-client";
-import { currentSessionId, endAccountSessions, endAppSession, readAppSession } from "./session";
+import { endAccountSessions, endAppSession, getCurrentSessionId, readAppSession } from "./session";
 
 export type User = { did: string };
 
@@ -75,7 +75,7 @@ export async function getOAuthSessionWithId(): Promise<{
   session: OAuthSession;
   sessionId: string;
 } | null> {
-  const [session, sessionId] = await Promise.all([getOAuthSession(), currentSessionId()]);
+  const [session, sessionId] = await Promise.all([getOAuthSession(), getCurrentSessionId()]);
   if (!session || !sessionId) return null;
   return { session, sessionId };
 }

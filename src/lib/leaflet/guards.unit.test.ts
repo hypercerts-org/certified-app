@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { asLinearDocument, isEmptyLinearDocument } from "./guards";
+import { isEmptyLinearDocument, parseLinearDocument } from "./guards";
 import { BLOCK_HEADER, BLOCK_IFRAME, BLOCK_IMAGE, BLOCK_TEXT, LINEAR_DOC_TYPE } from "./types";
 
-describe("asLinearDocument", () => {
+describe("parseLinearDocument", () => {
   it("accepts well-formed Leaflet linear documents including deeply nested mixed lists with facets", () => {
     const nestedMixedList = {
       $type: LINEAR_DOC_TYPE,
@@ -36,13 +36,13 @@ describe("asLinearDocument", () => {
         },
       ],
     };
-    const doc = asLinearDocument(nestedMixedList);
+    const doc = parseLinearDocument(nestedMixedList);
     expect(doc).not.toBeNull();
     expect(doc?.blocks).toHaveLength(1);
   });
 
   it("normalizes legacy bare-blocks objects to the canonical linearDocument $type", () => {
-    const doc = asLinearDocument({
+    const doc = parseLinearDocument({
       blocks: [{ block: { $type: BLOCK_TEXT, plaintext: "Legacy" } }],
     });
     expect(doc).toEqual({
@@ -52,11 +52,11 @@ describe("asLinearDocument", () => {
   });
 
   it("rejects malformed block entries and pathologically nested structures before jsonToLex", () => {
-    expect(asLinearDocument(null)).toBeNull();
-    expect(asLinearDocument([])).toBeNull();
-    expect(asLinearDocument({ $type: "other.type", blocks: [] })).toBeNull();
-    expect(asLinearDocument({ $type: LINEAR_DOC_TYPE, blocks: [null] })).toBeNull();
-    expect(asLinearDocument({ $type: LINEAR_DOC_TYPE, blocks: [{ block: {} }] })).toBeNull();
+    expect(parseLinearDocument(null)).toBeNull();
+    expect(parseLinearDocument([])).toBeNull();
+    expect(parseLinearDocument({ $type: "other.type", blocks: [] })).toBeNull();
+    expect(parseLinearDocument({ $type: LINEAR_DOC_TYPE, blocks: [null] })).toBeNull();
+    expect(parseLinearDocument({ $type: LINEAR_DOC_TYPE, blocks: [{ block: {} }] })).toBeNull();
 
     // Build a 25-level deep nested list (>40 container levels, exceeding MAX_LEAFLET_DEPTH).
     let nested: Record<string, unknown> = {
@@ -69,7 +69,7 @@ describe("asLinearDocument", () => {
       $type: LINEAR_DOC_TYPE,
       blocks: [{ block: { $type: "pub.leaflet.blocks.unorderedList", children: [nested] } }],
     };
-    expect(asLinearDocument(overDeep)).toBeNull();
+    expect(parseLinearDocument(overDeep)).toBeNull();
   });
 });
 

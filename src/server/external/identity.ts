@@ -11,7 +11,7 @@ import {
   extractNormalizedHandle,
 } from "@atproto-labs/identity-resolver";
 import { cacheLife, cacheTag } from "next/cache";
-import { safeFetch } from "@/server/external/safe-fetch";
+import { fetchPublicUrl } from "@/server/external/safe-fetch";
 import { tags } from "@/server/hypercerts/cache";
 
 // Handles, which the API's views don't carry yet (README, spike finding 4;
@@ -25,18 +25,18 @@ import { tags } from "@/server/hypercerts/cache";
 // Next.js `updateTag` cannot clear, so every call passes `{ noCache: true }`
 // and lets Next.js's tagged `"use cache"` own the caching.
 //
-// An account's DID document is read once (didDocument) and serves both its
+// An account's DID document is read once (fetchDidDocument) and serves both its
 // handle and its PDS: resolving the DID in full would also check the handle
 // again, a second round trip to plc.directory and the handle's domain on the
 // way to every blob.
 
 /** Refuses private and local addresses: for any URL a record or DID names. */
-export { safeFetch };
+export { fetchPublicUrl };
 
-const fetch = safeFetch;
-// Pass safeFetch directly so SSRF protection does not rely on
+const fetch = fetchPublicUrl;
+// Pass fetchPublicUrl directly so SSRF protection does not rely on
 // AtprotoHandleResolverNode continuing to wrap its fetch internally.
-const handleResolver = new AtprotoHandleResolverNode({ fetch: safeFetch });
+const handleResolver = new AtprotoHandleResolverNode({ fetch: fetchPublicUrl });
 // Given a handle resolver it is always the AT Protocol resolver, whose
 // document-only lookup this uses.
 const resolver = createIdentityResolver({ fetch, handleResolver }) as AtprotoIdentityResolver;
@@ -48,7 +48,7 @@ const HANDLE_TIMEOUT_MS = 2_000;
  * The account's DID document. Throws for a DID that isn't plc or web (the
  * methods AT Protocol resolves) and when it can't be read; failures aren't cached.
  */
-async function didDocument(did: string) {
+async function fetchDidDocument(did: string) {
   "use cache: remote";
   cacheLife("hours");
   cacheTag(tags.identity(did));
@@ -59,9 +59,9 @@ async function didDocument(did: string) {
  * The handle a DID document claims, only if that handle points back to the
  * DID (as the resolver's own resolveFromDid checks it).
  */
-async function verifiedHandle(
+async function verifyHandle(
   did: string,
-  document: Awaited<ReturnType<typeof didDocument>>,
+  document: Awaited<ReturnType<typeof fetchDidDocument>>,
 ): Promise<string | null> {
   const handle = extractNormalizedHandle(document);
   if (!handle) return null;
@@ -75,7 +75,7 @@ async function resolveHandle(did: string): Promise<string | null> {
   "use cache: remote";
   cacheLife("hours");
   cacheTag(tags.identity(did));
-  return verifiedHandle(did, await didDocument(did));
+  return verifyHandle(did, await fetchDidDocument(did));
 }
 
 /**
@@ -88,13 +88,10 @@ async function resolveHandle(did: string): Promise<string | null> {
 async function resolveHandleUntagged(did: string): Promise<string | null> {
   "use cache: remote";
   cacheLife("days");
-  return verifiedHandle(
-    did,
-    await resolver.getDocumentFromDid(asAtprotoDid(did), { noCache: true }),
-  );
+  return verifyHandle(did, await resolver.getDocumentFromDid(asAtprotoDid(did), { noCache: true }));
 }
 
-async function resolveDidOf(handle: string): Promise<string | null> {
+async function resolveVerifiedDid(handle: string): Promise<string | null> {
   "use cache: remote";
   cacheTag(tags.handle(handle));
   // Resolving a handle also checks that the DID claims it back.
@@ -128,13 +125,13 @@ export async function resolveHandleFresh(did: string): Promise<string | null> {
  */
 export async function getDid(handle: string): Promise<string | null> {
   try {
-    return await resolveDidOf(handle.toLowerCase());
+    return await resolveVerifiedDid(handle.toLowerCase());
   } catch {
     return null;
   }
 }
 
-async function inTime<T>(lookup: Promise<T>): Promise<T> {
+async function withTimeout<T>(lookup: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
@@ -155,7 +152,7 @@ async function inTime<T>(lookup: Promise<T>): Promise<T> {
  * Failures aren't cached.
  */
 export async function getHandle(did: string): Promise<string | null> {
-  return inTime(resolveHandle(did)).catch(() => null);
+  return withTimeout(resolveHandle(did)).catch(() => null);
 }
 
 /**
@@ -163,7 +160,7 @@ export async function getHandle(did: string): Promise<string | null> {
  * has no valid handle, undefined when the lookup couldn't tell in time.
  */
 export async function getSitemapHandle(did: string): Promise<string | null | undefined> {
-  return inTime(resolveHandleUntagged(did)).catch(() => undefined);
+  return withTimeout(resolveHandleUntagged(did)).catch(() => undefined);
 }
 
 /**
@@ -174,5 +171,5 @@ export async function getPdsUrl(did: string): Promise<string> {
   "use cache: remote";
   cacheLife("hours");
   cacheTag(tags.identity(did));
-  return extractPdsUrl(await didDocument(did)).origin;
+  return extractPdsUrl(await fetchDidDocument(did)).origin;
 }

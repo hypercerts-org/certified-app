@@ -11,7 +11,7 @@ vi.mock("@/server/auth/dal", () => ({
   SessionUnavailableError: class SessionUnavailableError extends Error {},
 }));
 vi.mock("@/server/groups/cgs-members", () => ({ isMember: async () => true }));
-vi.mock("@/server/http/rate-limit", () => ({ withinRateLimit: async () => true }));
+vi.mock("@/server/http/rate-limit", () => ({ consumeRateLimit: async () => true }));
 vi.mock("@/server/hypercerts/write/sdk", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/hypercerts/write/sdk")>()),
   getSdkContext: async () => ({}),

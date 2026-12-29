@@ -9,9 +9,9 @@ import { Plus } from "@/components/icons";
 import { PhoneHeaderAction } from "@/components/layout/phone-header-action";
 import { SECTION_ACTION } from "@/components/ui/button-roles";
 import { WorkLanes, WorkLanesSkeleton } from "@/components/workspace/work-lists";
-import { isOwnWorkspace, workspaceDid } from "@/components/workspace/workspace-access";
+import { getWorkspaceDid, isOwnWorkspace } from "@/components/workspace/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace/workspace-nav";
-import { workspaceHref } from "@/lib/navigation/routes";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
 import { SessionUnavailableError } from "@/server/auth/dal";
 import { getMemberships } from "@/server/groups/memberships";
 import { getAccountProjects } from "@/server/hypercerts/queries";
@@ -20,9 +20,9 @@ import { logError } from "@/server/telemetry/log";
 export const metadata: Metadata = { title: "Projects", robots: { index: false } };
 
 async function NewProjectAction({ params }: { params: Promise<{ actor: string }> }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null;
-  const href = `${workspaceHref(did)}/projects/new-project`;
+  const href = `${getWorkspaceHref(did)}/projects/new-project`;
   return (
     <>
       <Button href={href} {...SECTION_ACTION} className="desktop-only">
@@ -40,7 +40,7 @@ async function NewProjectAction({ params }: { params: Promise<{ actor: string }>
 }
 
 async function Content({ params }: { params: Promise<{ actor: string }> }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
   const own = await isOwnWorkspace(did);
   let groupDids: string[] = [];

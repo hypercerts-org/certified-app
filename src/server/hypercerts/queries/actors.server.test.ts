@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { actorCards, getActor, getUnlisted } from "./actors";
-import { actorView } from "./test-views";
+import { getActor, getActorCardsByDid, getUnlisted } from "./actors";
+import { buildActorView } from "./test-views";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 
 describe("actor queries", () => {
   it("loads an organization by verified handle in one call even without a profile", async () => {
     const actor = {
-      ...actorView("did:plc:org", { organization: { legalName: "Green Trust" } }),
+      ...buildActorView("did:plc:org", { organization: { legalName: "Green Trust" } }),
       handle: "green.example",
     };
     const requests: URL[] = [];
@@ -35,13 +35,16 @@ describe("actor queries", () => {
         .fn()
         .mockResolvedValueOnce(
           Response.json({
-            actor: { ...actorView("did:plc:victim", { profile: {} }), handle: "handle.invalid" },
+            actor: {
+              ...buildActorView("did:plc:victim", { profile: {} }),
+              handle: "handle.invalid",
+            },
           }),
         )
         .mockResolvedValueOnce(
           Response.json({
             actor: {
-              ...actorView("did:plc:victim", { profile: {} }),
+              ...buildActorView("did:plc:victim", { profile: {} }),
               handle: "victim.bsky.social",
             },
           }),
@@ -87,11 +90,11 @@ describe("actor queries", () => {
     vi.stubGlobal("fetch", async (url: URL) => {
       requests.push(url);
       return Response.json({
-        actors: [actorView(validDid, { profile: { displayName: "Valid" } })],
+        actors: [buildActorView(validDid, { profile: { displayName: "Valid" } })],
       });
     });
 
-    const cards = await actorCards([validDid, "did:plc:bad:", "not-a-did", ""], false);
+    const cards = await getActorCardsByDid([validDid, "did:plc:bad:", "not-a-did", ""], false);
     expect(requests).toHaveLength(1);
     expect(requests[0]?.searchParams.getAll("actors")).toEqual([validDid]);
     expect(cards.get(validDid)?.displayName).toBe("Valid");
@@ -104,7 +107,7 @@ describe("actor queries", () => {
       Response.json({ error: "InternalServerError" }, { status: 500 }),
     );
 
-    const cards = await actorCards([validDid], false);
+    const cards = await getActorCardsByDid([validDid], false);
     expect(cards.size).toBe(0);
     expect(errorSpy).toHaveBeenCalled();
   });
@@ -115,9 +118,9 @@ describe("actor queries", () => {
       expect(url.searchParams.getAll("actors")).toEqual([hidden, listed, person]);
       return Response.json({
         actors: [
-          actorView(hidden, { organization: { visibility: "unlisted" } }),
-          actorView(listed, { organization: { visibility: "public" } }),
-          actorView(person, { profile: {} }),
+          buildActorView(hidden, { organization: { visibility: "unlisted" } }),
+          buildActorView(listed, { organization: { visibility: "public" } }),
+          buildActorView(person, { profile: {} }),
         ],
       });
     });

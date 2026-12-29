@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { getProjectPlace, getProjectsWith } from "./projects";
-import { CID, collectionView } from "./test-views";
+import { buildCollectionView, CID } from "./test-views";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("@/server/external/identity", () => ({ getHandle: async () => null }));
@@ -11,7 +11,7 @@ const OTHER = "did:plc:bbbbbbbbbbbbbbbbbbbbbbbb";
 const ACTIVITY = `at://${AUTHOR}/org.hypercerts.claim.activity/a`;
 
 const project = (did: string, rkey: string) =>
-  collectionView(`at://${did}/org.hypercerts.collection/${rkey}`);
+  buildCollectionView(`at://${did}/org.hypercerts.collection/${rkey}`);
 
 describe("getProjectsWith", () => {
   it("lists the activity author's own projects first regardless of how many other accounts add it", async () => {
@@ -63,7 +63,7 @@ describe("getProjectPlace", () => {
         createdAt: "2026-12-01T00:00:00Z",
       },
     };
-    const collection = collectionView(uri, {
+    const collection = buildCollectionView(uri, {
       location: { $type: "com.atproto.repo.strongRef", ...ref },
     });
     const fetchMock = vi

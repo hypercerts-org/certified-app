@@ -16,8 +16,8 @@ import {
 import { SettingsHashRedirect } from "@/components/settings/settings-hash-redirect";
 import { SettingsHeader, SettingsHeaderSkeleton } from "@/components/settings/settings-header";
 import { type ProfileTab, ProfileTabs } from "@/components/ui/route-tabs";
-import { workspaceHref } from "@/lib/navigation/routes";
-import { signInHref } from "@/lib/records/validate";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
+import { getSignInHref } from "@/lib/records/validate";
 
 export const ensureStatic = "shell";
 
@@ -58,7 +58,7 @@ async function GroupSettingsGate({
   const base = `/${address}/settings`;
   const access = await groupSettingsLayoutAccess(groupDid);
 
-  if (access.status === "signed-out") redirect(signInHref(base));
+  if (access.status === "signed-out") redirect(getSignInHref(base));
   if (access.status === "personal-account") redirect("/settings");
   if (access.status !== "ok") {
     return <SettingsAccessFallback kind={access.status} path={base} groupDid={groupDid} />;
@@ -70,8 +70,8 @@ async function GroupSettingsGate({
   ];
 
   const legacyHashes: Record<string, string> = {
-    profile: `${workspaceHref(groupDid)}/profile`,
-    activity: `${workspaceHref(groupDid)}/members/activity`,
+    profile: `${getWorkspaceHref(groupDid)}/profile`,
+    activity: `${getWorkspaceHref(groupDid)}/members/activity`,
     ...(access.isSelfOwned
       ? { appearance: `${base}/appearance`, theme: `${base}/appearance` }
       : {}),

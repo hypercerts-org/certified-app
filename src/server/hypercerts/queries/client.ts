@@ -17,7 +17,7 @@ import { isAtUri } from "@/lib/records/validate";
 import { getBlobText } from "@/server/external/blobs";
 import { getPlaceLabel, searchPlaces } from "@/server/external/geocode";
 import { getHandle, getPdsUrl } from "@/server/external/identity";
-import { type ActorCard, locationBlobCid, type Place, toPlace } from "../views";
+import { type ActorCard, getLocationBlobCid, type Place, toPlace } from "../views";
 
 export type BadgeAwardView = app.certified.badge.getBadgeAward.BadgeAwardView;
 export type ActivityView = org.hypercerts.claim.getActivity.ActivityView;
@@ -39,7 +39,7 @@ export const api = new Client((path, init) => {
 });
 
 /** The options every API call gets: it fails after eight seconds. A new timer each time, so call it per request. */
-export const requestOptions = () => ({ signal: AbortSignal.timeout(8_000) });
+export const getRequestOptions = () => ({ signal: AbortSignal.timeout(8_000) });
 
 export const LIST_TYPES = [
   "list:endorsements",
@@ -57,7 +57,7 @@ export const PEOPLE_PAGE = 100;
  * 404. The API currently reports a missing record as an HTTP 500 script_error
  * naming RecordNotFound in its message (TECH-858); the check covers both forms.
  */
-function notFound(failure: { error: string; message: string }): boolean {
+function isNotFoundFailure(failure: { error: string; message: string }): boolean {
   return (
     failure.error === "RecordNotFound" ||
     failure.error === "HandleResolutionFailed" ||
@@ -76,14 +76,14 @@ export async function fetchOrNull<const M extends Query>(
   method: Main<M>,
   options: XrpcOptions<M>,
 ): Promise<XrpcResponseBody<M> | null> {
-  const result = await api.xrpcSafe(method, { ...options, ...requestOptions() });
+  const result = await api.xrpcSafe(method, { ...options, ...getRequestOptions() });
   if (result.success) return result.body;
-  if (notFound(result)) return null;
+  if (isNotFoundFailure(result)) return null;
   throw result;
 }
 
 /** Distinct subjects in a stable order, so one set of subjects is one cache entry. */
-export function uniqueSubjects(subjects: string[]): string[] {
+export function getUniqueSubjects(subjects: string[]): string[] {
   return [...new Set(subjects)].filter(Boolean).sort();
 }
 
@@ -98,7 +98,7 @@ export function isCollectionView(
 }
 
 /** Splits `items` into slices of at most `size` for batched XRPC calls. */
-export function chunks<T>(items: T[], size = 100): T[][] {
+export function splitIntoChunks<T>(items: T[], size = 100): T[][] {
   const batches: T[][] = [];
   for (let i = 0; i < items.length; i += size) batches.push(items.slice(i, i + size));
   return batches;
@@ -199,7 +199,7 @@ async function fetchByUris<T>(
   fetchBatch: (batch: AtUri[]) => Promise<T[]>,
 ): Promise<T[]> {
   const bounded = [...new Set(uris.filter(isValidAtUri))].slice(0, MAX_BATCH_URIS);
-  return (await mapBounded(chunks(bounded), BATCH_CONCURRENCY, fetchBatch)).flat();
+  return (await mapBounded(splitIntoChunks(bounded), BATCH_CONCURRENCY, fetchBatch)).flat();
 }
 
 /** The indexed collections among `uris`: projects and lists. */
@@ -209,7 +209,7 @@ export function fetchCollectionsByUris(uris: string[]) {
     const page = await api.call(
       org.hypercerts.collection.listCollections,
       params,
-      requestOptions(),
+      getRequestOptions(),
     );
     return page.collections;
   });
@@ -219,7 +219,7 @@ export function fetchCollectionsByUris(uris: string[]) {
 export function fetchActivitiesByUris(uris: string[]) {
   return fetchByUris(uris, async (batch) => {
     const params = { uris: batch, limit: 100 };
-    const page = await api.call(org.hypercerts.claim.listActivities, params, requestOptions());
+    const page = await api.call(org.hypercerts.claim.listActivities, params, getRequestOptions());
     return page.activities;
   });
 }
@@ -250,7 +250,7 @@ const NON_GEOGRAPHIC_PLACES = new Set([
  * the point ("Corvallis, United States"), as the record's own name is free
  * text; without one, its last two parts.
  */
-export async function placeOf(
+export async function getPlaceFromRecord(
   record: Parameters<typeof toPlace>[0],
   did: string,
   {
@@ -258,7 +258,7 @@ export async function placeOf(
     reverseGeocode = true,
   }: { geocodeName?: boolean; reverseGeocode?: boolean } = {},
 ): Promise<Place | null> {
-  const cid = locationBlobCid(record);
+  const cid = getLocationBlobCid(record);
   const place = toPlace(record, cid ? await getBlobText(did, cid) : null);
   if (!place) return null;
   if (!place.point) {
@@ -274,7 +274,7 @@ export async function placeOf(
 }
 
 /** The address files are served from on an account's server, or null if it can't be found. */
-async function blobBase(did: string): Promise<string | null> {
+async function getBlobBase(did: string): Promise<string | null> {
   try {
     const url = new URL("/xrpc/com.atproto.sync.getBlob", await getPdsUrl(did));
     return url.protocol === "https:" ? url.href : null;
@@ -285,7 +285,7 @@ async function blobBase(did: string): Promise<string | null> {
 }
 
 /** Whether a context record's `content` contains a non-image blob needing a PDS `getBlob` URL. */
-export function needsBlobBase(content: unknown): boolean {
+export function hasNonImageBlob(content: unknown): boolean {
   if (!Array.isArray(content)) return false;
   for (const entry of content) {
     if (!entry || typeof entry !== "object") continue;
@@ -304,14 +304,14 @@ export function needsBlobBase(content: unknown): boolean {
  * page; unresolved DIDs fall back to null. Only in a cached function: when time
  * ran out it is cached briefly, as files are missing that the next try may find.
  */
-export async function blobBases(dids: string[]): Promise<Map<string, string | null>> {
+export async function getBlobBases(dids: string[]): Promise<Map<string, string | null>> {
   const unique = [...new Set(dids)];
   const bounded = unique.slice(0, MAX_BLOB_BASES);
   const resolved = await resolveBounded(
     bounded,
     BLOB_BASE_CONCURRENCY,
     BLOB_BASE_BUDGET_MS,
-    blobBase,
+    getBlobBase,
   );
   if (resolved.size < bounded.length) cacheLife("brief");
   return new Map(unique.map((did) => [did, resolved.get(did) ?? null]));

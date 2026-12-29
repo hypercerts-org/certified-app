@@ -2,7 +2,7 @@
 // (app.certified.badge) through the generated lexicon-limits.ts,
 // so the client form doesn't bundle @atproto/lex.
 
-import { type StringFieldLimit, stringFieldValidator } from "@/lib/forms/form-rules";
+import { createStringFieldValidator, type StringFieldLimit } from "@/lib/forms/form-rules";
 import { lexiconLimits } from "@/lib/generated/lexicon-limits";
 
 const definition = lexiconLimits["app.certified.badge.definition"];
@@ -16,9 +16,9 @@ export const badgeFieldLimits = {
 
 /** Each text field's check against its lexicon limits: undefined, or what is wrong. */
 export const checkBadgeField = {
-  title: stringFieldValidator(badgeFieldLimits.title),
-  badgeType: stringFieldValidator(badgeFieldLimits.badgeType),
-  description: stringFieldValidator(badgeFieldLimits.description),
+  title: createStringFieldValidator(badgeFieldLimits.title),
+  badgeType: createStringFieldValidator(badgeFieldLimits.badgeType),
+  description: createStringFieldValidator(badgeFieldLimits.description),
 };
 
 /** How many accounts a badge can name as allowed to award it. */
@@ -28,7 +28,9 @@ export const MAX_ALLOWED_ISSUERS = 100;
 export const MAX_RECIPIENTS = 200;
 
 /** An award's note against its lexicon limit, which counts bytes: undefined, or what is wrong. */
-export const checkAwardNote = stringFieldValidator(lexiconLimits["app.certified.badge.award"].note);
+export const getAwardNoteProblem = createStringFieldValidator(
+  lexiconLimits["app.certified.badge.award"].note,
+);
 
 /**
  * The icon's accepted types and largest size, per the lexicon, except SVG: an

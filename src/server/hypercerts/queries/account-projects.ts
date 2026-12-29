@@ -5,29 +5,29 @@ import "server-only";
 import { jsonToLex, l } from "@atproto/lex";
 import { org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
-import { nameOf } from "@/lib/format";
+import { getActorName } from "@/lib/format";
 import { isAtUri } from "@/lib/records/validate";
 import { callView } from "@/server/external/views-service";
 import { readPages } from "@/server/hypercerts/read-pages";
-import { softFail } from "@/server/telemetry/soft-fail";
+import { createFallbackHandler } from "@/server/telemetry/soft-fail";
 import { tags } from "../cache";
 import {
-  collectionOf,
-  didOf,
+  getCollectionFromUri,
+  getDidFromUri,
+  getProjectTimeframe,
   type ProjectCard,
-  projectTimeframe,
   TRUSTED_FUNDING_PLATFORMS,
   toPlace,
   toProjectCard,
 } from "../views";
-import { mapBounded, placeOf, withHandles } from "./client";
+import { getPlaceFromRecord, mapBounded, withHandles } from "./client";
 
 export type ProjectOwner = { did: string; name: string; isGroup: boolean };
 export type ProjectRole = "created" | "funded";
 export type AccountProject = {
   project: ProjectCard;
   owner: ProjectOwner | null;
-  timeframe: ReturnType<typeof projectTimeframe>;
+  timeframe: ReturnType<typeof getProjectTimeframe>;
   involvement: Record<ProjectRole, { personal: boolean; group: boolean }>;
 };
 
@@ -68,7 +68,7 @@ async function toCard(row: l.InferOutput<typeof project>) {
   const card = toProjectCard({ uri: row.uri, did: row.did, record: { ...row, activityUris: [] } });
   if (!row.location) return card;
   const { did, name, locationType, value, blobCid } = row.location;
-  const record: Parameters<typeof placeOf>[0] = {
+  const record: Parameters<typeof getPlaceFromRecord>[0] = {
     name,
     locationType,
     location: blobCid
@@ -77,8 +77,10 @@ async function toCard(row: l.InferOutput<typeof project>) {
         ? { $type: "app.certified.location#string", string: value }
         : undefined,
   };
-  const place = await placeOf(record, did, { reverseGeocode: false }).catch(
-    softFail(toPlace(record), "[account projects] location lookup failed", { uri: row.uri }),
+  const place = await getPlaceFromRecord(record, did, { reverseGeocode: false }).catch(
+    createFallbackHandler(toPlace(record), "[account projects] location lookup failed", {
+      uri: row.uri,
+    }),
   );
   return place ? { ...card, location: place.short, point: place.point } : card;
 }
@@ -105,8 +107,8 @@ async function fetchPortfolio(actors: string[]) {
   for (const row of items) {
     if (
       !isAtUri(row.uri) ||
-      didOf(row.uri) !== row.did ||
-      collectionOf(row.uri) !== "org.hypercerts.collection" ||
+      getDidFromUri(row.uri) !== row.did ||
+      getCollectionFromUri(row.uri) !== "org.hypercerts.collection" ||
       row.created.personal !== (row.did === did) ||
       row.created.group !== groups.has(row.did) ||
       (!hasGroups && row.funded.group) ||
@@ -132,7 +134,7 @@ async function fetchPortfolio(actors: string[]) {
         })),
     ),
   ]);
-  const names = new Map(unnamed.map((actor) => [actor.did, nameOf(actor)]));
+  const names = new Map(unnamed.map((actor) => [actor.did, getActorName(actor)]));
   const entries = rows.map(
     (row, i): AccountProject => ({
       project: cards[i],
@@ -145,7 +147,7 @@ async function fetchPortfolio(actors: string[]) {
                 row.displayName || names.get(row.did) || (row.created.personal ? "You" : row.did),
               isGroup: !row.created.personal && (row.created.group || (row.isOrganization ?? true)),
             },
-      timeframe: projectTimeframe([
+      timeframe: getProjectTimeframe([
         {
           startDate: row.startDate ?? null,
           endDate: row.endDate ?? null,
@@ -160,7 +162,7 @@ async function fetchPortfolio(actors: string[]) {
 
 const dependencies = [tags.projects, tags.activities, tags.funding, tags.actor];
 
-async function publicPortfolio(actors: string[]) {
+async function getPublicPortfolio(actors: string[]) {
   "use cache";
   cacheLife("public");
   for (const actor of actors) cacheTag(...dependencies.map((tag) => tag(actor)));
@@ -172,5 +174,5 @@ export async function getAccountProjects(did: string, groupDids: string[]) {
   // A larger workspace cannot fit all invalidation tags in a single cache entry.
   return actors.length * dependencies.length > 128
     ? fetchPortfolio(actors)
-    : publicPortfolio(actors);
+    : getPublicPortfolio(actors);
 }

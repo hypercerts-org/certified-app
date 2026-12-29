@@ -7,8 +7,8 @@ import { Suspense } from "react";
 import { RecordFormSkeleton } from "@/components/records/record-form";
 import { UpdateForm } from "@/components/records/update-form";
 import { PageHeader } from "@/components/ui/page-title";
-import { workspaceDid } from "@/components/workspace/workspace-access";
-import { subjectHref, workspaceHref } from "@/lib/navigation/routes";
+import { getWorkspaceDid } from "@/components/workspace/workspace-access";
+import { getSubjectHref, getWorkspaceHref } from "@/lib/navigation/routes";
 import { isAtUri } from "@/lib/records/validate";
 import { getActivityRecord, getProjectRecord } from "@/server/hypercerts/queries";
 
@@ -32,13 +32,13 @@ async function NewUpdate({
   params: Promise<{ actor: string }>;
   searchParams: Promise<{ subject?: string | string[] }>;
 }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
   const rawSubject = (await searchParams).subject;
   const subjectUri = typeof rawSubject === "string" ? rawSubject : "";
   if (!isAtUri(subjectUri)) notFound();
   const title = await getSubjectTitle(subjectUri);
-  const cancelHref = subjectHref(subjectUri) ?? `${workspaceHref(did)}/projects`;
+  const cancelHref = getSubjectHref(subjectUri) ?? `${getWorkspaceHref(did)}/projects`;
 
   return (
     <>

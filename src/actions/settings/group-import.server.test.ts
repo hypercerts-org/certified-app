@@ -5,12 +5,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSessionWithId: vi.fn(),
-  establishElevatedSession: vi.fn(),
+  startElevatedSession: vi.fn(),
   endElevatedSession: vi.fn(),
   callElevatedPds: vi.fn(),
   readPdsError: vi.fn(),
   importGroup: vi.fn(),
-  forgetMemberships: vi.fn(),
+  clearCachedMemberships: vi.fn(),
   createOrganization: vi.fn(),
   getSdkContext: vi.fn(),
   updateTag: vi.fn(),
@@ -22,7 +22,7 @@ vi.mock("@/server/auth/dal", () => ({
   SessionUnavailableError: class SessionUnavailableError extends Error {},
 }));
 vi.mock("@/server/auth/elevated-session", () => ({
-  establishElevatedSession: (...args: unknown[]) => mocks.establishElevatedSession(...args),
+  startElevatedSession: (...args: unknown[]) => mocks.startElevatedSession(...args),
   endElevatedSession: (...args: unknown[]) => mocks.endElevatedSession(...args),
   callElevatedPds: (...args: unknown[]) => mocks.callElevatedPds(...args),
   readPdsError: (...args: unknown[]) => mocks.readPdsError(...args),
@@ -32,7 +32,7 @@ vi.mock("@/server/groups/cgs", async (importOriginal) => ({
   importGroup: (...args: unknown[]) => mocks.importGroup(...args),
 }));
 vi.mock("@/server/groups/cgs-members", () => ({
-  forgetMemberships: (...args: unknown[]) => mocks.forgetMemberships(...args),
+  clearCachedMemberships: (...args: unknown[]) => mocks.clearCachedMemberships(...args),
 }));
 vi.mock("@hypercerts-org/sdk/organization", () => ({
   createOrganization: (...args: unknown[]) => mocks.createOrganization(...args),
@@ -63,10 +63,10 @@ function mintedPasswordResponse() {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.getOAuthSessionWithId.mockResolvedValue({ session: SESSION, sessionId: "session-hash-1" });
-  mocks.establishElevatedSession.mockResolvedValue({ status: "ok" });
+  mocks.startElevatedSession.mockResolvedValue({ status: "ok" });
   mocks.endElevatedSession.mockResolvedValue(undefined);
   mocks.readPdsError.mockResolvedValue("PDS error");
-  mocks.forgetMemberships.mockResolvedValue(undefined);
+  mocks.clearCachedMemberships.mockResolvedValue(undefined);
   mocks.createOrganization.mockResolvedValue({});
   mocks.getSdkContext.mockResolvedValue({});
 });
@@ -83,7 +83,7 @@ describe("promotePersonalAccountToGroup", () => {
   });
 
   it("asks for the second factor without minting an app password", async () => {
-    mocks.establishElevatedSession.mockResolvedValueOnce({ status: "twoFactorRequired" });
+    mocks.startElevatedSession.mockResolvedValueOnce({ status: "twoFactorRequired" });
 
     expect(await promotePersonalAccountToGroup({ password: "my-password" })).toMatchObject({
       ok: true,
@@ -112,7 +112,7 @@ describe("promotePersonalAccountToGroup", () => {
       ownerDid: ALICE,
     });
     expect(mocks.endElevatedSession).toHaveBeenCalledTimes(1);
-    expect(mocks.forgetMemberships).toHaveBeenCalledWith(ALICE);
+    expect(mocks.clearCachedMemberships).toHaveBeenCalledWith(ALICE);
     expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${ALICE}`);
   });
 
@@ -157,7 +157,7 @@ describe("promotePersonalAccountToGroup", () => {
     if (!res.ok) expect(res.message).toMatch(/couldn't confirm/i);
     expect(mocks.callElevatedPds).toHaveBeenCalledTimes(1);
     expect(mocks.endElevatedSession).toHaveBeenCalledTimes(1);
-    expect(mocks.forgetMemberships).toHaveBeenCalledWith(ALICE);
+    expect(mocks.clearCachedMemberships).toHaveBeenCalledWith(ALICE);
     expect(mocks.updateTag).toHaveBeenCalledWith(`memberships:${ALICE}`);
   });
 });

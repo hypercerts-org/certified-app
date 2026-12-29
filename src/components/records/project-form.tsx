@@ -12,16 +12,16 @@ import { type ProjectDraft, publishProject, updateProject } from "@/actions/proj
 import { LocationField } from "@/components/maps/location-picker";
 import { DescriptionField } from "@/components/records/description-field";
 import { KeptField, useRecordForm } from "@/components/records/record-form";
-import { descriptionProblem } from "@/lib/forms/description-draft";
-import { TITLE_MIN, titleProblem } from "@/lib/forms/form-rules";
-import { imageProblem } from "@/lib/forms/image-choice";
-import { locationProblem } from "@/lib/forms/location-choice";
+import { getDescriptionProblem } from "@/lib/forms/description-draft";
+import { getTitleProblem, TITLE_MIN } from "@/lib/forms/form-rules";
+import { getImageProblem } from "@/lib/forms/image-choice";
+import { getLocationProblem } from "@/lib/forms/location-choice";
 import {
   avatarLimits,
   bannerLimits,
   checkProjectField,
+  getShortDescriptionProblem,
   projectFieldLimits,
-  shortDescriptionProblem,
 } from "@/lib/forms/project-rules";
 import type { SavedPlace } from "@/server/hypercerts/queries";
 
@@ -98,7 +98,7 @@ export function ProjectForm({
       <form.Form className="record-form">
         <form.AppField
           name="banner"
-          validators={{ onDynamic: ({ value }) => imageProblem(value, bannerLimits) }}
+          validators={{ onDynamic: ({ value }) => getImageProblem(value, bannerLimits) }}
         >
           {(field) => (
             <field.ImageField
@@ -116,7 +116,7 @@ export function ProjectForm({
             <form.AppField
               name="title"
               validators={{
-                onDynamic: ({ value }) => titleProblem(value, checkProjectField.title),
+                onDynamic: ({ value }) => getTitleProblem(value, checkProjectField.title),
               }}
             >
               {(field) => (
@@ -131,7 +131,7 @@ export function ProjectForm({
             <form.AppField
               name="shortDescription"
               validators={{
-                onDynamic: ({ value }) => shortDescriptionProblem(value, summaryRequired),
+                onDynamic: ({ value }) => getShortDescriptionProblem(value, summaryRequired),
               }}
             >
               {(field) => (
@@ -170,7 +170,7 @@ export function ProjectForm({
             ) : (
               <form.AppField
                 name="description"
-                validators={{ onDynamic: ({ value }) => descriptionProblem(value) }}
+                validators={{ onDynamic: ({ value }) => getDescriptionProblem(value) }}
               >
                 {(field) => {
                   const error = field.state.meta.errors.find(Boolean) as string | undefined;
@@ -194,7 +194,7 @@ export function ProjectForm({
             <form.AppField
               name="avatar"
               validators={{
-                onDynamic: ({ value }) => imageProblem(value, avatarLimits),
+                onDynamic: ({ value }) => getImageProblem(value, avatarLimits),
               }}
             >
               {(field) => (
@@ -210,7 +210,7 @@ export function ProjectForm({
 
             <form.AppField
               name="location"
-              validators={{ onDynamic: ({ value }) => locationProblem(value, repo) }}
+              validators={{ onDynamic: ({ value }) => getLocationProblem(value, repo) }}
             >
               {(field) => (
                 <LocationField

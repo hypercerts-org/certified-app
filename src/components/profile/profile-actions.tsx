@@ -30,7 +30,7 @@ import {
 } from "@/components/icons";
 import { PhoneHeaderAction } from "@/components/layout/phone-header-action";
 import { AddToListPopover } from "@/components/lists/add-to-list-popover";
-import { signInHref } from "@/lib/records/validate";
+import { getSignInHref } from "@/lib/records/validate";
 import type { EndorsementRef, FollowRef } from "@/server/hypercerts/views";
 
 /** Copies `text`, and says so (or that it failed) in a toast. */
@@ -93,7 +93,7 @@ function useNativeMobileShare() {
   return native;
 }
 
-function shareUrlOf(path: string, what: string) {
+function getShareUrl(path: string, what: string) {
   // If ProfileAddress updated a DID URL to its handle via history.replaceState,
   // share the canonical handle address rather than the original DID path.
   const currentActor =
@@ -156,7 +156,7 @@ export function ShareButton({
 
   if (nativeShare) {
     const invoke = async () => {
-      const url = shareUrlOf(path, what);
+      const url = getShareUrl(path, what);
       try {
         await navigator.share({ title, url });
       } catch {
@@ -186,15 +186,15 @@ export function ShareButton({
     <Menu>
       <MenuTrigger asChild>{trigger}</MenuTrigger>
       <MenuContent label={`Share ${title}`} align="end">
-        <MenuItem onClick={() => void copyToClipboard(shareUrlOf(path, what), what)}>
+        <MenuItem onClick={() => void copyToClipboard(getShareUrl(path, what), what)}>
           <Link2 size={15} aria-hidden />
           Copy link
         </MenuItem>
-        <MenuItem onClick={() => shareToBluesky(title, shareUrlOf(path, what))}>
+        <MenuItem onClick={() => shareToBluesky(title, getShareUrl(path, what))}>
           <ExternalLink size={15} aria-hidden />
           Share on Bluesky
         </MenuItem>
-        <MenuItem onClick={() => shareToX(title, shareUrlOf(path, what))}>
+        <MenuItem onClick={() => shareToX(title, getShareUrl(path, what))}>
           <ExternalLink size={15} aria-hidden />
           Share on X
         </MenuItem>
@@ -269,7 +269,7 @@ export function PostShareButton({
 }
 
 /** The action's answer was lost: the change may or may not have been made. */
-const lost = (action: "follow" | "unfollow" | "endorse" | "unendorse") =>
+const buildUnconfirmedFailure = (action: "follow" | "unfollow" | "endorse" | "unendorse") =>
   ({
     ok: false,
     message:
@@ -388,7 +388,7 @@ function StreamedToggleControl<T extends { uri: string }>({
     return <OptimisticToggleButton key={actor} rendered={record} config={config} />;
   }
   return (
-    <Button href={signInHref(path)} variant={config.inactiveVariant} size="sm">
+    <Button href={getSignInHref(path)} variant={config.inactiveVariant} size="sm">
       {config.inactiveIcon}
       {config.inactiveLabel}
     </Button>
@@ -425,11 +425,11 @@ export function FollowControl({
         activeTitle: "Unfollow",
         onToggle: async (next, current) => {
           const repo = actor ?? "";
-          const result = next
-            ? await followActions.follow({ repo, subject }).catch(() => lost("follow"))
-            : await followActions
-                .unfollow({ repo, subject, uris: current ? [current.uri] : [] })
-                .catch(() => lost("unfollow"));
+          const answer = next
+            ? followActions.follow({ repo, subject })
+            : followActions.unfollow({ repo, subject, uris: current ? [current.uri] : [] });
+          const action = next ? "follow" : "unfollow";
+          const result = await answer.catch(() => buildUnconfirmedFailure(action));
           if (!result.ok) {
             return result;
           }
@@ -470,11 +470,11 @@ function EndorseControl({
         activePressed: true,
         onToggle: async (next, current) => {
           const repo = actor ?? "";
-          const result = next
-            ? await endorsementActions.endorse({ repo, subject }).catch(() => lost("endorse"))
-            : await endorsementActions
-                .unendorse({ repo, subject, uris: current ? [current.uri] : [] })
-                .catch(() => lost("unendorse"));
+          const answer = next
+            ? endorsementActions.endorse({ repo, subject })
+            : endorsementActions.unendorse({ repo, subject, uris: current ? [current.uri] : [] });
+          const action = next ? "endorse" : "unendorse";
+          const result = await answer.catch(() => buildUnconfirmedFailure(action));
           return result.ok
             ? { ok: true, record: result.endorsement, indexed: result.indexed }
             : result;
@@ -537,7 +537,7 @@ export function VisitorActions({
           <MenuContent label="More actions" align="end">
             <MenuItem
               onClick={() => {
-                if (actor === null) router.push(signInHref(path));
+                if (actor === null) router.push(getSignInHref(path));
                 else if (actor) setListOpen(true);
               }}
             >

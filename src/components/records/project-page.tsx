@@ -19,9 +19,9 @@ import { ProjectFollowersButton } from "@/components/social/likes-dialog";
 import { PageTitle } from "@/components/ui/page-title";
 import { ProfileTabsSkeleton, RouteTabs } from "@/components/ui/route-tabs";
 import { TileSlot } from "@/components/ui/tile-slot";
-import { workspaceHref } from "@/lib/navigation/routes";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
 import { getActingAs } from "@/server/auth/acting-as";
-import { mayEditAccount } from "@/server/groups/memberships";
+import { canEditAccount } from "@/server/groups/memberships";
 import {
   getEntityFollow,
   getProjectFollowerCount,
@@ -158,13 +158,13 @@ export async function ProjectBanner({ loading }: { loading: LoadingProject }) {
 
 /** Prompts the project's editors to add a summary when it has none. */
 async function AddSummaryAction({ author, rkey }: { author: string; rkey: string }) {
-  if (!(await mayEditAccount(author))) return null;
+  if (!(await canEditAccount(author))) return null;
   return (
     <div>
       <Button
         variant="secondary"
         size="sm"
-        href={`${workspaceHref(author)}/projects/edit-project/${rkey}`}
+        href={`${getWorkspaceHref(author)}/projects/edit-project/${rkey}`}
       >
         <Plus size={15} aria-hidden />
         Add a summary

@@ -25,17 +25,17 @@ vi.mock("./stores", () => ({
 
 import {
   acceptHandOff,
-  beginSignIn,
-  completeSignIn,
-  pendingReturnTo,
-  returnPathFromState,
+  finishSignIn,
+  getReturnPathFromState,
+  readPendingReturnTo,
+  startSignIn,
 } from "./sign-in-state";
 
 const CERTIFIED = "https://certified.one";
 
 /** Starts a sign-in at Certified, storing the PAR state as the OAuth client would. */
 async function startAtCertified(key: string) {
-  saved.set(key, { iss: CERTIFIED, appState: await beginSignIn("/") });
+  saved.set(key, { iss: CERTIFIED, appState: await startSignIn("/") });
 }
 
 describe("sign-in browser binding", () => {
@@ -46,45 +46,45 @@ describe("sign-in browser binding", () => {
   });
 
   it("completes a sign-in started in this browser once and clears the binding cookie", async () => {
-    const state = await beginSignIn("/explore");
+    const state = await startSignIn("/explore");
 
-    expect(await completeSignIn(state)).toBe("/explore");
-    expect(await completeSignIn(state)).toBeNull();
+    expect(await finishSignIn(state)).toBe("/explore");
+    expect(await finishSignIn(state)).toBeNull();
   });
 
   it("refuses a callback for a sign-in started in another browser (login CSRF)", async () => {
-    const attackers = await beginSignIn("/");
+    const attackers = await startSignIn("/");
     jar.clear();
-    await beginSignIn("/");
+    await startSignIn("/");
 
-    expect(await completeSignIn(attackers)).toBeNull();
+    expect(await finishSignIn(attackers)).toBeNull();
   });
 
   it("refuses a callback without app state", async () => {
-    await beginSignIn("/");
+    await startSignIn("/");
 
-    expect(await completeSignIn(null)).toBeNull();
+    expect(await finishSignIn(null)).toBeNull();
   });
 
   it("remembers where a sign-in started for hand-off, defaulting to / when absent", async () => {
-    await beginSignIn("/settings");
-    expect(await pendingReturnTo()).toBe("/settings");
+    await startSignIn("/settings");
+    expect(await readPendingReturnTo()).toBe("/settings");
 
     jar.clear();
-    expect(await pendingReturnTo()).toBe("/");
+    expect(await readPendingReturnTo()).toBe("/");
   });
 
   it("never returns off-site even if the cookie or state carries an external URL", async () => {
-    await beginSignIn("/");
+    await startSignIn("/");
     const [cookieName] = [...jar.keys()];
     const forged = { nonce: "n", returnTo: "//evil.example/" };
     jar.set(cookieName, Buffer.from(JSON.stringify(forged)).toString("base64url"));
 
-    expect(await pendingReturnTo()).toBe("/");
+    expect(await readPendingReturnTo()).toBe("/");
     expect(
-      returnPathFromState(JSON.stringify({ nonce: "n", returnTo: "https://evil.example" })),
+      getReturnPathFromState(JSON.stringify({ nonce: "n", returnTo: "https://evil.example" })),
     ).toBe("/");
-    expect(returnPathFromState(JSON.stringify({ nonce: "n", returnTo: "/workspace" }))).toBe(
+    expect(getReturnPathFromState(JSON.stringify({ nonce: "n", returnTo: "/workspace" }))).toBe(
       "/workspace",
     );
   });

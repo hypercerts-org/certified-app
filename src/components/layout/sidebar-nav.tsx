@@ -13,11 +13,11 @@ import type { CertifiedIcon } from "@/components/icons";
 import { APPS_PAGE, FEED_PAGE, NETWORK_PAGES } from "@/components/layout/site-sections";
 import { LinkPending } from "@/components/ui/link-pending";
 import {
+  getWorkspaceNavItems,
+  getWorkspaceSettingsItem,
   isWorkspaceNavItemActive,
-  workspaceNavItems,
-  workspaceSettingsItem,
 } from "@/components/workspace/workspace-sections";
-import { safeDecodePathname } from "@/lib/records/validate";
+import { decodePathname } from "@/lib/records/validate";
 
 type Item = {
   label: string;
@@ -26,8 +26,8 @@ type Item = {
   isActive?: (pathname: string) => boolean;
 };
 
-function workspaceItems(did: string, isGroup: boolean): Item[] {
-  return workspaceNavItems({ did, isGroup, includeSettings: false }).map((item) => ({
+function getWorkspaceItems(did: string, isGroup: boolean): Item[] {
+  return getWorkspaceNavItems({ did, isGroup, includeSettings: false }).map((item) => ({
     label: item.label,
     icon: item.icon,
     href: item.href,
@@ -35,8 +35,8 @@ function workspaceItems(did: string, isGroup: boolean): Item[] {
   }));
 }
 
-function settingsItems(did: string, isGroup: boolean): Item[] {
-  const item = workspaceSettingsItem({ did, isGroup });
+function getSettingsItems(did: string, isGroup: boolean): Item[] {
+  const item = getWorkspaceSettingsItem({ did, isGroup });
   return [
     {
       label: item.label,
@@ -78,7 +78,7 @@ function RowsView({ items, pathname }: { items: readonly Item[]; pathname: strin
 }
 
 function RowsHere({ items }: { items: readonly Item[] }) {
-  return <RowsView items={items} pathname={safeDecodePathname(usePathname())} />;
+  return <RowsView items={items} pathname={decodePathname(usePathname())} />;
 }
 
 /**
@@ -92,9 +92,9 @@ export function SidebarRows(
 ) {
   const items =
     props.group === "workspace"
-      ? workspaceItems(props.did, props.isGroup)
+      ? getWorkspaceItems(props.did, props.isGroup)
       : props.group === "settings"
-        ? settingsItems(props.did, props.isGroup)
+        ? getSettingsItems(props.did, props.isGroup)
         : { network: NETWORK_PAGES, feed: FEED, ecosystem: ECOSYSTEM }[props.group];
   return (
     <Suspense fallback={<RowsView items={items} pathname={null} />}>

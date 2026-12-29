@@ -8,9 +8,9 @@ import { ActivityForm } from "@/components/records/activity-form";
 import { RecordEditor } from "@/components/records/record-editor";
 import { RecordFormSkeleton } from "@/components/records/record-form";
 import { PageHeader } from "@/components/ui/page-title";
-import { workspaceDid } from "@/components/workspace/workspace-access";
-import { nameOf } from "@/lib/format";
-import { activityHref, workspaceHref } from "@/lib/navigation/routes";
+import { getWorkspaceDid } from "@/components/workspace/workspace-access";
+import { getActorName } from "@/lib/format";
+import { getActivityHref, getWorkspaceHref } from "@/lib/navigation/routes";
 import { isRkey } from "@/lib/records/validate";
 import { getActor, getSavedPlaces } from "@/server/hypercerts/queries";
 import { readActivityDraft } from "@/server/hypercerts/write/record-drafts";
@@ -22,14 +22,14 @@ export const metadata: Metadata = { title: "Edit activity", robots: { index: fal
 // activities, so that section stays marked in the workspace's side list.
 
 async function EditActivity({ params }: { params: Promise<{ actor: string; rkey: string }> }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
   const { rkey } = await params;
   if (!isRkey(rkey)) notFound();
   return (
     <RecordEditor
       did={did}
-      here={`${workspaceHref(did)}/projects/edit-activity/${rkey}`}
+      here={`${getWorkspaceHref(did)}/projects/edit-activity/${rkey}`}
       what="activity"
     >
       {async (repository) => {
@@ -43,9 +43,9 @@ async function EditActivity({ params }: { params: Promise<{ actor: string; rkey:
           <ActivityForm
             repo={did}
             self={actor?.handle ?? did}
-            selfName={actor?.isOrganization ? nameOf(actor) : null}
+            selfName={actor?.isOrganization ? getActorName(actor) : null}
             places={places}
-            cancelHref={activityHref(activity.uri)}
+            cancelHref={getActivityHref(activity.uri)}
             activity={activity}
           />
         );

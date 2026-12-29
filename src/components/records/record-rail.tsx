@@ -8,7 +8,7 @@ import { type Stat, StatRow } from "@/components/ui/stat-row";
 import { type Count, getFundingSummary, getRecordBadgeCount } from "@/server/hypercerts/queries";
 
 /** The badges figure, a record's or an account's: none when there are none. */
-export const badgeStats = (badges: Count, base: string): Stat[] =>
+export const getBadgeStats = (badges: Count, base: string): Stat[] =>
   badges.value > 0
     ? [
         {
@@ -45,7 +45,7 @@ export async function RecordFigures({
       tone: "pine",
     });
   }
-  stats.push(...badgeStats(badges, base));
+  stats.push(...getBadgeStats(badges, base));
   return <InNumbers stats={stats} funding={funding} base={base} />;
 }
 

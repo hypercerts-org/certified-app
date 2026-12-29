@@ -4,7 +4,7 @@
 // removable: who may award a badge, and who receives one.
 
 import { Avatar, Button, Field } from "@hypercerts-org/ui-react";
-import { avatarOf } from "@/components/accounts/actor";
+import { toAvatarProps } from "@/components/accounts/actor";
 import { ActorPicker } from "@/components/accounts/actor-picker";
 import { Plus, X } from "@/components/icons";
 import type { SearchActorHit } from "@/server/hypercerts/search";
@@ -39,7 +39,7 @@ const toTyped = (text: string): PickedAccount => ({
 });
 
 /** The entries in a pasted or typed list: one per line, or separated by commas. */
-export const entries = (text: string) =>
+export const splitEntries = (text: string) =>
   text
     .split(/[\n,]+/)
     .map((entry) => entry.trim())
@@ -103,7 +103,7 @@ export function AccountsField({
             <Button
               variant="secondary"
               disabled={!typed.trim() || full}
-              onClick={() => add(entries(typed).map(toTyped))}
+              onClick={() => add(splitEntries(typed).map(toTyped))}
             >
               <Plus size={15} aria-hidden />
               Add
@@ -117,7 +117,7 @@ export function AccountsField({
             <li key={account.key} className="badge-issuer-row">
               <div className="badge-issuer-identity">
                 <Avatar
-                  {...avatarOf({ ...account, did: account.value, displayName: account.label })}
+                  {...toAvatarProps({ ...account, did: account.value, displayName: account.label })}
                   size="sm"
                 />
                 <div className="badge-issuer-text">

@@ -31,7 +31,7 @@ function toggleSidebar() {
 }
 
 /** Calls `onChange` when the sidebar collapses or expands (the button, ⌘B, the boot script). */
-function subscribe(onChange: () => void) {
+function subscribeToSidebar(onChange: () => void) {
   const observer = new MutationObserver(onChange);
   observer.observe(document.documentElement, { attributes: true, attributeFilter: [ATTR] });
   return () => observer.disconnect();
@@ -63,7 +63,7 @@ export function SidebarToggleButton() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const collapsed = useSyncExternalStore(subscribe, isCollapsed, () => false);
+  const collapsed = useSyncExternalStore(subscribeToSidebar, isCollapsed, () => false);
 
   return (
     <Tooltip

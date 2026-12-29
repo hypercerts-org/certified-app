@@ -13,11 +13,11 @@ import {
   type UpdateActivityInput,
 } from "@hypercerts-org/sdk/activity";
 import { updateTag } from "next/cache";
-import { looksLikeHandle } from "@/lib/forms/activity-rules";
+import { isHandleLike } from "@/lib/forms/activity-rules";
 import { type ImageChoice, isKept } from "@/lib/forms/image-choice";
-import { type LocationChoice, locationRef } from "@/lib/forms/location-choice";
-import { activityHref, workspaceHref } from "@/lib/navigation/routes";
-import { didOf, rkeyOf } from "@/lib/records/at-uri";
+import { type LocationChoice, toLocationInput } from "@/lib/forms/location-choice";
+import { getActivityHref, getWorkspaceHref } from "@/lib/navigation/routes";
+import { getDidFromUri, getRkeyFromUri } from "@/lib/records/at-uri";
 import { isAtUri, isDid } from "@/lib/records/validate";
 import { getDid } from "@/server/external/identity";
 import { tags } from "@/server/hypercerts/cache";
@@ -28,11 +28,11 @@ import {
 } from "@/server/hypercerts/queries";
 import {
   cid,
+  createRecordUriSchema,
   day,
   image as imageInput,
   location,
   parseInput,
-  recordUri,
   text,
 } from "@/server/hypercerts/write/action-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
@@ -50,7 +50,7 @@ import {
   isNotFound,
 } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
-import { failed, getRecordMessages } from "@/server/hypercerts/write/write-messages";
+import { buildFailure, getRecordMessages } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 
@@ -103,17 +103,17 @@ const DRAFT = l.object({
   location,
 });
 const UPDATE_INPUT = l.object({
-  uri: recordUri(activitySchema.$type),
+  uri: createRecordUriSchema(activitySchema.$type),
   expectedCid: cid,
   draft: DRAFT,
   kept: l.object({ description: l.boolean(), workScope: l.boolean() }),
 });
-const DELETE_INPUT = l.object({ uri: recordUri(activitySchema.$type) });
+const DELETE_INPUT = l.object({ uri: createRecordUriSchema(activitySchema.$type) });
 
 /** A contributor's identity as stored: an account's DID (resolved from a handle), or a name. */
 async function resolveContributorIdentity(text: string): Promise<string | null> {
   if (text.startsWith("did:")) return isDid(text) ? text : null;
-  if (looksLikeHandle(text)) return getDid(text.replace(/^@/, ""));
+  if (isHandleLike(text)) return getDid(text.replace(/^@/, ""));
   return text;
 }
 
@@ -170,7 +170,10 @@ function getChangedLocations(repo: string, stored: LexMap, chosen: LocationChoic
   const isOwn = (uri: string) => isAtUri(uri) && uri.startsWith(`at://${repo}/${LOCATION}/`);
   if (others.length > MAX_PRESERVED_LOCATIONS || !others.every(isOwn)) return "not editable";
 
-  const locations = [...(chosen ? [locationRef(chosen)] : []), ...others.map((uri) => ({ uri }))];
+  const locations = [
+    ...(chosen ? [toLocationInput(chosen)] : []),
+    ...others.map((uri) => ({ uri })),
+  ];
   return locations.length > 0 ? locations : null;
 }
 
@@ -194,21 +197,21 @@ export async function updateActivity(
   kept: { description: boolean; workScope: boolean },
 ): Promise<SaveActivityResult> {
   if (!parseInput(UPDATE_INPUT, { uri, expectedCid, draft, kept })) {
-    return failed("invalid", EDIT_MESSAGES);
+    return buildFailure("invalid", EDIT_MESSAGES);
   }
-  const repo = didOf(uri);
+  const repo = getDidFromUri(uri);
 
   const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
   try {
     const access = await authorizeWrite(repo, "editor");
-    if (!access.ok) return failed(access.reason, EDIT_MESSAGES);
+    if (!access.ok) return buildFailure(access.reason, EDIT_MESSAGES);
     const { session } = access;
     const repository = await getReadRepository(session, repo as l.DidString);
 
     const rows = await resolveContributorRows(draft);
     if (!rows.ok) return { ok: false, message: EDIT_MESSAGES.invalid, fields: rows.fields };
 
-    const current = await repository.getRecord(activitySchema.$type, rkeyOf(uri));
+    const current = await repository.getRecord(activitySchema.$type, getRkeyFromUri(uri));
     if (!current) {
       return { ok: false, message: "This activity no longer exists." };
     }
@@ -266,7 +269,7 @@ export async function updateActivity(
     await trackServerEvent("Edit activity", {
       props: { scope: access.asOrg ? "organization" : "personal" },
     });
-    return { ok: true, href: activityHref(stored.uri), indexed };
+    return { ok: true, href: getActivityHref(stored.uri), indexed };
   } catch (err) {
     if (savedLocationUri && isNotFound(err, savedLocationUri)) {
       return {
@@ -275,20 +278,20 @@ export async function updateActivity(
         fields: { location: "That saved location could not be found. Pick another location." },
       };
     }
-    return failed(getEditFailure(err, "update activity"), EDIT_MESSAGES);
+    return buildFailure(getEditFailure(err, "update activity"), EDIT_MESSAGES);
   }
 }
 
 /** Deletes the activity at `uri` (`org.hypercerts.claim.activity`). */
 export async function deleteActivity(uri: string): Promise<DeleteActivityResult> {
   if (!parseInput(DELETE_INPUT, { uri })) {
-    return failed("invalid", DELETE_MESSAGES);
+    return buildFailure("invalid", DELETE_MESSAGES);
   }
-  const repo = didOf(uri);
+  const repo = getDidFromUri(uri);
 
   try {
     const access = await authorizeWrite(repo, "editor");
-    if (!access.ok) return failed(access.reason, DELETE_MESSAGES);
+    if (!access.ok) return buildFailure(access.reason, DELETE_MESSAGES);
     const { session } = access;
 
     const containingProjects = await getProjectsWith(uri).catch((err) => {
@@ -313,9 +316,9 @@ export async function deleteActivity(uri: string): Promise<DeleteActivityResult>
     await trackServerEvent("Delete activity", {
       props: { scope: access.asOrg ? "organization" : "personal" },
     });
-    return { ok: true, href: `${workspaceHref(repo)}/projects/activities`, indexed };
+    return { ok: true, href: `${getWorkspaceHref(repo)}/projects/activities`, indexed };
   } catch (err) {
-    return failed(getEditFailure(err, "delete activity"), DELETE_MESSAGES);
+    return buildFailure(getEditFailure(err, "delete activity"), DELETE_MESSAGES);
   }
 }
 

@@ -11,7 +11,7 @@ vi.mock("@/server/hypercerts/queries", () => ({
   getActorCards: (dids: string[]) => mocks.getActorCards(dids),
 }));
 
-import { viewerOrgMembership, withActorCards } from "./organizations";
+import { getViewerMembership, withActorCards } from "./organizations";
 
 const ORG = "did:plc:org111111111111111111111";
 const OTHER_ORG = "did:plc:org222222222222222222222";
@@ -24,23 +24,23 @@ beforeEach(() => {
   mocks.getActorCards.mockResolvedValue([]);
 });
 
-describe("viewerOrgMembership", () => {
+describe("getViewerMembership", () => {
   it("returns null for signed-out, expired, or non-member viewers so private org state is never leaked", () => {
     const otherMemberships: Membership[] = [{ groupDid: OTHER_ORG, role: "owner" }];
-    expect(viewerOrgMembership(null, ORG)).toBeNull();
-    expect(viewerOrgMembership("expired", ORG)).toBeNull();
-    expect(viewerOrgMembership([], ORG)).toBeNull();
-    expect(viewerOrgMembership(otherMemberships, ORG)).toBeNull();
+    expect(getViewerMembership(null, ORG)).toBeNull();
+    expect(getViewerMembership("expired", ORG)).toBeNull();
+    expect(getViewerMembership([], ORG)).toBeNull();
+    expect(getViewerMembership(otherMemberships, ORG)).toBeNull();
   });
 
   it("maps owner, admin, and member roles to their header summary", () => {
-    expect(viewerOrgMembership([{ groupDid: ORG, role: "owner" }], ORG)).toEqual({
+    expect(getViewerMembership([{ groupDid: ORG, role: "owner" }], ORG)).toEqual({
       summary: "You own this organization",
     });
-    expect(viewerOrgMembership([{ groupDid: ORG, role: "admin" }], ORG)).toEqual({
+    expect(getViewerMembership([{ groupDid: ORG, role: "admin" }], ORG)).toEqual({
       summary: "You're an admin",
     });
-    expect(viewerOrgMembership([{ groupDid: ORG, role: "member" }], ORG)).toEqual({
+    expect(getViewerMembership([{ groupDid: ORG, role: "member" }], ORG)).toEqual({
       summary: "You're a member",
     });
   });

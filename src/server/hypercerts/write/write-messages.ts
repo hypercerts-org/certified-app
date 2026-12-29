@@ -24,23 +24,23 @@ export type ActionFailed<Reason extends string = ActionFailure> = {
  * personal account (false), a refusal means the sign-in lacks a permission.
  * Writing too fast says the same everywhere.
  */
-export function failed<Reason extends string>(
+export function buildFailure<Reason extends string>(
   reason: Reason | "too-fast",
   messages: Messages<NoInfer<Reason>>,
   asOrg = true,
 ): ActionFailed<Reason | "unavailable"> {
-  if (reason === "too-fast") return tooFast();
+  if (reason === "too-fast") return buildTooFastFailure();
   const message = reason === "forbidden" && !asOrg ? SIGN_IN_DOESNT_ALLOW : messages[reason];
   return { ok: false, reason, message };
 }
 
 /** The answer when what the user entered can't be used, with what to fix. */
-export function invalidInput(message: string): ActionFailed<"invalid"> {
+export function buildInvalidFailure(message: string): ActionFailed<"invalid"> {
   return { ok: false, reason: "invalid", message };
 }
 
 /** The answer when the account has written more in the last minute than it may. */
-export function tooFast(): ActionFailed<"unavailable"> {
+export function buildTooFastFailure(): ActionFailed<"unavailable"> {
   return {
     ok: false,
     reason: "unavailable",

@@ -187,14 +187,17 @@ const METRICS: Record<string, Metric> = {
   defensiveParsing: {
     cap: 0,
     advice:
-      "`asString`/`asRecord` re-check data the API has already validated. Use the typed views from @hypercerts-org/api.",
+      "`toNonEmptyString`/`toRecordOrNull` re-check data the API has already validated. Use the typed views from @hypercerts-org/api.",
     count: (source) =>
-      countNodes(source, (node) => isCall(node, "asString") || isCall(node, "asRecord")),
+      countNodes(
+        source,
+        (node) => isCall(node, "toNonEmptyString") || isCall(node, "toRecordOrNull"),
+      ),
   },
   rawFetch: {
     cap: 0,
     advice:
-      "Network calls go through the modules that own them (src/server/hypercerts/queries/, src/server/groups/cgs.ts, src/server/external/identity.ts) or a typed client, with SSRF-safe `safeFetch`.",
+      "Network calls go through the modules that own them (src/server/hypercerts/queries/, src/server/groups/cgs.ts, src/server/external/identity.ts) or a typed client, with SSRF-safe `fetchPublicUrl`.",
     count: (source) => countNodes(source, (node) => isCall(node, "fetch")),
   },
   lexClients: {

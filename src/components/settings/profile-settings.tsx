@@ -8,14 +8,14 @@ import { Avatar, Button, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { type ProfilePatch, saveOrganizationFields, saveProfileFields } from "@/actions/profile";
-import { avatarOf } from "@/components/accounts/actor";
+import { toAvatarProps } from "@/components/accounts/actor";
 import { ArrowRight } from "@/components/icons";
-import { optionalUrl } from "@/lib/forms/form-rules";
+import { createOptionalUrlRule } from "@/lib/forms/form-rules";
 import type { Point } from "@/lib/forms/location-choice";
 import { checkProfileField, profileLimits } from "@/lib/forms/profile-rules";
 import { queryKeys } from "@/lib/query-keys";
 import { isEmail } from "@/lib/records/validate";
-import { safeUrl } from "@/lib/safe-url";
+import { toSafeUrl } from "@/lib/safe-url";
 import type { SavedPlace } from "@/server/hypercerts/queries";
 import type { OrganizationDetails, ProfileDetails } from "@/server/hypercerts/write/repo-reads";
 import { NotSet, TextRow } from "./editable-row";
@@ -111,7 +111,7 @@ export function ProfileSettings({
     return result;
   };
 
-  const website = safeUrl(profile.website);
+  const website = toSafeUrl(profile.website);
 
   const displayNameRow = (
     <TextRow
@@ -177,7 +177,7 @@ export function ProfileSettings({
             />
           ) : (
             <Avatar
-              {...avatarOf({
+              {...toAvatarProps({
                 did: repo,
                 handle,
                 displayName: profile.displayName,
@@ -203,7 +203,7 @@ export function ProfileSettings({
         <img src={profile.avatarUrl} alt="" className="settings-avatar-preview" />
       ) : (
         <Avatar
-          {...avatarOf({
+          {...toAvatarProps({
             did: repo,
             handle,
             displayName: profile.displayName,
@@ -244,7 +244,7 @@ export function ProfileSettings({
       type="url"
       placeholder="https://example.org"
       value={profile.website}
-      check={optionalUrl(
+      check={createOptionalUrlRule(
         "Enter a valid website URL (for example, example.org or https://example.org).",
       )}
       save={(website) => saveProfile({ website })}

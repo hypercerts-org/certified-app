@@ -4,11 +4,11 @@ import { Eyebrow, Heading, Text } from "@hypercerts-org/ui-react";
 import { ArrowUpRight, Plus } from "@/components/icons";
 import { FeedbackButton } from "@/components/layout/feedback-dialog";
 import { PageHeader } from "@/components/ui/page-title";
-import { pageMetadata } from "@/server/seo/metadata";
+import { buildPageMetadata } from "@/server/seo/metadata";
 
 export const ensureStatic = "prefetch";
 
-export const metadata = pageMetadata({
+export const metadata = buildPageMetadata({
   title: "Help & FAQ",
   description:
     "Answers about Certified personal and organization accounts, projects, funding receipts, badges, and connected apps.",

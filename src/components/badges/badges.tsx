@@ -6,15 +6,15 @@
 
 import { Badge, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
 import type { ReactNode } from "react";
-import { identityOf } from "@/components/accounts/actor";
+import { toIdentityProps } from "@/components/accounts/actor";
 import { Badge as BadgeMark, ExternalLink } from "@/components/icons";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 import { Empty } from "@/components/ui/empty";
 import { IntentLink } from "@/components/ui/intent-link";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/ui/route-tabs";
 import { formatCount } from "@/lib/format";
-import { actorHref, badgeHref } from "@/lib/navigation/routes";
-import { withoutTrailingSlashes } from "@/lib/safe-url";
+import { getActorHref, getBadgeHref } from "@/lib/navigation/routes";
+import { stripTrailingSlashes } from "@/lib/safe-url";
 import {
   getAccountStats,
   getBadges,
@@ -46,7 +46,11 @@ export function BadgeIcon({
 
 function Issuer({ badge }: { badge: BadgeCard }) {
   return (
-    <IdentityLink {...identityOf(badge.issuer)} href={actorHref(badge.issuer)} avatar={false} />
+    <IdentityLink
+      {...toIdentityProps(badge.issuer)}
+      href={getActorHref(badge.issuer)}
+      avatar={false}
+    />
   );
 }
 
@@ -93,7 +97,7 @@ export function BadgeList<T extends BadgeCard>({
           <BadgeIcon badge={badge} />
           <div className="badge-row-text">
             <p className="badge-row-head">
-              <IntentLink href={badgeHref(badge)} className="badge-title" dir="auto">
+              <IntentLink href={getBadgeHref(badge)} className="badge-title" dir="auto">
                 {badge.title}
               </IntentLink>
               {badge.type && <span className="badge-type">{badge.type}</span>}
@@ -126,7 +130,7 @@ export function BadgeList<T extends BadgeCard>({
                 rel="ugc nofollow noopener noreferrer"
                 className="badge-link"
               >
-                {withoutTrailingSlashes(badge.url.replace(/^https?:\/\/(www\.)?/i, ""))}
+                {stripTrailingSlashes(badge.url.replace(/^https?:\/\/(www\.)?/i, ""))}
                 <ExternalLink size={14} aria-hidden />
                 <span className="visually-hidden"> (opens in a new tab)</span>
               </a>
@@ -143,7 +147,7 @@ export function BadgeList<T extends BadgeCard>({
 export function BadgeListSkeleton({ rows = 4 }: { rows?: number }) {
   return (
     <div className="badge-list divided" aria-hidden>
-      {skeletonSlots(rows).map((slot) => (
+      {getSkeletonKeys(rows).map((slot) => (
         <div key={slot} className="badge-row">
           <Skeleton variant="box" className="badge-icon" />
           <Skeleton variant="text" lines={2} className="badge-row-text" />
@@ -176,7 +180,7 @@ function IssuedBadgeList({
           <BadgeIcon badge={badge} />
           <div className="badge-row-text">
             <p className="badge-row-head">
-              <IntentLink href={badgeHref(badge)} className="badge-title" dir="auto">
+              <IntentLink href={getBadgeHref(badge)} className="badge-title" dir="auto">
                 {badge.title}
               </IntentLink>
               {badge.type && <span className="badge-type">{badge.type}</span>}

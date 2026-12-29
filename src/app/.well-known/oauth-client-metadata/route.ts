@@ -1,7 +1,7 @@
 // The OAuth client's public metadata. Its URL is the app's client ID.
 
 import { connection } from "next/server";
-import { HANDLE_LOGIN_PATH, oauthMode } from "@/server/auth/config";
+import { getOAuthMode, HANDLE_LOGIN_PATH } from "@/server/auth/config";
 import { getOAuthClient } from "@/server/auth/oauth-client";
 
 // upstream: epds-loopback
@@ -11,7 +11,7 @@ import { getOAuthClient } from "@/server/auth/oauth-client";
 export async function GET() {
   // Built from runtime env, never prerendered at build time.
   await connection();
-  const mode = oauthMode();
+  const mode = getOAuthMode();
   if (mode.kind !== "web") return new Response("Not found", { status: 404 });
   const client = await getOAuthClient();
   return Response.json(

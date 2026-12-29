@@ -5,16 +5,16 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SettingsRowsSkeleton } from "@/components/settings/settings-access";
-import { workspaceHref } from "@/lib/navigation/routes";
-import { signInHref } from "@/lib/records/validate";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
+import { getSignInHref } from "@/lib/records/validate";
 import { getUser } from "@/server/auth/dal";
 
 export const metadata: Metadata = { title: "Groups" };
 
 async function RedirectToWorkspaceGroups(): Promise<never> {
   const user = await getUser();
-  if (!user) redirect(signInHref("/settings/groups"));
-  redirect(`${workspaceHref(user.did)}/groups`);
+  if (!user) redirect(getSignInHref("/settings/groups"));
+  redirect(`${getWorkspaceHref(user.did)}/groups`);
 }
 
 export default function PersonalGroupsSettingsPage() {

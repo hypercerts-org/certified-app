@@ -7,18 +7,18 @@ import { describe, expect, it, vi } from "vitest";
 import {
   activityFieldLimits,
   checkField,
-  datesInOrder,
   imageLimits,
+  isDateOrderValid,
+  isHandleLike,
   isShare,
-  looksLikeHandle,
 } from "./activity-rules";
 import { badgeFieldLimits, checkBadgeField, iconLimits } from "./badge-rules";
-import { characters, hasMoreGraphemes, titleProblem } from "./form-rules";
+import { countCharacters, getTitleProblem, hasMoreGraphemes } from "./form-rules";
 import {
   bannerLimits,
   checkProjectField,
+  getShortDescriptionProblem,
   projectFieldLimits,
-  shortDescriptionProblem,
 } from "./project-rules";
 
 type LexField = {
@@ -48,8 +48,8 @@ function lexiconLimit<T>(schema: l.Validator<T>, key: Extract<keyof T, string>) 
 
 describe("activity, project, and badge form rules", () => {
   it("counts characters as a reader does", () => {
-    expect(characters("café")).toBe(4);
-    expect(characters("👩‍🌾 farm")).toBe(6);
+    expect(countCharacters("café")).toBe(4);
+    expect(countCharacters("👩‍🌾 farm")).toBe(6);
     expect(hasMoreGraphemes("👩‍🌾 farm", 6)).toBe(false);
     expect(hasMoreGraphemes("👩‍🌾 farm", 5)).toBe(true);
   });
@@ -63,16 +63,16 @@ describe("activity, project, and badge form rules", () => {
   });
 
   it("tells a handle from a name", () => {
-    expect(looksLikeHandle("alice.bsky.social")).toBe(true);
-    expect(looksLikeHandle("@alice.bsky.social")).toBe(true);
-    expect(looksLikeHandle("Village volunteers")).toBe(false);
-    expect(looksLikeHandle("Dr. Smith")).toBe(false);
+    expect(isHandleLike("alice.bsky.social")).toBe(true);
+    expect(isHandleLike("@alice.bsky.social")).toBe(true);
+    expect(isHandleLike("Village volunteers")).toBe(false);
+    expect(isHandleLike("Dr. Smith")).toBe(false);
   });
 
   it("keeps the end on or after the start", () => {
-    expect(datesInOrder("2026-01-01", "2026-01-01")).toBe(true);
-    expect(datesInOrder("2026-02-01", "2026-01-01")).toBe(false);
-    expect(datesInOrder("", "2026-01-01")).toBe(true);
+    expect(isDateOrderValid("2026-01-01", "2026-01-01")).toBe(true);
+    expect(isDateOrderValid("2026-02-01", "2026-01-01")).toBe(false);
+    expect(isDateOrderValid("", "2026-01-01")).toBe(true);
   });
 
   // A form that allows more than its record does fails only on publishing.
@@ -116,11 +116,13 @@ describe("activity, project, and badge form rules", () => {
         value: "a".repeat((projectFieldLimits.title.maxGraphemes ?? 0) + 1),
       }),
     ).toBe("Use at most 80 characters.");
-    expect(titleProblem("  abc  ", checkProjectField.title)).toBe("Use at least 5 characters.");
-    expect(titleProblem("Valid title", checkProjectField.title)).toBeUndefined();
+    expect(getTitleProblem("  abc  ", checkProjectField.title)).toBe("Use at least 5 characters.");
+    expect(getTitleProblem("Valid title", checkProjectField.title)).toBeUndefined();
 
-    expect(shortDescriptionProblem("   ", true)).toBe("Add a short description for the project.");
-    expect(shortDescriptionProblem("   ", false)).toBeUndefined();
+    expect(getShortDescriptionProblem("   ", true)).toBe(
+      "Add a short description for the project.",
+    );
+    expect(getShortDescriptionProblem("   ", false)).toBeUndefined();
 
     expect(checkBadgeField.title({ value: "a".repeat(badgeFieldLimits.title.maxLength + 1) })).toBe(
       "This is too long.",
@@ -133,7 +135,7 @@ describe("activity, project, and badge form rules", () => {
     const overTitle = "a".repeat(projectFieldLimits.title.maxLength + 1);
     const overShortDesc = "a".repeat(activityFieldLimits.shortDescription.maxLength + 1);
 
-    expect(titleProblem(overTitle, checkProjectField.title)).toBe("This is too long.");
+    expect(getTitleProblem(overTitle, checkProjectField.title)).toBe("This is too long.");
     expect(checkField.shortDescription({ value: overShortDesc })).toBe("This is too long.");
     expect(segmentSpy).not.toHaveBeenCalled();
   });

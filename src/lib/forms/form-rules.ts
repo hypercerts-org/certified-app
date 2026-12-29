@@ -1,7 +1,7 @@
 // Rules the forms share, beyond each record's own (activity-rules, badge-rules
 // and so on).
 
-import { plural } from "@/lib/format";
+import { getPluralForm } from "@/lib/format";
 import { normalizeUrl } from "@/lib/safe-url";
 
 /** A title needs at least this many characters: a product floor, as on staging. */
@@ -11,7 +11,7 @@ const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 const encoder = new TextEncoder();
 
 /** Characters as a reader counts them: an emoji or an accented letter is one. */
-export function characters(text: string): number {
+export function countCharacters(text: string): number {
   let count = 0;
   for (const _ of segmenter.segment(text)) count++;
   return count;
@@ -52,7 +52,7 @@ export type StringFieldLimit = {
  * Byte limits are checked before grapheme segmentation so oversized inputs are
  * rejected in O(1) without running `Intl.Segmenter` over megabytes of text.
  */
-export function stringFieldValidator(limit: StringFieldLimit) {
+export function createStringFieldValidator(limit: StringFieldLimit) {
   return ({ value }: { value: unknown }): string | undefined => {
     if (value === "" && limit.optional) return undefined;
     if (typeof value !== "string") return "This is required.";
@@ -65,7 +65,7 @@ export function stringFieldValidator(limit: StringFieldLimit) {
       }
     }
     if (limit.maxGraphemes !== undefined && hasMoreGraphemes(value, limit.maxGraphemes)) {
-      return `Use at most ${limit.maxGraphemes} ${plural(limit.maxGraphemes, "character", "characters")}.`;
+      return `Use at most ${limit.maxGraphemes} ${getPluralForm(limit.maxGraphemes, "character", "characters")}.`;
     }
     return undefined;
   };
@@ -74,25 +74,25 @@ export function stringFieldValidator(limit: StringFieldLimit) {
 type Check = (input: { value: string }) => string | undefined;
 
 /** A form field's rule: `check` on its text without the space around it. */
-export const textRule =
+export const createTextRule =
   (check: Check): Check =>
   ({ value }) =>
     check({ value: value.trim() });
 
 /** A form field's rule: `message` when it is left empty, else what `check` says. */
-export const required = (message: string, check?: Check): Check =>
-  textRule(({ value }) => (value ? check?.({ value }) : message));
+export const createRequiredRule = (message: string, check?: Check): Check =>
+  createTextRule(({ value }) => (value ? check?.({ value }) : message));
 
 /** A form field's rule: `message` unless it is a web address, or left empty. */
-export const optionalUrl = (message: string): Check =>
-  textRule(({ value }) => (!value || normalizeUrl(value) ? undefined : message));
+export const createOptionalUrlRule = (message: string): Check =>
+  createTextRule(({ value }) => (!value || normalizeUrl(value) ? undefined : message));
 
 /**
  * What is wrong with a title: what its lexicon check (`check`) says, or too
  * short (the product floor). Checks the upper bound first so oversized input
  * never runs grapheme segmentation. Undefined when it is fine.
  */
-export function titleProblem(
+export function getTitleProblem(
   title: string,
   check: (input: { value: unknown }) => string | undefined,
 ): string | undefined {

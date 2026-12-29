@@ -17,7 +17,11 @@ import {
   getNetworkFeed,
   getTrustedEvaluatorDids,
 } from "@/server/external/views-service";
-import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
+import {
+  createErrorResponse,
+  createUnavailableResponse,
+  PRIVATE_NO_STORE_HEADERS,
+} from "@/server/http/api-response";
 
 const VALID_KINDS = new Set<string>(FEED_EVENT_KINDS);
 const VALID_ORG_TIERS = new Set<string>(ORG_QUALITY_TIERS);
@@ -31,7 +35,7 @@ const parseCsv = (raw: string) =>
     .filter(Boolean);
 
 /** Comma-separated DIDs, at most 128; null when any isn't a DID. */
-function didListParam(raw: string): string[] | null {
+function parseDidListParam(raw: string): string[] | null {
   const dids = parseCsv(raw);
   return dids.length > 128 || dids.some((did) => !isDid(did)) ? null : dids;
 }
@@ -45,13 +49,13 @@ export async function GET(request: NextRequest) {
   await connection();
   try {
     const user = await getUser();
-    if (!user) return jsonError("SignedOut", 401, privateHeaders);
+    if (!user) return createErrorResponse("SignedOut", 401, privateHeaders);
     const viewerDid = (await getActingAs()) ?? user.did;
     const params = request.nextUrl.searchParams;
 
     const cursor = params.get("cursor");
     if (cursor !== null && !isOpaqueCursor(cursor)) {
-      return jsonError("InvalidCursor", 400, privateHeaders);
+      return createErrorResponse("InvalidCursor", 400, privateHeaders);
     }
 
     // Evaluators: omitted → the curated defaults, less any in `excludeEvaluators`
@@ -60,15 +64,15 @@ export async function GET(request: NextRequest) {
     const rawEvaluators = params.get("evaluators");
     let trustedEvaluators: string[];
     if (rawEvaluators === null) {
-      const excluded = didListParam(params.get("excludeEvaluators") ?? "");
-      if (!excluded) return jsonError("InvalidEvaluators", 400, privateHeaders);
+      const excluded = parseDidListParam(params.get("excludeEvaluators") ?? "");
+      if (!excluded) return createErrorResponse("InvalidEvaluators", 400, privateHeaders);
       const off = new Set(excluded);
       trustedEvaluators = (await getTrustedEvaluatorDids()).filter((did) => !off.has(did));
     } else if (rawEvaluators === "" || rawEvaluators === "none") {
       trustedEvaluators = [];
     } else {
-      const parsed = didListParam(rawEvaluators);
-      if (!parsed) return jsonError("InvalidEvaluators", 400, privateHeaders);
+      const parsed = parseDidListParam(rawEvaluators);
+      if (!parsed) return createErrorResponse("InvalidEvaluators", 400, privateHeaders);
       trustedEvaluators = [...new Set(parsed)];
     }
 
@@ -82,7 +86,7 @@ export async function GET(request: NextRequest) {
     } else {
       const parsed = parseCsv(rawQuality);
       if (parsed.some((tier) => !VALID_ORG_TIERS.has(tier))) {
-        return jsonError("InvalidOrgQuality", 400, privateHeaders);
+        return createErrorResponse("InvalidOrgQuality", 400, privateHeaders);
       }
       allowed = [...new Set(parsed)] as OrgQualityTier[];
     }
@@ -97,7 +101,7 @@ export async function GET(request: NextRequest) {
     if (rawKinds) {
       const parsed = parseCsv(rawKinds);
       if (parsed.some((k) => !VALID_KINDS.has(k))) {
-        return jsonError("InvalidKinds", 400, privateHeaders);
+        return createErrorResponse("InvalidKinds", 400, privateHeaders);
       }
       kinds = [...new Set(parsed)] as FeedEventKind[];
     }
@@ -117,6 +121,6 @@ export async function GET(request: NextRequest) {
         { status: err.status, headers: privateHeaders },
       );
     }
-    return apiUnavailable("[api/feed] feed load failed", err);
+    return createUnavailableResponse("[api/feed] feed load failed", err);
   }
 }

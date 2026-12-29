@@ -5,8 +5,8 @@
 
 import { isAtprotoDid } from "@atproto/did";
 import { l } from "@atproto/lex";
-import { actorSegment } from "@/lib/navigation/routes";
-import { isRkey, safeDecode } from "@/lib/records/validate";
+import { getActorSegment } from "@/lib/navigation/routes";
+import { decodeOrNull, isRkey } from "@/lib/records/validate";
 
 export type ParsedAtUri =
   | {
@@ -55,7 +55,7 @@ function isPublicAtprotoDid(value: string): boolean {
  */
 export function parseAtUriPath(pathname: string): ParsedAtUri | null {
   if (!pathname || pathname.length > 1024) return null;
-  const decoded = safeDecode(pathname);
+  const decoded = decodeOrNull(pathname);
   if (!decoded) return null;
 
   // Match `/at://...` or `/at:/...` (HTTP proxies and CDNs often collapse `//`).
@@ -115,12 +115,12 @@ export function parseAtUriPath(pathname: string): ParsedAtUri | null {
 }
 
 /** Builds a safe canonical Certified path for a parsed AT-URI and resolved actor slug. */
-export function atUriDestination(
+export function getAtUriDestination(
   parsed: ParsedAtUri,
   actorSlug: string,
   collectionKind: "project" | "list" = "project",
 ): string {
-  const actor = actorSegment(actorSlug);
+  const actor = getActorSegment(actorSlug);
   switch (parsed.kind) {
     case "profile":
       return `/${actor}`;

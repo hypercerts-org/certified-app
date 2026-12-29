@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  cursorParam,
-  firstParam,
+  decodeOrNull,
+  decodePathname,
+  getFirstParam,
+  getSignInHref,
   isAtUri,
   isDid,
   isEmail,
@@ -11,11 +13,9 @@ import {
   isPdsHandleLabel,
   isRkey,
   normalizeHandle,
-  returnPath,
-  safeDecode,
-  safeDecodePathname,
-  signInHref,
-  subjectsParam,
+  parseCursorParam,
+  parseSubjectsParam,
+  toReturnPath,
 } from "./validate";
 
 describe("isPdsHandleLabel", () => {
@@ -93,18 +93,18 @@ describe("isEmail and isEvmAddress", () => {
   });
 });
 
-describe("returnPath", () => {
+describe("toReturnPath", () => {
   it("keeps paths on this site", () => {
-    expect(returnPath("/did:plc:abc/edit")).toBe("/did:plc:abc/edit");
-    expect(returnPath("/explore?q=earth")).toBe("/explore?q=earth");
+    expect(toReturnPath("/did:plc:abc/edit")).toBe("/did:plc:abc/edit");
+    expect(toReturnPath("/explore?q=earth")).toBe("/explore?q=earth");
   });
 
   it("returns past the sign-in pages to where the visitor was going", () => {
-    expect(returnPath("/sign-in?returnTo=%2Fworkspace")).toBe("/workspace");
+    expect(toReturnPath("/sign-in?returnTo=%2Fworkspace")).toBe("/workspace");
     expect(
-      returnPath("/sign-in/error?reason=unavailable&returnTo=%2Fsign-in%3FreturnTo%3D%252Ffeed"),
+      toReturnPath("/sign-in/error?reason=unavailable&returnTo=%2Fsign-in%3FreturnTo%3D%252Ffeed"),
     ).toBe("/feed");
-    expect(returnPath("/sign-in")).toBe("/");
+    expect(toReturnPath("/sign-in")).toBe("/");
   });
 
   it("refuses anything a browser could resolve to another origin", () => {
@@ -116,7 +116,7 @@ describe("returnPath", () => {
       "",
       42,
     ]) {
-      expect(returnPath(value)).toBe("/");
+      expect(toReturnPath(value)).toBe("/");
     }
   });
 
@@ -128,14 +128,14 @@ describe("returnPath", () => {
       "/%2e//192.0.2.1",
       "/sign-in?returnTo=%2F.%2F%2F192.0.2.1",
     ]) {
-      expect(returnPath(value), value).toBe("/");
+      expect(toReturnPath(value), value).toBe("/");
     }
     // Dot segments that stay on this site are kept as they were sent.
-    expect(returnPath("/a/../explore")).toBe("/a/../explore");
+    expect(toReturnPath("/a/../explore")).toBe("/a/../explore");
   });
 });
 
-describe("subjectsParam", () => {
+describe("parseSubjectsParam", () => {
   const a = "at://did:plc:aaaa/org.hypercerts.claim.activity/1";
   const b = "at://did:plc:bbbb/org.hypercerts.claim.activity/2";
 
@@ -145,21 +145,21 @@ describe("subjectsParam", () => {
       ["subjects", a],
       ["subjects", "https://example.com,not-a-uri"],
     ]);
-    expect(subjectsParam(params)).toEqual([a, b]);
+    expect(parseSubjectsParam(params)).toEqual([a, b]);
   });
 
   it("caps a batch at 50 subjects, so one request can't fan out without bound", () => {
     const many = Array.from({ length: 60 }, (_, i) => `at://did:plc:x/app.bsky.feed.like/${i}`);
-    expect(subjectsParam(new URLSearchParams({ subjects: many.join(",") }))).toHaveLength(50);
+    expect(parseSubjectsParam(new URLSearchParams({ subjects: many.join(",") }))).toHaveLength(50);
   });
 });
 
 describe("cursor, decode, and query helpers", () => {
   it("bounds cursors and accepts base64url opaque cursors up to 4096 characters", () => {
-    expect(cursorParam(null)).toBeUndefined();
-    expect(cursorParam("")).toBeUndefined();
-    expect(cursorParam("abc")).toBe("abc");
-    expect(cursorParam("a".repeat(8193))).toBeUndefined();
+    expect(parseCursorParam(null)).toBeUndefined();
+    expect(parseCursorParam("")).toBeUndefined();
+    expect(parseCursorParam("abc")).toBe("abc");
+    expect(parseCursorParam("a".repeat(8193))).toBeUndefined();
 
     expect(isOpaqueCursor("eyJhIjoxfQ")).toBe(true);
     expect(isOpaqueCursor("a".repeat(4096))).toBe(true);
@@ -169,13 +169,13 @@ describe("cursor, decode, and query helpers", () => {
   });
 
   it("decodes URL segments safely and builds sign-in URLs", () => {
-    expect(safeDecode("hello%20world")).toBe("hello world");
-    expect(safeDecode("%E0%A4%A")).toBeNull();
-    expect(safeDecodePathname("%E0%A4%A")).toBe("%E0%A4%A");
-    expect(signInHref("/workspace?tab=all")).toBe("/sign-in?returnTo=%2Fworkspace%3Ftab%3Dall");
-    expect(firstParam(["first", "second"])).toBe("first");
-    expect(firstParam("only")).toBe("only");
-    expect(firstParam(undefined)).toBeUndefined();
+    expect(decodeOrNull("hello%20world")).toBe("hello world");
+    expect(decodeOrNull("%E0%A4%A")).toBeNull();
+    expect(decodePathname("%E0%A4%A")).toBe("%E0%A4%A");
+    expect(getSignInHref("/workspace?tab=all")).toBe("/sign-in?returnTo=%2Fworkspace%3Ftab%3Dall");
+    expect(getFirstParam(["first", "second"])).toBe("first");
+    expect(getFirstParam("only")).toBe("only");
+    expect(getFirstParam(undefined)).toBeUndefined();
   });
 });
 

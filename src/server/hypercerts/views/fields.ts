@@ -4,8 +4,8 @@
 import "server-only";
 
 import { app, com, org, pub } from "@hypercerts-org/api";
-import { blobCid, blobImageUrl, type ImageSize } from "@/lib/images/blob-image";
-import { safeUrl } from "@/lib/safe-url";
+import { getBlobCid, getBlobImageUrl, type ImageSize } from "@/lib/images/blob-image";
+import { toSafeUrl } from "@/lib/safe-url";
 
 export type Page<T> = {
   items: T[];
@@ -35,7 +35,7 @@ const monthFormat = new Intl.DateTimeFormat("en-GB", {
 });
 
 /** "Jun 2026". */
-export function isoDate(value: DateText): string | null {
+export function toIsoDate(value: DateText): string | null {
   const raw = value?.trim();
   if (!raw) return null;
   if (/^\d{4}(-\d{2}(-\d{2})?)?$/.test(raw)) return raw;
@@ -56,7 +56,7 @@ export function formatDate(value: DateText): string | null {
 }
 
 /** A description's text without its formatting; null when it has none of its own. */
-export function plainText(description: Description): string | null {
+export function getPlainText(description: Description): string | null {
   if (!description) return null;
   if (org.hypercerts.defs.descriptionString.$isTypeOf(description)) {
     return description.value || null;
@@ -68,31 +68,31 @@ export function plainText(description: Description): string | null {
   return paragraphs.join("\n\n") || null;
 }
 
-export function imageUrl(did: string, image: RecordImage, size: ImageSize): string | null {
+export function getImageUrl(did: string, image: RecordImage, size: ImageSize): string | null {
   if (!image) return null;
   // An image given as a URL loads from wherever the author says, so only
   // over https. (Blobs go through the CDN below.)
-  if (org.hypercerts.defs.uri.$isTypeOf(image)) return safeUrl(image.uri, true);
+  if (org.hypercerts.defs.uri.$isTypeOf(image)) return toSafeUrl(image.uri, true);
   if (
     !org.hypercerts.defs.smallImage.$isTypeOf(image) &&
     !org.hypercerts.defs.largeImage.$isTypeOf(image)
   ) {
     return null;
   }
-  const cid = blobCid(image.image);
-  return cid ? blobImageUrl(did, cid, size) : null;
+  const cid = getBlobCid(image.image);
+  return cid ? getBlobImageUrl(did, cid, size) : null;
 }
 
 /** An avatar or row thumbnail: the 128px square. */
-export function avatarUrl(did: string, avatar: RecordImage): string | null {
-  return imageUrl(did, avatar, "thumbnail");
+export function getAvatarUrl(did: string, avatar: RecordImage): string | null {
+  return getImageUrl(did, avatar, "thumbnail");
 }
 
 /**
  * A badge award's subject is an account (`{ did }`) or a record
  * (`{ uri, cid }`). Returns the DID or AT-URI, or null for anything else.
  */
-export function awardSubject(subject: app.certified.badge.award.Main["subject"]): string | null {
+export function getAwardSubject(subject: app.certified.badge.award.Main["subject"]): string | null {
   if (app.certified.defs.did.$isTypeOf(subject)) return subject.did;
   return com.atproto.repo.strongRef.$isTypeOf(subject) ? subject.uri : null;
 }

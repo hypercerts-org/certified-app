@@ -7,10 +7,10 @@ import { readPages } from "@/server/hypercerts/read-pages";
 import { tags } from "../cache";
 import {
   type ActorCard,
-  awardSubject,
   ENDORSEMENT_BADGE_TYPE,
   type EndorsementRef,
   type FollowRef,
+  getAwardSubject,
   isAllowedBadgeIssuer,
   type Page,
   type PersonRow,
@@ -21,14 +21,14 @@ import {
   toFollowRow,
   toProjectCard,
 } from "../views";
-import { actorCards } from "./actors";
+import { getActorCardsByDid } from "./actors";
 import {
   type AtUri,
   api,
   type Did,
+  getRequestOptions,
   isCollectionView,
   PEOPLE_PAGE,
-  requestOptions,
   withHandlesIn,
 } from "./client";
 
@@ -53,7 +53,7 @@ export async function getIndexedEndorsements(
           limit: 100,
           cursor,
         },
-        requestOptions(),
+        getRequestOptions(),
       );
       const items = page.badgeAwards.flatMap((award): EndorsementRef[] =>
         toEndorsementCard(award).badge === PLAIN_ENDORSEMENT
@@ -98,7 +98,7 @@ export async function getIndexedFollow(actor: string, subject: string): Promise<
   const { follow } = await api.call(
     app.certified.graph.getFollow,
     { actor: actor as Did, subject: subject as Did },
-    requestOptions(),
+    getRequestOptions(),
   );
   return follow ? { uri: follow.uri, cid: follow.cid } : null;
 }
@@ -122,7 +122,7 @@ export async function getIndexedEntityFollow(
   const { follow } = await api.call(
     app.certified.graph.getEntityFollow,
     { actor: actor as Did, entity: entity as AtUri },
-    requestOptions(),
+    getRequestOptions(),
   );
   return follow ? { uri: follow.uri, cid: follow.cid } : null;
 }
@@ -169,7 +169,7 @@ export async function getFollowedProjects(
   const page = await api.call(
     app.certified.graph.listEntityFollowing,
     { actor: did as Did, collectionTypes: ["project"], limit: FOLLOWS_PAGE, cursor },
-    requestOptions(),
+    getRequestOptions(),
   );
   const rows = page.entities.flatMap((item) => toProjectFollowRow(item) ?? []);
   return {
@@ -187,7 +187,7 @@ export async function getProjectFollowerCount(uri: string): Promise<number> {
   const { totalCount } = await api.call(
     app.certified.graph.listEntityFollowers,
     { entity: uri as AtUri, limit: 1 },
-    requestOptions(),
+    getRequestOptions(),
   );
   return totalCount;
 }
@@ -211,7 +211,7 @@ export async function getProjectFollowers(
   } = await api.call(
     app.certified.graph.listEntityFollowers,
     { entity: uri as AtUri, limit: FOLLOWS_PAGE, cursor },
-    requestOptions(),
+    getRequestOptions(),
   );
   return {
     items: await withHandlesIn(followers.map(toFollowRow), "actor"),
@@ -239,12 +239,12 @@ export async function getEndorsements(
   "use cache";
   cacheLife("public");
   cacheTag(tags.endorsements(did));
-  const page = await endorsementPage(did, direction, withHidden);
+  const page = await getEndorsementPage(did, direction, withHidden);
   return direction === "given" ? page : { ...page, rows: await withHandlesIn(page.rows, "actor") };
 }
 
 /** The same, received endorsers without handles: for the header, which links none of them. */
-async function endorsementPage(
+async function getEndorsementPage(
   did: string,
   direction: "received" | "given",
   withHidden: boolean,
@@ -265,17 +265,17 @@ async function endorsementPage(
           limit: PEOPLE_PAGE,
         }
       : { authors: [did as Did], badgeTypes: ["endorsement"], limit: PEOPLE_PAGE },
-    requestOptions(),
+    getRequestOptions(),
   );
   const permitted = badgeAwards.filter((award) =>
     isAllowedBadgeIssuer(award.badge?.record, award.author.did),
   );
   const subjects =
     direction === "given"
-      ? await actorCards([
+      ? await getActorCardsByDid([
           ...new Set(
             permitted
-              .map((award) => awardSubject(award.record.subject))
+              .map((award) => getAwardSubject(award.record.subject))
               .filter((subject): subject is string => Boolean(subject?.startsWith("did:"))),
           ),
         ])
@@ -283,7 +283,7 @@ async function endorsementPage(
   const rows: PersonRow[] = [];
   for (const award of permitted) {
     const card = toEndorsementCard(award);
-    const subject = awardSubject(award.record.subject);
+    const subject = getAwardSubject(award.record.subject);
     const actor = subjects ? (subject ? subjects.get(subject) : undefined) : card.issuer;
     if (!actor) continue;
     rows.push({
@@ -309,7 +309,7 @@ export async function getEndorsers(
   cacheLife("public");
   cacheTag(tags.endorsements(did));
 
-  const { rows, more } = await endorsementPage(did, "received", false);
+  const { rows, more } = await getEndorsementPage(did, "received", false);
   const seen = new Set<string>();
   const endorsers = rows
     .map((row) => row.actor)
@@ -331,10 +331,10 @@ export async function getFollows(
   const { views, nextCursor } =
     direction === "followers"
       ? await api
-          .call(app.certified.graph.listActorFollowers, params, requestOptions())
+          .call(app.certified.graph.listActorFollowers, params, getRequestOptions())
           .then((page) => ({ views: page.followers, nextCursor: page.cursor }))
       : await api
-          .call(app.certified.graph.listActorFollowing, params, requestOptions())
+          .call(app.certified.graph.listActorFollowing, params, getRequestOptions())
           .then((page) => ({ views: page.following, nextCursor: page.cursor }));
   const rows = views.map((view) => ({
     ...toFollowRow(view),

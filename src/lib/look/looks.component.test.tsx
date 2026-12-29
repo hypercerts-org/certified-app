@@ -2,7 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_LOOK, LOOK_STORAGE_KEY } from "@/lib/look/look-data";
-import { currentLook, syncLookFromStorage, useIsDarkMode, useLook } from "@/lib/look/looks";
+import { getCurrentLook, syncLookFromStorage, useIsDarkMode, useLook } from "@/lib/look/looks";
 import { SIDEBAR_STORAGE_KEY, THEME_INIT_SCRIPT, THEME_STORAGE_KEY } from "@/lib/look/theme";
 
 function runThemeInitScript() {
@@ -50,7 +50,7 @@ function DarkModeHarness() {
 describe("looks DOM and storage behavior", () => {
   it("falls back to the default look when data-hc-look contains an unknown value", () => {
     document.documentElement.setAttribute("data-hc-look", "not-a-look");
-    expect(currentLook()).toBe(DEFAULT_LOOK);
+    expect(getCurrentLook()).toBe(DEFAULT_LOOK);
   });
 
   it("syncs cross-tab localStorage updates to documentElement and useLook subscribers", async () => {

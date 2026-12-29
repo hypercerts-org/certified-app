@@ -16,7 +16,7 @@ import {
 } from "@hypercerts-org/ui-react";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { identityOf } from "@/components/accounts/actor";
+import { toIdentityProps } from "@/components/accounts/actor";
 import { AuthorLink } from "@/components/accounts/author-link";
 import { RecordActions, RecordActionsFallback } from "@/components/records/record-actions";
 import { RecordFacts, RecordFigures } from "@/components/records/record-rail";
@@ -25,9 +25,9 @@ import { PageTitle } from "@/components/ui/page-title";
 import { ViewablePicture } from "@/components/ui/picture-viewer";
 import { ProfileTabsSkeleton, RouteTabs } from "@/components/ui/route-tabs";
 import { TileSlot } from "@/components/ui/tile-slot";
-import { actorHref } from "@/lib/navigation/routes";
+import { getActorHref } from "@/lib/navigation/routes";
 import { type ActivityDetail, getProjectsWith } from "@/server/hypercerts/queries";
-import { type Contributor, didOf } from "@/server/hypercerts/views";
+import { type Contributor, getDidFromUri } from "@/server/hypercerts/views";
 import { withAuthorHandle } from "@/server/routing/record-params";
 
 /**
@@ -65,7 +65,7 @@ export function ActivityTabsSkeleton() {
 async function PartOf({ uri }: { uri: string }) {
   await connection(); // per visit: not in the cached page
   const projects = await getProjectsWith(uri);
-  const author = didOf(uri);
+  const author = getDidFromUri(uri);
   const cards = [
     { title: "Part of", rows: projects.filter((project) => project.authorDid === author) },
     { title: "Listed by others", rows: projects.filter((project) => project.authorDid !== author) },
@@ -85,8 +85,8 @@ async function PartOf({ uri }: { uri: string }) {
                   <Text as="span" size="body-sm" tone="muted" className="byline">
                     By{" "}
                     <IdentityLink
-                      {...identityOf(project.author)}
-                      href={actorHref(project.author)}
+                      {...toIdentityProps(project.author)}
+                      href={getActorHref(project.author)}
                     />
                   </Text>
                 )}
@@ -181,10 +181,10 @@ export function Contributors({ contributors }: { contributors: Contributor[] }) 
       {contributors.map((c) => (
         <li key={c.key} className="people-row">
           <IdentityRow
-            {...identityOf(
+            {...toIdentityProps(
               c.actor ?? { handle: null, displayName: c.name, avatarUrl: c.avatarUrl },
             )}
-            href={c.actor ? actorHref(c.actor) : undefined}
+            href={c.actor ? getActorHref(c.actor) : undefined}
             secondary={c.role}
           />
           {c.share && (

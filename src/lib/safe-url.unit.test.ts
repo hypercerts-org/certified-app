@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { domainOf, normalizeUrl, safeUrl, withoutTrailingSlashes } from "./safe-url";
+import { getDomain, normalizeUrl, stripTrailingSlashes, toSafeUrl } from "./safe-url";
 
-describe("safeUrl", () => {
+describe("toSafeUrl", () => {
   it("accepts http and https URLs and enforces httpsOnly when requested", () => {
-    expect(safeUrl("https://certified.app/explore")).toBe("https://certified.app/explore");
-    expect(safeUrl("http://certified.app/explore")).toBe("http://certified.app/explore");
-    expect(safeUrl("http://certified.app/explore", true)).toBeNull();
-    expect(safeUrl("https://certified.app/explore", true)).toBe("https://certified.app/explore");
+    expect(toSafeUrl("https://certified.app/explore")).toBe("https://certified.app/explore");
+    expect(toSafeUrl("http://certified.app/explore")).toBe("http://certified.app/explore");
+    expect(toSafeUrl("http://certified.app/explore", true)).toBeNull();
+    expect(toSafeUrl("https://certified.app/explore", true)).toBe("https://certified.app/explore");
   });
 
   it("rejects XSS schemes, non-http protocols, malformed strings, and non-strings", () => {
@@ -23,7 +23,7 @@ describe("safeUrl", () => {
       undefined,
       42,
     ]) {
-      expect(safeUrl(bad), String(bad)).toBeNull();
+      expect(toSafeUrl(bad), String(bad)).toBeNull();
     }
   });
 });
@@ -57,25 +57,25 @@ describe("normalizeUrl", () => {
   });
 });
 
-describe("domainOf", () => {
+describe("getDomain", () => {
   it("returns the hostname without a leading www. prefix", () => {
-    expect(domainOf("https://www.facebook.com/page")).toBe("facebook.com");
-    expect(domainOf("https://docs.hypercerts.org/intro")).toBe("docs.hypercerts.org");
+    expect(getDomain("https://www.facebook.com/page")).toBe("facebook.com");
+    expect(getDomain("https://docs.hypercerts.org/intro")).toBe("docs.hypercerts.org");
   });
 });
 
-describe("withoutTrailingSlashes", () => {
+describe("stripTrailingSlashes", () => {
   it("drops only the slashes a value ends with", () => {
-    expect(withoutTrailingSlashes("example.org/")).toBe("example.org");
-    expect(withoutTrailingSlashes("example.org/about///")).toBe("example.org/about");
-    expect(withoutTrailingSlashes("example.org//about")).toBe("example.org//about");
-    expect(withoutTrailingSlashes("example.org/?q=/")).toBe("example.org/?q=");
-    expect(withoutTrailingSlashes("///")).toBe("");
-    expect(withoutTrailingSlashes("")).toBe("");
+    expect(stripTrailingSlashes("example.org/")).toBe("example.org");
+    expect(stripTrailingSlashes("example.org/about///")).toBe("example.org/about");
+    expect(stripTrailingSlashes("example.org//about")).toBe("example.org//about");
+    expect(stripTrailingSlashes("example.org/?q=/")).toBe("example.org/?q=");
+    expect(stripTrailingSlashes("///")).toBe("");
+    expect(stripTrailingSlashes("")).toBe("");
   });
 
   it("handles a long run of non-trailing slashes linearly without backtracking", () => {
     const url = `https://a.io/${"/".repeat(100_000)}?`;
-    expect(withoutTrailingSlashes(url)).toBe(url);
+    expect(stripTrailingSlashes(url)).toBe(url);
   });
 });

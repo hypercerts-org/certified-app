@@ -40,7 +40,7 @@ export async function callElevated(
   return { ok: true, response: r.response };
 }
 
-export function unlockMessage(status: EstablishResult["status"]): string | undefined {
+export function getUnlockMessage(status: EstablishResult["status"]): string | undefined {
   switch (status) {
     case "rateLimited":
       return "Too many attempts. Wait a few minutes before trying again.";
@@ -51,7 +51,7 @@ export function unlockMessage(status: EstablishResult["status"]): string | undef
   }
 }
 
-async function personalScope(): Promise<
+async function getPersonalScope(): Promise<
   { ok: true; scope: ElevatedScope; did: string } | ActionFailure
 > {
   const auth = await getOAuthSessionWithId();
@@ -63,7 +63,7 @@ async function personalScope(): Promise<
   };
 }
 
-async function groupAdminScope(
+async function getGroupAdminScope(
   groupDid: string,
 ): Promise<{ ok: true; scope: ElevatedScope; callerDid: string } | ActionFailure> {
   if (!parseInput(did, groupDid)) return { ok: false, message: "Invalid group." };
@@ -95,7 +95,9 @@ export async function runWithScope<T>(
 ): Promise<T | ActionFailure> {
   try {
     const resolved =
-      target.kind === "group" ? await groupAdminScope(target.groupDid) : await personalScope();
+      target.kind === "group"
+        ? await getGroupAdminScope(target.groupDid)
+        : await getPersonalScope();
     if (!resolved.ok) return resolved;
     return await work(resolved.scope);
   } catch (err) {

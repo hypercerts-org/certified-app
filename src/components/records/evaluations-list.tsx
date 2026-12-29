@@ -17,12 +17,12 @@ import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { Empty } from "@/components/ui/empty";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { useCursorPages } from "@/hooks/use-cursor-pages";
-import { actorHref } from "@/lib/navigation/routes";
+import { getActorHref } from "@/lib/navigation/routes";
 import { isAtUri } from "@/lib/records/validate";
 import type { ProfileEvaluation } from "@/server/hypercerts/queries";
 import type { Page } from "@/server/hypercerts/views";
 
-const evaluationKey = (item: ProfileEvaluation) => item.uri;
+const getEvaluationKey = (item: ProfileEvaluation) => item.uri;
 const MAX_SUBJECT_URIS = 20;
 const isRecordHref = (href: string) => /\/(project|activity)\//.test(href);
 
@@ -48,7 +48,7 @@ export function EvaluationsList({
   const { items, hasMore, loading, error, loadMore } = useCursorPages(
     initial,
     pageUrl,
-    evaluationKey,
+    getEvaluationKey,
   );
 
   const visible = useMemo(
@@ -113,7 +113,7 @@ export function EvaluationsList({
               const sharePath =
                 evaluation.subject && isRecordHref(evaluation.subject.href)
                   ? evaluation.subject.href
-                  : `${actorHref(evaluation.author)}/evaluations`;
+                  : `${getActorHref(evaluation.author)}/evaluations`;
               const shareTitle = evaluation.subject
                 ? `Evaluation of ${evaluation.subject.title}`
                 : "Evaluation";

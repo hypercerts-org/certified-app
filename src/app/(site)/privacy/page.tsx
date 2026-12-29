@@ -1,11 +1,11 @@
 // /privacy: the privacy policy.
 
 import { PageHeader } from "@/components/ui/page-title";
-import { pageMetadata } from "@/server/seo/metadata";
+import { buildPageMetadata } from "@/server/seo/metadata";
 
 export const ensureStatic = "prefetch";
 
-export const metadata = pageMetadata({
+export const metadata = buildPageMetadata({
   title: "Privacy Policy",
   description:
     "Privacy Policy for Certified, the identity platform operated by the Hypercerts Foundation. Covers data processing, GDPR compliance, cookies, and your rights.",

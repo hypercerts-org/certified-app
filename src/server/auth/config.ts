@@ -32,7 +32,7 @@ export type OAuthMode =
  * production must name its canonical origin. Vercel preview deployments use
  * their branch URL, which stays the same across a branch's deployments.
  */
-function publicUrl(): string | undefined {
+function getPublicUrl(): string | undefined {
   const explicit = process.env.PUBLIC_URL?.replace(/\/+$/, "");
   if (explicit) return explicit;
   if (process.env.VERCEL_ENV === "preview" && process.env.VERCEL_BRANCH_URL) {
@@ -44,8 +44,8 @@ function publicUrl(): string | undefined {
   return undefined;
 }
 
-export function oauthMode(): OAuthMode {
-  const url = publicUrl();
+export function getOAuthMode(): OAuthMode {
+  const url = getPublicUrl();
   if (url?.startsWith("https://")) return { kind: "web", publicUrl: url };
   if (process.env.NODE_ENV === "production") {
     throw new Error("OAuth needs an https PUBLIC_URL in production.");
@@ -58,8 +58,8 @@ export function oauthMode(): OAuthMode {
  * Cookie name and flags. Over https the name gets the `__Host-` prefix, so the
  * browser only accepts it as Secure, host-only and for the whole site.
  */
-export function cookieOptions(name: string) {
-  const secure = oauthMode().kind === "web";
+export function getCookieOptions(name: string) {
+  const secure = getOAuthMode().kind === "web";
   return {
     name: secure ? `__Host-${name}` : name,
     options: { httpOnly: true, secure, sameSite: "lax", path: "/" } as const,

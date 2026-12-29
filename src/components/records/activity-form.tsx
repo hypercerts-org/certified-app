@@ -13,17 +13,22 @@ import { type ActivityDraft, type ContributorDraft, updateActivity } from "@/act
 import { Plus, Trash, UserPlus } from "@/components/icons";
 import { LocationField } from "@/components/maps/location-picker";
 import { KeptField, useRecordForm } from "@/components/records/record-form";
-import { plural } from "@/lib/format";
+import { getPluralForm } from "@/lib/format";
 import {
   activityFieldLimits,
   checkField,
-  datesInOrder,
   imageLimits,
+  isDateOrderValid,
   isShare,
 } from "@/lib/forms/activity-rules";
-import { required, TITLE_MIN, textRule, titleProblem } from "@/lib/forms/form-rules";
-import { imageProblem } from "@/lib/forms/image-choice";
-import { locationProblem } from "@/lib/forms/location-choice";
+import {
+  createRequiredRule,
+  createTextRule,
+  getTitleProblem,
+  TITLE_MIN,
+} from "@/lib/forms/form-rules";
+import { getImageProblem } from "@/lib/forms/image-choice";
+import { getLocationProblem } from "@/lib/forms/location-choice";
 import type { SavedPlace } from "@/server/hypercerts/queries";
 import type { Kept } from "@/server/hypercerts/write/record-drafts";
 
@@ -93,7 +98,7 @@ export function ActivityForm({
           <div className="record-form-main">
             <form.AppField
               name="title"
-              validators={{ onDynamic: ({ value }) => titleProblem(value, checkField.title) }}
+              validators={{ onDynamic: ({ value }) => getTitleProblem(value, checkField.title) }}
             >
               {(field) => (
                 <field.TextField
@@ -106,7 +111,10 @@ export function ActivityForm({
             <form.AppField
               name="shortDescription"
               validators={{
-                onDynamic: required("Add a short description.", checkField.shortDescription),
+                onDynamic: createRequiredRule(
+                  "Add a short description.",
+                  checkField.shortDescription,
+                ),
               }}
             >
               {(field) => (
@@ -127,7 +135,7 @@ export function ActivityForm({
               <form.AppField
                 name="description"
                 validators={{
-                  onDynamic: textRule(checkField.description),
+                  onDynamic: createTextRule(checkField.description),
                 }}
               >
                 {(field) => (
@@ -162,7 +170,7 @@ export function ActivityForm({
                           <form.AppField
                             name={`contributors[${i}].identity`}
                             validators={{
-                              onDynamic: required(
+                              onDynamic: createRequiredRule(
                                 "Name the contributor, or remove the row.",
                                 checkField.identity,
                               ),
@@ -178,7 +186,7 @@ export function ActivityForm({
                           <form.AppField
                             name={`contributors[${i}].role`}
                             validators={{
-                              onDynamic: textRule(checkField.role),
+                              onDynamic: createTextRule(checkField.role),
                             }}
                           >
                             {(field) => <field.TextField label="Role" />}
@@ -222,7 +230,7 @@ export function ActivityForm({
                   )}
                   {kept.contributors > 0 && (
                     <Text size="body-sm" tone="muted">
-                      {plural(
+                      {getPluralForm(
                         kept.contributors,
                         "One more contributor is linked as a record of its own, and stays as it is.",
                         `${kept.contributors} more contributors are linked as records of their own, and stay as they are.`,
@@ -257,14 +265,14 @@ export function ActivityForm({
           <aside className="record-form-details" aria-label="Details">
             <form.AppField
               name="image"
-              validators={{ onDynamic: ({ value }) => imageProblem(value, imageLimits) }}
+              validators={{ onDynamic: ({ value }) => getImageProblem(value, imageLimits) }}
             >
               {(field) => <field.ImageField label="Image" limits={imageLimits} />}
             </form.AppField>
 
             <form.AppField
               name="location"
-              validators={{ onDynamic: ({ value }) => locationProblem(value, repo) }}
+              validators={{ onDynamic: ({ value }) => getLocationProblem(value, repo) }}
             >
               {(field) => (
                 <LocationField
@@ -275,7 +283,7 @@ export function ActivityForm({
                   error={field.state.meta.errors.find(Boolean) as string | undefined}
                   note={
                     kept.locations > 0
-                      ? `${plural(kept.locations, "One more location stays", `${kept.locations} more locations stay`)} as they are.`
+                      ? `${getPluralForm(kept.locations, "One more location stays", `${kept.locations} more locations stay`)} as they are.`
                       : undefined
                   }
                 />
@@ -293,7 +301,7 @@ export function ActivityForm({
                   onBlurListenTo: ["startDate"],
                   onChangeListenTo: ["startDate"],
                   onDynamic: ({ value, fieldApi }) =>
-                    datesInOrder(fieldApi.form.getFieldValue("startDate"), value)
+                    isDateOrderValid(fieldApi.form.getFieldValue("startDate"), value)
                       ? undefined
                       : "The end can't be before the start.",
                 }}
@@ -310,7 +318,7 @@ export function ActivityForm({
               <form.AppField
                 name="workScope"
                 validators={{
-                  onDynamic: textRule(checkField.workScope),
+                  onDynamic: createTextRule(checkField.workScope),
                 }}
               >
                 {(field) => (

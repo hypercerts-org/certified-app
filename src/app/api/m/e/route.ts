@@ -2,13 +2,13 @@
 
 import { connection, type NextRequest } from "next/server";
 import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
-import { clientIp } from "@/server/http/client-ip";
-import { withinRateLimit } from "@/server/http/rate-limit";
+import { getClientIp } from "@/server/http/client-ip";
+import { consumeRateLimit } from "@/server/http/rate-limit";
 import { PayloadTooLargeError, readTextBody } from "@/server/http/request-body";
 import { isSameOrigin } from "@/server/http/same-origin";
 import {
   ANALYTICS_DOMAIN,
-  plausibleConfig,
+  getPlausibleConfig,
   sanitizeAnalyticsReferrer,
   sanitizeAnalyticsUrl,
 } from "@/server/telemetry/analytics";
@@ -26,7 +26,7 @@ const MAX_EVENTS_PER_MINUTE = 120;
  */
 export async function POST(request: NextRequest) {
   await connection();
-  const config = plausibleConfig();
+  const config = getPlausibleConfig();
   if (!config) {
     return new Response(null, { status: 404, headers: PRIVATE_NO_STORE_HEADERS });
   }
@@ -35,8 +35,8 @@ export async function POST(request: NextRequest) {
     return new Response(null, { status: 403, headers: PRIVATE_NO_STORE_HEADERS });
   }
 
-  const ip = clientIp(request.headers);
-  if (!(await withinRateLimit(`rl:analytics:${ip}`, MAX_EVENTS_PER_MINUTE))) {
+  const ip = getClientIp(request.headers);
+  if (!(await consumeRateLimit(`rl:analytics:${ip}`, MAX_EVENTS_PER_MINUTE))) {
     return new Response(null, { status: 429, headers: PRIVATE_NO_STORE_HEADERS });
   }
 

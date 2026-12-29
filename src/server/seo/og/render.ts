@@ -71,7 +71,7 @@ export type OgFontLoader = {
   clear: () => void;
 };
 
-function ensureResvg(): Promise<void> {
+function loadResvg(): Promise<void> {
   const store = globalThis as Record<symbol, Promise<void> | undefined>;
   if (store[RESVG_READY_KEY] === undefined) {
     store[RESVG_READY_KEY] = (async () => {
@@ -85,7 +85,7 @@ function ensureResvg(): Promise<void> {
   return store[RESVG_READY_KEY];
 }
 
-function extractAllowedFontUrl(css: string): string | null {
+function getAllowedFontUrl(css: string): string | null {
   const match = css.match(/src:\s*url\(([^)]+)\)\s*format\(['"](?:opentype|truetype)['"]\)/i);
   if (!match) return null;
   const raw = match[1].trim().replace(/^['"]|['"]$/g, "");
@@ -110,7 +110,7 @@ function normalizeSegment(segment: string): string {
  * `"ja-JP|zh-CN|zh-TW|zh-HK"` for Han characters) into an ordered, deduplicated
  * list of candidate Google Font families.
  */
-export function familiesForLanguageCode(languageCode: string): string[] {
+export function getFontFamilies(languageCode: string): string[] {
   if (languageCode === "emoji") return [];
   const families: string[] = [];
   const seen = new Set<string>();
@@ -189,7 +189,7 @@ export function createOgFontLoader(options: OgFontLoaderOptions = {}): OgFontLoa
     }
     const cssBuf = await readBoundedBytes(cssRes, MAX_CSS_BYTES);
     if (!cssBuf) return null;
-    const fontUrl = extractAllowedFontUrl(new TextDecoder().decode(cssBuf));
+    const fontUrl = getAllowedFontUrl(new TextDecoder().decode(cssBuf));
     if (!fontUrl) return null;
 
     const fontRes = await fetchImpl(fontUrl, {
@@ -257,7 +257,7 @@ export function createOgFontLoader(options: OgFontLoaderOptions = {}): OgFontLoa
       const normalized = normalizeSegment(segment);
       if (!normalized) return [];
 
-      const families = familiesForLanguageCode(languageCode);
+      const families = getFontFamilies(languageCode);
       if (families.length === 0) return [];
 
       const loaded = await Promise.all(families.map((family) => getFamily(family, normalized)));
@@ -318,7 +318,7 @@ export async function renderOgPng(
   element: ReactElement,
   options: RenderOgOptions = {},
 ): Promise<Uint8Array> {
-  const [svg] = await Promise.all([renderOgSvg(element, options), ensureResvg()]);
+  const [svg] = await Promise.all([renderOgSvg(element, options), loadResvg()]);
 
   // `@resvg/resvg-wasm` does not register `Resvg` with a FinalizationRegistry
   // and `RenderedImage` holds a ~3 MB RGBA WASM buffer, so free both explicitly

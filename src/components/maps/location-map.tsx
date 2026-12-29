@@ -130,13 +130,13 @@ export function LocationMap({
     const at: [number, number] = [lng, lat];
     if (!marker.current) {
       const created = imageUrl
-        ? new maplibre.Marker({ element: pinElement(imageUrl), draggable: picker })
+        ? new maplibre.Marker({ element: createPinElement(imageUrl), draggable: picker })
         : new maplibre.Marker({ color: "var(--hc-fill-solid, #111111)", draggable: picker });
       created.getElement().setAttribute("aria-label", labelRef.current);
       if (picker) {
         created.on("dragend", () => pick.current?.(created.getLngLat()));
       } else {
-        hoverLabel(maplibre, current, created, labelRef.current);
+        showLabelOnHover(maplibre, current, created, labelRef.current);
       }
       created.setLngLat(at).addTo(current);
       marker.current = created;
@@ -166,7 +166,7 @@ export function LocationMap({
 }
 
 /** The label beside the pin while it's hovered or focused. */
-function hoverLabel(
+function showLabelOnHover(
   maplibre: typeof import("maplibre-gl"),
   map: MapLibreMap,
   marker: Marker,
@@ -184,7 +184,7 @@ function hoverLabel(
 }
 
 /** The pin: the account's picture in a small framed disc. */
-function pinElement(imageUrl: string): HTMLElement {
+function createPinElement(imageUrl: string): HTMLElement {
   const element = document.createElement("button");
   element.type = "button";
   element.className = "location-map-pin";

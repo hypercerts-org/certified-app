@@ -181,7 +181,7 @@ export function formatMoney(amount: string, currency: string | null): string {
 }
 
 /** Totals by currency, largest first: positive finite amounts in valid currencies only. */
-export function totalsByCurrency(receipts: Receipt[]): { currency: string; amount: string }[] {
+export function sumByCurrency(receipts: Receipt[]): { currency: string; amount: string }[] {
   const sums = new Map<string, number>();
   for (const receipt of receipts) {
     if (

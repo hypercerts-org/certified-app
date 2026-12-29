@@ -11,7 +11,7 @@ import { parseThemeMode, THEME_STORAGE_KEY, type ThemeMode } from "@/lib/look/th
 const modeListeners = new Set<() => void>();
 let tabMode: ThemeMode | null = null;
 
-function notifyModeListeners() {
+function notifyThemeModeListeners() {
   for (const listener of modeListeners) listener();
 }
 
@@ -42,7 +42,7 @@ function getModeSnapshot(): ThemeMode {
   return document.documentElement.getAttribute("data-hc-mode") === "dark" ? "dark" : "light";
 }
 
-function subscribeMode(callback: () => void): () => void {
+function subscribeToThemeMode(callback: () => void): () => void {
   modeListeners.add(callback);
   return () => {
     modeListeners.delete(callback);
@@ -60,7 +60,7 @@ export function ThemeSync() {
       if (stored !== null) {
         tabMode = stored;
         applyThemeMode(stored);
-        notifyModeListeners();
+        notifyThemeModeListeners();
       } else if (tabMode !== null) {
         applyThemeMode(tabMode);
       }
@@ -88,7 +88,7 @@ export function ThemeSync() {
 
 /** Light / dark / system radio group using the Hypercerts UI toolkit's ThemeToggle. */
 export function ThemeModeControl() {
-  const mode = useSyncExternalStore(subscribeMode, getModeSnapshot, getServerModeSnapshot);
+  const mode = useSyncExternalStore(subscribeToThemeMode, getModeSnapshot, getServerModeSnapshot);
 
   const handleChange = (next: ThemeMode) => {
     tabMode = next;
@@ -98,7 +98,7 @@ export function ThemeModeControl() {
       // Storage blocked; still apply for this tab.
     }
     applyThemeMode(next);
-    notifyModeListeners();
+    notifyThemeModeListeners();
   };
 
   return <ThemeToggle value={mode} onChange={handleChange} supportsDark />;

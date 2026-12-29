@@ -11,7 +11,7 @@ import { useEffect } from "react";
 import { toast } from "sonner";
 import { useActionForm } from "@/components/forms/use-action-form";
 import { Bug, LifeBuoy, Lightbulb, MessageCircle, MessageSquare } from "@/components/icons";
-import { feedbackEmailQuery } from "@/lib/query-keys";
+import { getFeedbackEmailQueryOptions } from "@/lib/query-keys";
 
 export type FeedbackKind = "feedback" | "support" | "bug" | "idea" | "other";
 
@@ -83,7 +83,7 @@ export default function FeedbackForm({
   onClose: () => void;
 }) {
   const pathname = usePathname();
-  const account = useQuery(feedbackEmailQuery()).data;
+  const account = useQuery(getFeedbackEmailQueryOptions()).data;
   const form = useActionForm({
     defaultValues: { kind, message: "", email: "", includePage: true },
     action: ({ kind, message, email, includePage }) =>

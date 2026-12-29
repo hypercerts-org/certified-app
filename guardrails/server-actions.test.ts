@@ -45,7 +45,7 @@ const AUTHENTICATES = [
 const PARSES = ["parseInput"];
 /**
  * `runWithScope` parses the group DID it is given with `parseInput` before
- * anything else (`groupAdminScope`), so it parses an action's input when
+ * anything else (`getGroupAdminScope`), so it parses an action's input when
  * that is only `groupDid`. Any other parameter still needs `parseInput`.
  */
 const PARSES_GROUP_DID = "runWithScope";
@@ -53,18 +53,18 @@ const PARSES_GROUP_DID = "runWithScope";
 const COUNTED_WRITE = "authorizeWrite, counted";
 /**
  * Calls that rate-limit. `authorizeWrite` counts every write, unless it is
- * told not to (`rateLimited: false`). `allowGroupCreate` (src/server/groups/create-limit.ts)
- * and `establishElevatedSession` (src/server/auth/elevated-session.ts, via
- * `checkUnlockRateLimit`) enforce fail-closed `countInWindow` limits before
+ * told not to (`rateLimited: false`). `consumeGroupCreateLimit` (src/server/groups/create-limit.ts)
+ * and `startElevatedSession` (src/server/auth/elevated-session.ts, via
+ * `consumeUnlockRateLimit`) enforce fail-closed `countInWindow` limits before
  * doing their work.
  */
 const RATE_LIMITS = [
   COUNTED_WRITE,
-  "withinRateLimit",
+  "consumeRateLimit",
   "countInWindow",
-  "allowGroupCreate",
-  "establishElevatedSession",
-  "checkUnlockRateLimit",
+  "consumeGroupCreateLimit",
+  "startElevatedSession",
+  "consumeUnlockRateLimit",
 ];
 
 type TopLevelFunction = { name: string; body: unknown; exported: boolean; params: string[] };
@@ -294,7 +294,7 @@ describe("server actions", { timeout: 30_000 }, () => {
           "unrateLimited",
           baseline.unrateLimited ?? [],
           now.unrateLimited,
-          "this Server Action has no rate limit. Call `authorizeWrite` (src/server/hypercerts/write/write-access.ts), `withinRateLimit` (src/server/http/rate-limit.ts) or `countInWindow` (src/server/valkey.ts) before writing or calling external services.",
+          "this Server Action has no rate limit. Call `authorizeWrite` (src/server/hypercerts/write/write-access.ts), `consumeRateLimit` (src/server/http/rate-limit.ts) or `countInWindow` (src/server/valkey.ts) before writing or calling external services.",
         ),
       ];
       for (const [file, count] of Object.entries(now.updatesWithWriteOptions)) {

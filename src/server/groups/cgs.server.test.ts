@@ -7,17 +7,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const logError = vi.hoisted(() => vi.fn());
 vi.mock("@/server/telemetry/log", () => ({ logError }));
 
-import { cgsErrorMessage, isUnknownCgsOutcome } from "@/server/groups/cgs-messages";
+import { getCgsErrorMessage, isUnknownCgsOutcome } from "@/server/groups/cgs-messages";
 import {
   acceptOwnershipTransfer,
   CgsAuthError,
   cancelOwnershipTransfer,
-  destroyGroup,
+  deleteGroup,
+  fetchGroupAuditLog,
   getOwnershipTransferStatus,
   hasCgsAuthError,
   importGroup,
   proposeOwnershipTransfer,
-  queryGroupAuditLog,
   registerGroup,
 } from "./cgs";
 
@@ -217,14 +217,14 @@ describe("CGS direct client", () => {
       groupDid: USER,
       handle: "alice.certified.one",
     });
-    expect(await queryGroupAuditLog(session, ORG)).toMatchObject({
+    expect(await fetchGroupAuditLog(session, ORG)).toMatchObject({
       entries: [{ id: "1", action: "member.add", result: "permitted" }],
     });
     expect(await getOwnershipTransferStatus(session, ORG)).toMatchObject({ pending: false });
     await proposeOwnershipTransfer(session, ORG, MEMBER);
     await acceptOwnershipTransfer(session, ORG);
     await cancelOwnershipTransfer(session, ORG);
-    await destroyGroup(session, ORG);
+    await deleteGroup(session, ORG);
 
     expect(minted.map((url) => url.searchParams.get("lxm"))).toEqual([
       "app.certified.group.import",
@@ -243,7 +243,7 @@ describe("CGS direct client", () => {
   });
 });
 
-describe("cgsErrorMessage and CgsAuthError unwrapping", () => {
+describe("getCgsErrorMessage and CgsAuthError unwrapping", () => {
   it("ignores prototype keys in specific error map and does not reflect unmapped 4xx upstream messages", () => {
     const makeErr = (status: number, error: string, message: string) =>
       Object.defineProperties(Object.create(XrpcResponseError.prototype), {
@@ -253,17 +253,17 @@ describe("cgsErrorMessage and CgsAuthError unwrapping", () => {
       });
 
     const protoErr = makeErr(400, "toString", "Internal SQL stack trace");
-    expect(cgsErrorMessage(protoErr, "Could not update group.", { Conflict: "Taken." })).toBe(
+    expect(getCgsErrorMessage(protoErr, "Could not update group.", { Conflict: "Taken." })).toBe(
       "Could not update group.",
     );
 
     const unmappedErr = makeErr(400, "InvalidRequest", "raw upstream error detail");
-    expect(cgsErrorMessage(unmappedErr, "Could not update group.", { Conflict: "Taken." })).toBe(
+    expect(getCgsErrorMessage(unmappedErr, "Could not update group.", { Conflict: "Taken." })).toBe(
       "Could not update group.",
     );
 
     const mappedErr = makeErr(409, "Conflict", "raw upstream message");
-    expect(cgsErrorMessage(mappedErr, "Could not update group.", { Conflict: "Taken." })).toBe(
+    expect(getCgsErrorMessage(mappedErr, "Could not update group.", { Conflict: "Taken." })).toBe(
       "Taken.",
     );
   });
@@ -275,6 +275,6 @@ describe("cgsErrorMessage and CgsAuthError unwrapping", () => {
 
     expect(hasCgsAuthError(wrapped)).toBe(true);
     expect(isUnknownCgsOutcome(wrapped)).toBe(false);
-    expect(cgsErrorMessage(wrapped, "Could not update group.")).toBe("Could not update group.");
+    expect(getCgsErrorMessage(wrapped, "Could not update group.")).toBe("Could not update group.");
   });
 });

@@ -102,37 +102,53 @@ Before writing a helper, use the one that exists. Most problems in `docs/ecosyst
 | Read a feed, with one cursor                        | Views via `src/server/external/views-service.ts`; see `src/server/hypercerts/queries/event-pages.ts` and `workspace-history.ts`                                                                                                                |
 | Write a record                                      | a Server Action in `src/actions/`, through `sdk.ts` (`getSdkContext`, `getWriteOptions`, `getEditOptions`); see the `hypercerts-sdk` skill                                                                                                     |
 | Check and parse an action's input                   | `parseInput` (`src/server/hypercerts/write/action-input.ts`) and `authorizeWrite` (`write-access.ts`)                                                                                                                                          |
-| Limit how often an action runs                      | `authorizeWrite` counts every write; `withinRateLimit` (`src/server/http/rate-limit.ts`) for batches and other work                                                                                                                            |
-| Answer that an action failed                        | `failed` and `invalidInput` (`src/server/hypercerts/write/write-messages.ts`)                                                                                                                                                                  |
+| Limit how often an action runs                      | `authorizeWrite` counts every write; `consumeRateLimit` (`src/server/http/rate-limit.ts`) for batches and other work                                                                                                                           |
+| Answer that an action failed                        | `buildFailure` and `buildInvalidFailure` (`src/server/hypercerts/write/write-messages.ts`)                                                                                                                                                     |
 | Wait for the index after a write, then refresh      | `waitAndExpire` (`src/server/hypercerts/write/index-refresh.ts`), with tags from `cache.ts`                                                                                                                                                    |
 | Read a record from its PDS (edit forms)             | `src/server/hypercerts/write/repo-reads.ts`                                                                                                                                                                                                    |
 | Call the Certified Group Service; check memberships | Membership helpers (`isMember`, `canEdit`, lists) in `src/server/groups/cgs-members.ts`; direct CGS ops (register/import/destroy/audit/ownership transfer) in `src/server/groups/cgs.ts`; display caches in `src/server/groups/memberships.ts` |
 | Resolve a handle or DID                             | `src/server/external/identity.ts` (`getDid`, `getHandle`), or the API's `getActor`                                                                                                                                                             |
 | Check a DID, AT-URI, handle or record key           | `src/lib/records/validate.ts`                                                                                                                                                                                                                  |
 | Build a form                                        | `useActionForm` (`src/components/forms/use-action-form.ts`) with its fields, dialog and buttons; rules from `src/lib/forms/form-rules.ts`                                                                                                      |
-| Check form fields against the Lexicon               | `stringFieldValidator` (`src/lib/forms/form-rules.ts`) with limits from `src/lib/generated/lexicon-limits.ts`, never a typed-in number                                                                                                         |
+| Check form fields against the Lexicon               | `createStringFieldValidator` (`src/lib/forms/form-rules.ts`) with limits from `src/lib/generated/lexicon-limits.ts`, never a typed-in number                                                                                                   |
 | Format counts, names and labels                     | `src/lib/format.ts`                                                                                                                                                                                                                            |
 | Work with list kinds                                | `src/lib/records/lists.ts`                                                                                                                                                                                                                     |
 | Link to a page                                      | `src/lib/navigation/routes.ts`                                                                                                                                                                                                                 |
-| Accept a URL from a record; fetch an outside URL    | `safeUrl` (`src/lib/safe-url.ts`); `safeFetch` (`src/server/external/safe-fetch.ts`)                                                                                                                                                           |
+| Accept a URL from a record; fetch an outside URL    | `toSafeUrl` (`src/lib/safe-url.ts`); `fetchPublicUrl` (`src/server/external/safe-fetch.ts`)                                                                                                                                                    |
 | Build UI                                            | `@hypercerts-org/ui-react` first; a gap goes in `docs/toolkit-gaps.md`                                                                                                                                                                         |
 
-Start a function's name with the word that says what it does:
+## Names
 
-| Prefix     | Use it to                                                                                                                        |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `get…`     | Give the caller exactly the item or items it asks for. One that doesn't exist is `null`                                          |
-| `fetch…`   | Make the network call itself. It stays inside its folder; the rest of the app uses the `get…` built on it                        |
-| `read…`    | Read what is stored: a cookie, a file, the account's own repository                                                              |
-| `find…`    | Look through several for a match                                                                                                 |
-| `resolve…` | Turn a name or address into the ID it stands for, or back (a handle and a DID)                                                   |
-| `load…`    | Gather what a page or component shows. A route's `load…` calls `notFound()`, and gives its components the item, not the `params` |
-| `to…`      | Turn one object into another, without fetching anything                                                                          |
-| `with…`    | Return the same items with something added (`withHandles`)                                                                       |
+A reader should be able to tell what a function does, what it returns and whether it changes anything without opening it. Choose the name that removes the doubt, not the longest one: TypeScript already says the type, so the name says the meaning.
 
-Start a function's name with a verb, and name what it returns: `getWriteOptions`, not `writeTo`; `getReactionTags`, not `reactionTags`. One that answers yes or no starts with `is…`, `has…` or `can…` (`isProjectIndexed`). A verb the function doesn't do misleads: `writeTo` wrote nothing.
+**Functions** start with a verb, then name what they return or act on: `getProjectHref`, not `projectHref`; `getWriteOptions`, not `writeTo` (it wrote nothing). Use the same verb for the same thing everywhere:
 
-Give each argument of an SDK call a name first, and an input of several fields its SDK type, so that the call says what it takes:
+| Verb                                  | Use it to                                                                                                                        |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `get…`                                | Give the caller exactly the item or value it asks for. One that doesn't exist is `null`                                          |
+| `fetch…`                              | Make the network call itself. It stays inside its folder; the rest of the app uses the `get…` built on it                        |
+| `read…`                               | Read what is stored: a cookie, a file, the account's own repository                                                              |
+| `find…`                               | Look through several for a match, which may not be there                                                                         |
+| `resolve…`                            | Turn a name or address into the ID it stands for, or back (a handle and a DID)                                                   |
+| `load…`                               | Gather what a page or component shows. A route's `load…` calls `notFound()`, and gives its components the item, not the `params` |
+| `parse…`                              | Make sense of input from outside (a URL, a form, a cookie), and refuse what isn't valid                                          |
+| `to…`                                 | Turn one value into another, without fetching anything (`toProjectCard`)                                                         |
+| `with…`                               | Return the same items with something added (`withHandles`)                                                                       |
+| `format…`                             | Make the text a person reads (`formatCount`)                                                                                     |
+| `build…`                              | Put a new value together from several parts (`buildProfileJsonLd`)                                                               |
+| `create…`                             | Make a new record, or a client, response or function to use later (`createProject`, `createQueryClient`)                         |
+| `save…`, `update…`, `delete…`, `set…` | Change what is stored                                                                                                            |
+| `consume…`                            | Count one use against a limit, and say whether it was allowed (`consumeRateLimit`)                                               |
+| `is…`, `has…`, `can…`, `should…`      | Answer yes or no (`isProjectIndexed`)                                                                                            |
+
+- Name the side effect: a function that also saves, counts or sends something doesn't start with `get…` or `is…`.
+- Take a verb the app already uses. `guardrails/naming.test.ts` holds the full list and fails on a name without one.
+- Leave out how a thing got there: `location`, not `hydrated`; `fetchReactionCounts`, not `cachedReactionCounts`.
+- Use our word for a thing in our code, and the API's only in the call: a "project", though the API calls it a collection.
+
+**Dates.** A field named after a date holds the date itself, as the API gives it (`createdAt`, `startDate`). Text made for showing a date ends in `Label` (`createdLabel`: "12 Mar 2026").
+
+**Calls.** Give each argument of an SDK call a name first, and an input of several fields its SDK type, so that the call says what it takes:
 
 ```ts
 const context = await getSdkContext(session);
@@ -140,12 +156,6 @@ const writeOptions = getWriteOptions(session, repo);
 const newProject = toNewProject(draft);
 const created = await createProject(context, newProject, writeOptions);
 ```
-
-A name says what a thing is or does, not how it got there: `location`, not `hydrated`; `fetchReactionCounts`, not `cachedReactionCounts`.
-
-A field named after a date holds the date itself, as the API gives it (`createdAt`, `startDate`). Text made for showing a date ends in `Label` (`createdLabel`: "12 Mar 2026").
-
-Use our word for a thing in our code, and the API's only in the call: a "project", though the API calls it a collection.
 
 ## Guardrails
 

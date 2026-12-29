@@ -5,14 +5,14 @@ import type { Metadata } from "next";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
 import {
-  personalSettingsLayoutAccess,
+  getPersonalSettingsLayoutAccess,
   SettingsRowsSkeleton,
 } from "@/components/settings/settings-access";
 import { SettingsHashRedirect } from "@/components/settings/settings-hash-redirect";
 import { SettingsHeader, SettingsHeaderSkeleton } from "@/components/settings/settings-header";
 import { ProfileTabs, ProfileTabsSkeleton } from "@/components/ui/route-tabs";
-import { groupSettingsHref, workspaceHref } from "@/lib/navigation/routes";
-import { signInHref } from "@/lib/records/validate";
+import { getGroupSettingsHref, getWorkspaceHref } from "@/lib/navigation/routes";
+import { getSignInHref } from "@/lib/records/validate";
 import { getActor } from "@/server/hypercerts/queries";
 import { logError } from "@/server/telemetry/log";
 
@@ -29,14 +29,14 @@ const PERSONAL_TABS = [
 ];
 
 /** v1 `/settings#…` links, sent straight to where each section lives now. */
-function legacyHashes(did: string): Record<string, string> {
+function getLegacyHashes(did: string): Record<string, string> {
   return {
-    profile: `${workspaceHref(did)}/profile`,
+    profile: `${getWorkspaceHref(did)}/profile`,
     appearance: "/settings/appearance",
     theme: "/settings/appearance",
     "app-passwords": "/settings",
-    group: `${workspaceHref(did)}/groups`,
-    groups: `${workspaceHref(did)}/groups`,
+    group: `${getWorkspaceHref(did)}/groups`,
+    groups: `${getWorkspaceHref(did)}/groups`,
   };
 }
 
@@ -58,16 +58,16 @@ async function PersonalSettingsHeader({ did }: { did: string }) {
 }
 
 async function PersonalSettingsGate({ children }: { children: ReactNode }) {
-  const access = await personalSettingsLayoutAccess();
-  if (access.status === "signed-out") redirect(signInHref("/settings"));
-  if (access.status === "self-group") redirect(groupSettingsHref(access.did));
+  const access = await getPersonalSettingsLayoutAccess();
+  if (access.status === "signed-out") redirect(getSignInHref("/settings"));
+  if (access.status === "self-group") redirect(getGroupSettingsHref(access.did));
 
   return (
     <div className="page">
       <Suspense fallback={<SettingsHeaderSkeleton title="Personal settings" />}>
         <PersonalSettingsHeader did={access.user.did} />
       </Suspense>
-      <SettingsHashRedirect routes={legacyHashes(access.user.did)} />
+      <SettingsHashRedirect routes={getLegacyHashes(access.user.did)} />
       <ProfileTabs label="Settings sections" tabs={PERSONAL_TABS} />
       {children}
     </div>

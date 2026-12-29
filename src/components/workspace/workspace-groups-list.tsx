@@ -14,13 +14,13 @@ import {
 } from "@hypercerts-org/ui-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { avatarOf } from "@/components/accounts/actor";
+import { toAvatarProps } from "@/components/accounts/actor";
 import { ChevronDown, Users } from "@/components/icons";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 import { IntentLink } from "@/components/ui/intent-link";
 import { useActAs } from "@/hooks/use-act-as";
-import { nameOf, plural } from "@/lib/format";
-import { actorHref, workspaceHref } from "@/lib/navigation/routes";
+import { getActorName, getPluralForm } from "@/lib/format";
+import { getActorHref, getWorkspaceHref } from "@/lib/navigation/routes";
 import type { GroupMemberRow, Organization } from "@/server/groups/organizations";
 
 export type WorkspaceGroupEntry = {
@@ -28,9 +28,9 @@ export type WorkspaceGroupEntry = {
   members: GroupMemberRow[] | null;
 };
 
-function memberCountLabel(count: number | null): string {
+function formatMemberCount(count: number | null): string {
   if (count === null) return "Members";
-  return `${count} ${plural(count, "member", "members")}`;
+  return `${count} ${getPluralForm(count, "member", "members")}`;
 }
 
 function useOpenWorkspace(did: string, name: string) {
@@ -43,7 +43,7 @@ function useOpenWorkspace(did: string, name: string) {
     setOpening(true);
     const switched = await actAs(did, name);
     setOpening(false);
-    if (switched) router.push(workspaceHref(did));
+    if (switched) router.push(getWorkspaceHref(did));
   };
 
   return { opening, openWorkspace };
@@ -52,9 +52,9 @@ function useOpenWorkspace(did: string, name: string) {
 function GroupCard({ entry }: { entry: WorkspaceGroupEntry }) {
   const { group, members } = entry;
   const [membersOpen, setMembersOpen] = useState(false);
-  const groupName = nameOf(group);
+  const groupName = getActorName(group);
   const { opening, openWorkspace } = useOpenWorkspace(group.did, groupName);
-  const profileHref = actorHref(group);
+  const profileHref = getActorHref(group);
   const memberCount = members?.length ?? null;
   const description = group.description?.trim() || null;
 
@@ -63,7 +63,7 @@ function GroupCard({ entry }: { entry: WorkspaceGroupEntry }) {
       <div className="workspace-group-card-body">
         <div className="workspace-group-card-head">
           <IntentLink href={profileHref} className="workspace-group-card-identity">
-            <Avatar {...avatarOf(group)} size="md" />
+            <Avatar {...toAvatarProps(group)} size="md" />
             <div className="workspace-group-card-titles">
               <Heading level={2} size="heading" className="workspace-group-card-name" dir="auto">
                 {groupName}
@@ -94,11 +94,17 @@ function GroupCard({ entry }: { entry: WorkspaceGroupEntry }) {
           onClick={() => setMembersOpen((open) => !open)}
         >
           {members && members.length > 0 ? (
-            <AvatarStack avatars={members.map((m) => avatarOf(m.actor))} max={4} ring="panel" />
+            <AvatarStack
+              avatars={members.map((m) => toAvatarProps(m.actor))}
+              max={4}
+              ring="panel"
+            />
           ) : (
             <Users size={15} aria-hidden />
           )}
-          <span className="workspace-group-card-toggle-label">{memberCountLabel(memberCount)}</span>
+          <span className="workspace-group-card-toggle-label">
+            {formatMemberCount(memberCount)}
+          </span>
           <ChevronDown
             size={14}
             className="workspace-group-card-chevron"
@@ -139,11 +145,11 @@ function GroupCard({ entry }: { entry: WorkspaceGroupEntry }) {
             >
               {members.map(({ actor, roleLabel }) => (
                 <li key={actor.did} className="workspace-group-member-row">
-                  <IntentLink href={actorHref(actor)} className="workspace-group-member-link">
-                    <Avatar {...avatarOf(actor)} size="sm" />
+                  <IntentLink href={getActorHref(actor)} className="workspace-group-member-link">
+                    <Avatar {...toAvatarProps(actor)} size="sm" />
                     <span className="workspace-group-member-text">
                       <span className="workspace-group-member-name" dir="auto">
-                        {nameOf(actor)}
+                        {getActorName(actor)}
                       </span>
                       {actor.handle && (
                         <span className="workspace-group-member-handle">@{actor.handle}</span>
@@ -162,7 +168,7 @@ function GroupCard({ entry }: { entry: WorkspaceGroupEntry }) {
 }
 
 function OverviewOrganizationRow({ organization }: { organization: Organization }) {
-  const { opening, openWorkspace } = useOpenWorkspace(organization.did, nameOf(organization));
+  const { opening, openWorkspace } = useOpenWorkspace(organization.did, getActorName(organization));
   const secondary = [organization.roleLabel, organization.handle && `@${organization.handle}`]
     .filter(Boolean)
     .join(" · ");
@@ -170,10 +176,10 @@ function OverviewOrganizationRow({ organization }: { organization: Organization 
   return (
     <li className="overview-org-item">
       <div className="overview-org-identity">
-        <Avatar {...avatarOf(organization)} size="sm" />
+        <Avatar {...toAvatarProps(organization)} size="sm" />
         <div className="overview-org-text">
           <span className="overview-org-name" dir="auto">
-            {nameOf(organization)}
+            {getActorName(organization)}
           </span>
           {secondary && <span className="overview-org-meta">{secondary}</span>}
         </div>
@@ -187,7 +193,7 @@ function OverviewOrganizationRow({ organization }: { organization: Organization 
         >
           Open workspace
         </Button>
-        <Button href={actorHref(organization)} variant="ghost" size="sm">
+        <Button href={getActorHref(organization)} variant="ghost" size="sm">
           Public profile
         </Button>
       </div>
@@ -225,7 +231,7 @@ export function WorkspaceGroupsList({ entries }: { entries: readonly WorkspaceGr
 export function WorkspaceGroupsListSkeleton() {
   return (
     <div className="workspace-groups-grid" aria-hidden>
-      {skeletonSlots(4).map((slot) => (
+      {getSkeletonKeys(4).map((slot) => (
         <div key={slot} className="workspace-group-card">
           <div className="workspace-group-card-body">
             <div className="skeleton-identity">

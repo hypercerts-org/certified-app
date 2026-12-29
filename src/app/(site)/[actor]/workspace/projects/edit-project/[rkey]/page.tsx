@@ -8,8 +8,8 @@ import { ProjectForm } from "@/components/records/project-form";
 import { RecordEditor } from "@/components/records/record-editor";
 import { RecordFormSkeleton } from "@/components/records/record-form";
 import { PageHeader } from "@/components/ui/page-title";
-import { workspaceDid } from "@/components/workspace/workspace-access";
-import { projectHref, workspaceHref } from "@/lib/navigation/routes";
+import { getWorkspaceDid } from "@/components/workspace/workspace-access";
+import { getProjectHref, getWorkspaceHref } from "@/lib/navigation/routes";
 import { isRkey } from "@/lib/records/validate";
 import { getSavedPlaces } from "@/server/hypercerts/queries";
 import { readProjectDraft } from "@/server/hypercerts/write/record-drafts";
@@ -21,14 +21,14 @@ export const metadata: Metadata = { title: "Edit project", robots: { index: fals
 // so that section stays marked in the workspace's side list.
 
 async function EditProject({ params }: { params: Promise<{ actor: string; rkey: string }> }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
   const { rkey } = await params;
   if (!isRkey(rkey)) notFound();
   return (
     <RecordEditor
       did={did}
-      here={`${workspaceHref(did)}/projects/edit-project/${rkey}`}
+      here={`${getWorkspaceHref(did)}/projects/edit-project/${rkey}`}
       what="project"
     >
       {async (repository) => {
@@ -41,7 +41,7 @@ async function EditProject({ params }: { params: Promise<{ actor: string; rkey: 
           <ProjectForm
             repo={did}
             places={places}
-            cancelHref={projectHref({ authorDid: did, rkey })}
+            cancelHref={getProjectHref({ authorDid: did, rkey })}
             project={project}
           />
         );

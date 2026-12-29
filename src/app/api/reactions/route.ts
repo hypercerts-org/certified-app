@@ -3,11 +3,11 @@
 
 import { connection, type NextRequest } from "next/server";
 import { isReactionKind } from "@/lib/records/reactions";
-import { cursorParam, isAtUri, subjectsParam } from "@/lib/records/validate";
+import { isAtUri, parseCursorParam, parseSubjectsParam } from "@/lib/records/validate";
 import { getActingAs } from "@/server/auth/acting-as";
 import {
-  apiUnavailable,
-  jsonError,
+  createErrorResponse,
+  createUnavailableResponse,
   PRIVATE_NO_STORE_HEADERS,
   PUBLIC_CACHE_HEADERS,
 } from "@/server/http/api-response";
@@ -26,15 +26,15 @@ export async function GET(request: NextRequest) {
 
   if (searchParams.has("subject")) {
     const subject = searchParams.get("subject")?.trim() ?? "";
-    if (!isAtUri(subject)) return jsonError("InvalidSubject", 400);
+    if (!isAtUri(subject)) return createErrorResponse("InvalidSubject", 400);
     const kind = searchParams.get("kind");
-    if (!isReactionKind(kind)) return jsonError("InvalidKind", 400);
-    const cursor = cursorParam(searchParams.get("cursor"));
+    if (!isReactionKind(kind)) return createErrorResponse("InvalidKind", 400);
+    const cursor = parseCursorParam(searchParams.get("cursor"));
     try {
       const page = await getReactors(subject, kind, cursor);
       return Response.json(page, { headers: PUBLIC_CACHE_HEADERS });
     } catch (err) {
-      return apiUnavailable("[reactions] GET /api/reactions?subject failed", err, {
+      return createUnavailableResponse("[reactions] GET /api/reactions?subject failed", err, {
         error: "ReactionsUnavailable",
         context: { subject, kind },
       });
@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
   }
 
   await connection();
-  const subjects = subjectsParam(searchParams);
+  const subjects = parseSubjectsParam(searchParams);
   try {
     const actorPromise = getActingAs();
     const [actor, reactions] = await Promise.all([
@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
     ]);
     return Response.json({ actor, reactions }, { headers: PRIVATE_NO_STORE_HEADERS });
   } catch (err) {
-    return apiUnavailable("[reactions] GET /api/reactions failed", err, {
+    return createUnavailableResponse("[reactions] GET /api/reactions failed", err, {
       error: "ReactionsUnavailable",
       context: { count: subjects.length },
     });

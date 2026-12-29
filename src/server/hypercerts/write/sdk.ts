@@ -20,12 +20,12 @@ import {
 } from "@hypercerts-org/sdk";
 import { SessionUnavailableError } from "@/server/auth/dal";
 import { getOAuthClient } from "@/server/auth/oauth-client";
-import { safeFetch } from "@/server/external/identity";
+import { fetchPublicUrl } from "@/server/external/identity";
 import {
   assertServiceAuthToken,
   CGS_DID,
   CGS_URL,
-  cgsFetch,
+  fetchCgs,
   hasCgsAuthError,
 } from "@/server/groups/cgs";
 import { getCreatedViaSigner } from "@/server/hypercerts/write/created-via";
@@ -45,7 +45,7 @@ function readBearerToken(input: RequestInfo | URL, init?: RequestInit): string |
 
 /**
  * The configured CGS origin is operator configuration (including loopback for
- * local/dev CGS), so requests to it go through `cgsFetch`, the same bounded
+ * local/dev CGS), so requests to it go through `fetchCgs`, the same bounded
  * fetch as `cgs.ts`'s client, after checking that any Bearer service-auth JWT
  * was issued for `sessionDid` and the target CGS method. Every other host
  * keeps the SSRF-safe fetch.
@@ -57,15 +57,15 @@ function createSdkFetch(sessionDid: string): typeof fetch {
     try {
       url = new URL(raw);
     } catch {
-      return safeFetch(input, init);
+      return fetchPublicUrl(input, init);
     }
-    if (url.origin !== CGS_URL.origin) return safeFetch(input, init);
+    if (url.origin !== CGS_URL.origin) return fetchPublicUrl(input, init);
     const token = readBearerToken(input, init);
     if (token !== null && url.pathname.startsWith("/xrpc/")) {
       const lxm = url.pathname.slice("/xrpc/".length);
       assertServiceAuthToken(token, { iss: sessionDid, aud: CGS_ALLOWED_AUD, lxm });
     }
-    return cgsFetch(input, init);
+    return fetchCgs(input, init);
   };
 }
 

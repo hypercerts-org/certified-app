@@ -4,12 +4,20 @@
 
 import { useSearchParams } from "next/navigation";
 import { useCallback } from "react";
-import { type ExploreItem, ExploreItems, exploreKey } from "@/components/explore/explore-items";
+import {
+  type ExploreItem,
+  ExploreItems,
+  getExploreItemKey,
+} from "@/components/explore/explore-items";
 import { Folder, SearchX, Users } from "@/components/icons";
 import { Empty } from "@/components/ui/empty";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { useCursorPages } from "@/hooks/use-cursor-pages";
-import { type ExploreKind, type ExploreState, exploreSearch } from "@/lib/navigation/explore-state";
+import {
+  type ExploreKind,
+  type ExploreState,
+  getExploreSearch,
+} from "@/lib/navigation/explore-state";
 import type { Page } from "@/server/hypercerts/views";
 
 /**
@@ -29,7 +37,7 @@ export function ExploreList({
 }) {
   const view = useSearchParams().get("view") === "list" ? "list" : "gallery";
 
-  const search = exploreSearch(state, { view: "gallery" });
+  const search = getExploreSearch(state, { view: "gallery" });
   const nextPageUrl = useCallback(
     (cursor: string) =>
       `/api/explore${search || "?"}${search ? "&" : ""}${new URLSearchParams({ kind, cursor })}`,
@@ -38,7 +46,7 @@ export function ExploreList({
   const { items, hasMore, loading, error, loadMore } = useCursorPages(
     initial,
     nextPageUrl,
-    exploreKey,
+    getExploreItemKey,
   );
 
   if (items.length === 0) {

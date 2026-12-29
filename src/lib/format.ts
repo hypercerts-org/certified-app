@@ -6,16 +6,18 @@ const countFormat = new Intl.NumberFormat("en");
 /** A count with English grouping ("1,234"), and with `one` or `many` after it when given. */
 export function formatCount(value: number, one?: string, many?: string): string {
   const count = countFormat.format(value);
-  return one === undefined || many === undefined ? count : `${count} ${plural(value, one, many)}`;
+  return one === undefined || many === undefined
+    ? count
+    : `${count} ${getPluralForm(value, one, many)}`;
 }
 
 /** `one` when `n` is 1, else `many`: `${n} ${plural(n, "item", "items")}`. */
-export function plural(n: number, one: string, many: string): string {
+export function getPluralForm(n: number, one: string, many: string): string {
   return n === 1 ? one : many;
 }
 
 /** Display name for an actor: profile name, else `@handle`, else DID. */
-export function nameOf(actor: {
+export function getActorName(actor: {
   handle: string | null;
   displayName: string;
   did?: string;
@@ -24,7 +26,7 @@ export function nameOf(actor: {
 }
 
 /** Single-line summary of an endorsement badge + optional note. */
-export function endorsementLine(row: {
+export function formatEndorsement(row: {
   badge?: string | null;
   note: string | null;
 }): string | undefined {
@@ -32,7 +34,7 @@ export function endorsementLine(row: {
 }
 
 /** Turns a snake_case or kebab-case token into a readable label. */
-export function humanize(token: string): string {
+export function formatToken(token: string): string {
   const plain = token.trim().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
   if (!plain) return plain;
   return /[A-Z]/.test(plain) ? plain : plain[0].toUpperCase() + plain.slice(1);
@@ -42,7 +44,7 @@ export function humanize(token: string): string {
  * An account's facts under its name: an organization's types and founding
  * month, a person's pronouns and joining month, for the profile header.
  */
-export function profileFacts(actor: {
+export function getProfileFacts(actor: {
   isOrganization: boolean;
   organizationTypes: string[];
   foundedLabel: string | null;

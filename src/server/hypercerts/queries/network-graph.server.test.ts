@@ -21,7 +21,7 @@ vi.mock("./client", async (importOriginal) => {
   return {
     ...actual,
     api: { call: mocks.apiCall },
-    requestOptions: () => ({}),
+    getRequestOptions: () => ({}),
     fetchOrNull: mocks.fetchOrNull,
   };
 });

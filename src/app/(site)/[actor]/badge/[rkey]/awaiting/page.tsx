@@ -5,11 +5,11 @@ import type { Metadata, ResolvingMetadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BadgePage, BadgePageSkeleton } from "@/components/badges/badge-page";
-import { nameOf } from "@/lib/format";
-import { actorSegment } from "@/lib/navigation/routes";
-import { indexableRecord } from "@/server/routing/profile-route";
+import { getActorName } from "@/lib/format";
+import { getActorSegment } from "@/lib/navigation/routes";
+import { isRecordIndexable } from "@/server/routing/profile-route";
 import { getBadgeByRoute, withAuthorHandle } from "@/server/routing/record-params";
-import { pageMetadata, parentOgImage, trimMetaDescription } from "@/server/seo/metadata";
+import { buildPageMetadata, getParentOgImage, shortenMetaDescription } from "@/server/seo/metadata";
 
 export const ensureStatic = "prefetch";
 
@@ -25,17 +25,17 @@ export async function generateMetadata(
   if (!badgeRoute) notFound();
   const { badge } = badgeRoute;
   const by = await withAuthorHandle(badge.issuer);
-  const issuer = nameOf(by);
+  const issuer = getActorName(by);
   const slug = by.handle ?? by.did;
-  return pageMetadata({
+  return buildPageMetadata({
     title: `${badge.title}: awaiting response`,
-    description: trimMetaDescription(
+    description: shortenMetaDescription(
       badge.description,
       `Accounts awaiting response for ${badge.title}, issued by ${issuer} on Certified.`,
     ),
-    path: `/${actorSegment(slug)}/badge/${badge.rkey}/awaiting`,
-    image: await parentOgImage(parent),
-    noIndex: !(await indexableRecord(badge.issuer.did)),
+    path: `/${getActorSegment(slug)}/badge/${badge.rkey}/awaiting`,
+    image: await getParentOgImage(parent),
+    noIndex: !(await isRecordIndexable(badge.issuer.did)),
   });
 }
 

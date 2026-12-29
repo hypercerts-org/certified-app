@@ -1,11 +1,11 @@
 import { FIXED_NOW_MS } from "@test/clock";
 import { describe, expect, it } from "vitest";
 import {
-  extractNeighborhood,
+  createSimulation,
   filterNetworkGraph,
   type GraphEdge,
   type GraphNode,
-  initSimulation,
+  getNeighborhood,
   type NetworkGraphData,
   settleSimulation,
 } from "./graph-model";
@@ -163,7 +163,11 @@ describe("filterNetworkGraph", () => {
       scope: "everyone",
       kinds: new Set(["endorsement"]),
     });
-    const { simNodes, simEdges } = initSimulation(filtered.nodes, filtered.edges, filtered.metrics);
+    const { simNodes, simEdges } = createSimulation(
+      filtered.nodes,
+      filtered.edges,
+      filtered.metrics,
+    );
     settleSimulation(simNodes, simEdges, 25);
 
     expect(simNodes).toHaveLength(282);
@@ -182,7 +186,7 @@ describe("filterNetworkGraph", () => {
   });
 });
 
-describe("extractNeighborhood", () => {
+describe("getNeighborhood", () => {
   const CHAIN: NetworkGraphData = {
     nodes: [
       node("did:plc:root", "Root"),
@@ -214,7 +218,7 @@ describe("extractNeighborhood", () => {
       kinds: new Set(["endorsement", "award"]),
     });
 
-    const d1 = extractNeighborhood(base, "did:plc:root", 1);
+    const d1 = getNeighborhood(base, "did:plc:root", 1);
     expect(d1).not.toBeNull();
     expect(d1?.countsByDegree).toEqual({ 1: 2, 2: 1, 3: 1 });
     expect(d1?.graph.nodes.map((n) => n.did).sort()).toEqual([
@@ -225,7 +229,7 @@ describe("extractNeighborhood", () => {
     // Includes both direct edges and the peer-to-peer edge between 1st-degree connections.
     expect(d1?.graph.edges).toHaveLength(3);
 
-    const d2 = extractNeighborhood(base, "did:plc:root", 2);
+    const d2 = getNeighborhood(base, "did:plc:root", 2);
     expect(d2?.graph.nodes.map((n) => n.did).sort()).toEqual([
       "did:plc:deg2",
       "did:plc:in1",
@@ -233,7 +237,7 @@ describe("extractNeighborhood", () => {
       "did:plc:root",
     ]);
 
-    const d3 = extractNeighborhood(base, "did:plc:root", 3);
+    const d3 = getNeighborhood(base, "did:plc:root", 3);
     expect(d3?.graph.nodes.map((n) => n.did).sort()).toEqual([
       "did:plc:deg2",
       "did:plc:deg3",
@@ -252,7 +256,7 @@ describe("extractNeighborhood", () => {
     });
 
     // Outgoing from root: root -> out1 (1st) -> deg2 (2nd). Never follows in1 -> root or deg3 -> deg2.
-    const out = extractNeighborhood(base, "did:plc:root", 2, "outgoing");
+    const out = getNeighborhood(base, "did:plc:root", 2, "outgoing");
     expect(out?.countsByDegree).toEqual({ 1: 1, 2: 1, 3: 0 });
     expect(out?.graph.nodes.map((n) => n.did).sort()).toEqual([
       "did:plc:deg2",
@@ -261,7 +265,7 @@ describe("extractNeighborhood", () => {
     ]);
 
     // Incoming into root: in1 -> root (1st). Nothing endorses in1, so 2nd & 3rd are 0.
-    const inc = extractNeighborhood(base, "did:plc:root", 2, "incoming");
+    const inc = getNeighborhood(base, "did:plc:root", 2, "incoming");
     expect(inc?.countsByDegree).toEqual({ 1: 1, 2: 0, 3: 0 });
     expect(inc?.graph.nodes.map((n) => n.did).sort()).toEqual(["did:plc:in1", "did:plc:root"]);
     expect(inc?.graph.edges.map((e) => e.uri)).toEqual(["at://c1"]);
@@ -280,14 +284,14 @@ describe("extractNeighborhood", () => {
       scope: "everyone",
       kinds: new Set(["endorsement", "award"]),
     });
-    const out = extractNeighborhood(base, "did:plc:root", 2, "outgoing");
+    const out = getNeighborhood(base, "did:plc:root", 2, "outgoing");
     expect(out?.graph.edges.map((e) => e.uri)).not.toContain("at://back");
     expect(out?.graph.edges.map((e) => e.uri).sort()).toEqual(["at://c2", "at://c4"]);
 
     // Missing root returns null without fallbackNode, and a single-node graph with fallbackNode.
-    expect(extractNeighborhood(base, "did:plc:ghost", 1)).toBeNull();
+    expect(getNeighborhood(base, "did:plc:ghost", 1)).toBeNull();
     const fallback = node("did:plc:ghost", "Ghost");
-    const withFallback = extractNeighborhood(base, "did:plc:ghost", 1, "both", [], fallback);
+    const withFallback = getNeighborhood(base, "did:plc:ghost", 1, "both", [], fallback);
     expect(withFallback?.graph.nodes.map((n) => n.did)).toEqual(["did:plc:ghost"]);
     expect(withFallback?.countsByDegree).toEqual({ 1: 0, 2: 0, 3: 0 });
   });

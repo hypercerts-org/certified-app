@@ -18,12 +18,12 @@ import "server-only";
 //   persisting the session.
 
 import type { OAuthSession } from "@atproto/oauth-client-node";
-import { getPdsUrl, safeFetch } from "@/server/external/identity";
+import { fetchPublicUrl, getPdsUrl } from "@/server/external/identity";
 import { logError } from "@/server/telemetry/log";
-import { countInWindow, store, storeKey } from "@/server/valkey";
-import { jsonStore } from "./stores";
+import { countInWindow, getStoreKey, runValkeyCommand } from "@/server/valkey";
+import { createJsonStore } from "./stores";
 
-// PDS calls go through safeFetch, whose own timeout (10 s, response body
+// PDS calls go through fetchPublicUrl, whose own timeout (10 s, response body
 // included) bounds each one.
 
 const ELEVATED_TTL_SECONDS = 10 * 60;
@@ -49,8 +49,8 @@ export type EstablishResult =
 export type ElevatedPdsResult = { kind: "locked" } | { kind: "ok"; response: Response };
 
 const ELEVATED_PREFIX = "elevated:";
-const elevatedStore = jsonStore<StoredElevatedSession>(ELEVATED_PREFIX, ELEVATED_TTL_SECONDS);
-const indexKey = (sessionId: string) => storeKey(`elevated-index:${sessionId}`);
+const elevatedStore = createJsonStore<StoredElevatedSession>(ELEVATED_PREFIX, ELEVATED_TTL_SECONDS);
+const getIndexKey = (sessionId: string) => getStoreKey(`elevated-index:${sessionId}`);
 
 /**
  * Atomically persists an elevated session and refreshes its browser-session
@@ -62,9 +62,9 @@ async function saveElevatedSession(
   key: string,
   value: StoredElevatedSession,
 ): Promise<void> {
-  const entry = storeKey(ELEVATED_PREFIX + key);
-  const idx = indexKey(sessionId);
-  await store((r) =>
+  const entry = getStoreKey(ELEVATED_PREFIX + key);
+  const idx = getIndexKey(sessionId);
+  await runValkeyCommand((r) =>
     r
       .multi()
       .set(entry, JSON.stringify(value), {
@@ -76,13 +76,13 @@ async function saveElevatedSession(
   );
 }
 
-function scopeKey(scope: ElevatedScope): string {
+function getScopeKey(scope: ElevatedScope): string {
   return scope.kind === "personal"
     ? `personal:${scope.sessionId}:${scope.callerDid}`
     : `group:${scope.sessionId}:${scope.callerDid}:${scope.groupDid}`;
 }
 
-function targetDidOf(scope: ElevatedScope): string {
+function getTargetDid(scope: ElevatedScope): string {
   return scope.kind === "personal" ? scope.callerDid : scope.groupDid;
 }
 
@@ -111,7 +111,7 @@ export async function readPdsError(response: Response, fallback: string): Promis
  * A JSON request body and its Content-Type, or neither when there is no body:
  * ATProto endpoints like requestEmailUpdate reject even `{}`.
  */
-function jsonBody(body: Record<string, unknown> | undefined): {
+function toJsonBody(body: Record<string, unknown> | undefined): {
   headers: Record<string, string>;
   body?: string;
 } {
@@ -138,7 +138,7 @@ async function readSessionTokens(
 // 10 per 10 minutes per caller DID, and 20 per 10 minutes per target DID.
 // The caller limit is checked before raising the shared target counter so one
 // rate-limited admin cannot exhaust a group's shared budget for other admins.
-async function checkUnlockRateLimit(
+async function consumeUnlockRateLimit(
   callerDid: string,
   targetDid: string,
 ): Promise<"allowed" | "limited" | "unavailable"> {
@@ -159,13 +159,13 @@ async function checkUnlockRateLimit(
  * Opens a short-lived password session against `scope`'s target PDS and stores
  * the tokens in Valkey. Returns a discriminated outcome without leaking tokens.
  */
-export async function establishElevatedSession(
+export async function startElevatedSession(
   scope: ElevatedScope,
   password: string,
   authFactorToken?: string,
 ): Promise<EstablishResult> {
-  const targetDid = targetDidOf(scope);
-  const rate = await checkUnlockRateLimit(scope.callerDid, targetDid);
+  const targetDid = getTargetDid(scope);
+  const rate = await consumeUnlockRateLimit(scope.callerDid, targetDid);
   if (rate === "limited") return { status: "rateLimited" };
   if (rate === "unavailable") return { status: "unavailable" };
 
@@ -179,9 +179,9 @@ export async function establishElevatedSession(
 
   let res: Response;
   try {
-    res = await safeFetch(`${pdsUrl}/xrpc/com.atproto.server.createSession`, {
+    res = await fetchPublicUrl(`${pdsUrl}/xrpc/com.atproto.server.createSession`, {
       method: "POST",
-      ...jsonBody({
+      ...toJsonBody({
         identifier: targetDid,
         password,
         ...(authFactorToken ? { authFactorToken } : {}),
@@ -198,7 +198,7 @@ export async function establishElevatedSession(
       logError("[elevated-session] unexpected createSession response", null, { targetDid });
       return { status: "unavailable" };
     }
-    const key = scopeKey(scope);
+    const key = getScopeKey(scope);
     const stored: StoredElevatedSession = {
       accessJwt: tokens.accessJwt,
       refreshJwt: tokens.refreshJwt,
@@ -230,7 +230,7 @@ export async function establishElevatedSession(
 /** Whether an elevated session is currently open in Valkey for `scope`. */
 export async function hasElevatedSession(scope: ElevatedScope): Promise<boolean> {
   try {
-    return (await elevatedStore.get(scopeKey(scope))) !== undefined;
+    return (await elevatedStore.get(getScopeKey(scope))) !== undefined;
   } catch (err) {
     logError("[elevated-session] status check failed", err);
     return false;
@@ -239,7 +239,7 @@ export async function hasElevatedSession(scope: ElevatedScope): Promise<boolean>
 
 async function deleteRemoteSession(session: StoredElevatedSession): Promise<void> {
   try {
-    await safeFetch(`${session.pdsUrl}/xrpc/com.atproto.server.deleteSession`, {
+    await fetchPublicUrl(`${session.pdsUrl}/xrpc/com.atproto.server.deleteSession`, {
       method: "POST",
       headers: { Authorization: `Bearer ${session.refreshJwt}` },
     });
@@ -250,11 +250,11 @@ async function deleteRemoteSession(session: StoredElevatedSession): Promise<void
 
 /** Revokes the remote PDS session (best-effort) and removes it from Valkey. */
 export async function endElevatedSession(scope: ElevatedScope): Promise<void> {
-  const key = scopeKey(scope);
+  const key = getScopeKey(scope);
   const existing = await elevatedStore.get(key).catch(() => undefined);
   await Promise.all([
     elevatedStore.del(key).catch((err) => logError("[elevated-session] delete failed", err)),
-    store((r) => r.sRem(indexKey(scope.sessionId), key)).catch((err) =>
+    runValkeyCommand((r) => r.sRem(getIndexKey(scope.sessionId), key)).catch((err) =>
       logError("[elevated-session] index remove failed", err),
     ),
   ]);
@@ -266,9 +266,9 @@ export async function endElevatedSession(scope: ElevatedScope): Promise<void> {
  * session `sessionId`, independent of any membership cache.
  */
 export async function endAllElevatedSessions(sessionId: string): Promise<void> {
-  const idx = indexKey(sessionId);
-  const keys = await store((r) => r.sMembers(idx));
-  await store((r) => r.del(idx)).catch((err) =>
+  const idx = getIndexKey(sessionId);
+  const keys = await runValkeyCommand((r) => r.sMembers(idx));
+  await runValkeyCommand((r) => r.del(idx)).catch((err) =>
     logError("[elevated-session] index delete failed", err),
   );
   await Promise.all(
@@ -288,7 +288,7 @@ async function refreshStoredSession(
   session: StoredElevatedSession,
 ): Promise<StoredElevatedSession | null> {
   try {
-    const res = await safeFetch(`${session.pdsUrl}/xrpc/com.atproto.server.refreshSession`, {
+    const res = await fetchPublicUrl(`${session.pdsUrl}/xrpc/com.atproto.server.refreshSession`, {
       method: "POST",
       headers: { Authorization: `Bearer ${session.refreshJwt}` },
     });
@@ -317,14 +317,14 @@ export async function callElevatedPds(
   nsid: string,
   options?: { method?: "GET" | "POST"; body?: Record<string, unknown> },
 ): Promise<ElevatedPdsResult> {
-  const key = scopeKey(scope);
+  const key = getScopeKey(scope);
   let session = await elevatedStore.get(key);
   if (!session) return { kind: "locked" };
 
   const method = options?.method ?? "GET";
-  const { headers, body } = jsonBody(options?.body);
+  const { headers, body } = toJsonBody(options?.body);
   const run = (accessJwt: string, pdsUrl: string) =>
-    safeFetch(`${pdsUrl}/xrpc/${nsid}`, {
+    fetchPublicUrl(`${pdsUrl}/xrpc/${nsid}`, {
       method,
       headers: { Authorization: `Bearer ${accessJwt}`, ...headers },
       body,
@@ -336,7 +336,7 @@ export async function callElevatedPds(
     if (!refreshed) {
       await Promise.all([
         elevatedStore.del(key).catch(() => {}),
-        store((r) => r.sRem(indexKey(scope.sessionId), key)).catch(() => {}),
+        runValkeyCommand((r) => r.sRem(getIndexKey(scope.sessionId), key)).catch(() => {}),
       ]);
       return { kind: "locked" };
     }
@@ -345,7 +345,7 @@ export async function callElevatedPds(
     if (response.status === 401) {
       await Promise.all([
         elevatedStore.del(key).catch(() => {}),
-        store((r) => r.sRem(indexKey(scope.sessionId), key)).catch(() => {}),
+        runValkeyCommand((r) => r.sRem(getIndexKey(scope.sessionId), key)).catch(() => {}),
       ]);
       return { kind: "locked" };
     }
@@ -361,7 +361,7 @@ export async function callOAuthPds(
 ): Promise<Response> {
   return session.fetchHandler(`/xrpc/${nsid}`, {
     method: options?.method ?? "GET",
-    ...jsonBody(options?.body),
+    ...toJsonBody(options?.body),
   });
 }
 
@@ -372,7 +372,7 @@ export async function callPublicPds(
   body: Record<string, unknown>,
 ): Promise<Response> {
   const pdsUrl = await getPdsUrl(did);
-  return safeFetch(`${pdsUrl}/xrpc/${nsid}`, { method: "POST", ...jsonBody(body) });
+  return fetchPublicUrl(`${pdsUrl}/xrpc/${nsid}`, { method: "POST", ...toJsonBody(body) });
 }
 
 /**
@@ -382,9 +382,9 @@ export async function callPublicPds(
  */
 export async function verifyGroupPassword(groupDid: string, password: string): Promise<boolean> {
   const pdsUrl = await getPdsUrl(groupDid);
-  const res = await safeFetch(`${pdsUrl}/xrpc/com.atproto.server.createSession`, {
+  const res = await fetchPublicUrl(`${pdsUrl}/xrpc/com.atproto.server.createSession`, {
     method: "POST",
-    ...jsonBody({ identifier: groupDid, password }),
+    ...toJsonBody({ identifier: groupDid, password }),
   });
   if (res.ok) {
     const data = (await res.json().catch(() => null)) as { refreshJwt?: unknown } | null;

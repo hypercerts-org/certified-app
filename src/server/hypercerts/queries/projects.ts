@@ -5,8 +5,21 @@ import "server-only";
 import { org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { tags } from "../cache";
-import { didOf, type Place, type ProjectDetail, plainLocation, toProjectDetail } from "../views";
-import { type AtUri, api, type Did, fetchOrNull, placeOf, requestOptions } from "./client";
+import {
+  getDidFromUri,
+  type Place,
+  type ProjectDetail,
+  toPlainLocation,
+  toProjectDetail,
+} from "../views";
+import {
+  type AtUri,
+  api,
+  type Did,
+  fetchOrNull,
+  getPlaceFromRecord,
+  getRequestOptions,
+} from "./client";
 
 /** Project `uri` from the API, where a project is one type of collection. */
 async function fetchProject(uri: string) {
@@ -24,10 +37,10 @@ async function fetchProject(uri: string) {
   const project = body.collection;
   const location = project.location?.record;
   // Map inside `"use cache"`: raw @atproto/lex views contain CID instances
-  // whose prototypes are stripped on cache serialization, breaking blobCid().
+  // whose prototypes are stripped on cache serialization, breaking getBlobCid().
   return {
     detail: toProjectDetail(project),
-    location: location ? { did: location.did, record: plainLocation(location.record) } : null,
+    location: location ? { did: location.did, record: toPlainLocation(location.record) } : null,
   };
 }
 
@@ -51,7 +64,7 @@ export async function getProjectPlace(uri: string): Promise<Place | null> {
   cacheLife("public");
   const { location } = project;
   if (!location) return null;
-  return placeOf(location.record, location.did, { geocodeName: true });
+  return getPlaceFromRecord(location.record, location.did, { geocodeName: true });
 }
 
 /** Whether the index shows project `uri` yet. Never cached: actions ask it after a write. */
@@ -75,15 +88,15 @@ export async function getProjectsWith(uri: string): Promise<ProjectDetail[]> {
   "use cache";
   cacheLife("public");
   cacheTag(tags.context(uri));
-  cacheTag(tags.activities(didOf(uri)));
+  cacheTag(tags.activities(getDidFromUri(uri)));
 
-  const author = didOf(uri) as Did;
+  const author = getDidFromUri(uri) as Did;
   const [own, all] = await Promise.all(
     [[author], undefined].map((authors) =>
       api.call(
         org.hypercerts.collection.listCollections,
         { authors, itemUris: [uri as AtUri], types: ["project"], limit: 20 },
-        requestOptions(),
+        getRequestOptions(),
       ),
     ),
   );

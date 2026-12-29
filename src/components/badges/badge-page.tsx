@@ -15,7 +15,7 @@ import { BackLink } from "@/components/ui/back-link";
 import { PageTitle } from "@/components/ui/page-title";
 import { ProfileTabs, SegmentedLinksSkeleton } from "@/components/ui/route-tabs";
 import { formatCount } from "@/lib/format";
-import { actorHref } from "@/lib/navigation/routes";
+import { getActorHref } from "@/lib/navigation/routes";
 import { getBadgeHolders } from "@/server/hypercerts/queries";
 import type { BadgeDetail } from "@/server/hypercerts/views";
 import { withAuthorHandle } from "@/server/routing/record-params";
@@ -38,7 +38,7 @@ export async function BadgePage({
 }) {
   return (
     <>
-      <BackLink fallbackHref={`${actorHref(badge.issuer)}/badges`} />
+      <BackLink fallbackHref={`${getActorHref(badge.issuer)}/badges`} />
       <header className="badge-hero">
         <div className="badge-hero-art" aria-hidden="true">
           <span className="guilloche-plate-img" />

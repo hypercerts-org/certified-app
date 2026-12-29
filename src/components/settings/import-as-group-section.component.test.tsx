@@ -2,7 +2,7 @@ import { renderWithQuery } from "@test/render";
 import { screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PromoteToGroupResult } from "@/actions/settings/types";
-import { groupSettingsHref } from "@/lib/navigation/routes";
+import { getGroupSettingsHref } from "@/lib/navigation/routes";
 import { TurnAccountIntoGroupRow } from "./import-as-group-section";
 
 const mocks = {
@@ -101,6 +101,6 @@ describe("TurnAccountIntoGroupRow", () => {
     );
 
     expect(mocks.toast).toHaveBeenCalledWith("@alice.bsky.social is now an organization account");
-    expect(mocks.push).toHaveBeenCalledWith(groupSettingsHref(DID));
+    expect(mocks.push).toHaveBeenCalledWith(getGroupSettingsHref(DID));
   });
 });

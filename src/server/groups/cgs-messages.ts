@@ -27,7 +27,7 @@ export function isUnknownCgsOutcome(err: unknown): boolean {
 }
 
 /** Maps a CGS XRPC/auth/SDK failure to a user-facing message, preserving unknown-outcome wording on 5xx/network errors. */
-export function cgsErrorMessage(
+export function getCgsErrorMessage(
   err: unknown,
   fallback: string,
   specific?: Record<string, string>,

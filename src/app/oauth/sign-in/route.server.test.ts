@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
   headers: vi.fn(),
   countInWindow: vi.fn(),
   authorize: vi.fn(),
-  beginSignIn: vi.fn(),
+  startSignIn: vi.fn(),
   logError: vi.fn(),
 }));
 
@@ -19,7 +19,7 @@ vi.mock("@/server/valkey", () => ({ countInWindow: mocks.countInWindow }));
 vi.mock("@/server/auth/oauth-client", () => ({
   getOAuthClient: async () => ({ authorize: mocks.authorize }),
 }));
-vi.mock("@/server/auth/sign-in-state", () => ({ beginSignIn: mocks.beginSignIn }));
+vi.mock("@/server/auth/sign-in-state", () => ({ startSignIn: mocks.startSignIn }));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
 const { POST } = await import("./route");
@@ -28,7 +28,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.headers.mockResolvedValue(new Headers({ "x-real-ip": "203.0.113.9" }));
   mocks.countInWindow.mockResolvedValue(1);
-  mocks.beginSignIn.mockResolvedValue("state-123");
+  mocks.startSignIn.mockResolvedValue("state-123");
   mocks.authorize.mockResolvedValue(new URL("https://pds.example/oauth/authorize?state=state-123"));
 });
 
@@ -52,7 +52,7 @@ describe("POST /oauth/sign-in", () => {
       expect(res.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
     }
     expect(mocks.countInWindow).not.toHaveBeenCalled();
-    expect(mocks.beginSignIn).not.toHaveBeenCalled();
+    expect(mocks.startSignIn).not.toHaveBeenCalled();
     expect(mocks.authorize).not.toHaveBeenCalled();
   });
 
@@ -129,7 +129,7 @@ describe("POST /oauth/sign-in", () => {
     expect(res.status).toBe(303);
     expect(res.headers.get("location")).toBe("https://pds.example/oauth/authorize?state=state-123");
     expect(mocks.countInWindow).toHaveBeenCalledTimes(1);
-    expect(mocks.beginSignIn).toHaveBeenCalledWith("/explore");
+    expect(mocks.startSignIn).toHaveBeenCalledWith("/explore");
     expect(mocks.authorize).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({ prompt: "login", state: "state-123" }),

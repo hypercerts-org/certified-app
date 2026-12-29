@@ -2,8 +2,12 @@
 // so the CDN may cache each page briefly.
 
 import type { NextRequest } from "next/server";
-import { cursorParam, isAtUri } from "@/lib/records/validate";
-import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { isAtUri, parseCursorParam } from "@/lib/records/validate";
+import {
+  createErrorResponse,
+  createUnavailableResponse,
+  PUBLIC_CACHE_HEADERS,
+} from "@/server/http/api-response";
 import { getBadge, getBadgeHolders } from "@/server/hypercerts/queries";
 
 export async function GET(request: NextRequest) {
@@ -11,25 +15,25 @@ export async function GET(request: NextRequest) {
   const uri = params.get("badge") ?? "";
   const response = params.get("response");
   if (!isAtUri(uri) || !uri.includes("/app.certified.badge.definition/")) {
-    return jsonError("InvalidBadge", 400);
+    return createErrorResponse("InvalidBadge", 400);
   }
   if (response !== "accepted" && response !== "unanswered") {
-    return jsonError("InvalidResponse", 400);
+    return createErrorResponse("InvalidResponse", 400);
   }
   try {
     // The definition says who may issue it: the same filter as the page's.
     const badge = await getBadge(uri);
-    if (!badge) return jsonError("BadgeNotFound", 404);
+    if (!badge) return createErrorResponse("BadgeNotFound", 404);
     const page = await getBadgeHolders(
       uri,
       response,
       badge.allowedIssuers,
-      cursorParam(params.get("cursor")),
+      parseCursorParam(params.get("cursor")),
       badge.issuersRestricted,
     );
     return Response.json(page, { headers: PUBLIC_CACHE_HEADERS });
   } catch (err) {
-    return apiUnavailable("[api/badges/holders] GET /api/badges/holders failed", err, {
+    return createUnavailableResponse("[api/badges/holders] GET /api/badges/holders failed", err, {
       context: { uri, response },
     });
   }

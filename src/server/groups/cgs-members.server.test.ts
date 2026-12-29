@@ -14,7 +14,7 @@ const sdk = vi.hoisted(() => ({
 }));
 
 vi.mock("@/server/auth/stores", () => ({
-  jsonStore: (prefix: string) => {
+  createJsonStore: (prefix: string) => {
     const reach = async () => {
       if (valkey.down) throw new Error("Valkey unreachable");
     };
@@ -46,8 +46,8 @@ vi.mock("@hypercerts-org/sdk/group", () => ({
 
 import {
   canEdit,
-  forgetGroupMembers,
-  forgetMemberships,
+  clearCachedGroupMembers,
+  clearCachedMemberships,
   getGroupMembersForDisplay,
   getGroupMembersFresh,
   getMembershipsForDisplay,
@@ -155,13 +155,13 @@ describe("SDK-backed memberships", () => {
   });
 
   describe("memberships display cache", () => {
-    it("caches memberships after one SDK call and reloads after forgetMemberships", async () => {
+    it("caches memberships after one SDK call and reloads after clearCachedMemberships", async () => {
       const first = await getMembershipsForDisplay(SESSION);
       expect(await getMembershipsForDisplay(SESSION)).toEqual(first);
       expect(sdk.listGroupMemberships).toHaveBeenCalledTimes(1);
       expect(await readCachedMemberships(USER)).toEqual(first);
 
-      await forgetMemberships(USER);
+      await clearCachedMemberships(USER);
       expect(await readCachedMemberships(USER)).toBeUndefined();
       await getMembershipsForDisplay(SESSION);
       expect(sdk.listGroupMemberships).toHaveBeenCalledTimes(2);
@@ -184,7 +184,7 @@ describe("SDK-backed memberships", () => {
       expect(await canEdit(SESSION, MEMBER_OF)).toBe(false);
     });
 
-    it("does not write back stale memberships if forgetMemberships runs while the CGS read is in flight", async () => {
+    it("does not write back stale memberships if clearCachedMemberships runs while the CGS read is in flight", async () => {
       let releaseRead!: () => void;
       let markStarted!: () => void;
       const started = new Promise<void>((resolve) => {
@@ -201,7 +201,7 @@ describe("SDK-backed memberships", () => {
 
       const inFlight = getMembershipsForDisplay(SESSION);
       await started;
-      await forgetMemberships(USER);
+      await clearCachedMemberships(USER);
       releaseRead();
       await inFlight;
 
@@ -255,7 +255,7 @@ describe("SDK-backed group members", () => {
     });
   });
 
-  it("caches group members for display and refreshes after forgetGroupMembers", async () => {
+  it("caches group members for display and refreshes after clearCachedGroupMembers", async () => {
     sdk.listGroupMembers.mockResolvedValue({ items: [OWNER_MEMBER] });
 
     const first = await getGroupMembersForDisplay(SESSION, ORG);
@@ -263,7 +263,7 @@ describe("SDK-backed group members", () => {
     expect(await readCachedGroupMembers(ORG)).toEqual(first);
     expect(sdk.listGroupMembers).toHaveBeenCalledTimes(1);
 
-    await forgetGroupMembers(ORG);
+    await clearCachedGroupMembers(ORG);
     expect(await readCachedGroupMembers(ORG)).toBeUndefined();
     await getGroupMembersForDisplay(SESSION, ORG);
     expect(sdk.listGroupMembers).toHaveBeenCalledTimes(2);
@@ -281,7 +281,7 @@ describe("SDK-backed group members", () => {
     expect(sdk.getSdkContext).toHaveBeenLastCalledWith(outsiderSession);
   });
 
-  it("does not write back stale group members if forgetGroupMembers runs while CGS read is in flight", async () => {
+  it("does not write back stale group members if clearCachedGroupMembers runs while CGS read is in flight", async () => {
     let releaseRead!: () => void;
     const released = new Promise<void>((resolve) => {
       releaseRead = resolve;
@@ -296,7 +296,7 @@ describe("SDK-backed group members", () => {
 
     const inFlight = getGroupMembersForDisplay(SESSION, ORG);
     await started;
-    await forgetGroupMembers(ORG);
+    await clearCachedGroupMembers(ORG);
     releaseRead();
     await inFlight;
 

@@ -5,7 +5,7 @@ vi.mock("next/server", () => ({ connection: vi.fn(async () => {}) }));
 
 const mocks = vi.hoisted(() => ({
   readAppSession: vi.fn(),
-  currentSessionId: vi.fn(),
+  getCurrentSessionId: vi.fn(),
   endAppSession: vi.fn(),
   endAccountSessions: vi.fn(),
   restore: vi.fn(),
@@ -27,7 +27,7 @@ vi.mock("./oauth-client", () => ({
 }));
 vi.mock("./session", () => ({
   readAppSession: () => mocks.readAppSession(),
-  currentSessionId: () => mocks.currentSessionId(),
+  getCurrentSessionId: () => mocks.getCurrentSessionId(),
   endAppSession: (...args: unknown[]) => mocks.endAppSession(...args),
   endAccountSessions: (...args: unknown[]) => mocks.endAccountSessions(...args),
 }));
@@ -49,7 +49,7 @@ const FAKE_SESSION = { did: USER };
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.readAppSession.mockResolvedValue({ did: USER });
-  mocks.currentSessionId.mockResolvedValue("session-hash-1");
+  mocks.getCurrentSessionId.mockResolvedValue("session-hash-1");
   mocks.endAppSession.mockResolvedValue(undefined);
   mocks.endAccountSessions.mockResolvedValue(undefined);
   mocks.restore.mockResolvedValue(FAKE_SESSION);
@@ -105,7 +105,7 @@ describe("auth DAL", () => {
       sessionId: "session-hash-1",
     });
 
-    mocks.currentSessionId.mockResolvedValueOnce(null);
+    mocks.getCurrentSessionId.mockResolvedValueOnce(null);
     expect(await getOAuthSessionWithId()).toBeNull();
   });
 });

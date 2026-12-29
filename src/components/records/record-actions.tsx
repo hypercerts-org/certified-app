@@ -3,11 +3,11 @@
 // it (the account itself, or an organization's admins and owners).
 import { unstable_rethrow } from "next/navigation";
 import { RecordMenu } from "@/components/records/record-menu";
-import { workspaceHref } from "@/lib/navigation/routes";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
 import type { ListKind } from "@/lib/records/lists";
 import { NO_REACTIONS } from "@/lib/records/reactions";
 import { getActingAs } from "@/server/auth/acting-as";
-import { mayEditAccount, mayPublishForAccount } from "@/server/groups/memberships";
+import { canEditAccount, canPublishForAccount } from "@/server/groups/memberships";
 import { getReactions } from "@/server/hypercerts/queries";
 import { logError } from "@/server/telemetry/log";
 
@@ -76,8 +76,8 @@ export async function RecordActions({
   const actorPromise = getActingAs();
   const [actor, canEdit, canPostUpdate, reactions] = await Promise.all([
     actorPromise,
-    mayEditAccount(did),
-    mayPublishForAccount(did),
+    canEditAccount(did),
+    canPublishForAccount(did),
     getReactions([uri], actorPromise)
       .then((byUri) => byUri[uri] ?? NO_REACTIONS)
       .catch((err) => {
@@ -96,7 +96,7 @@ export async function RecordActions({
       actor={actor}
       reactions={reactions}
       showRepost={showRepost}
-      editHref={canEdit ? `${workspaceHref(did)}/projects/${kind.form}/${rkey}` : null}
+      editHref={canEdit ? `${getWorkspaceHref(did)}/projects/${kind.form}/${rkey}` : null}
       postUpdateRepo={canPostUpdate ? did : null}
       consequence={kind.consequence}
     />

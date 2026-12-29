@@ -1,17 +1,17 @@
 // An activity as a post, and the placeholders shown while posts load.
 
 import { Heading, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { identityOf } from "@/components/accounts/actor";
-import { activityMeta } from "@/components/records/records";
+import { toIdentityProps } from "@/components/accounts/actor";
+import { formatActivityMeta } from "@/components/records/records";
 import { IntentLink } from "@/components/ui/intent-link";
-import { activityHref, actorHref } from "@/lib/navigation/routes";
+import { getActivityHref, getActorHref } from "@/lib/navigation/routes";
 import type { ActivityCard } from "@/server/hypercerts/views";
 
 // Presentational cards. They render the same on the server (first page) and on
 // the client (pages loaded later), so they take only plain view models.
 
 /** Keys for n placeholders of a skeleton, which have no identity of their own. */
-export const skeletonSlots = (n: number) => Array.from({ length: n }, (_, i) => `slot-${i}`);
+export const getSkeletonKeys = (n: number) => Array.from({ length: n }, (_, i) => `slot-${i}`);
 
 /**
  * An activity as a post, like a blog's: its title, the start of its text,
@@ -27,13 +27,13 @@ export function ActivityPost({
   activity: ActivityCard;
   ownerDid?: string;
 }) {
-  const meta = activityMeta(activity);
+  const meta = formatActivityMeta(activity);
   const byOther = activity.author.did !== ownerDid;
   return (
     <li className="post">
       <div className="post-text">
         <Heading level={2} size="heading">
-          <IntentLink href={activityHref(activity.uri)} className="card-link" dir="auto">
+          <IntentLink href={getActivityHref(activity.uri)} className="card-link" dir="auto">
             {activity.title}
           </IntentLink>
         </Heading>
@@ -50,8 +50,8 @@ export function ActivityPost({
                 {meta && " · "}
                 by{" "}
                 <IdentityLink
-                  {...identityOf(activity.author)}
-                  href={actorHref(activity.author)}
+                  {...toIdentityProps(activity.author)}
+                  href={getActorHref(activity.author)}
                   avatar={false}
                   className="above-card-link"
                 />
@@ -74,7 +74,7 @@ export function ActivityPost({
 export function ActivityPostsSkeleton({ count = 3 }: { count?: number }) {
   return (
     <div className="posts divided" aria-hidden>
-      {skeletonSlots(count).map((slot) => (
+      {getSkeletonKeys(count).map((slot) => (
         <div key={slot} className="post">
           <div className="post-text">
             <Skeleton variant="line" className="skeleton-card-title" />

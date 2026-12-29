@@ -8,19 +8,19 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
 import { Maximize, Minimize, Minus, Plus, Scan } from "@/components/icons";
 import {
+  createSimulation,
   type FilteredGraph,
   type FocusLayoutOptions,
-  focusRingRadii,
   type GraphBadgeKind,
   type GraphEdge,
-  initSimulation,
-  pairKey,
+  getFocusRingRadii,
+  getPairKey,
   type SimEdge,
   type SimNode,
   settleSimulation,
   stepSimulation,
 } from "@/lib/network/graph-model";
-import { safeUrl } from "@/lib/safe-url";
+import { toSafeUrl } from "@/lib/safe-url";
 
 const KIND_VAR: Record<GraphBadgeKind, string> = {
   endorsement: "--accent-indigo",
@@ -41,7 +41,7 @@ function readCssColor(el: HTMLElement, varName: string, fallback: string): strin
   return value || fallback;
 }
 
-function nodeInitials(
+function getNodeInitials(
   displayName: string | undefined,
   handle: string | null | undefined,
   did: string,
@@ -65,7 +65,7 @@ function nodeInitials(
 }
 
 /** Shortest distance from point `(px, py)` to line segment `(ax, ay)-(bx, by)`. */
-function distToSegment(
+function getDistanceToSegment(
   px: number,
   py: number,
   ax: number,
@@ -82,7 +82,7 @@ function distToSegment(
 }
 
 /** Continuous distance from point `(px, py)` to quadratic Bezier curve `(x0,y0)-(cx,cy)-(x1,y1)` with zero dead spots. */
-function distToQuadBezier(
+function getDistanceToCurve(
   px: number,
   py: number,
   x0: number,
@@ -101,7 +101,7 @@ function distToQuadBezier(
     const inv = 1 - t;
     const bx = inv * inv * x0 + 2 * inv * t * cx + t * t * x1;
     const by = inv * inv * y0 + 2 * inv * t * cy + t * t * y1;
-    const d = distToSegment(px, py, prevX, prevY, bx, by);
+    const d = getDistanceToSegment(px, py, prevX, prevY, bx, by);
     if (d < best) best = d;
     prevX = bx;
     prevY = by;
@@ -243,7 +243,7 @@ export function GraphCanvas({
 
   // Re-initialize deterministic simulation when graph data or focus neighborhood changes.
   useEffect(() => {
-    const { simNodes, simEdges } = initSimulation(
+    const { simNodes, simEdges } = createSimulation(
       graph.nodes,
       graph.edges,
       graph.metrics,
@@ -287,7 +287,7 @@ export function GraphCanvas({
   useEffect(() => {
     const cache = avatarsRef.current;
     for (const node of graph.nodes.slice(0, 500)) {
-      const safeAvatar = safeUrl(node.avatarUrl, true);
+      const safeAvatar = toSafeUrl(node.avatarUrl, true);
       if (!safeAvatar || cache.has(node.did)) continue;
       cache.set(node.did, "loading");
       const img = new Image();
@@ -407,7 +407,7 @@ export function GraphCanvas({
 
       // 0. Draw subtle concentric degree guide rings in focused neighborhood mode.
       if (focusLayout) {
-        const rings = focusRingRadii(focusLayout.hopByDid);
+        const rings = getFocusRingRadii(focusLayout.hopByDid);
         const maxHopPresent = Math.max(0, ...focusLayout.hopByDid.values());
         const ringLabels: Record<1 | 2 | 3, string> = {
           1: "1ST DEGREE",
@@ -457,7 +457,7 @@ export function GraphCanvas({
         const a = simNodes[si];
         const b = simNodes[ti];
 
-        const isMutual = graph.mutualPairs.has(pairKey(edge.issuerDid, edge.subjectDid));
+        const isMutual = graph.mutualPairs.has(getPairKey(edge.issuerDid, edge.subjectDid));
         const isSelectedEdge =
           currentSelectedEdgeUri === edge.uri || hoveredEdgeRef.current === edge.uri;
         const touchesActive =
@@ -631,7 +631,7 @@ export function GraphCanvas({
           ctx.globalAlpha = dimmed ? 0.12 : 0.18;
           ctx.fill();
           ctx.globalAlpha = dimmed ? 0.24 : 1;
-          const initials = nodeInitials(meta?.displayName, meta?.handle, sn.did);
+          const initials = getNodeInitials(meta?.displayName, meta?.handle, sn.did);
           ctx.fillStyle = inkColor;
           ctx.font = `600 ${Math.max(8, sn.radius * 0.66)}px ${bodyFont}`;
           ctx.textAlign = "center";
@@ -876,7 +876,7 @@ export function GraphCanvas({
         if (si === undefined || ti === undefined) continue;
         const a = nodes[si];
         const b = nodes[ti];
-        const isMutual = graph.mutualPairs.has(pairKey(edge.issuerDid, edge.subjectDid));
+        const isMutual = graph.mutualPairs.has(getPairKey(edge.issuerDid, edge.subjectDid));
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const dist = Math.hypot(dx, dy) || 1;
@@ -891,8 +891,8 @@ export function GraphCanvas({
         const midY = (startY + endY) / 2 + ux * curveOffset;
         const d =
           curveOffset !== 0
-            ? distToQuadBezier(wx, wy, startX, startY, midX, midY, endX, endY)
-            : distToSegment(wx, wy, startX, startY, endX, endY);
+            ? getDistanceToCurve(wx, wy, startX, startY, midX, midY, endX, endY)
+            : getDistanceToSegment(wx, wy, startX, startY, endX, endY);
         if (d <= threshold && (!best || d < best.dist)) {
           best = { edge, dist: d };
         }

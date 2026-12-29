@@ -3,7 +3,7 @@
 
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { workspaceDid } from "@/components/workspace/workspace-access";
+import { getWorkspaceDid } from "@/components/workspace/workspace-access";
 import {
   EndorsementRowsSkeleton,
   GivenEndorsements,
@@ -13,7 +13,7 @@ import { getEndorsementLists, getEndorsements } from "@/server/hypercerts/querie
 export const metadata: Metadata = { title: "Endorsements given", robots: { index: false } };
 
 async function Given({ params }: { params: Promise<{ actor: string }> }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
   const [page, lists] = await Promise.all([
     getEndorsements(did, "given"),

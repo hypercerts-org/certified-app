@@ -3,22 +3,22 @@
 // on the server, later ones in the browser.
 
 import { Avatar, Card, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { ActorHandle, ActorName, avatarOf } from "@/components/accounts/actor";
+import { ActorHandle, ActorName, toAvatarProps } from "@/components/accounts/actor";
 import { OwnerPill } from "@/components/accounts/owner-pill";
 import { Folder } from "@/components/icons";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 import { hashSeed, ProjectCoverFallback } from "@/components/records/project-cover-fallback";
 import { RecordRowSkeleton } from "@/components/records/records";
 import { IntentLink } from "@/components/ui/intent-link";
-import { nameOf } from "@/lib/format";
+import { getActorName } from "@/lib/format";
 import type { ExploreKind, ExploreView } from "@/lib/navigation/explore-state";
-import { actorHref, projectHref } from "@/lib/navigation/routes";
+import { getActorHref, getProjectHref } from "@/lib/navigation/routes";
 import type { Age, ExploreAccount, ExploreProject } from "@/server/hypercerts/views";
 
 export type ExploreItem = ExploreProject | ExploreAccount;
 
 /** An item's key: a record's URI, an account's DID. */
-export const exploreKey = (item: ExploreItem) => ("uri" in item ? item.uri : item.did);
+export const getExploreItemKey = (item: ExploreItem) => ("uri" in item ? item.uri : item.did);
 
 function AgeText({ age }: { age: Age | null }) {
   if (!age) return <span className="work-table-empty">–</span>;
@@ -54,7 +54,7 @@ export function ExploreFeaturedRow({ projects }: { projects: ExploreProject[] })
           .join(" · ");
         return (
           <li key={project.uri} className="explore-featured-card">
-            <IntentLink href={projectHref(project)} className="explore-featured-link">
+            <IntentLink href={getProjectHref(project)} className="explore-featured-link">
               <span className="explore-featured-media" aria-hidden>
                 {project.coverUrl ? (
                   // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
@@ -70,7 +70,7 @@ export function ExploreFeaturedRow({ projects }: { projects: ExploreProject[] })
               </span>
               <span className="explore-featured-scrim">
                 <span className="explore-featured-owner" dir="auto">
-                  {nameOf(project.author)}
+                  {getActorName(project.author)}
                 </span>
                 <span className="explore-featured-copy">
                   <Heading level={3} size="heading" className="explore-featured-title" dir="auto">
@@ -95,7 +95,7 @@ export function ExploreFeaturedRow({ projects }: { projects: ExploreProject[] })
 export function ExploreFeaturedRowSkeleton({ count = 3 }: { count?: number }) {
   return (
     <div className="explore-featured-grid" aria-hidden>
-      {skeletonSlots(count).map((slot) => (
+      {getSkeletonKeys(count).map((slot) => (
         <div key={slot} className="explore-featured-card">
           <Skeleton variant="box" className="explore-featured-skeleton" />
         </div>
@@ -113,7 +113,7 @@ function ProjectsGallery({ projects }: { projects: ExploreProject[] }) {
           const subtitle = project.location ?? project.summary;
           return (
             <li key={project.uri} className="work-gallery-card">
-              <IntentLink href={projectHref(project)} className="work-gallery-link">
+              <IntentLink href={getProjectHref(project)} className="work-gallery-link">
                 <span className="work-gallery-cover">
                   {project.coverUrl ? (
                     // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
@@ -122,7 +122,7 @@ function ProjectsGallery({ projects }: { projects: ExploreProject[] }) {
                     <ProjectCoverFallback title={project.title} seed={project.uri} />
                   )}
                   <OwnerPill
-                    label={nameOf(project.author)}
+                    label={getActorName(project.author)}
                     isGroup={project.author.isOrganization}
                     className="work-gallery-owner-overlay"
                   />
@@ -174,7 +174,7 @@ function ProjectsTable({ projects }: { projects: ExploreProject[] }) {
               return (
                 <tr key={project.uri} className="work-table-row">
                   <td className="work-table-cell-project">
-                    <IntentLink href={projectHref(project)} className="work-table-project-link">
+                    <IntentLink href={getProjectHref(project)} className="work-table-project-link">
                       <span className="work-table-thumb" aria-hidden>
                         {thumbUrl ? (
                           // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
@@ -189,9 +189,12 @@ function ProjectsTable({ projects }: { projects: ExploreProject[] }) {
                     </IntentLink>
                   </td>
                   <td className="work-table-cell-owner">
-                    <IntentLink href={actorHref(project.author)} className="work-table-owner-link">
+                    <IntentLink
+                      href={getActorHref(project.author)}
+                      className="work-table-owner-link"
+                    >
                       <OwnerPill
-                        label={nameOf(project.author)}
+                        label={getActorName(project.author)}
                         isGroup={project.author.isOrganization}
                       />
                     </IntentLink>
@@ -224,8 +227,8 @@ function AccountsGallery({ accounts }: { accounts: ExploreAccount[] }) {
           const tint = account.avatarUrl ? undefined : `avatar-tint-${hashSeed(account.did) % 5}`;
           return (
             <Card as="li" key={account.did} variant="panel" className="explore-account-card">
-              <IntentLink href={actorHref(account)} className="explore-account-link">
-                <Avatar {...avatarOf(account)} size="md" className={tint} />
+              <IntentLink href={getActorHref(account)} className="explore-account-link">
+                <Avatar {...toAvatarProps(account)} size="md" className={tint} />
                 <span className="list-item-text">
                   <ActorName actor={account} className="list-item-title" />
                   <ActorHandle actor={account} className="list-item-meta" />
@@ -260,8 +263,8 @@ function AccountsTable({ accounts }: { accounts: ExploreAccount[] }) {
             {accounts.map((account) => (
               <tr key={account.did} className="work-table-row">
                 <td className="work-table-cell-project">
-                  <IntentLink href={actorHref(account)} className="work-table-project-link">
-                    <Avatar {...avatarOf(account)} size="sm" />
+                  <IntentLink href={getActorHref(account)} className="work-table-project-link">
+                    <Avatar {...toAvatarProps(account)} size="sm" />
                     <span className="explore-account-table-text">
                       <ActorName actor={account} className="work-table-title" />
                       {account.description && (
@@ -321,7 +324,7 @@ export function ExploreGallerySkeleton({ count = 6, kind }: { count?: number; ki
     return (
       <div className="work-lanes" aria-hidden>
         <div className="work-gallery-grid">
-          {skeletonSlots(count).map((slot) => (
+          {getSkeletonKeys(count).map((slot) => (
             <div key={slot} className="explore-account-card">
               <div className="explore-account-card-head">
                 <Skeleton variant="box" className="skeleton-person-avatar" />
@@ -337,7 +340,7 @@ export function ExploreGallerySkeleton({ count = 6, kind }: { count?: number; ki
   return (
     <div className="work-lanes" aria-hidden>
       <div className="work-gallery-grid">
-        {skeletonSlots(count).map((slot) => (
+        {getSkeletonKeys(count).map((slot) => (
           <div key={slot} className="work-gallery-card">
             <span className="work-gallery-cover">
               <Skeleton variant="box" className="work-gallery-cover-skeleton" />
@@ -361,7 +364,7 @@ export function ExploreGallerySkeleton({ count = 6, kind }: { count?: number; ki
 export function ExploreRowsSkeleton({ rows = 8, kind }: { rows?: number; kind: ExploreKind }) {
   return (
     <div className="list-items explore-rows divided" aria-hidden>
-      {skeletonSlots(rows).map((slot) => (
+      {getSkeletonKeys(rows).map((slot) => (
         <div key={slot} className="list-item explore-row">
           {kind === "accounts" ? (
             <>

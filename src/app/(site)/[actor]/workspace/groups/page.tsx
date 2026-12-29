@@ -10,15 +10,15 @@ import { Plus, Users } from "@/components/icons";
 import { PhoneHeaderAction } from "@/components/layout/phone-header-action";
 import { SECTION_ACTION } from "@/components/ui/button-roles";
 import { Empty } from "@/components/ui/empty";
-import { isOwnWorkspace, workspaceDid } from "@/components/workspace/workspace-access";
+import { getWorkspaceDid, isOwnWorkspace } from "@/components/workspace/workspace-access";
 import {
   type WorkspaceGroupEntry,
   WorkspaceGroupsList,
   WorkspaceGroupsListSkeleton,
 } from "@/components/workspace/workspace-groups-list";
 import { WorkspaceTitle } from "@/components/workspace/workspace-nav";
-import { nameOf } from "@/lib/format";
-import { workspaceHref } from "@/lib/navigation/routes";
+import { getActorName } from "@/lib/format";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
 import { SessionUnavailableError } from "@/server/auth/dal";
 // upstream: cgs-groups-with-members
 import { getGroupMembers, getMemberships } from "@/server/groups/memberships";
@@ -29,9 +29,9 @@ import { logError } from "@/server/telemetry/log";
 export const metadata: Metadata = { title: "Organizations", robots: { index: false } };
 
 async function NewGroupAction({ params }: { params: Promise<{ actor: string }> }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did || !(await isOwnWorkspace(did))) return null;
-  const href = `${workspaceHref(did)}/groups/new`;
+  const href = `${getWorkspaceHref(did)}/groups/new`;
   return (
     <>
       <Button {...SECTION_ACTION} href={href} className="desktop-only">
@@ -49,7 +49,7 @@ async function NewGroupAction({ params }: { params: Promise<{ actor: string }> }
 }
 
 async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
 
   const [own, memberships] = await Promise.all([
@@ -65,7 +65,7 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
 
   const isSelfGroup = Array.isArray(memberships) && memberships.some((m) => m.groupDid === did);
   if (!own || isSelfGroup) {
-    redirect(`${workspaceHref(did)}/members`);
+    redirect(`${getWorkspaceHref(did)}/members`);
   }
 
   if (memberships === "expired") {
@@ -129,7 +129,7 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
     const orderA = ROLE_ORDER[roleByDid.get(a.did) ?? ""] ?? 9;
     const orderB = ROLE_ORDER[roleByDid.get(b.did) ?? ""] ?? 9;
     if (orderA !== orderB) return orderA - orderB;
-    return nameOf(a).localeCompare(nameOf(b), undefined, { sensitivity: "base" });
+    return getActorName(a).localeCompare(getActorName(b), undefined, { sensitivity: "base" });
   });
 
   const entries: WorkspaceGroupEntry[] = await Promise.all(

@@ -16,7 +16,7 @@ import {
 } from "@hypercerts-org/ui-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { avatarOf } from "@/components/accounts/actor";
+import { toAvatarProps } from "@/components/accounts/actor";
 import {
   Media,
   Name,
@@ -28,14 +28,14 @@ import {
 } from "@/components/feed/profile-feed";
 import { AlertCircle, Feed, Filter, Inbox } from "@/components/icons";
 import { PostShareButton } from "@/components/profile/profile-actions";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 import { CommentScope, PostCommentButton, PostCommentThread } from "@/components/social/comments";
 import { PostReactions, ReactionScope } from "@/components/social/reaction-button";
 import { Empty } from "@/components/ui/empty";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { PageHeader } from "@/components/ui/page-title";
-import { nameOf } from "@/lib/format";
-import { groupSettingsHref } from "@/lib/navigation/routes";
+import { getActorName } from "@/lib/format";
+import { getGroupSettingsHref } from "@/lib/navigation/routes";
 import { fetchJson, queryKeys, toFeedBatchData } from "@/lib/query-keys";
 import {
   DEFAULT_FEED_KINDS,
@@ -94,7 +94,9 @@ function NetworkFeedPost({ item }: { item: GroupedFeedItem }) {
             />
           </>
         }
-        body={<AvatarStack avatars={item.subjects.map(avatarOf)} total={item.total} ring="panel" />}
+        body={
+          <AvatarStack avatars={item.subjects.map(toAvatarProps)} total={item.total} ring="panel" />
+        }
       />
     );
   }
@@ -294,7 +296,7 @@ function EvaluatorRow({
   checked: boolean;
   onToggle: () => void;
 }) {
-  const name = nameOf(evaluator);
+  const name = getActorName(evaluator);
   return (
     <li className="feed-evaluator-row">
       <Checkbox
@@ -303,7 +305,7 @@ function EvaluatorRow({
         onChange={onToggle}
         label={
           <span className="feed-evaluator-label">
-            <Avatar {...avatarOf(evaluator)} size="sm" />
+            <Avatar {...toAvatarProps(evaluator)} size="sm" />
             <span className="feed-evaluator-text">
               <span className="ellipsis" dir="auto">
                 {name}
@@ -355,7 +357,7 @@ function EvaluatorList({
 function EvaluatorListSkeleton() {
   return (
     <ul className="feed-filter-list" aria-hidden>
-      {skeletonSlots(5).map((slot) => (
+      {getSkeletonKeys(5).map((slot) => (
         <li key={slot} className="feed-evaluator-row">
           <span className="feed-evaluator-label">
             <Skeleton variant="box" className="feed-evaluator-check-skeleton" />
@@ -488,8 +490,7 @@ function FeedList({
     const entries: NetworkFeedEntry[] = [];
     for (const page of query.data?.pages ?? []) {
       for (const entry of page.items) {
-        if (!VISIBLE_FEED_KINDS.has(entry.kind)) continue;
-        if (seen.has(entry.uri)) continue;
+        if (!VISIBLE_FEED_KINDS.has(entry.kind) || seen.has(entry.uri)) continue;
         seen.add(entry.uri);
         entries.push(entry);
       }
@@ -534,7 +535,7 @@ function FeedList({
   ]);
 
   const syncHref = v?.asGroup
-    ? `${groupSettingsHref(viewerDid)}#social-graph`
+    ? `${getGroupSettingsHref(viewerDid)}#social-graph`
     : "/settings#social-graph";
 
   if (!v || (query.isError && grouped.length === 0)) {

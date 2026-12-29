@@ -40,10 +40,10 @@ import { PostReactions } from "@/components/social/reaction-button";
 import { Empty } from "@/components/ui/empty";
 import { IntentLink } from "@/components/ui/intent-link";
 import { useCursorPages } from "@/hooks/use-cursor-pages";
-import { humanize } from "@/lib/format";
-import { badgeHref } from "@/lib/navigation/routes";
+import { formatToken } from "@/lib/format";
+import { getBadgeHref } from "@/lib/navigation/routes";
 import type { EventPage } from "@/lib/query-keys";
-import { didOf, rkeyOf } from "@/lib/records/at-uri";
+import { getDidFromUri, getRkeyFromUri } from "@/lib/records/at-uri";
 import type { TimelineItem, TimelineOn } from "@/server/hypercerts/queries";
 import type { ActorCard } from "@/server/hypercerts/views";
 
@@ -62,15 +62,15 @@ function On({ on }: { on: TimelineOn }) {
 const KIND_NOUN = new Map<string, string>([["audio", "recording"]]);
 
 /** "a report", "an audit", "a recording": what kind of attachment, with its article. */
-function aKind(kind: string): string {
-  const word = KIND_NOUN.get(kind) ?? humanize(kind).toLowerCase();
+function formatKindWithArticle(kind: string): string {
+  const word = KIND_NOUN.get(kind) ?? formatToken(kind).toLowerCase();
   return `${/^[aeiou]/.test(word) ? "an" : "a"} ${word}`;
 }
 
 /** Which record the timeline is a project's or an activity's: how its posts name it. */
 export type TimelineNoun = "project" | "activity";
 
-function provenanceFor(item: TimelineItem): PostProvenance {
+function getPostProvenance(item: TimelineItem): PostProvenance {
   const tag = (tone: PostProvenance["tone"], label: string, Icon: CertifiedIcon) => ({
     tone,
     label,
@@ -90,7 +90,7 @@ function provenanceFor(item: TimelineItem): PostProvenance {
     case "update":
       return tag("pine", "Update", Update);
     case "attachment":
-      return tag("pine", humanize(item.attachment.kind), Attachment);
+      return tag("pine", formatToken(item.attachment.kind), Attachment);
     case "activity":
       return tag("pine", "Activity", Activity);
   }
@@ -110,7 +110,7 @@ function TimelinePost({
   noun: TimelineNoun;
   recordUri: string;
 }): ReactNode {
-  const provenance = provenanceFor(item);
+  const provenance = getPostProvenance(item);
   switch (item.kind) {
     case "projectCreated":
       return (
@@ -150,8 +150,8 @@ function TimelinePost({
         />
       );
     case "update": {
-      const updateRepo = didOf(item.update.uri);
-      const updateRkey = rkeyOf(item.update.uri);
+      const updateRepo = getDidFromUri(item.update.uri);
+      const updateRkey = getRkeyFromUri(item.update.uri);
       const canEdit = item.editable;
       const subjectUri = item.update.subjects[0] ?? recordUri;
       return (
@@ -198,7 +198,8 @@ function TimelinePost({
           who={item.attachment.author}
           line={
             <>
-              <Name actor={item.attachment.author} /> added {aKind(item.attachment.kind)}
+              <Name actor={item.attachment.author} /> added{" "}
+              {formatKindWithArticle(item.attachment.kind)}
               <On on={item.on} />
             </>
           }
@@ -276,7 +277,7 @@ function TimelinePost({
             <>
               <Name actor={item.badge.issuer} /> awarded{" "}
               {item.on ? <PageLink link={item.on} /> : `the ${noun}`} the badge{" "}
-              <IntentLink href={badgeHref(item.badge)} className="post-name" dir="auto">
+              <IntentLink href={getBadgeHref(item.badge)} className="post-name" dir="auto">
                 {item.badge.title}
               </IntentLink>
             </>
@@ -287,7 +288,7 @@ function TimelinePost({
   }
 }
 
-function timelineLikeSubject(item: TimelineItem): string | null {
+function getTimelineLikeSubject(item: TimelineItem): string | null {
   switch (item.kind) {
     case "activity":
       return item.activity.uri;
@@ -357,7 +358,7 @@ export function TimelinePosts({
     );
   }
   const likeSubjects = items.flatMap((item) => {
-    const subject = timelineLikeSubject(item);
+    const subject = getTimelineLikeSubject(item);
     return subject ? [subject] : [];
   });
   const commentSubjects = items.flatMap((item) =>

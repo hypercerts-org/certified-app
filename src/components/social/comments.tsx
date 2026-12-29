@@ -21,22 +21,22 @@ import { usePathname } from "next/navigation";
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useState } from "react";
 import { toast } from "sonner";
 import * as commentActions from "@/actions/comment";
-import { avatarOf, identityOf } from "@/components/accounts/actor";
+import { toAvatarProps, toIdentityProps } from "@/components/accounts/actor";
 import { MessageCircle, Trash } from "@/components/icons";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 import { IntentLink } from "@/components/ui/intent-link";
 import { useSubjectBatches } from "@/hooks/use-subject-batches";
 import { formatCount } from "@/lib/format";
-import { actorHref } from "@/lib/navigation/routes";
+import { getActorHref } from "@/lib/navigation/routes";
 import {
   type CommentsBatchResponse,
-  commentsBatchQuery,
-  commentThreadQuery,
   type FeedBatchData,
+  getCommentsBatchQueryOptions,
+  getCommentThreadQueryOptions,
   queryKeys,
 } from "@/lib/query-keys";
 import type { CommentItem } from "@/lib/records/comments";
-import { signInHref } from "@/lib/records/validate";
+import { getSignInHref } from "@/lib/records/validate";
 import type { Page } from "@/server/hypercerts/views";
 
 /** Loaded for those who can comment: readers don't need a form. */
@@ -72,7 +72,9 @@ export function CommentScope({
 }) {
   const queryClient = useQueryClient();
   const [openSubjects, setOpenSubjects] = useState<Set<string>>(() => new Set());
-  const resultOf = useSubjectBatches(subjects, (batch) => commentsBatchQuery(batch, feed));
+  const resultOf = useSubjectBatches(subjects, (batch) =>
+    getCommentsBatchQueryOptions(batch, feed),
+  );
 
   const stateOf = useCallback(
     (subject: string) => {
@@ -169,18 +171,18 @@ function CommentRow({
   return (
     <li className="comment-row">
       <IntentLink
-        href={actorHref(comment.author)}
+        href={getActorHref(comment.author)}
         className="comment-avatar"
         tabIndex={-1}
         aria-hidden
       >
-        <Avatar {...avatarOf(comment.author)} size="sm" />
+        <Avatar {...toAvatarProps(comment.author)} size="sm" />
       </IntentLink>
       <div className="comment-body">
         <div className="comment-meta">
           <IdentityLink
-            {...identityOf(comment.author)}
-            href={actorHref(comment.author)}
+            {...toIdentityProps(comment.author)}
+            href={getActorHref(comment.author)}
             avatar={false}
             className="post-name"
           />
@@ -223,7 +225,7 @@ function CommentThread({
   const [deleting, setDeleting] = useState(false);
 
   const threadKey = queryKeys.commentThread(subject);
-  const query = useInfiniteQuery(commentThreadQuery(subject));
+  const query = useInfiniteQuery(getCommentThreadQueryOptions(subject));
 
   const comments = useMemo(() => {
     const seen = new Set<string>();
@@ -288,7 +290,7 @@ function CommentThread({
         <CommentComposer repo={actor} subject={subject} onPosted={showPosted} />
       ) : actor === null ? (
         <Text size="body-sm" tone="muted">
-          <IntentLink href={signInHref(pathname)} className="post-name">
+          <IntentLink href={getSignInHref(pathname)} className="post-name">
             Sign in
           </IntentLink>{" "}
           to join the conversation.
@@ -308,7 +310,7 @@ function CommentThread({
 
       {query.isPending ? (
         <div className="stack" aria-hidden>
-          {skeletonSlots(2).map((slot) => (
+          {getSkeletonKeys(2).map((slot) => (
             <Skeleton key={slot} variant="line" />
           ))}
         </div>
@@ -416,7 +418,7 @@ export function RecordCommentsSkeleton() {
         </Heading>
       </div>
       <div className="comment-thread-skeleton" aria-hidden>
-        {skeletonSlots(3).map((slot) => (
+        {getSkeletonKeys(3).map((slot) => (
           <div key={slot} className="comment-skeleton-row">
             <Skeleton variant="box" className="comment-skeleton-avatar" />
             <div className="comment-skeleton-copy">

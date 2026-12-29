@@ -14,12 +14,12 @@ import { logError } from "@/server/telemetry/log";
  * visitor can send any other: `x-real-ip` on Vercel and Railway, and elsewhere
  * the first hop of `x-forwarded-for` when `TRUST_X_FORWARDED_FOR=1` says so.
  */
-export function clientIp(h: Headers): string {
-  const raw = trustedIp(h)?.trim();
+export function getClientIp(h: Headers): string {
+  const raw = getTrustedIp(h)?.trim();
   return raw && isIP(raw) !== 0 ? raw : "unknown";
 }
 
-function trustedIp(h: Headers): string | null | undefined {
+function getTrustedIp(h: Headers): string | null | undefined {
   if (process.env.VERCEL === "1") return ipAddress(h) ?? h.get("x-real-ip");
   if (process.env.TRUST_X_FORWARDED_FOR === "1") return h.get("x-forwarded-for")?.split(",")[0];
   if (process.env.RAILWAY_PUBLIC_DOMAIN) return h.get("x-real-ip");

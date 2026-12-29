@@ -5,12 +5,12 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { BadgePage, BadgePageSkeleton } from "@/components/badges/badge-page";
 import { JsonLd } from "@/components/ui/json-ld";
-import { nameOf } from "@/lib/format";
-import { actorSegment } from "@/lib/navigation/routes";
+import { getActorName } from "@/lib/format";
+import { getActorSegment } from "@/lib/navigation/routes";
 import type { BadgeDetail } from "@/server/hypercerts/views";
-import { indexableRecord } from "@/server/routing/profile-route";
+import { isRecordIndexable } from "@/server/routing/profile-route";
 import { getBadgeByRoute, withAuthorHandle } from "@/server/routing/record-params";
-import { badgeJsonLd, pageMetadata, trimMetaDescription } from "@/server/seo/metadata";
+import { buildBadgeJsonLd, buildPageMetadata, shortenMetaDescription } from "@/server/seo/metadata";
 
 // Keep App Shell and hover per-link prefetches static (see the profile layout).
 export const ensureStatic = "prefetch";
@@ -30,21 +30,24 @@ export async function generateMetadata({
   if (!badgeRoute) notFound();
   const { badge } = badgeRoute;
   const by = await withAuthorHandle(badge.issuer);
-  const issuer = nameOf(by);
+  const issuer = getActorName(by);
   const slug = by.handle ?? by.did;
-  return pageMetadata({
+  return buildPageMetadata({
     title: badge.title,
-    description: trimMetaDescription(badge.description, `Badge issued by ${issuer} on Certified.`),
-    path: `/${actorSegment(slug)}/badge/${badge.rkey}`,
+    description: shortenMetaDescription(
+      badge.description,
+      `Badge issued by ${issuer} on Certified.`,
+    ),
+    path: `/${getActorSegment(slug)}/badge/${badge.rkey}`,
     routeOgImage: true,
-    noIndex: !(await indexableRecord(badge.issuer.did)),
+    noIndex: !(await isRecordIndexable(badge.issuer.did)),
   });
 }
 
 async function BadgeStructuredData({ badge }: { badge: BadgeDetail }) {
   const issuer = await withAuthorHandle(badge.issuer);
-  const path = `/${actorSegment(issuer.handle ?? issuer.did)}/badge/${badge.rkey}`;
-  return <JsonLd data={badgeJsonLd({ ...badge, issuer }, path)} />;
+  const path = `/${getActorSegment(issuer.handle ?? issuer.did)}/badge/${badge.rkey}`;
+  return <JsonLd data={buildBadgeJsonLd({ ...badge, issuer }, path)} />;
 }
 
 async function Content({ params }: Pick<PageProps<"/[actor]/badge/[rkey]">, "params">) {

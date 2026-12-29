@@ -6,7 +6,7 @@ import "server-only";
 import { headers as nextHeaders } from "next/headers";
 import { after } from "next/server";
 import { PRIVATE_PATH } from "@/lib/navigation/routes";
-import { clientIp } from "@/server/http/client-ip";
+import { getClientIp } from "@/server/http/client-ip";
 import { SITE_URL } from "@/server/seo/metadata";
 import { logError } from "@/server/telemetry/log";
 
@@ -129,7 +129,7 @@ export function sanitizeAnalyticsReferrer(raw: string): string | null {
  * matching `/api/event` endpoint on the same origin. Returns `null` when
  * unset or invalid so local dev and preview deployments stay silent.
  */
-export function plausibleConfig(
+export function getPlausibleConfig(
   raw: string | undefined = process.env.PLAUSIBLE_SCRIPT_URL,
 ): PlausibleConfig | null {
   const trimmed = raw?.trim();
@@ -149,7 +149,7 @@ export function plausibleConfig(
   }
 }
 
-function eventPageUrl(requestHeaders: Headers | null, fallbackPath: string): string {
+function getEventPageUrl(requestHeaders: Headers | null, fallbackPath: string): string {
   const referer = requestHeaders?.get("referer");
   if (referer) {
     const sanitized = sanitizeAnalyticsUrl(referer);
@@ -174,7 +174,7 @@ export async function trackServerEvent(
   name: AnalyticsEvent,
   options: TrackEventOptions = {},
 ): Promise<void> {
-  const config = plausibleConfig();
+  const config = getPlausibleConfig();
   if (!config) return;
 
   let reqHeaders: Headers | null = options.headers ?? null;
@@ -192,7 +192,7 @@ export async function trackServerEvent(
   const userAgent = reqHeaders?.get("user-agent");
   if (userAgent) forwardHeaders["user-agent"] = userAgent;
   if (reqHeaders) {
-    const ip = clientIp(reqHeaders);
+    const ip = getClientIp(reqHeaders);
     if (ip !== "unknown") forwardHeaders["x-forwarded-for"] = ip;
   }
 
@@ -203,7 +203,7 @@ export async function trackServerEvent(
     props?: AnalyticsProps;
   } = {
     name,
-    url: eventPageUrl(reqHeaders, options.path ?? "/"),
+    url: getEventPageUrl(reqHeaders, options.path ?? "/"),
     domain: ANALYTICS_DOMAIN,
   };
   if (options.props && Object.keys(options.props).length > 0) {

@@ -16,7 +16,7 @@ import { ListPlus, Pencil, Trash } from "@/components/icons";
 import { ResponsiveSectionAction } from "@/components/layout/phone-header-action";
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { ROW_ACTION, SECTION_ACTION } from "@/components/ui/button-roles";
-import { plural } from "@/lib/format";
+import { getPluralForm } from "@/lib/format";
 import type { ListKind } from "@/lib/records/lists";
 
 const NewListForm = dynamic(() => import("./list-forms").then((m) => m.NewListForm), {
@@ -160,7 +160,7 @@ export function DeleteListDialog({
         <Text>
           {itemCount === 0
             ? "The list leaves the profile. This can't be undone."
-            : `The list and its ${plural(itemCount, "one item", `${itemCount} items`)} leave the profile. The accounts and records it lists aren't touched. This can't be undone.`}
+            : `The list and its ${getPluralForm(itemCount, "one item", `${itemCount} items`)} leave the profile. The accounts and records it lists aren't touched. This can't be undone.`}
         </Text>
       </ConfirmDialog>
     </>

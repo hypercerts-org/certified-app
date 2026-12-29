@@ -26,7 +26,11 @@ import { Location, Pencil, X } from "@/components/icons";
 import { LocationMap } from "@/components/maps/location-map";
 import { useSettled } from "@/hooks/use-settled";
 import { LOCATION_NAME_MAX, type LocationChoice, type Point } from "@/lib/forms/location-choice";
-import { type PlaceHit, placeNameQuery, placeSearchQuery } from "@/lib/query-keys";
+import {
+  getPlaceNameQueryOptions,
+  getPlaceSearchQueryOptions,
+  type PlaceHit,
+} from "@/lib/query-keys";
 import type { SavedPlace } from "@/server/hypercerts/queries";
 
 /** How long typing must pause before a search, in milliseconds. */
@@ -223,7 +227,7 @@ function NewPlace({
 
   const settled = useSettled(query.trim(), SEARCH_PAUSE);
   const canSearch = settled.length >= 3;
-  const search = useQuery(placeSearchQuery(settled, canSearch));
+  const search = useQuery(getPlaceSearchQueryOptions(settled, canSearch));
   const hits = canSearch ? (search.data ?? []) : [];
   const problem =
     canSearch && search.isError
@@ -242,11 +246,11 @@ function NewPlace({
   // A dropped pin is named after what is there; rapid clicks supersede stale lookups.
   const drop = async (at: Point) => {
     const seq = ++dropSeqRef.current;
-    const next = { lat: round(at.lat), lng: round(at.lng) };
+    const next = { lat: roundCoordinate(at.lat), lng: roundCoordinate(at.lng) };
     onPoint(next);
     setNaming(true);
     try {
-      const resolved = await queryClient.fetchQuery(placeNameQuery(next.lat, next.lng));
+      const resolved = await queryClient.fetchQuery(getPlaceNameQueryOptions(next.lat, next.lng));
       if (dropSeqRef.current === seq) {
         onName((resolved ?? `${next.lat}, ${next.lng}`).slice(0, LOCATION_NAME_MAX));
       }
@@ -322,4 +326,4 @@ function NewPlace({
 }
 
 /** Four decimals: about 11 m, finer than a pin dropped by hand. */
-const round = (value: number) => Math.round(value * 10_000) / 10_000;
+const roundCoordinate = (value: number) => Math.round(value * 10_000) / 10_000;

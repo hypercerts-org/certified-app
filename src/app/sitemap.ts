@@ -2,7 +2,7 @@
 
 import type { MetadataRoute } from "next";
 import { unstable_rethrow } from "next/navigation";
-import { getSitemapRecords, noSitemapRecordsYet } from "@/server/hypercerts/queries/sitemap";
+import { getEmptySitemapRecords, getSitemapRecords } from "@/server/hypercerts/queries/sitemap";
 import { SITE_URL } from "@/server/seo/metadata";
 import { logError } from "@/server/telemetry/log";
 
@@ -76,14 +76,14 @@ const STATIC_ENTRIES: MetadataRoute.Sitemap = [
  * the build, which has none, ships the static entries when the API is down
  * and makes the sitemap again within a minute.
  */
-async function dynamicEntries() {
+async function getDynamicEntries() {
   try {
     return await getSitemapRecords();
   } catch (err) {
     unstable_rethrow(err);
     if (process.env.NEXT_PHASE !== "phase-production-build") throw err;
     logError("[sitemap] dynamic entries failed", err);
-    return noSitemapRecordsYet();
+    return getEmptySitemapRecords();
   }
 }
 
@@ -94,7 +94,7 @@ async function dynamicEntries() {
  * under the 4.5 MB a Vercel function may answer.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const dynamic = await dynamicEntries();
+  const dynamic = await getDynamicEntries();
   return [
     ...STATIC_ENTRIES,
     ...dynamic.map((entry) => ({

@@ -3,8 +3,8 @@
 import "server-only";
 
 import { headers } from "next/headers";
-import { clientIp } from "@/server/http/client-ip";
-import { withinRateLimit } from "@/server/http/rate-limit";
+import { getClientIp } from "@/server/http/client-ip";
+import { consumeRateLimit } from "@/server/http/rate-limit";
 
 // Share images are cached as PNG bytes, not drawn per request: a `use cache`
 // function can hold bytes but not a Response. Each image route caches its
@@ -15,14 +15,14 @@ const OG_RATE_LIMIT = 60;
 const OG_RATE_WINDOW_SECONDS = 60;
 
 /** A rendered card's PNG bytes. */
-export async function pngBytes(image: Promise<Uint8Array>): Promise<Uint8Array> {
+export async function getPngBytes(image: Promise<Uint8Array>): Promise<Uint8Array> {
   return image;
 }
 
 /** The answer when this visitor asks for too many cards, or null when they may have one. */
-export async function ogRateLimitedResponse(): Promise<Response | null> {
-  const ip = clientIp(await headers());
-  if (await withinRateLimit(`og:${ip}`, OG_RATE_LIMIT, { seconds: OG_RATE_WINDOW_SECONDS }))
+export async function getRateLimitedResponse(): Promise<Response | null> {
+  const ip = getClientIp(await headers());
+  if (await consumeRateLimit(`og:${ip}`, OG_RATE_LIMIT, { seconds: OG_RATE_WINDOW_SECONDS }))
     return null;
   return new Response("Too many requests", {
     status: 429,
@@ -31,7 +31,7 @@ export async function ogRateLimitedResponse(): Promise<Response | null> {
 }
 
 /** Serves a card: the CDN keeps it five minutes and serves it stale while it refreshes. */
-export function pngResponse(bytes: Uint8Array): Response {
+export function createPngResponse(bytes: Uint8Array): Response {
   return new Response(bytes as Uint8Array<ArrayBuffer>, {
     headers: {
       "Content-Type": "image/png",
@@ -44,14 +44,14 @@ export function pngResponse(bytes: Uint8Array): Response {
  * No card: the record isn't indexed yet, or doesn't exist. Not kept by the
  * CDN, so a crawler that asks again gets the card as soon as there is one.
  */
-export function noCardResponse(): Response {
+export function createNoCardResponse(): Response {
   return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
 }
 
 /** Rate-limits an OG card request and serves the rendered PNG or a 404. */
 export async function serveOgCard(render: () => Promise<Uint8Array | null>): Promise<Response> {
-  const limited = await ogRateLimitedResponse();
+  const limited = await getRateLimitedResponse();
   if (limited) return limited;
   const bytes = await render();
-  return bytes ? pngResponse(bytes) : noCardResponse();
+  return bytes ? createPngResponse(bytes) : createNoCardResponse();
 }

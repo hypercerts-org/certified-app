@@ -5,12 +5,17 @@
 
 import { Avatar, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
 import type { ReactNode } from "react";
-import { ActorHandle, ActorName, avatarOf, identityOf } from "@/components/accounts/actor";
+import {
+  ActorHandle,
+  ActorName,
+  toAvatarProps,
+  toIdentityProps,
+} from "@/components/accounts/actor";
 import { ArrowRight, Badge } from "@/components/icons";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 import { ActivityRow, ProjectRow } from "@/components/records/records";
 import { IntentLink } from "@/components/ui/intent-link";
-import { actorHref, badgeHref } from "@/lib/navigation/routes";
+import { getActorHref, getBadgeHref } from "@/lib/navigation/routes";
 import type { ListItem } from "@/server/hypercerts/views";
 
 /** One item's content (no row of its own: the caller adds the row and a checkbox). */
@@ -18,8 +23,8 @@ function ListItemContent({ item, ownerDid }: { item: ListItem; ownerDid?: string
   switch (item.kind) {
     case "account":
       return (
-        <IntentLink href={actorHref(item.actor)} className="list-item-main">
-          <Avatar {...avatarOf(item.actor)} />
+        <IntentLink href={getActorHref(item.actor)} className="list-item-main">
+          <Avatar {...toAvatarProps(item.actor)} />
           <span className="list-item-text">
             <ActorName actor={item.actor} className="list-item-title" />
             <ActorHandle actor={item.actor} className="list-item-meta" />
@@ -33,8 +38,8 @@ function ListItemContent({ item, ownerDid }: { item: ListItem; ownerDid?: string
           end={
             item.author && (
               <IdentityLink
-                {...identityOf(item.author)}
-                href={actorHref(item.author)}
+                {...toIdentityProps(item.author)}
+                href={getActorHref(item.author)}
                 className="list-item-who"
               />
             )
@@ -47,8 +52,8 @@ function ListItemContent({ item, ownerDid }: { item: ListItem; ownerDid?: string
           activity={item.activity}
           end={
             <IdentityLink
-              {...identityOf(item.activity.author)}
-              href={actorHref(item.activity.author)}
+              {...toIdentityProps(item.activity.author)}
+              href={getActorHref(item.activity.author)}
               className="list-item-who"
             />
           }
@@ -58,8 +63,8 @@ function ListItemContent({ item, ownerDid }: { item: ListItem; ownerDid?: string
       // Own endorsements on the list owner's list don't need to repeat `owner →` on every row.
       if (ownerDid && item.issuer.did === ownerDid && item.subject) {
         return (
-          <IntentLink href={actorHref(item.subject)} className="list-item-main">
-            <Avatar {...avatarOf(item.subject)} />
+          <IntentLink href={getActorHref(item.subject)} className="list-item-main">
+            <Avatar {...toAvatarProps(item.subject)} />
             <span className="list-item-text">
               <ActorName actor={item.subject} className="list-item-title" />
               <span className="list-item-meta">
@@ -73,15 +78,15 @@ function ListItemContent({ item, ownerDid }: { item: ListItem; ownerDid?: string
       return (
         <span className="list-item-main list-item-endorsement">
           <IdentityLink
-            {...identityOf(item.issuer)}
-            href={actorHref(item.issuer)}
+            {...toIdentityProps(item.issuer)}
+            href={getActorHref(item.issuer)}
             className="list-item-who"
           />
           <ArrowRight size={16} aria-label="endorsed" />
           {item.subject ? (
             <IdentityLink
-              {...identityOf(item.subject)}
-              href={actorHref(item.subject)}
+              {...toIdentityProps(item.subject)}
+              href={getActorHref(item.subject)}
               className="list-item-who"
             />
           ) : (
@@ -102,13 +107,13 @@ function ListItemContent({ item, ownerDid }: { item: ListItem; ownerDid?: string
             )}
           </span>
           <span className="list-item-text">
-            <IntentLink href={badgeHref(item.badge)} className="list-item-title">
+            <IntentLink href={getBadgeHref(item.badge)} className="list-item-title">
               <span dir="auto">{item.badge.title}</span>
             </IntentLink>
             <span className="list-item-meta list-item-endorsement">
               <IdentityLink
-                {...identityOf(item.badge.issuer)}
-                href={actorHref(item.badge.issuer)}
+                {...toIdentityProps(item.badge.issuer)}
+                href={getActorHref(item.badge.issuer)}
                 className="list-item-who"
               />
               {item.recipient && (
@@ -116,8 +121,8 @@ function ListItemContent({ item, ownerDid }: { item: ListItem; ownerDid?: string
                   <ArrowRight size={14} aria-label="awarded to" />
                   {item.recipient.kind === "account" ? (
                     <IdentityLink
-                      {...identityOf(item.recipient.actor)}
-                      href={actorHref(item.recipient.actor)}
+                      {...toIdentityProps(item.recipient.actor)}
+                      href={getActorHref(item.recipient.actor)}
                       className="list-item-who"
                     />
                   ) : (
@@ -167,7 +172,7 @@ export function ListItemRows({
 export function ListItemsSkeleton({ rows = 6 }: { rows?: number }) {
   return (
     <div className="list-items divided" aria-hidden>
-      {skeletonSlots(rows).map((slot) => (
+      {getSkeletonKeys(rows).map((slot) => (
         <div key={slot} className="list-item">
           <div className="skeleton-identity">
             <Skeleton variant="box" className="skeleton-person-avatar" />

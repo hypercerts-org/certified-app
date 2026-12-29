@@ -21,8 +21,8 @@ vi.mock("@/server/external/identity", () => ({
   getPdsUrl: mocks.getPdsUrl,
 }));
 
-import { blobBases, fetchActivitiesByUris, placeOf, withHandles } from "./client";
-import { activityView } from "./test-views";
+import { fetchActivitiesByUris, getBlobBases, getPlaceFromRecord, withHandles } from "./client";
+import { buildActivityView } from "./test-views";
 
 const DID = "did:plc:place1111111111111111111";
 
@@ -30,9 +30,9 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe("placeOf", () => {
+describe("getPlaceFromRecord", () => {
   it("does not geocode name-only locations unless geocodeName is explicitly enabled", async () => {
-    const place = await placeOf({ name: "New Zealand" }, DID);
+    const place = await getPlaceFromRecord({ name: "New Zealand" }, DID);
     expect(place).toMatchObject({ name: "New Zealand", point: null });
     expect(mocks.searchPlaces).not.toHaveBeenCalled();
     expect(mocks.getPlaceLabel).not.toHaveBeenCalled();
@@ -40,21 +40,21 @@ describe("placeOf", () => {
 
   it("geocodes name-only locations when geocodeName is true", async () => {
     mocks.searchPlaces.mockResolvedValueOnce([{ name: "New Zealand", lat: -41.5, lng: 172.8 }]);
-    const place = await placeOf({ name: "New Zealand" }, DID, { geocodeName: true });
+    const place = await getPlaceFromRecord({ name: "New Zealand" }, DID, { geocodeName: true });
     expect(place?.point).toEqual({ lat: -41.5, lng: 172.8 });
     expect(mocks.searchPlaces).toHaveBeenCalledWith("New Zealand");
   });
 
   it("skips name geocoding for non-geographic terms like Global or Remote", async () => {
     for (const label of ["Global", "Remote", "online", "Worldwide"]) {
-      const place = await placeOf({ name: label }, DID, { geocodeName: true });
+      const place = await getPlaceFromRecord({ name: label }, DID, { geocodeName: true });
       expect(place).toMatchObject({ name: label, point: null });
     }
     expect(mocks.searchPlaces).not.toHaveBeenCalled();
   });
 
   it("skips reverse geocoding when reverseGeocode is false", async () => {
-    const place = await placeOf(
+    const place = await getPlaceFromRecord(
       {
         name: "Corvallis",
         locationType: "coordinate-decimal",
@@ -113,7 +113,7 @@ describe("withHandles and fetchActivitiesByUris fan-out guards", () => {
   });
 });
 
-describe("blobBases", () => {
+describe("getBlobBases", () => {
   it("looks up 100 distinct accounts at most, 20 at a time", async () => {
     let active = 0;
     let maxActive = 0;
@@ -127,7 +127,7 @@ describe("blobBases", () => {
 
     const dids = Array.from({ length: 150 }, (_, i) => `did:plc:pds${String(i).padStart(21, "0")}`);
     // The duplicate must not use up one of the 100.
-    const result = await blobBases([dids[0], ...dids]);
+    const result = await getBlobBases([dids[0], ...dids]);
 
     expect(mocks.getPdsUrl).toHaveBeenCalledTimes(100);
     expect(maxActive).toBeLessThanOrEqual(20);
@@ -146,7 +146,7 @@ describe("blobBases", () => {
       did === fastDid ? Promise.resolve("https://fast.pds.example") : new Promise(() => {}),
     );
 
-    const pending = blobBases([fastDid, slowDid]);
+    const pending = getBlobBases([fastDid, slowDid]);
     await clock.advance(2_500);
     const result = await pending;
 
@@ -161,7 +161,9 @@ describe("blobBases", () => {
 it("fails a call whose answer doesn't match its Lexicon", async () => {
   const uri = `at://${DID}/org.hypercerts.claim.activity/1`;
   const answer = (record: Record<string, unknown>) =>
-    vi.stubGlobal("fetch", async () => Response.json({ activities: [activityView(uri, record)] }));
+    vi.stubGlobal("fetch", async () =>
+      Response.json({ activities: [buildActivityView(uri, record)] }),
+    );
 
   answer({ title: "Planting" });
   expect(await fetchActivitiesByUris([uri])).toHaveLength(1);

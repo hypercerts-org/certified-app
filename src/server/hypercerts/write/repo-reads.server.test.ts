@@ -4,14 +4,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getPdsUrl: vi.fn(),
-  safeFetch: vi.fn(),
+  fetchPublicUrl: vi.fn(),
   logError: vi.fn(),
 }));
 
 vi.mock("@/server/external/identity", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/external/identity")>()),
   getPdsUrl: (...args: unknown[]) => mocks.getPdsUrl(...args),
-  safeFetch: (...args: unknown[]) => mocks.safeFetch(...args),
+  fetchPublicUrl: (...args: unknown[]) => mocks.fetchPublicUrl(...args),
 }));
 vi.mock("@/server/telemetry/log", () => ({
   logError: (...args: unknown[]) => mocks.logError(...args),
@@ -212,10 +212,10 @@ describe("readPublicRecord", () => {
     expect(mocks.getPdsUrl).not.toHaveBeenCalled();
   });
 
-  it("reads a public record from the authority's PDS via safeFetch", async () => {
+  it("reads a public record from the authority's PDS via fetchPublicUrl", async () => {
     const uri = `at://${ORG}/org.hypercerts.collection/list1`;
     mocks.getPdsUrl.mockResolvedValue("https://pds.example");
-    mocks.safeFetch.mockResolvedValue(
+    mocks.fetchPublicUrl.mockResolvedValue(
       Response.json({
         uri,
         cid: VALID_CID,
@@ -229,7 +229,7 @@ describe("readPublicRecord", () => {
       value: { $type: "org.hypercerts.collection", title: "Saved list" },
     });
     expect(mocks.getPdsUrl).toHaveBeenCalledWith(ORG);
-    expect(mocks.safeFetch).toHaveBeenCalledTimes(1);
+    expect(mocks.fetchPublicUrl).toHaveBeenCalledTimes(1);
   });
 
   // The graph keeps "no list" for hours, so an outage must not silently read as absent for strict callers.

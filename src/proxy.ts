@@ -18,7 +18,7 @@ import { logError } from "@/server/telemetry/log";
 //    handle and issues a 307 redirect to the corresponding Certified page.
 //    Unsupported or malformed AT-URIs fall through to Next.js's 404 page.
 
-const to = (path: string, request: NextRequest) => {
+const redirectTo = (path: string, request: NextRequest) => {
   const response = NextResponse.redirect(new URL(path, request.url), 307);
   response.headers.set("Cache-Control", "private, no-store");
   response.headers.set("Vary", "Cookie");
@@ -38,9 +38,9 @@ export async function proxy(request: NextRequest) {
   try {
     const { name, options } = sessionCookie();
     const token = request.cookies.get(name)?.value;
-    if (!token) return to("/welcome", request);
-    if (await hasAppSession(token)) return to("/workspace", request);
-    const response = to("/welcome", request);
+    if (!token) return redirectTo("/welcome", request);
+    if (await hasAppSession(token)) return redirectTo("/workspace", request);
+    const response = redirectTo("/welcome", request);
     response.cookies.set(name, "", { ...options, maxAge: 0 });
     return response;
   } catch (err) {

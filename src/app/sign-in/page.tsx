@@ -6,9 +6,9 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SignInButton } from "@/components/accounts/sign-in-button";
 import { ArrowRight, LogIn } from "@/components/icons";
-import { firstParam, returnPath } from "@/lib/records/validate";
+import { getFirstParam, toReturnPath } from "@/lib/records/validate";
 import { getUser } from "@/server/auth/dal";
-import { signInDestination } from "./destination";
+import { getSignInDestination } from "./destination";
 import { SignInCard } from "./sign-in-card";
 
 export const ensureStatic = "prefetch";
@@ -20,10 +20,10 @@ const HINT = "New to Certified? Create a free account on the next step.";
 
 async function SignIn({ searchParams }: Pick<PageProps<"/sign-in">, "searchParams">) {
   const params = await searchParams;
-  const returnTo = returnPath(firstParam(params.returnTo));
+  const returnTo = toReturnPath(getFirstParam(params.returnTo));
   if (await getUser()) redirect(returnTo);
 
-  const { icon, title } = signInDestination(returnTo);
+  const { icon, title } = getSignInDestination(returnTo);
 
   return (
     <SignInCard icon={icon} title={title} description={<Text tone="muted">{SUBTITLE}</Text>}>

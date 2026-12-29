@@ -14,9 +14,9 @@ import {
   type RuntimeLock,
   requestLocalLock,
 } from "@atproto/oauth-client-node";
-import { safeFetch } from "@/server/external/safe-fetch";
+import { fetchPublicUrl } from "@/server/external/safe-fetch";
 import { logError } from "@/server/telemetry/log";
-import { CALLBACK_PATH, OAUTH_SCOPE, oauthMode } from "./config";
+import { CALLBACK_PATH, getOAuthMode, OAUTH_SCOPE } from "./config";
 import { requestLock } from "./lock";
 import { sessionStore, stateStore } from "./stores";
 
@@ -32,9 +32,9 @@ import { sessionStore, stateStore } from "./stores";
 // ports only. Revisit them when the app uploads or reads blobs.
 // allowImplicitRedirect is needed because the client passes Request objects;
 // redirects are still checked hop by hop.
-const fetch = safeFetch;
+const fetch = fetchPublicUrl;
 
-function webClientMetadata(publicUrl: string, confidential: boolean): OAuthClientMetadataInput {
+function getWebClientMetadata(publicUrl: string, confidential: boolean): OAuthClientMetadataInput {
   return {
     client_id: `${publicUrl}/.well-known/oauth-client-metadata`,
     client_name: "Certified",
@@ -62,14 +62,14 @@ async function createClient(
   tokenStore: NodeSavedSessionStore = sessionStore,
   tokenLock: RuntimeLock = requestLock,
 ): Promise<NodeOAuthClient> {
-  const mode = oauthMode();
+  const mode = getOAuthMode();
   // A confidential client authenticates to the authorization server with this
   // key, which gets longer-lived sessions. Loopback clients are always public.
   const privateKey = mode.kind === "web" ? process.env.OAUTH_PRIVATE_KEY : undefined;
   const keyset = privateKey ? [await JoseKey.fromImportable(privateKey, "key-1")] : undefined;
   const clientMetadata =
     mode.kind === "web"
-      ? webClientMetadata(mode.publicUrl, keyset !== undefined)
+      ? getWebClientMetadata(mode.publicUrl, keyset !== undefined)
       : buildAtprotoLoopbackClientMetadata({
           scope: OAUTH_SCOPE,
           redirect_uris: [mode.redirectUri],

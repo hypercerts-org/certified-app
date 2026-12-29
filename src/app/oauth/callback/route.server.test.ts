@@ -39,7 +39,7 @@ vi.mock("@/server/auth/session", () => ({ finishSignInSession: mocks.finishSignI
 vi.mock("@/server/telemetry/analytics", () => ({ trackServerEvent: mocks.trackServerEvent }));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
-import { beginSignIn, pendingReturnTo } from "@/server/auth/sign-in-state";
+import { readPendingReturnTo, startSignIn } from "@/server/auth/sign-in-state";
 import { GET } from "./route";
 
 const DID = "did:plc:user11111111111111111111";
@@ -91,7 +91,7 @@ beforeEach(() => {
 
 describe("GET /oauth/callback", () => {
   it("stores the sign-in, revalidates the session, tracks it, and returns to where it started", async () => {
-    approved(await beginSignIn("/workspace"));
+    approved(await startSignIn("/workspace"));
     const req = request();
 
     expect(await runGet(req)).toBe("/workspace");
@@ -109,9 +109,9 @@ describe("GET /oauth/callback", () => {
   // Otherwise an attacker could send a victim the callback link of the
   // attacker's own sign-in (login CSRF).
   it("rejects a sign-in started in another browser before storing tokens or a session", async () => {
-    const attackers = await beginSignIn("/settings");
+    const attackers = await startSignIn("/settings");
     jar.clear();
-    await beginSignIn("/workspace");
+    await startSignIn("/workspace");
     approved(attackers);
 
     expect(await runGet()).toBe("/sign-in/error?reason=failed&returnTo=%2F");
@@ -127,8 +127,8 @@ describe("GET /oauth/callback", () => {
   });
 
   it("says a sign-in was cancelled, also in a tab whose cookie a newer tab has overwritten", async () => {
-    const olderTab = await beginSignIn("/explore");
-    await beginSignIn("/settings");
+    const olderTab = await startSignIn("/explore");
+    await startSignIn("/settings");
     refused("access_denied", olderTab);
 
     expect(await runGet()).toBe("/sign-in/error?reason=denied&returnTo=%2Fexplore");
@@ -136,18 +136,18 @@ describe("GET /oauth/callback", () => {
     expect(mocks.logError).not.toHaveBeenCalled();
     expect(mocks.finishSignInSession).not.toHaveBeenCalled();
     // The newer tab can still finish.
-    expect(await pendingReturnTo()).toBe("/settings");
+    expect(await readPendingReturnTo()).toBe("/settings");
   });
 
   it("logs any other refusal as failed, returning to where the sign-in started", async () => {
-    refused("invalid_grant", await beginSignIn("/settings"));
+    refused("invalid_grant", await startSignIn("/settings"));
 
     expect(await runGet()).toBe("/sign-in/error?reason=failed&returnTo=%2Fsettings");
     expect(mocks.logError).toHaveBeenCalledWith("[auth] callback failed", expect.any(Error));
   });
 
   it("says sign-in is unavailable, without a session, when Valkey can't store it", async () => {
-    approved(await beginSignIn("/settings"));
+    approved(await startSignIn("/settings"));
     mocks.finishSignInSession.mockRejectedValue(new StoreUnavailableError("valkey down"));
 
     expect(await runGet()).toBe("/sign-in/error?reason=unavailable&returnTo=%2Fsettings");

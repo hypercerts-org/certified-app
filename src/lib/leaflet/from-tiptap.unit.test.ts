@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { tiptapToLinearDocument } from "./from-tiptap";
-import { linearDocumentToTipTap } from "./to-tiptap";
+import { toLinearDocument } from "./from-tiptap";
+import { toTipTapDocument } from "./to-tiptap";
 import {
   BLOCK_HEADER,
   BLOCK_IFRAME,
@@ -11,9 +11,9 @@ import {
   type UnorderedListBlock,
 } from "./types";
 
-describe("tiptapToLinearDocument", () => {
+describe("toLinearDocument", () => {
   it("emits lexicon-valid list items with $type and correct nested list child keys", () => {
-    const doc = tiptapToLinearDocument({
+    const doc = toLinearDocument({
       type: "doc",
       content: [
         {
@@ -81,12 +81,12 @@ describe("tiptapToLinearDocument", () => {
     );
 
     // Round-trip back to TipTap preserves nested ordered & unordered lists.
-    const roundTripped = linearDocumentToTipTap(doc);
-    expect(tiptapToLinearDocument(roundTripped)).toEqual(doc);
+    const roundTripped = toTipTapDocument(doc);
+    expect(toLinearDocument(roundTripped)).toEqual(doc);
   });
 
   it("drops disallowed iframe embed URLs on serialization", () => {
-    const doc = tiptapToLinearDocument({
+    const doc = toLinearDocument({
       type: "doc",
       content: [
         {

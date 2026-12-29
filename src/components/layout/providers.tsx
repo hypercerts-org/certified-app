@@ -16,7 +16,7 @@ import { HttpError } from "@/lib/query-keys";
 // ("Load more"), live search/picker typeahead, the user's organizations,
 // batched timeline likes, and place lookups. As in the Next.js guide: a new
 // client per server render, one singleton client in the browser.
-function makeQueryClient() {
+function createQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
@@ -34,8 +34,8 @@ function makeQueryClient() {
 
 let browserQueryClient: QueryClient | undefined;
 function getQueryClient() {
-  if (typeof window === "undefined") return makeQueryClient();
-  browserQueryClient ??= makeQueryClient();
+  if (typeof window === "undefined") return createQueryClient();
+  browserQueryClient ??= createQueryClient();
   return browserQueryClient;
 }
 

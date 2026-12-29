@@ -14,13 +14,13 @@ import {
 } from "@hypercerts-org/ui-react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { avatarOf } from "@/components/accounts/actor";
+import { toAvatarProps } from "@/components/accounts/actor";
 import { ChevronRight, Heart, Repeat, Users } from "@/components/icons";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 import { IntentLink } from "@/components/ui/intent-link";
-import { formatCount, nameOf, plural } from "@/lib/format";
-import { actorHref } from "@/lib/navigation/routes";
-import { projectFollowersListQuery, reactorsListQuery } from "@/lib/query-keys";
+import { formatCount, getActorName, getPluralForm } from "@/lib/format";
+import { getActorHref } from "@/lib/navigation/routes";
+import { getProjectFollowersListQueryOptions, getReactorsListQueryOptions } from "@/lib/query-keys";
 import type { ReactionKind } from "@/lib/records/reactions";
 import type { ActorCard } from "@/server/hypercerts/views";
 
@@ -44,7 +44,9 @@ function ReactionActorsDialog({
   initialCount?: number;
 }) {
   const queryOptions =
-    kind === "followers" ? projectFollowersListQuery(subject) : reactorsListQuery(subject, kind);
+    kind === "followers"
+      ? getProjectFollowersListQueryOptions(subject)
+      : getReactorsListQueryOptions(subject, kind);
   const query = useInfiniteQuery({
     ...queryOptions,
     enabled: open,
@@ -86,7 +88,7 @@ function ReactionActorsDialog({
             Loading {noun}…
           </span>
           <ul className="likes-dialog-list" aria-hidden>
-            {skeletonSlots(3).map((slot) => (
+            {getSkeletonKeys(3).map((slot) => (
               <li key={slot} className="likes-dialog-skeleton-row">
                 <Skeleton variant="circle" className="likes-dialog-avatar-skeleton" />
                 <div className="likes-dialog-text-skeleton">
@@ -117,16 +119,16 @@ function ReactionActorsDialog({
         <div className="likes-dialog-body">
           <ul className="likes-dialog-list divided">
             {actors.map((actor) => {
-              const displayName = nameOf(actor);
+              const displayName = getActorName(actor);
               const handle = actor.handle ? `@${actor.handle}` : null;
               return (
                 <li key={actor.did} className="likes-dialog-row">
                   <IntentLink
-                    href={actorHref(actor)}
+                    href={getActorHref(actor)}
                     className="likes-dialog-link"
                     onClick={onClose}
                   >
-                    <Avatar {...avatarOf(actor)} size="sm" />
+                    <Avatar {...toAvatarProps(actor)} size="sm" />
                     <span className="likes-dialog-text">
                       <span className="likes-dialog-name" dir="auto">
                         {displayName}
@@ -183,7 +185,7 @@ export function ProjectFollowersButton({ uri, count }: { uri: string; count: num
   return (
     <>
       <button type="button" className="project-followers-trigger" onClick={() => setOpen(true)}>
-        {formatCount(count)} {plural(count, "follower", "followers")}
+        {formatCount(count)} {getPluralForm(count, "follower", "followers")}
       </button>
       <ReactionActorsDialog
         kind="followers"

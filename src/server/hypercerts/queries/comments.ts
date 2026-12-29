@@ -6,8 +6,15 @@ import { cacheLife, cacheTag } from "next/cache";
 import { COMMENT_CONTENT_TYPE, type CommentItem } from "@/lib/records/comments";
 import { logError } from "@/server/telemetry/log";
 import { tags } from "../cache";
-import { formatDate, type Page, plainText, rkeyOf, toActorCard } from "../views";
-import { type AtUri, api, chunks, requestOptions, uniqueSubjects, withHandlesIn } from "./client";
+import { formatDate, getPlainText, getRkeyFromUri, type Page, toActorCard } from "../views";
+import {
+  type AtUri,
+  api,
+  getRequestOptions,
+  getUniqueSubjects,
+  splitIntoChunks,
+  withHandlesIn,
+} from "./client";
 
 const COMMENTS_PAGE_SIZE = 20;
 
@@ -18,11 +25,11 @@ async function fetchCommentCounts(unique: string[]): Promise<Record<string, numb
 
   const counts: Record<string, number> = {};
   await Promise.all(
-    chunks(unique).map(async (batch) => {
+    splitIntoChunks(unique).map(async (batch) => {
       const res = await api.call(
         org.hypercerts.context.getCommentCounts,
         { subjects: batch as AtUri[] },
-        requestOptions(),
+        getRequestOptions(),
       );
       for (const item of res.counts) {
         counts[item.subject] = item.commentCount;
@@ -38,7 +45,7 @@ async function fetchCommentCounts(unique: string[]): Promise<Record<string, numb
  * (so outages are never cached) and degrade to empty counts here.
  */
 export async function getCommentCounts(subjects: string[]): Promise<Record<string, number>> {
-  const unique = uniqueSubjects(subjects);
+  const unique = getUniqueSubjects(subjects);
   if (unique.length === 0) return {};
   try {
     return await fetchCommentCounts(unique);
@@ -70,20 +77,20 @@ export async function getComments(
       limit,
       cursor,
     },
-    requestOptions(),
+    getRequestOptions(),
   );
 
   const rows: CommentItem[] = attachments.flatMap((view) => {
     const rec = view.record;
     const text =
-      plainText(rec.description)?.trim() || rec.shortDescription?.trim() || rec.title.trim();
+      getPlainText(rec.description)?.trim() || rec.shortDescription?.trim() || rec.title.trim();
     if (!text) return [];
     const { createdAt } = rec;
     return [
       {
         uri: view.uri,
         cid: view.cid,
-        rkey: rkeyOf(view.uri),
+        rkey: getRkeyFromUri(view.uri),
         text,
         createdAt,
         dateLabel: formatDate(createdAt),

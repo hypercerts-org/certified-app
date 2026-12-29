@@ -10,20 +10,20 @@ import { type CertifiedIcon, Check, ChevronDown, Explore, FolderOpen } from "@/c
 import {
   APPS_PAGE,
   FEED_PAGE,
+  getPhoneHeaderTitle,
   NETWORK_PAGES,
-  phoneHeaderTitle,
   type SitePage,
 } from "@/components/layout/site-sections";
 import { Wordmark } from "@/components/layout/wordmark";
 import { CloseOnRouteChange } from "@/components/ui/close-on-route-change";
 import { LinkPending } from "@/components/ui/link-pending";
 import {
+  getWorkspaceNavItems,
+  getWorkspaceSettingsItem,
   isWorkspaceNavItemActive,
-  workspaceNavItems,
-  workspaceSettingsItem,
 } from "@/components/workspace/workspace-sections";
 import { SETTINGS_PATH, WORKSPACE_PATH } from "@/lib/navigation/routes";
-import { safeDecodePathname } from "@/lib/records/validate";
+import { decodePathname } from "@/lib/records/validate";
 
 // Top bar (48rem–63.99rem) and phone floating dock (< 48rem) navigation.
 // Signed in, both surfaces share the desktop sidebar's 3 groups:
@@ -35,7 +35,7 @@ type Variant = "top" | "bottom";
 const SIGNED_IN_NETWORK_PAGES = [FEED_PAGE, ...NETWORK_PAGES] as const;
 
 function useDecodedPathname() {
-  return safeDecodePathname(usePathname());
+  return decodePathname(usePathname());
 }
 
 /**
@@ -57,7 +57,7 @@ export function PhoneHeaderBrand() {
 }
 
 function PhoneHeaderBrandHere() {
-  const title = phoneHeaderTitle(useDecodedPathname());
+  const title = getPhoneHeaderTitle(useDecodedPathname());
   if (!title) {
     return (
       <Link href="/" className="brand phone-only" aria-label="Certified.app home">
@@ -136,8 +136,8 @@ function WorkspaceMenuList({
   pathname: string | null;
   onNavigate: () => void;
 }) {
-  const sections = workspaceNavItems({ did, isGroup, includeSettings: false });
-  const settings = workspaceSettingsItem({ did, isGroup });
+  const sections = getWorkspaceNavItems({ did, isGroup, includeSettings: false });
+  const settings = getWorkspaceSettingsItem({ did, isGroup });
   const renderRow = (item: (typeof sections)[number]) => {
     const active = pathname !== null && isWorkspaceNavItemActive(item, pathname);
     const Icon = item.icon;

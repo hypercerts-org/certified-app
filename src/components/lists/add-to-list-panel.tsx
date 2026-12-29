@@ -11,13 +11,13 @@ import type { ListMembershipRow } from "@/actions/list";
 import * as listActions from "@/actions/list";
 import { useActionForm } from "@/components/forms/use-action-form";
 import { Plus, X } from "@/components/icons";
-import { skeletonSlots } from "@/components/records/cards";
-import { plural } from "@/lib/format";
-import { required, textRule } from "@/lib/forms/form-rules";
+import { getSkeletonKeys } from "@/components/records/cards";
+import { getPluralForm } from "@/lib/format";
+import { createRequiredRule, createTextRule } from "@/lib/forms/form-rules";
 import { checkProjectField } from "@/lib/forms/project-rules";
 import { LIST_KINDS, type ListKind } from "@/lib/records/lists";
 
-const nounOf = (kind: ListKind["label"]) =>
+const getKindNoun = (kind: ListKind["label"]) =>
   LIST_KINDS.find((k) => k.label === kind)?.noun ?? "item";
 
 export type AddToListTarget = {
@@ -120,7 +120,7 @@ export default function AddToListPanel({
     }
   };
 
-  const noun = nounOf(kind);
+  const noun = getKindNoun(kind);
 
   return (
     <div className="add-to-list-popover-body">
@@ -157,7 +157,7 @@ export default function AddToListPanel({
 
       {lists === null && !loadError && (
         <div className="stack" aria-hidden>
-          {skeletonSlots(3).map((slot) => (
+          {getSkeletonKeys(3).map((slot) => (
             <Skeleton key={slot} variant="line" />
           ))}
         </div>
@@ -169,7 +169,7 @@ export default function AddToListPanel({
             <li key={row.uri} className="add-to-list-row">
               <Checkbox
                 label={row.title}
-                description={`${row.itemCount} ${plural(row.itemCount, "item", "items")}`}
+                description={`${row.itemCount} ${getPluralForm(row.itemCount, "item", "items")}`}
                 checked={row.included}
                 disabled={busyRkey !== null}
                 onChange={(event) => void toggle(row, event.target.checked)}
@@ -193,8 +193,8 @@ export default function AddToListPanel({
               name="title"
               validators={{
                 // Only once sent: the lists above may be all that is wanted.
-                onSubmit: required("Add a name for the new list."),
-                onDynamic: textRule(checkProjectField.title),
+                onSubmit: createRequiredRule("Add a name for the new list."),
+                onDynamic: createTextRule(checkProjectField.title),
               }}
             >
               {(field) => (

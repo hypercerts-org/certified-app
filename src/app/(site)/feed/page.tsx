@@ -10,7 +10,7 @@ import {
   DEFAULT_ORG_QUALITY,
   type NetworkFeedEntry,
 } from "@/lib/records/feed-grouping";
-import { signInHref } from "@/lib/records/validate";
+import { getSignInHref } from "@/lib/records/validate";
 import { getActingAs } from "@/server/auth/acting-as";
 import { getUser } from "@/server/auth/dal";
 import {
@@ -71,7 +71,7 @@ async function loadFirstPage(
 
 /** Sends a signed-out visitor to sign in; renders nothing. */
 async function SignedInOnly() {
-  if (!(await getUser())) redirect(signInHref("/feed"));
+  if (!(await getUser())) redirect(getSignInHref("/feed"));
   return null;
 }
 

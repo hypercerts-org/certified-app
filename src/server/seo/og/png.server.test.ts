@@ -15,9 +15,9 @@ vi.mock("@/server/valkey", () => ({
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
-const { ogRateLimitedResponse } = await import("./png");
+const { getRateLimitedResponse } = await import("./png");
 
-describe("ogRateLimitedResponse", () => {
+describe("getRateLimitedResponse", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.stubEnv("VERCEL", "1");
@@ -30,11 +30,11 @@ describe("ogRateLimitedResponse", () => {
 
   it("allows traffic within the per-IP window and returns 429 once exceeded", async () => {
     mocks.countInWindow.mockResolvedValueOnce(60);
-    expect(await ogRateLimitedResponse()).toBeNull();
+    expect(await getRateLimitedResponse()).toBeNull();
     expect(mocks.countInWindow).toHaveBeenCalledWith("og:203.0.113.10", 60, 1);
 
     mocks.countInWindow.mockResolvedValueOnce(61);
-    const res = await ogRateLimitedResponse();
+    const res = await getRateLimitedResponse();
     expect(res?.status).toBe(429);
     expect(res?.headers.get("Cache-Control")).toBe("no-store");
     expect(res?.headers.get("Retry-After")).toBe("60");
@@ -42,14 +42,14 @@ describe("ogRateLimitedResponse", () => {
 
   it("fails open without error logging when Valkey is unavailable", async () => {
     mocks.countInWindow.mockRejectedValueOnce(new MockStoreUnavailableError("down"));
-    expect(await ogRateLimitedResponse()).toBeNull();
+    expect(await getRateLimitedResponse()).toBeNull();
     expect(mocks.logError).not.toHaveBeenCalled();
   });
 
   it("fails open and logs unexpected rate-limit errors", async () => {
     const err = new Error("unexpected");
     mocks.countInWindow.mockRejectedValueOnce(err);
-    expect(await ogRateLimitedResponse()).toBeNull();
+    expect(await getRateLimitedResponse()).toBeNull();
     expect(mocks.logError).toHaveBeenCalledWith("[rate-limit] check failed", err);
   });
 });

@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { getActorEvaluations, isEvaluationIndexed } from "./evaluations";
-import { activityView, actorView, CID, collectionView, evaluationView } from "./test-views";
+import {
+  buildActivityView,
+  buildActorView,
+  buildCollectionView,
+  buildEvaluationView,
+  CID,
+} from "./test-views";
 
 vi.mock("next/cache", () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock("@/server/external/identity", () => ({
@@ -21,7 +27,7 @@ const ORG_SUBJECT_URI = `at://${ORG_DID}/app.certified.actor.organization/self`;
 const OTHER_URI = `at://${ORG_DID}/org.hypercerts.context.measurement/m1`;
 
 const evaluation = (rkey: string, subject: string, record: Record<string, unknown> = {}) =>
-  evaluationView(
+  buildEvaluationView(
     `at://${AUTHOR_DID}/org.hypercerts.context.evaluation/${rkey}`,
     { subject: { $type: "com.atproto.repo.strongRef", uri: subject, cid: CID }, ...record },
     { profile: { displayName: "Alice" } },
@@ -51,19 +57,19 @@ describe("getActorEvaluations", () => {
       if (url.pathname.endsWith(".getActors")) {
         expect(url.searchParams.getAll("actors")).toEqual([ORG_DID]);
         return Response.json({
-          actors: [actorView(ORG_DID, { organization: { legalName: "Green Org" } })],
+          actors: [buildActorView(ORG_DID, { organization: { legalName: "Green Org" } })],
         });
       }
       if (url.pathname.endsWith(".listCollections")) {
         return Response.json({
           collections: [
-            collectionView(PROJECT_URI, { title: "Watershed Project", type: "project" }),
+            buildCollectionView(PROJECT_URI, { title: "Watershed Project", type: "project" }),
           ],
         });
       }
       if (url.pathname.endsWith(".listActivities")) {
         return Response.json({
-          activities: [activityView(ACTIVITY_URI, { title: "Planting Sprint" })],
+          activities: [buildActivityView(ACTIVITY_URI, { title: "Planting Sprint" })],
         });
       }
       throw new Error(`Unexpected request: ${url.pathname}`);
@@ -93,7 +99,7 @@ describe("getActorEvaluations", () => {
 
 it("tells whether an evaluation is still indexed", async () => {
   const uri = `at://${AUTHOR_DID}/org.hypercerts.context.evaluation/e1`;
-  vi.stubGlobal("fetch", async () => Response.json({ evaluation: evaluationView(uri) }));
+  vi.stubGlobal("fetch", async () => Response.json({ evaluation: buildEvaluationView(uri) }));
   expect(await isEvaluationIndexed(uri)).toBe(true);
 
   vi.stubGlobal("fetch", async () =>

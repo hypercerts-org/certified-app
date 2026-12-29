@@ -14,10 +14,10 @@ export function normalizeUrl(value: unknown): string | null {
   const trimmed = value.trim();
   if (!trimmed || /\s/.test(trimmed) || trimmed.startsWith("/")) return null;
   if (trimmed.includes("://") || EXPLICIT_NON_URL_SCHEME.test(trimmed)) {
-    return safeUrl(trimmed);
+    return toSafeUrl(trimmed);
   }
   const candidate = `https://${trimmed}`;
-  const verified = safeUrl(candidate);
+  const verified = toSafeUrl(candidate);
   if (!verified) return null;
   const { hostname } = new URL(verified);
   if (!hostname.includes(".") || hostname.startsWith(".") || hostname.endsWith(".")) {
@@ -31,7 +31,7 @@ export function normalizeUrl(value: unknown): string | null {
  * ftp:) never reaches an href. `httpsOnly` for what browsers load on their
  * own, such as images: no mixed content.
  */
-export function safeUrl(value: unknown, httpsOnly = false): string | null {
+export function toSafeUrl(value: unknown, httpsOnly = false): string | null {
   if (typeof value !== "string" || value.length === 0) return null;
   try {
     const { protocol } = new URL(value);
@@ -42,7 +42,7 @@ export function safeUrl(value: unknown, httpsOnly = false): string | null {
 }
 
 /** The domain a link leads to, without "www.": "facebook.com". */
-export function domainOf(url: string): string {
+export function getDomain(url: string): string {
   return new URL(url).hostname.replace(/^www\./, "");
 }
 
@@ -51,7 +51,7 @@ export function domainOf(url: string): string {
  * `/\/+$/` retries from every slash of a run that isn't at the end, so a
  * record's URL with a long run of them could stall the render.
  */
-export function withoutTrailingSlashes(value: string): string {
+export function stripTrailingSlashes(value: string): string {
   let end = value.length;
   while (end > 0 && value[end - 1] === "/") end--;
   return value.slice(0, end);

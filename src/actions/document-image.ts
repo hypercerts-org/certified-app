@@ -13,7 +13,7 @@ import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import {
   type ActionFailed,
   type ActionFailure,
-  failed,
+  buildFailure,
 } from "@/server/hypercerts/write/write-messages";
 
 const EMBEDDED_IMAGE = lexiconLimits["pub.leaflet.blocks.image"].image;
@@ -39,10 +39,10 @@ export async function uploadDocumentImage(
   repo: string,
   file: File,
 ): Promise<{ ok: true; blob: LeafletBlobRef } | ActionFailed> {
-  if (!parseInput(UPLOAD_INPUT, { repo, file })) return failed("invalid", MESSAGES);
+  if (!parseInput(UPLOAD_INPUT, { repo, file })) return buildFailure("invalid", MESSAGES);
   try {
     const access = await authorizeWrite(repo, "member");
-    if (!access.ok) return failed(access.reason, MESSAGES);
+    if (!access.ok) return buildFailure(access.reason, MESSAGES);
     const { session } = access;
 
     const context = await getSdkContext(session);
@@ -50,6 +50,6 @@ export async function uploadDocumentImage(
     const { ref, mimeType, size } = await uploadBlob(context, file, writeOptions);
     return { ok: true, blob: { $type: "blob", ref: { $link: ref.toString() }, mimeType, size } };
   } catch (err) {
-    return failed(getWriteFailure(err, "upload document image"), MESSAGES);
+    return buildFailure(getWriteFailure(err, "upload document image"), MESSAGES);
   }
 }

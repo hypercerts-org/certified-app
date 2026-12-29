@@ -9,9 +9,9 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import * as listActions from "@/actions/list";
 import { useActionForm } from "@/components/forms/use-action-form";
-import { plural } from "@/lib/format";
-import { descriptionProblem } from "@/lib/forms/description-draft";
-import { required } from "@/lib/forms/form-rules";
+import { getPluralForm } from "@/lib/format";
+import { getDescriptionProblem } from "@/lib/forms/description-draft";
+import { createRequiredRule } from "@/lib/forms/form-rules";
 import { checkProjectField } from "@/lib/forms/project-rules";
 import { LIST_KINDS, type ListKind, MAX_ADDED_LIST_ITEMS } from "@/lib/records/lists";
 
@@ -25,13 +25,13 @@ const CREATABLE_KINDS = LIST_KINDS.map((kind) => kind.label).filter(
 const NAME = {
   name: "title",
   validators: {
-    onDynamic: required("Add a name for the list.", checkProjectField.title),
+    onDynamic: createRequiredRule("Add a name for the list.", checkProjectField.title),
   },
 } as const;
 const NAME_INPUT = { label: "Name", required: true };
 const DESCRIPTION = {
   name: "description",
-  validators: { onDynamic: ({ value }: { value: string }) => descriptionProblem(value) },
+  validators: { onDynamic: ({ value }: { value: string }) => getDescriptionProblem(value) },
 } as const;
 const DESCRIPTION_INPUT = {
   label: "Description",
@@ -140,7 +140,7 @@ export function EditListForm({
 }
 
 /** One entry per line: what the add dialog takes. Counted as you paste. */
-const lines = (text: string) =>
+const splitLines = (text: string) =>
   text
     .split(/[\n,]+/)
     .map((line) => line.trim())
@@ -158,10 +158,10 @@ export function AddItemsForm({
 }: DialogProps & { repo: string; rkey: string; noun: string }) {
   const form = useActionForm({
     defaultValues: { items: "" },
-    action: ({ items }) => listActions.addListItems(repo, rkey, lines(items)),
+    action: ({ items }) => listActions.addListItems(repo, rkey, splitLines(items)),
     onDone: ({ added, skipped, unresolved, wrongKind, indexed }: Added) => {
       const parts = [
-        added > 0 && `Added ${added} ${plural(added, "item", "items")}`,
+        added > 0 && `Added ${added} ${getPluralForm(added, "item", "items")}`,
         skipped > 0 && `${skipped} already in list`,
         unresolved.length > 0 && `${unresolved.length} not found`,
         wrongKind.length > 0 &&
@@ -176,9 +176,9 @@ export function AddItemsForm({
 
       const problems = [
         unresolved.length > 0 &&
-          `${plural(unresolved.length, "One entry", `${unresolved.length} entries`)} couldn't be found. Check the username or link.`,
+          `${getPluralForm(unresolved.length, "One entry", `${unresolved.length} entries`)} couldn't be found. Check the username or link.`,
         wrongKind.length > 0 &&
-          `This list holds only ${noun === "activity" ? "activities" : `${noun}s`}, and ${plural(wrongKind.length, "one entry is", `${wrongKind.length} entries are`)} something else.`,
+          `This list holds only ${noun === "activity" ? "activities" : `${noun}s`}, and ${getPluralForm(wrongKind.length, "one entry is", `${wrongKind.length} entries are`)} something else.`,
       ].filter(Boolean);
       if (problems.length === 0) {
         onClose();
@@ -190,7 +190,7 @@ export function AddItemsForm({
     },
     lost: "We couldn't confirm whether items were added. Reload to check.",
   });
-  const count = useSelector(form.store, (state) => lines(state.values.items).length);
+  const count = useSelector(form.store, (state) => splitLines(state.values.items).length);
 
   return (
     <form.AppForm>
@@ -211,7 +211,7 @@ export function AddItemsForm({
           name="items"
           validators={{
             onDynamic: ({ value }) => {
-              const { length } = lines(value);
+              const { length } = splitLines(value);
               if (length === 0) return "Paste at least one item to add.";
               if (length > MAX_ADDED_LIST_ITEMS)
                 return `Add at most ${MAX_ADDED_LIST_ITEMS} items at a time.`;
@@ -237,7 +237,7 @@ export function AddItemsForm({
         <Text size="body-sm" tone="muted" aria-live="polite">
           {count === 0
             ? "Nothing pasted yet."
-            : `${count} ${plural(count, "line", "lines")} to add.`}
+            : `${count} ${getPluralForm(count, "line", "lines")} to add.`}
         </Text>
       </form.FormDialog>
     </form.AppForm>

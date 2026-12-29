@@ -19,7 +19,7 @@ import {
 import { isAtUri, isDid } from "@/lib/records/validate";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedEntityFollow, getIndexedFollow } from "@/server/hypercerts/queries";
-import { collectionOf, didOf, type FollowRef } from "@/server/hypercerts/views";
+import { type FollowRef, getCollectionFromUri, getDidFromUri } from "@/server/hypercerts/views";
 import { did, knownUris, parseInput, text } from "@/server/hypercerts/write/action-input";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import { getSdkContext, getWriteFailure, getWriteOptions } from "@/server/hypercerts/write/sdk";
@@ -27,7 +27,7 @@ import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import {
   type ActionFailed,
   type ActionFailure,
-  failed,
+  buildFailure,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
@@ -45,7 +45,8 @@ export type UnfollowResult = { ok: true; follow: null; indexed: boolean } | Acti
 /** What can be followed: an account by its DID, a project by its URI. */
 function getFollowKind(subject: string): Kind | null {
   if (isDid(subject)) return "account";
-  if (isAtUri(subject) && collectionOf(subject) === "org.hypercerts.collection") return "project";
+  if (isAtUri(subject) && getCollectionFromUri(subject) === "org.hypercerts.collection")
+    return "project";
   return null;
 }
 
@@ -106,11 +107,12 @@ function getFollowMessages(kind: Kind): Record<Action, Record<ActionFailure, str
 function parseRequest(input: unknown, action: Action) {
   const checked = parseInput(WRITER_INPUT, input);
   const kind = checked && getFollowKind(checked.subject);
-  if (!checked || !kind) return failed("invalid", getFollowMessages("account")[action]);
+  if (!checked || !kind) return buildFailure("invalid", getFollowMessages("account")[action]);
   const { repo: actor, subject: target } = checked;
   const problems = getFollowMessages(kind)[action];
   // Not yourself, nor your own project.
-  if (actor === (kind === "account" ? target : didOf(target))) return failed("invalid", problems);
+  if (actor === (kind === "account" ? target : getDidFromUri(target)))
+    return buildFailure("invalid", problems);
   return { ok: true as const, actor, target, kind, problems };
 }
 
@@ -128,7 +130,7 @@ export async function follow(input: { repo: string; subject: string }): Promise<
   try {
     const access = await authorizeWrite(actor, "member");
     asOrg = access.asOrg;
-    if (!access.ok) return failed(access.reason, problems, asOrg);
+    if (!access.ok) return buildFailure(access.reason, problems, asOrg);
     const { session } = access;
     const writeOptions = getWriteOptions(session, actor);
     let existing: FollowRef | null;
@@ -136,7 +138,7 @@ export async function follow(input: { repo: string; subject: string }): Promise<
       existing = await how.getFollow(actor, target);
     } catch (err) {
       logError("[follow] index check failed", err, { actor, target });
-      return failed("unavailable", problems, asOrg);
+      return buildFailure("unavailable", problems, asOrg);
     }
     if (existing) return { ok: true, follow: existing, indexed: true };
     const context = await getSdkContext(session);
@@ -150,7 +152,7 @@ export async function follow(input: { repo: string; subject: string }): Promise<
     });
     return { ok: true, follow: { uri: made.uri, cid: made.cid }, indexed };
   } catch (err) {
-    return failed(getWriteFailure(err, "follow"), problems, asOrg);
+    return buildFailure(getWriteFailure(err, "follow"), problems, asOrg);
   }
 }
 
@@ -172,18 +174,18 @@ export async function unfollow(input: {
   try {
     const access = await authorizeWrite(actor, "member");
     asOrg = access.asOrg;
-    if (!access.ok) return failed(access.reason, problems, asOrg);
+    if (!access.ok) return buildFailure(access.reason, problems, asOrg);
     const { session } = access;
     const writeOptions = getWriteOptions(session, actor);
     const known = parseInput(knownUris, input.uris);
-    if (!known) return failed("invalid", problems);
+    if (!known) return buildFailure("invalid", problems);
     let shown: FollowRef | null = null;
     try {
       shown = await how.getFollow(actor, target);
     } catch (err) {
       logError("[unfollow] index check failed", err, { actor, target });
       // Without a known follow there is nothing to delete, and "done" would be untrue.
-      if (known.length === 0) return failed("unavailable", problems, asOrg);
+      if (known.length === 0) return buildFailure("unavailable", problems, asOrg);
     }
     const removed = [...new Set([...known, ...(shown ? [shown.uri] : [])])];
     const context = await getSdkContext(session);
@@ -204,6 +206,6 @@ export async function unfollow(input: {
     }
     return { ok: true, follow: null, indexed };
   } catch (err) {
-    return failed(getWriteFailure(err, "unfollow"), problems, asOrg);
+    return buildFailure(getWriteFailure(err, "unfollow"), problems, asOrg);
   }
 }

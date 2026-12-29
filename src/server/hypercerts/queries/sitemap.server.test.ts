@@ -2,7 +2,12 @@ import { FIXED_NOW_MS, useFixedClock } from "@test/clock";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TEST_ACCOUNTS } from "@/server/hypercerts/test-accounts";
 import { getSitemapRecords } from "./sitemap";
-import { activityView, actorView, collectionView, profileView } from "./test-views";
+import {
+  buildActivityView,
+  buildActorView,
+  buildCollectionView,
+  buildProfileView,
+} from "./test-views";
 
 const mocks = vi.hoisted(() => ({
   cacheLife: vi.fn(),
@@ -24,7 +29,7 @@ const INDEXED_DAY = INDEXED_AT.slice(0, 10);
 const TEST_ACCOUNT = [...TEST_ACCOUNTS][0];
 
 const profile = (did: string) => ({
-  ...profileView(did, { createdAt: CREATED_AT }),
+  ...buildProfileView(did, { createdAt: CREATED_AT }),
   indexedAt: INDEXED_AT,
 });
 
@@ -48,7 +53,7 @@ function stubNetwork(api: Record<string, unknown> = {}) {
     }
     const name = path.split(".").at(-1) ?? "";
     if (name === "listOrganizations" && url.searchParams.get("visibility") === "unlisted") {
-      return Response.json({ actors: [actorView("did:plc:hidden", { organization: {} })] });
+      return Response.json({ actors: [buildActorView("did:plc:hidden", { organization: {} })] });
     }
     expect(url.searchParams.get("sortDirection")).toBe("asc");
     if (name === "listOrganizations" || name === "listProfiles") {
@@ -64,7 +69,7 @@ function stubNetwork(api: Record<string, unknown> = {}) {
         : Response.json({ profiles: ["did:plc:person", TEST_ACCOUNT].map(profile), cursor: "2" });
     }
     if (name === "listOrganizations") {
-      const org = actorView("did:plc:org", { organization: { createdAt: FUTURE_AT } });
+      const org = buildActorView("did:plc:org", { organization: { createdAt: FUTURE_AT } });
       return Response.json({
         actors: [
           {
@@ -77,14 +82,18 @@ function stubNetwork(api: Record<string, unknown> = {}) {
     if (name === "listCollections") {
       return Response.json({
         collections: ["did:plc:org", "did:plc:hidden", TEST_ACCOUNT].map((did) =>
-          collectionView(`at://${did}/org.hypercerts.collection/rkey`, { createdAt: CREATED_AT }),
+          buildCollectionView(`at://${did}/org.hypercerts.collection/rkey`, {
+            createdAt: CREATED_AT,
+          }),
         ),
       });
     }
     if (name === "listActivities") {
       return Response.json({
         activities: ["did:plc:author", "did:plc:person", TEST_ACCOUNT].map((did) =>
-          activityView(`at://${did}/org.hypercerts.claim.activity/rkey`, { createdAt: CREATED_AT }),
+          buildActivityView(`at://${did}/org.hypercerts.claim.activity/rkey`, {
+            createdAt: CREATED_AT,
+          }),
         ),
       });
     }

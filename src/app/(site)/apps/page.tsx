@@ -6,12 +6,12 @@ import { ArrowUpRight } from "@/components/icons";
 import { FeedbackButton } from "@/components/layout/feedback-dialog";
 import { PageHeader } from "@/components/ui/page-title";
 import { APPS } from "@/lib/apps";
-import { domainOf } from "@/lib/safe-url";
-import { pageMetadata } from "@/server/seo/metadata";
+import { getDomain } from "@/lib/safe-url";
+import { buildPageMetadata } from "@/server/seo/metadata";
 
 export const ensureStatic = "prefetch";
 
-export const metadata = pageMetadata({
+export const metadata = buildPageMetadata({
   title: "Apps",
   description: "Connected apps you can sign in to with your Certified account.",
   path: "/apps",
@@ -70,7 +70,7 @@ export default function AppsPage() {
                   {app.description}
                 </Text>
                 <div className="apps-showcase-foot">
-                  <span className="apps-showcase-domain">{domainOf(app.url)}</span>
+                  <span className="apps-showcase-domain">{getDomain(app.url)}</span>
                   <span className="apps-showcase-cta">
                     Visit app
                     <ArrowUpRight size={15} className="apps-showcase-arrow" aria-hidden />

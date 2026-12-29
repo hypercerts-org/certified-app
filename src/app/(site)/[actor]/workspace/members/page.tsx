@@ -6,17 +6,20 @@ import { Badge, Button, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-r
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { cache, Suspense } from "react";
-import { identityOf } from "@/components/accounts/actor";
+import { toIdentityProps } from "@/components/accounts/actor";
 import { SwitchToOrgAction } from "@/components/accounts/org-workspace-switch";
 import { History, Users } from "@/components/icons";
 import { PhoneHeaderAction } from "@/components/layout/phone-header-action";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 import { Empty } from "@/components/ui/empty";
 import { AddMemberDialog, MemberActions } from "@/components/workspace/group-dialogs";
-import { requireActingAsOrganization, workspaceDid } from "@/components/workspace/workspace-access";
+import {
+  getWorkspaceDid,
+  requireActingAsOrganization,
+} from "@/components/workspace/workspace-access";
 import { WorkspaceTitle } from "@/components/workspace/workspace-nav";
-import { nameOf } from "@/lib/format";
-import { actorHref, workspaceHref } from "@/lib/navigation/routes";
+import { getActorName } from "@/lib/format";
+import { getActorHref, getWorkspaceHref } from "@/lib/navigation/routes";
 import { SessionUnavailableError } from "@/server/auth/dal";
 import { getGroupMembers } from "@/server/groups/memberships";
 import { withActorCards } from "@/server/groups/organizations";
@@ -49,13 +52,13 @@ const loadMembersState = cache(async (did: string) => {
 });
 
 async function ActivityLogAction({ params }: { params: Promise<{ actor: string }> }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null;
   const state = await loadMembersState(did);
   if (state.status !== "ok") return null;
   const isAdmin = state.viewerRole === "admin" || state.viewerRole === "owner";
   if (!isAdmin) return null;
-  const href = `${workspaceHref(did)}/members/activity`;
+  const href = `${getWorkspaceHref(did)}/members/activity`;
   return (
     <>
       <Button href={href} variant="secondary" size="sm" className="desktop-only">
@@ -73,12 +76,12 @@ async function ActivityLogAction({ params }: { params: Promise<{ actor: string }
 }
 
 async function MembersContent({ params }: { params: Promise<{ actor: string }> }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
   const state = await loadMembersState(did);
   if (state.status === "signed-out") return null;
   if (state.status === "switch-required") {
-    const orgName = nameOf(state.organization);
+    const orgName = getActorName(state.organization);
     return (
       <Empty
         icon={Users}
@@ -147,8 +150,8 @@ async function MembersContent({ params }: { params: Promise<{ actor: string }> }
               return (
                 <li key={actor.did} className="settings-list-row">
                   <IdentityRow
-                    {...identityOf(actor)}
-                    href={actorHref(actor)}
+                    {...toIdentityProps(actor)}
+                    href={getActorHref(actor)}
                     secondary={actor.handle ? `@${actor.handle}` : undefined}
                   />
                   <div className="settings-inline-actions">
@@ -156,7 +159,7 @@ async function MembersContent({ params }: { params: Promise<{ actor: string }> }
                     <MemberActions
                       groupDid={did}
                       memberDid={actor.did}
-                      memberName={nameOf(actor)}
+                      memberName={getActorName(actor)}
                       role={role}
                       canChangeRole={canChangeRole}
                       canRemove={canRemove}
@@ -180,7 +183,7 @@ async function MembersContent({ params }: { params: Promise<{ actor: string }> }
 function MembersSkeleton() {
   return (
     <div className="divided settings-list" aria-hidden>
-      {skeletonSlots(4).map((slot) => (
+      {getSkeletonKeys(4).map((slot) => (
         <div key={slot} className="settings-list-row">
           <div className="skeleton-identity">
             <Skeleton variant="circle" className="skeleton-person-avatar" />

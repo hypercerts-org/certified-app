@@ -2,7 +2,13 @@
 // that mention them (feeds, badges, funding).
 import "server-only";
 
-import { collectionOf, didOf, rkeyOf, toActivityCard, toProjectCard } from "../views";
+import {
+  getCollectionFromUri,
+  getDidFromUri,
+  getRkeyFromUri,
+  toActivityCard,
+  toProjectCard,
+} from "../views";
 import { fetchActivitiesByUris, fetchCollectionsByUris } from "./client";
 
 /**
@@ -14,8 +20,12 @@ export async function getRecordTitles(
 ): Promise<Map<string, { title: string; href: string; imageUrl: string | null }>> {
   const titles = new Map<string, { title: string; href: string; imageUrl: string | null }>();
   if (uris.length === 0) return titles;
-  const projectUris = uris.filter((uri) => collectionOf(uri) === "org.hypercerts.collection");
-  const activityUris = uris.filter((uri) => collectionOf(uri) === "org.hypercerts.claim.activity");
+  const projectUris = uris.filter(
+    (uri) => getCollectionFromUri(uri) === "org.hypercerts.collection",
+  );
+  const activityUris = uris.filter(
+    (uri) => getCollectionFromUri(uri) === "org.hypercerts.claim.activity",
+  );
   const [collections, activities] = await Promise.all([
     fetchCollectionsByUris(projectUris),
     fetchActivitiesByUris(activityUris),
@@ -32,7 +42,7 @@ export async function getRecordTitles(
     const activity = toActivityCard(view);
     titles.set(view.uri, {
       title: activity.title,
-      href: `/${didOf(activity.uri)}/activity/${rkeyOf(activity.uri)}`,
+      href: `/${getDidFromUri(activity.uri)}/activity/${getRkeyFromUri(activity.uri)}`,
       imageUrl: activity.imageUrl,
     });
   }

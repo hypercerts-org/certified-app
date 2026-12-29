@@ -40,8 +40,8 @@ import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import {
   type ActionFailed,
   type ActionFailure,
-  failed,
-  invalidInput,
+  buildFailure,
+  buildInvalidFailure,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 
@@ -111,7 +111,7 @@ function getUpdateTags(subjectUri: string, repo: string) {
 /** The access to `repo`, or the failed answer when the user may not write an update there. */
 async function authorizeUpdate(repo: string, role: "member" | "editor", messages = MESSAGES) {
   const access = await authorizeWrite(repo, role);
-  if (!access.ok) return failed(access.reason, messages);
+  if (!access.ok) return buildFailure(access.reason, messages);
   return access;
 }
 
@@ -122,7 +122,7 @@ export async function publishUpdate(input: {
   draft: UpdateDraft;
 }): Promise<PublishUpdateResult> {
   const checked = parseInput(PUBLISH_INPUT, input);
-  if (!checked) return failed("invalid", MESSAGES);
+  if (!checked) return buildFailure("invalid", MESSAGES);
   const { repo, subjectUri, draft } = checked;
 
   try {
@@ -155,7 +155,7 @@ export async function publishUpdate(input: {
     });
     return { ok: true, uri: created.uri, indexed };
   } catch (err) {
-    return failed(getEditFailure(err, "update publish"), MESSAGES);
+    return buildFailure(getEditFailure(err, "update publish"), MESSAGES);
   }
 }
 
@@ -180,7 +180,7 @@ export async function saveUpdate(input: {
   keptDescription: boolean;
 }): Promise<SaveUpdateResult> {
   const checked = parseInput(SAVE_INPUT, input);
-  if (!checked) return failed("invalid", MESSAGES);
+  if (!checked) return buildFailure("invalid", MESSAGES);
   const { repo, rkey, expectedCid, subjectUri, draft, keptDescription } = checked;
 
   try {
@@ -191,7 +191,7 @@ export async function saveUpdate(input: {
 
     const current = await repository.getRecord(ATTACHMENT, rkey);
     if (!current) {
-      return invalidInput("This update no longer exists.");
+      return buildInvalidFailure("This update no longer exists.");
     }
 
     const keptImages = new Set(draft.keptImages.map((image) => image.cid));
@@ -221,7 +221,7 @@ export async function saveUpdate(input: {
     });
     return { ok: true, uri: stored.uri, cid: stored.cid, indexed };
   } catch (err) {
-    return failed(getEditFailure(err, "update save"), MESSAGES);
+    return buildFailure(getEditFailure(err, "update save"), MESSAGES);
   }
 }
 
@@ -232,7 +232,7 @@ export async function deleteUpdate(input: {
   subjectUri: string;
 }): Promise<DeleteUpdateResult> {
   const checked = parseInput(DELETE_INPUT, input);
-  if (!checked) return invalidInput("Invalid update reference.");
+  if (!checked) return buildInvalidFailure("Invalid update reference.");
   const { repo, subjectUri } = checked;
 
   try {
@@ -253,6 +253,6 @@ export async function deleteUpdate(input: {
     });
     return { ok: true, indexed };
   } catch (err) {
-    return failed(getEditFailure(err, "update delete"), MESSAGES);
+    return buildFailure(getEditFailure(err, "update delete"), MESSAGES);
   }
 }

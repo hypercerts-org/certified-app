@@ -2,7 +2,7 @@
 
 import { Skeleton } from "@hypercerts-org/ui-react";
 import { ThemeModeControl } from "@/components/layout/theme-control";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 import { LookPicker } from "@/components/settings/look-picker";
 import {
   SettingsGroup,
@@ -50,7 +50,7 @@ export function AppearanceSettingsSkeleton() {
           </div>
           <div className="look-picker-fieldset">
             <div className="look-picker-grid">
-              {skeletonSlots(LOOKS.length).map((slot) => (
+              {getSkeletonKeys(LOOKS.length).map((slot) => (
                 <Skeleton key={slot} variant="box" className="look-tile-skeleton" />
               ))}
             </div>

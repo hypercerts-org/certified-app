@@ -6,14 +6,16 @@ import { org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { callView } from "@/server/external/views-service";
 import { readPages } from "@/server/hypercerts/read-pages";
-import { softFail } from "@/server/telemetry/soft-fail";
+import { createFallbackHandler } from "@/server/telemetry/soft-fail";
 import { tags } from "../cache";
 import {
   type ActorCard,
   classifyFundingReceipts,
-  didOf,
   type FundingProvenance,
   formatMoney,
+  getDidFromUri,
+  getTrustedFundingAuthors,
+  getTrustedPlatformName,
   isTrustedFundingPlatform,
   isTrustedFundingReceipt,
   isValidCurrencyCode,
@@ -22,11 +24,9 @@ import {
   TRUSTED_FUNDING_PLATFORMS,
   toActorCard,
   toReceipt,
-  trustedFundingAuthors,
-  trustedFundingPlatformName,
 } from "../views";
-import { actorCards } from "./actors";
-import { type AtUri, api, type Did, requestOptions, withHandles } from "./client";
+import { getActorCardsByDid } from "./actors";
+import { type AtUri, api, type Did, getRequestOptions, withHandles } from "./client";
 import { getRecordTitles } from "./record-titles";
 
 /**
@@ -65,7 +65,7 @@ export async function fetchCounterpartyConfirmations(
         const page = await api.call(
           org.hypercerts.funding.listReceipts,
           { ...params, limit: 100, cursor },
-          requestOptions(),
+          getRequestOptions(),
         );
         return { items: page.receipts.map(toReceipt), cursor: page.cursor };
       },
@@ -73,7 +73,7 @@ export async function fetchCounterpartyConfirmations(
     );
     return { receipts: items.filter(filter), capped: more, unavailable: outOfTime };
   } catch (err) {
-    return softFail(
+    return createFallbackHandler(
       { receipts: [], capped: true, unavailable: true },
       "[funding] sender confirmation lookup failed",
     )(err);
@@ -119,16 +119,21 @@ async function fetchSenderConfirmations(
   };
 }
 
-function receiptParams(filter: ReceiptFilter) {
-  if ("to" in filter) return { to: [filter.to], authors: trustedFundingAuthors(filter.to) };
-  if ("from" in filter) return { from: [filter.from], authors: trustedFundingAuthors(filter.from) };
+function toReceiptParams(filter: ReceiptFilter) {
+  if ("to" in filter) return { to: [filter.to], authors: getTrustedFundingAuthors(filter.to) };
+  if ("from" in filter)
+    return { from: [filter.from], authors: getTrustedFundingAuthors(filter.from) };
   if ("by" in filter) return { authors: [filter.by as Did] };
-  return { forUris: [filter.for as AtUri], authors: trustedFundingAuthors(didOf(filter.for)) };
+  return {
+    forUris: [filter.for as AtUri],
+    authors: getTrustedFundingAuthors(getDidFromUri(filter.for)),
+  };
 }
 
 function isTrustedForFilter(receipt: Receipt, filter: ReceiptFilter): boolean {
   if ("by" in filter) return receipt.recorderDid === filter.by;
-  const partyDid = "to" in filter ? filter.to : "from" in filter ? filter.from : didOf(filter.for);
+  const partyDid =
+    "to" in filter ? filter.to : "from" in filter ? filter.from : getDidFromUri(filter.for);
   return isTrustedFundingReceipt(receipt, partyDid);
 }
 
@@ -142,8 +147,8 @@ export async function getReceipts(
 
   const page = await api.call(
     org.hypercerts.funding.listReceipts,
-    { ...receiptParams(filter), limit: 50, cursor },
-    requestOptions(),
+    { ...toReceiptParams(filter), limit: 50, cursor },
+    getRequestOptions(),
   );
   const receipts = page.receipts
     .map((view) => ({
@@ -152,7 +157,8 @@ export async function getReceipts(
     }))
     .filter(({ receipt }) => isTrustedForFilter(receipt, filter));
 
-  const recipientDid = "to" in filter ? filter.to : "for" in filter ? didOf(filter.for) : null;
+  const recipientDid =
+    "to" in filter ? filter.to : "for" in filter ? getDidFromUri(filter.for) : null;
   const confirmationResult =
     recipientDid && ("to" in filter || "for" in filter)
       ? await fetchSenderConfirmations(
@@ -184,7 +190,7 @@ export async function getReceipts(
   }
   const [subjects, actors, recorders] = await Promise.all([
     getRecordTitles(forUris),
-    actorCards([...dids]),
+    getActorCardsByDid([...dids]),
     withHandles(receipts.map((r) => r.recorder)),
   ]);
 
@@ -204,7 +210,7 @@ export async function getReceipts(
         toActor: receipt.to.kind === "account" ? (actors.get(receipt.to.did) ?? null) : null,
         recorder: recorders[i],
         provenance,
-        platformName: trustedFundingPlatformName(receipt.recorderDid),
+        platformName: getTrustedPlatformName(receipt.recorderDid),
         forTitle: subject?.title ?? null,
         forHref: subject?.href ?? null,
       };
@@ -285,7 +291,7 @@ export async function getFundingSummary(filter: ReceiptFilter): Promise<FundingS
       trustedRecorders: TRUSTED_FUNDING_PLATFORMS,
     }),
   );
-  const recordedBy = summary.platforms.flatMap((did) => trustedFundingPlatformName(did) ?? []);
+  const recordedBy = summary.platforms.flatMap((did) => getTrustedPlatformName(did) ?? []);
   if (summary.bothSides) recordedBy.push("both sides");
   return {
     totals: formatTotals(summary.totals),

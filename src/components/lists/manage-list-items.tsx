@@ -13,22 +13,22 @@ import { ListItemRows } from "@/components/lists/list-items";
 import { Empty } from "@/components/ui/empty";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { useCursorPages } from "@/hooks/use-cursor-pages";
-import { nameOf, plural } from "@/lib/format";
-import { didOf } from "@/lib/records/at-uri";
-import { itemKey, MAX_DELETED_ENDORSEMENTS } from "@/lib/records/lists";
+import { getActorName, getPluralForm } from "@/lib/format";
+import { getDidFromUri } from "@/lib/records/at-uri";
+import { getListItemKey, MAX_DELETED_ENDORSEMENTS } from "@/lib/records/lists";
 import type { ListItem, Page } from "@/server/hypercerts/views";
 
 /** What a checkbox calls an item, for screen readers. */
-function itemName(item: ListItem): string {
+function getListItemName(item: ListItem): string {
   switch (item.kind) {
     case "account":
-      return nameOf(item.actor);
+      return getActorName(item.actor);
     case "project":
       return item.project.title;
     case "activity":
       return item.activity.title;
     case "endorsement":
-      return `${nameOf(item.issuer)}'s endorsement`;
+      return `${getActorName(item.issuer)}'s endorsement`;
     case "badge":
       return item.badge.title;
     case "missing":
@@ -62,7 +62,7 @@ export function ManageListItems({
   const { items, hasMore, loading, error, loadMore } = useCursorPages(
     initial,
     pageUrl,
-    itemKey,
+    getListItemKey,
     revision,
   );
   const [selection, setSelection] = useState<{
@@ -91,7 +91,7 @@ export function ManageListItems({
     ? selectedItems.filter(
         (item) =>
           item.kind === "endorsement" &&
-          didOf(item.uri) === repo &&
+          getDidFromUri(item.uri) === repo &&
           item.uri.includes("/app.certified.badge.award/"),
       ).length
     : 0;
@@ -117,7 +117,9 @@ export function ManageListItems({
         return;
       }
       setSelection({ revision, uris: new Set() });
-      toast(`Removed ${result.removed} ${plural(result.removed, "item", "items")} from list`);
+      toast(
+        `Removed ${result.removed} ${getPluralForm(result.removed, "item", "items")} from list`,
+      );
     });
   };
 
@@ -141,7 +143,7 @@ export function ManageListItems({
       }
       setSelection({ revision, uris: new Set() });
       toast(
-        `Removed and deleted ${result.deleted} ${plural(result.deleted, "endorsement", "endorsements")}`,
+        `Removed and deleted ${result.deleted} ${getPluralForm(result.deleted, "endorsement", "endorsements")}`,
         result.indexed ? undefined : { description: "It may take a moment to update." },
       );
     });
@@ -158,7 +160,7 @@ export function ManageListItems({
             onChange={(event) =>
               setSelection({
                 revision,
-                uris: event.currentTarget.checked ? new Set(items.map(itemKey)) : new Set(),
+                uris: event.currentTarget.checked ? new Set(items.map(getListItemKey)) : new Set(),
               })
             }
           />
@@ -195,7 +197,7 @@ export function ManageListItems({
             ownerDid={repo}
             start={(item) => (
               <Checkbox
-                label={<span className="visually-hidden">Select {itemName(item)}</span>}
+                label={<span className="visually-hidden">Select {getListItemName(item)}</span>}
                 checked={selected.has(item.uri)}
                 disabled={removing}
                 onChange={(event) => toggle(item.uri, event.target.checked)}
@@ -211,7 +213,7 @@ export function ManageListItems({
           onClose={() => {
             if (!removing) setConfirmDelete(false);
           }}
-          title={plural(
+          title={getPluralForm(
             deletableCount,
             "Remove and delete this endorsement?",
             `Remove and delete ${deletableCount} endorsements?`,

@@ -225,7 +225,7 @@ export function WorkLanesToolbar({
   );
 }
 
-const noop = () => {};
+const doNothing = () => {};
 
 /** The toolbar while projects load: the default choices, inert. */
 export function WorkLanesToolbarSkeleton() {
@@ -234,10 +234,10 @@ export function WorkLanesToolbarSkeleton() {
       <WorkLanesToolbar
         scope={null}
         involvement="created"
-        onInvolvementChange={noop}
+        onInvolvementChange={doNothing}
         roleCounts={null}
         view="gallery"
-        onViewChange={noop}
+        onViewChange={doNothing}
       />
     </div>
   );

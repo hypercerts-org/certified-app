@@ -8,9 +8,9 @@ import { followAccount } from "@hypercerts-org/sdk/social";
 import { updateTag } from "next/cache";
 import { isDid } from "@/lib/records/validate";
 import { getOAuthSession, SessionUnavailableError } from "@/server/auth/dal";
-import { withinRateLimit } from "@/server/http/rate-limit";
+import { consumeRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
-import { actorCards } from "@/server/hypercerts/queries/actors";
+import { getActorCardsByDid } from "@/server/hypercerts/queries/actors";
 import { readPages } from "@/server/hypercerts/read-pages";
 import type { ActorCard } from "@/server/hypercerts/views";
 import { parseInput, did as validDid } from "@/server/hypercerts/write/action-input";
@@ -31,7 +31,7 @@ const SESSION_ENDED = "Your session has ended. Sign in again.";
 /** A list of accounts to sync: entries that aren't DIDs are skipped, not refused. */
 const SUBJECT_LIST = l.array(l.unknown());
 
-function extractSubjectDid(value: Record<string, unknown>): string | null {
+function getSubjectDid(value: Record<string, unknown>): string | null {
   const subject = value.subject;
   if (typeof subject === "string" && isDid(subject)) return subject;
   if (subject && typeof subject === "object") {
@@ -52,7 +52,7 @@ async function readFollowSubjects(
       async (cursor) => {
         signal.throwIfAborted();
         const page = await repo.listRecords(collection, { limit: 100, cursor, signal });
-        const pageDids = page.records.map((record) => extractSubjectDid(record.value));
+        const pageDids = page.records.map((record) => getSubjectDid(record.value));
         for (const did of pageDids) if (did) subjects.add(did);
         // Stop immediately on an empty page so a malicious PDS returning empty
         // pages with changing cursors cannot keep the loop running.
@@ -94,9 +94,13 @@ export async function compareSocialGraph(
     }
     const { session } = access;
     if (
-      !(await withinRateLimit(`bsky-sync:${session.did}:${repoDid}`, FOLLOW_SCAN_LIMIT_PER_WINDOW, {
-        seconds: FOLLOW_SCAN_WINDOW_SECONDS,
-      }))
+      !(await consumeRateLimit(
+        `bsky-sync:${session.did}:${repoDid}`,
+        FOLLOW_SCAN_LIMIT_PER_WINDOW,
+        {
+          seconds: FOLLOW_SCAN_WINDOW_SECONDS,
+        },
+      ))
     ) {
       return {
         ok: false,
@@ -127,7 +131,7 @@ export async function compareSocialGraph(
     const allCandidateDids = [...new Set([...onlyBlueskyDids, ...onlyCertifiedDids])];
     const cardsByDid =
       allCandidateDids.length > 0
-        ? await actorCards(allCandidateDids)
+        ? await getActorCardsByDid(allCandidateDids)
         : new Map<string, ActorCard>();
     const toCard = (did: string): ActorCard =>
       cardsByDid.get(did) ?? {

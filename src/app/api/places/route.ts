@@ -2,9 +2,13 @@
 
 import { connection, type NextRequest } from "next/server";
 import { getUser } from "@/server/auth/dal";
-import { nameOfPoint, searchPlaces } from "@/server/external/geocode";
-import { apiUnavailable, jsonError, PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
-import { withinRateLimit } from "@/server/http/rate-limit";
+import { getPointName, searchPlaces } from "@/server/external/geocode";
+import {
+  createErrorResponse,
+  createUnavailableResponse,
+  PRIVATE_NO_STORE_HEADERS,
+} from "@/server/http/api-response";
+import { consumeRateLimit } from "@/server/http/rate-limit";
 
 // Places for the location picker (components/maps/location-picker), through
 // Nominatim (server/external/geocode): `?q=` finds places by name; `?lat=&lng=` names a
@@ -16,14 +20,14 @@ export async function GET(request: NextRequest) {
   await connection();
   try {
     const user = await getUser();
-    if (!user) return jsonError("SignedOut", 401, PRIVATE_NO_STORE_HEADERS);
-    if (!(await withinRateLimit(`places:${user.did}`, 30))) {
-      return jsonError("RateLimited", 429, PRIVATE_NO_STORE_HEADERS);
+    if (!user) return createErrorResponse("SignedOut", 401, PRIVATE_NO_STORE_HEADERS);
+    if (!(await consumeRateLimit(`places:${user.did}`, 30))) {
+      return createErrorResponse("RateLimited", 429, PRIVATE_NO_STORE_HEADERS);
     }
     const params = request.nextUrl.searchParams;
     const q = params.get("q");
     if (q !== null) {
-      if (q.length > 200) return jsonError("InvalidQuery", 400, PRIVATE_NO_STORE_HEADERS);
+      if (q.length > 200) return createErrorResponse("InvalidQuery", 400, PRIVATE_NO_STORE_HEADERS);
       return Response.json(
         { places: await searchPlaces(q, { bucket: "picker" }) },
         { headers: PRIVATE_NO_STORE_HEADERS },
@@ -31,7 +35,8 @@ export async function GET(request: NextRequest) {
     }
     const rawLat = params.get("lat")?.trim();
     const rawLng = params.get("lng")?.trim();
-    if (!rawLat || !rawLng) return jsonError("InvalidPoint", 400, PRIVATE_NO_STORE_HEADERS);
+    if (!rawLat || !rawLng)
+      return createErrorResponse("InvalidPoint", 400, PRIVATE_NO_STORE_HEADERS);
     const lat = Number(rawLat);
     const lng = Number(rawLng);
     if (
@@ -40,13 +45,13 @@ export async function GET(request: NextRequest) {
       Math.abs(lat) > 90 ||
       Math.abs(lng) > 180
     ) {
-      return jsonError("InvalidPoint", 400, PRIVATE_NO_STORE_HEADERS);
+      return createErrorResponse("InvalidPoint", 400, PRIVATE_NO_STORE_HEADERS);
     }
     return Response.json(
-      { name: await nameOfPoint({ lat, lng }) },
+      { name: await getPointName({ lat, lng }) },
       { headers: PRIVATE_NO_STORE_HEADERS },
     );
   } catch (err) {
-    return apiUnavailable("[api/places] GET /api/places failed", err);
+    return createUnavailableResponse("[api/places] GET /api/places failed", err);
   }
 }

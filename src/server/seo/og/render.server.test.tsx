@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { useFixedClock } from "@test/clock";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { createOgFontLoader, familiesForLanguageCode, renderOgPng, renderOgSvg } from "./render";
+import { createOgFontLoader, getFontFamilies, renderOgPng, renderOgSvg } from "./render";
 import { OG_SIZE } from "./text";
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
@@ -90,24 +90,22 @@ function card(text: string) {
   );
 }
 
-describe("familiesForLanguageCode", () => {
+describe("getFontFamilies", () => {
   it("splits pipe-delimited Han codes into CJK families and maps symbol, emoji, and unknown codes", () => {
-    expect(familiesForLanguageCode("ja-JP|zh-CN|zh-TW|zh-HK")).toEqual([
+    expect(getFontFamilies("ja-JP|zh-CN|zh-TW|zh-HK")).toEqual([
       "Noto Sans JP",
       "Noto Sans SC",
       "Noto Sans TC",
       "Noto Sans HK",
     ]);
-    expect(familiesForLanguageCode("symbol")).toEqual(["Noto Sans Symbols", "Noto Sans Symbols 2"]);
-    expect(familiesForLanguageCode("emoji")).toEqual([]);
-    expect(familiesForLanguageCode("unrecognized-script")).toEqual([
+    expect(getFontFamilies("symbol")).toEqual(["Noto Sans Symbols", "Noto Sans Symbols 2"]);
+    expect(getFontFamilies("emoji")).toEqual([]);
+    expect(getFontFamilies("unrecognized-script")).toEqual([
       "Noto Sans",
       "Noto Sans Symbols",
       "Noto Sans Symbols 2",
     ]);
-    expect(
-      familiesForLanguageCode("ja-JP|ja-JP|ko-KR|th-TH|ar-AR|he-IL").length,
-    ).toBeLessThanOrEqual(4);
+    expect(getFontFamilies("ja-JP|ja-JP|ko-KR|th-TH|ar-AR|he-IL").length).toBeLessThanOrEqual(4);
   });
 });
 

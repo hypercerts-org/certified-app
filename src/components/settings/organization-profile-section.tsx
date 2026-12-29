@@ -19,24 +19,24 @@ import { ArrowRight, Location, Organization } from "@/components/icons";
 import { LocationMap } from "@/components/maps/location-map";
 import { LocationField, LocationPicker } from "@/components/maps/location-picker";
 import type { LocationChoice } from "@/lib/forms/location-choice";
-import { safeUrl } from "@/lib/safe-url";
+import { toSafeUrl } from "@/lib/safe-url";
 import type { SavedPlace } from "@/server/hypercerts/queries";
 import type { OrganizationDetails } from "@/server/hypercerts/write/repo-reads";
 import { EditableRow, NotSet } from "./editable-row";
 import {
+  getTypeLabel,
   LinkFields,
   OrganizationTypeFields,
   toLinks,
   toTypeFields,
   toTypes,
-  typeLabel,
 } from "./organization-fields";
 import { ProfileMediaRow } from "./profile-media-row";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 
-function dateLabel(iso: string): string {
+function formatDateLabel(iso: string): string {
   const date = fromISODate(iso);
   return date ? dateFormat.format(date) : iso;
 }
@@ -87,7 +87,7 @@ export function OrganizationTypeRow({ org, save }: RowProps) {
         <div className="settings-tag-list">
           {org.organizationType.map((type) => (
             <Badge key={type} variant="neutral">
-              {typeLabel(type)}
+              {getTypeLabel(type)}
             </Badge>
           ))}
         </div>
@@ -109,7 +109,7 @@ export function FoundedDateRow({ org, save }: RowProps) {
         </form.AppField>
       )}
     >
-      {org.foundedDate && <Text>{dateLabel(org.foundedDate)}</Text>}
+      {org.foundedDate && <Text>{formatDateLabel(org.foundedDate)}</Text>}
     </EditableRow>
   );
 }
@@ -126,7 +126,7 @@ export function LinksRow({ org, save }: RowProps) {
       {org.urls.length > 0 && (
         <ul className="settings-url-list">
           {org.urls.map(({ url, label }) => {
-            const href = safeUrl(url);
+            const href = toSafeUrl(url);
             const text = label ? `${label} (${url})` : url;
             return (
               <li key={`${url}-${label}`}>

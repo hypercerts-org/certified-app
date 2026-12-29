@@ -74,11 +74,11 @@ vi.mock("@atproto/oauth-client-node", () => ({
   requestLocalLock: mocks.localLock,
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
-vi.mock("@/server/external/safe-fetch", () => ({ safeFetch: mocks.network }));
+vi.mock("@/server/external/safe-fetch", () => ({ fetchPublicUrl: mocks.network }));
 vi.mock("./config", () => ({
   CALLBACK_PATH: "/oauth/callback",
   OAUTH_SCOPE: "atproto",
-  oauthMode: () => ({ kind: "loopback", redirectUri: "http://127.0.0.1:3000/oauth/callback" }),
+  getOAuthMode: () => ({ kind: "loopback", redirectUri: "http://127.0.0.1:3000/oauth/callback" }),
 }));
 vi.mock("./lock", () => ({ requestLock: mocks.valkeyLock }));
 vi.mock("./stores", () => ({ sessionStore: mocks.valkeyTokens, stateStore: {} }));

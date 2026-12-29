@@ -10,7 +10,7 @@
     "src/actions/group.ts#addMember",
     "src/actions/group.ts#cancelGroupOwnershipTransfer",
     "src/actions/group.ts#changeMemberRole",
-    "src/actions/group.ts#destroyGroupAccount",
+    "src/actions/group.ts#deleteGroupAccount",
     "src/actions/group.ts#getGroupAuditLog",
     "src/actions/group.ts#proposeGroupOwnershipTransfer",
     "src/actions/group.ts#removeMember",

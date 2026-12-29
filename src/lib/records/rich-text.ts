@@ -7,9 +7,9 @@
 // what it shows, so no third-party frame loads on our pages. Anything else is
 // left out. Links are http(s) only.
 
-import { blobCid, blobImageUrl } from "@/lib/images/blob-image";
+import { getBlobCid, getBlobImageUrl } from "@/lib/images/blob-image";
 import { isDid } from "@/lib/records/validate";
-import { safeUrl } from "@/lib/safe-url";
+import { toSafeUrl } from "@/lib/safe-url";
 
 const MAX_LIST_DEPTH = 8;
 const MAX_PLAINTEXT_CHARS = 100_000;
@@ -48,12 +48,13 @@ export type Block =
 
 export type RichText = Block[];
 
-const asObject = (value: unknown): Record<string, unknown> | null =>
+const toObjectOrNull = (value: unknown): Record<string, unknown> | null =>
   value !== null && typeof value === "object" ? (value as Record<string, unknown>) : null;
-const asText = (value: unknown): string | null => (typeof value === "string" ? value : null);
+const toStringOrNull = (value: unknown): string | null =>
+  typeof value === "string" ? value : null;
 // A record's field as a number. An object is never one: Number() would call
 // its toString/valueOf, and throws when a record holds `{ "toString": 1 }`.
-const numberOf = (value: unknown): number => (asObject(value) ? Number.NaN : Number(value));
+const toNumber = (value: unknown): number => (toObjectOrNull(value) ? Number.NaN : Number(value));
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -113,7 +114,7 @@ class LinkHeap {
  * features of every facet covering it, computed in O(M log M) via a sweep
  * over sorted start/end events with each link validated at most once.
  */
-export function spansOf(
+export function toSpans(
   plaintext: string,
   facets: unknown,
   options?: { unbounded?: boolean },
@@ -131,10 +132,10 @@ export function spansOf(
   const marks: ParsedMark[] = [];
 
   for (let i = 0; i < facetCount; i++) {
-    const facet = asObject(rawFacets[i]);
-    const index = asObject(facet?.index);
-    const rawStart = numberOf(index?.byteStart);
-    const rawEnd = numberOf(index?.byteEnd);
+    const facet = toObjectOrNull(rawFacets[i]);
+    const index = toObjectOrNull(facet?.index);
+    const rawStart = toNumber(index?.byteStart);
+    const rawEnd = toNumber(index?.byteEnd);
     if (
       !Number.isInteger(rawStart) ||
       !Number.isInteger(rawEnd) ||
@@ -157,15 +158,15 @@ export function spansOf(
     let href: string | undefined;
 
     for (let j = 0; j < featureCount; j++) {
-      const feature = asObject(rawFeatures[j]);
-      const type = asText(feature?.$type);
+      const feature = toObjectOrNull(rawFeatures[j]);
+      const type = toStringOrNull(feature?.$type);
       if (type === "pub.leaflet.richtext.facet#bold") bold = true;
       else if (type === "pub.leaflet.richtext.facet#italic") italic = true;
       else if (type === "pub.leaflet.richtext.facet#underline") underline = true;
       else if (type === "pub.leaflet.richtext.facet#link") {
-        const uri = asText(feature?.uri);
+        const uri = toStringOrNull(feature?.uri);
         if (uri && (unbounded || uri.length <= MAX_URI_LENGTH)) {
-          const valid = safeUrl(uri);
+          const valid = toSafeUrl(uri);
           if (valid) href = valid;
         }
       }
@@ -236,11 +237,11 @@ export function spansOf(
   return spans;
 }
 
-function textSpans(block: Record<string, unknown> | null): Span[] {
-  return spansOf(asText(block?.plaintext) ?? "", block?.facets);
+function toTextSpans(block: Record<string, unknown> | null): Span[] {
+  return toSpans(toStringOrNull(block?.plaintext) ?? "", block?.facets);
 }
 
-function listItems(
+function toListItems(
   children: unknown,
   ordered: boolean,
   depth = 0,
@@ -251,15 +252,15 @@ function listItems(
   for (const entry of Array.isArray(children) ? children : []) {
     if (budget.remaining <= 0) break;
     budget.remaining -= 1;
-    const item = asObject(entry);
-    const spans = textSpans(asObject(item?.content));
-    const sameKind = listItems(item?.children, ordered, depth + 1, budget);
+    const item = toObjectOrNull(entry);
+    const spans = toTextSpans(toObjectOrNull(item?.content));
+    const sameKind = toListItems(item?.children, ordered, depth + 1, budget);
     const nestedBullet = ordered
-      ? listItems(asObject(item?.unorderedListChildren)?.children, false, depth + 1, budget)
+      ? toListItems(toObjectOrNull(item?.unorderedListChildren)?.children, false, depth + 1, budget)
       : sameKind;
     const nestedOrdered = ordered
       ? sameKind
-      : listItems(asObject(item?.orderedListChildren)?.children, true, depth + 1, budget);
+      : toListItems(toObjectOrNull(item?.orderedListChildren)?.children, true, depth + 1, budget);
     if (spans.length > 0 || nestedBullet.length > 0 || nestedOrdered.length > 0) {
       items.push({
         spans,
@@ -271,40 +272,40 @@ function listItems(
   return items;
 }
 
-function aspectRatioOf(value: unknown): { width: number; height: number } | undefined {
-  const obj = asObject(value);
-  const width = numberOf(obj?.width);
-  const height = numberOf(obj?.height);
+function getAspectRatio(value: unknown): { width: number; height: number } | undefined {
+  const obj = toObjectOrNull(value);
+  const width = toNumber(obj?.width);
+  const height = toNumber(obj?.height);
   return Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0
     ? { width: Math.floor(width), height: Math.floor(height) }
     : undefined;
 }
 
-function blockOf(value: unknown, ownerDid?: string): Block | null {
-  const block = asObject(value);
-  switch (asText(block?.$type)) {
+function toBlock(value: unknown, ownerDid?: string): Block | null {
+  const block = toObjectOrNull(value);
+  switch (toStringOrNull(block?.$type)) {
     case "pub.leaflet.blocks.text": {
-      const spans = textSpans(block);
+      const spans = toTextSpans(block);
       return spans.some((span) => span.text.trim()) ? { kind: "paragraph", spans } : null;
     }
     case "pub.leaflet.blocks.header": {
-      const spans = textSpans(block);
-      const level = numberOf(block?.level);
+      const spans = toTextSpans(block);
+      const level = toNumber(block?.level);
       return spans.length > 0
         ? { kind: "heading", level: level === 1 ? 1 : level === 2 ? 2 : 3, spans }
         : null;
     }
     case "pub.leaflet.blocks.blockquote": {
-      const spans = textSpans(block);
+      const spans = toTextSpans(block);
       return spans.length > 0 ? { kind: "quote", spans } : null;
     }
     case "pub.leaflet.blocks.unorderedList": {
-      const items = listItems(block?.children, false);
+      const items = toListItems(block?.children, false);
       return items.length > 0 ? { kind: "list", items } : null;
     }
     case "pub.leaflet.blocks.orderedList": {
-      const items = listItems(block?.children, true);
-      const start = numberOf(block?.startIndex);
+      const items = toListItems(block?.children, true);
+      const start = toNumber(block?.startIndex);
       return items.length > 0
         ? {
             kind: "orderedList",
@@ -317,21 +318,21 @@ function blockOf(value: unknown, ownerDid?: string): Block | null {
       return { kind: "rule" };
     case "pub.leaflet.blocks.image": {
       if (!ownerDid || !isDid(ownerDid)) return null;
-      const cid = blobCid(block?.image);
+      const cid = getBlobCid(block?.image);
       if (!cid) return null;
-      const alt = asText(block?.alt)?.trim();
-      const aspectRatio = aspectRatioOf(block?.aspectRatio);
+      const alt = toStringOrNull(block?.alt)?.trim();
+      const aspectRatio = getAspectRatio(block?.aspectRatio);
       return {
         kind: "image",
-        src: blobImageUrl(ownerDid, cid, "card"),
+        src: getBlobImageUrl(ownerDid, cid, "card"),
         ...(alt ? { alt } : {}),
         ...(aspectRatio ? { aspectRatio } : {}),
       };
     }
     case "pub.leaflet.blocks.iframe": {
-      const href = safeUrl(block?.url);
+      const href = toSafeUrl(block?.url);
       if (!href) return null;
-      const aspectRatio = aspectRatioOf(block?.aspectRatio);
+      const aspectRatio = getAspectRatio(block?.aspectRatio);
       return { kind: "embed", href, ...(aspectRatio ? { aspectRatio } : {}) };
     }
     default:
@@ -340,7 +341,7 @@ function blockOf(value: unknown, ownerDid?: string): Block | null {
 }
 
 /** Plain text as paragraphs: a blank line between them. */
-function paragraphsOf(text: string): RichText {
+function toParagraphs(text: string): RichText {
   return text
     .split(/\n\s*\n/)
     .map((part) => part.trim())
@@ -350,16 +351,16 @@ function paragraphsOf(text: string): RichText {
 
 // upstream: lexicon-conventions
 /** A record's long text as the model, or null when it has none. */
-export function richTextOf(value: unknown, ownerDid?: string): RichText | null {
-  const direct = asText(value);
-  const record = asObject(value);
+export function toRichText(value: unknown, ownerDid?: string): RichText | null {
+  const direct = toStringOrNull(value);
+  const record = toObjectOrNull(value);
   let blocks: RichText = [];
-  if (direct) blocks = paragraphsOf(direct);
+  if (direct) blocks = toParagraphs(direct);
   else if (record?.$type === "org.hypercerts.defs#descriptionString") {
-    blocks = paragraphsOf(asText(record.value) ?? "");
+    blocks = toParagraphs(toStringOrNull(record.value) ?? "");
   } else if (Array.isArray(record?.blocks)) {
     blocks = record.blocks.slice(0, MAX_BLOCKS).flatMap((entry) => {
-      const block = blockOf(asObject(entry)?.block, ownerDid);
+      const block = toBlock(toObjectOrNull(entry)?.block, ownerDid);
       return block ? [block] : [];
     });
   }
@@ -370,12 +371,12 @@ export function richTextOf(value: unknown, ownerDid?: string): RichText | null {
 }
 
 /** A text's words, for comparing: its runs joined, spaces collapsed, lower case. */
-function wordsOf(text: string): string {
+function getWords(text: string): string {
   return text.replace(/\s+/g, " ").trim().toLowerCase();
 }
 
 /** The model's plain text. */
-function plainTextOf(text: RichText): string {
+function toPlainText(text: RichText): string {
   const items = (list: ListItem[]): string[] =>
     list.flatMap((item) => [
       item.spans.map((span) => span.text).join(""),
@@ -394,7 +395,7 @@ function plainTextOf(text: RichText): string {
 }
 
 /** Multi-paragraph plain text for editing a rich-text document in a textarea. */
-export function editableTextOf(text: RichText): string {
+export function toEditableText(text: RichText): string {
   const formatList = (list: ListItem[], ordered = false, depth = 0): string[] =>
     list.flatMap((item, index) => {
       const line = item.spans
@@ -433,11 +434,11 @@ export function editableTextOf(text: RichText): string {
  * the long text already says it: short descriptions are often the long one's
  * opening, cut off with "…".
  */
-export function leadOf(short: string | null, long: RichText | null): string | null {
+export function getLead(short: string | null, long: RichText | null): string | null {
   if (!short) return null;
   if (!long) return short;
-  const opening = wordsOf(short)
+  const opening = getWords(short)
     .replace(/(\.\.\.|…)$/, "")
     .trim();
-  return wordsOf(plainTextOf(long)).startsWith(opening) ? null : short;
+  return getWords(toPlainText(long)).startsWith(opening) ? null : short;
 }

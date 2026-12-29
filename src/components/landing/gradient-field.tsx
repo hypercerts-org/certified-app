@@ -91,7 +91,7 @@ void main(){
 }
 `;
 
-function hexToRgb(hex: string): [number, number, number] {
+function toRgb(hex: string): [number, number, number] {
   const n = Number.parseInt(hex.slice(1), 16);
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
@@ -207,7 +207,7 @@ function mountField(
   const uTime = gl.getUniformLocation(prog, "u_time");
   const uniformNames = ["c0", "c1", "c2", "c3"] as const;
   for (let i = 0; i < uniformNames.length; i++) {
-    gl.uniform3fv(gl.getUniformLocation(prog, uniformNames[i]), hexToRgb(cols[i]));
+    gl.uniform3fv(gl.getUniformLocation(prog, uniformNames[i]), toRgb(cols[i]));
   }
   gl.uniform1f(gl.getUniformLocation(prog, "u_seed"), seed);
   gl.uniform1f(gl.getUniformLocation(prog, "u_grain"), grain);

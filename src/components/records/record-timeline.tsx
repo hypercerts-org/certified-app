@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { connection } from "next/server";
 import { getActingAs } from "@/server/auth/acting-as";
 import { getHandle } from "@/server/external/identity";
-import { mayPublishForAccount } from "@/server/groups/memberships";
-import { timelineForVisit } from "@/server/hypercerts/queries";
+import { canPublishForAccount } from "@/server/groups/memberships";
+import { getTimelineForVisit } from "@/server/hypercerts/queries";
 import type { ActorCard } from "@/server/hypercerts/views";
 import { type TimelineNoun, TimelinePosts } from "./timeline-posts";
 
@@ -24,9 +24,9 @@ export async function RecordTimeline({
   await connection();
   const viewer = getActingAs();
   const [initial, handle, canPostUpdate] = await Promise.all([
-    viewer.then((did) => timelineForVisit(uri, undefined, did ?? undefined)),
+    viewer.then((did) => getTimelineForVisit(uri, undefined, did ?? undefined)),
     owner.handle ?? getHandle(owner.did),
-    mayPublishForAccount(owner.did),
+    canPublishForAccount(owner.did),
   ]);
   // Edits, deletions and role changes can leave both the viewer and first cursor unchanged.
   const revision = `${(await viewer) ?? "anonymous"}:${randomUUID()}`;

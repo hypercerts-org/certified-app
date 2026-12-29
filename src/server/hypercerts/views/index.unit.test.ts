@@ -1,21 +1,21 @@
 import { describe, expect, it } from "vitest";
 import {
-  emailAddress,
   formatValue,
-  imageUrl,
-  locationBlobCid,
-  plainLocation,
-  projectTimeframe,
+  getImageUrl,
+  getLocationBlobCid,
+  getProjectTimeframe,
   toActivityCard,
   toActorCard,
   toActorDetail,
   toAttachment,
+  toEmailAddress,
   toEvaluation,
+  toPlainLocation,
 } from "./index";
 
 // Records are written by anyone, so a URL in one is untrusted. These guard
 // what reaches an <img src>.
-describe("imageUrl", () => {
+describe("getImageUrl", () => {
   const did = "did:plc:ewvi7nxzyoun6zhxrhs64oiz";
   const cid = "bafkreie4co62vc6zxwzeiwrlzpupc6f3iaprdvz3q3zcszb6rugrpvgxzu";
 
@@ -24,16 +24,16 @@ describe("imageUrl", () => {
       $type: "org.hypercerts.defs#uri" as const,
       uri: "http://tracker.example/x.gif" as const,
     };
-    expect(imageUrl(did, image, "card")).toBeNull();
+    expect(getImageUrl(did, image, "card")).toBeNull();
   });
 
   it("reads CIDs from $link, DAG-JSON '/', and parsed CID instances", () => {
     const expected = `https://cdn.bsky.app/img/avatar_thumbnail/plain/${did}/${cid}@jpeg`;
     for (const ref of [{ $link: cid }, { "/": cid }, { toString: () => cid }]) {
       const image = { $type: "org.hypercerts.defs#smallImage", image: { ref } };
-      expect(imageUrl(did, image as unknown as Parameters<typeof imageUrl>[1], "thumbnail")).toBe(
-        expected,
-      );
+      expect(
+        getImageUrl(did, image as unknown as Parameters<typeof getImageUrl>[1], "thumbnail"),
+      ).toBe(expected);
     }
   });
 
@@ -65,7 +65,7 @@ describe("imageUrl", () => {
 });
 
 // Cached actor/project helpers return plain JSON so CID prototypes aren't lost across "use cache".
-describe("plainLocation", () => {
+describe("toPlainLocation", () => {
   const cid = "bafkreie4co62vc6zxwzeiwrlzpupc6f3iaprdvz3q3zcszb6rugrpvgxzu";
 
   it("flattens a CID instance in a location blob into a plain JSON string ref", () => {
@@ -76,26 +76,26 @@ describe("plainLocation", () => {
         $type: "org.hypercerts.defs#smallBlob",
         blob: { ref: { toString: () => cid } },
       },
-    } as unknown as Parameters<typeof plainLocation>[0];
-    const roundTripped = JSON.parse(JSON.stringify(plainLocation(raw)));
-    expect(locationBlobCid(roundTripped)).toBe(cid);
+    } as unknown as Parameters<typeof toPlainLocation>[0];
+    const roundTripped = JSON.parse(JSON.stringify(toPlainLocation(raw)));
+    expect(getLocationBlobCid(roundTripped)).toBe(cid);
   });
 });
 
 // A public email becomes a mailto: link, so only a plain address passes.
-describe("emailAddress", () => {
+describe("toEmailAddress", () => {
   it("keeps a plain address", () => {
-    expect(emailAddress(" hello@example.org ")).toBe("hello@example.org");
+    expect(toEmailAddress(" hello@example.org ")).toBe("hello@example.org");
   });
 
   it("drops anything that isn't one address", () => {
-    expect(emailAddress("hello")).toBeNull();
-    expect(emailAddress("hello@example")).toBeNull();
-    expect(emailAddress("a@b.org, c@d.org")).toBeNull();
-    expect(emailAddress("a@b.org?subject=x&body=y")).toBeNull();
-    expect(emailAddress("a?subject=x@b.org")).toBeNull();
-    expect(emailAddress("Name <a@b.org>")).toBeNull();
-    expect(emailAddress("a b@c.org")).toBeNull();
+    expect(toEmailAddress("hello")).toBeNull();
+    expect(toEmailAddress("hello@example")).toBeNull();
+    expect(toEmailAddress("a@b.org, c@d.org")).toBeNull();
+    expect(toEmailAddress("a@b.org?subject=x&body=y")).toBeNull();
+    expect(toEmailAddress("a?subject=x@b.org")).toBeNull();
+    expect(toEmailAddress("Name <a@b.org>")).toBeNull();
+    expect(toEmailAddress("a b@c.org")).toBeNull();
   });
 });
 
@@ -116,10 +116,10 @@ describe("toActorCard", () => {
 
 // Project cards summarize the timeframe of their activities; undated activities
 // display their creation date, so that date must participate in the span too.
-describe("projectTimeframe", () => {
+describe("getProjectTimeframe", () => {
   it("spans earliest to latest across explicit start/end dates and undated activities' createdAt", () => {
     expect(
-      projectTimeframe([
+      getProjectTimeframe([
         { startDate: null, endDate: null, createdAt: "2026-12-02T17:00:00.000Z" },
         {
           startDate: "2026-12-03T00:00:00.000Z",
@@ -132,7 +132,7 @@ describe("projectTimeframe", () => {
 
   it("collapses to a single date when earliest and latest fall on the same day", () => {
     expect(
-      projectTimeframe([
+      getProjectTimeframe([
         {
           startDate: "2026-12-05T09:00:00.000Z",
           endDate: "2026-12-05T18:00:00.000Z",
@@ -144,7 +144,7 @@ describe("projectTimeframe", () => {
 
   it("ignores createdAt when explicit work dates are present", () => {
     expect(
-      projectTimeframe([
+      getProjectTimeframe([
         {
           startDate: "2026-12-10T00:00:00.000Z",
           endDate: "2026-12-15T00:00:00.000Z",
@@ -155,9 +155,9 @@ describe("projectTimeframe", () => {
   });
 
   it("returns null label for an empty or completely undated list", () => {
-    expect(projectTimeframe([]).label).toBeNull();
+    expect(getProjectTimeframe([]).label).toBeNull();
     expect(
-      projectTimeframe([{ startDate: null, endDate: null, createdAt: null }]).label,
+      getProjectTimeframe([{ startDate: null, endDate: null, createdAt: null }]).label,
     ).toBeNull();
   });
 });

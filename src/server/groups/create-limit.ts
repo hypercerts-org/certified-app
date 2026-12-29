@@ -3,18 +3,18 @@
 import "server-only";
 
 import { logError } from "@/server/telemetry/log";
-import { countInWindow, StoreUnavailableError, uncountInWindow } from "@/server/valkey";
+import { countInWindow, StoreUnavailableError, undoCountInWindow } from "@/server/valkey";
 
 const MAX_PER_HOUR = 5;
 const WINDOW_SECONDS = 3_600;
-const nameFor = (callerDid: string) => `write:group-create:${callerDid}`;
+const getLimitName = (callerDid: string) => `write:group-create:${callerDid}`;
 
 /** Counts one more organization for `callerDid`, and says whether it may be created. */
-export async function allowGroupCreate(
+export async function consumeGroupCreateLimit(
   callerDid: string,
 ): Promise<"ok" | "limited" | "unavailable"> {
   try {
-    const count = await countInWindow(nameFor(callerDid), WINDOW_SECONDS);
+    const count = await countInWindow(getLimitName(callerDid), WINDOW_SECONDS);
     return count <= MAX_PER_HOUR ? "ok" : "limited";
   } catch (err) {
     if (!(err instanceof StoreUnavailableError)) {
@@ -24,9 +24,9 @@ export async function allowGroupCreate(
   }
 }
 
-/** Takes back an organization `allowGroupCreate` counted, when CGS refused to create it. */
-export async function giveBackGroupCreate(callerDid: string): Promise<void> {
-  await uncountInWindow(nameFor(callerDid), WINDOW_SECONDS).catch((err) =>
+/** Takes back an organization `consumeGroupCreateLimit` counted, when CGS refused to create it. */
+export async function releaseGroupCreateLimit(callerDid: string): Promise<void> {
+  await undoCountInWindow(getLimitName(callerDid), WINDOW_SECONDS).catch((err) =>
     logError("[groups] group creation count not given back", err),
   );
 }

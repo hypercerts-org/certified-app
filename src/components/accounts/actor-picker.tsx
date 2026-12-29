@@ -9,9 +9,9 @@
 import { Avatar, Combobox, ComboboxOption } from "@hypercerts-org/ui-react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { avatarOf } from "@/components/accounts/actor";
+import { toAvatarProps } from "@/components/accounts/actor";
 import { useSettled } from "@/hooks/use-settled";
-import { type ActorPickerItem, actorPickerQuery } from "@/lib/query-keys";
+import { type ActorPickerItem, getActorPickerQueryOptions } from "@/lib/query-keys";
 import type { SearchActorHit } from "@/server/hypercerts/search";
 
 /** Keystrokes settle this long before a search goes out. */
@@ -64,7 +64,7 @@ export function ActorPicker({
     !isAddress(query) &&
     query !== picked;
 
-  const results = useQuery(actorPickerQuery(query, searching));
+  const results = useQuery(getActorPickerQueryOptions(query, searching));
 
   const items = searching ? (results.data ?? []) : [];
 
@@ -91,7 +91,7 @@ export function ActorPicker({
       renderItem={({ item, index: _index, ...option }) => (
         <ComboboxOption key={item.id} {...option}>
           <span className="search-row">
-            <Avatar {...avatarOf(item)} size="sm" />
+            <Avatar {...toAvatarProps(item)} size="sm" />
             <span className="search-row-text">
               <span className="ellipsis" dir="auto">
                 {item.displayName}

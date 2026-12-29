@@ -2,7 +2,7 @@
 
 import { connection } from "next/server";
 import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
-import { plausibleConfig } from "@/server/telemetry/analytics";
+import { getPlausibleConfig } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
 
 const SCRIPT_TIMEOUT_MS = 5_000;
@@ -18,7 +18,7 @@ const SCRIPT_CACHE_HEADERS = {
  */
 export async function GET() {
   await connection();
-  const config = plausibleConfig();
+  const config = getPlausibleConfig();
   if (!config) {
     return new Response(null, { status: 404, headers: PRIVATE_NO_STORE_HEADERS });
   }

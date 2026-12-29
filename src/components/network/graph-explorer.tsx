@@ -19,7 +19,7 @@ import {
 } from "@hypercerts-org/ui-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { avatarOf } from "@/components/accounts/actor";
+import { toAvatarProps } from "@/components/accounts/actor";
 import { ChevronDown, Graph, Loader, Minimize, Search, X } from "@/components/icons";
 import { GraphCanvas } from "@/components/network/graph-canvas";
 import { GraphSelectionInspector } from "@/components/network/graph-inspector";
@@ -29,7 +29,7 @@ import {
   DEFAULT_KINDS,
   DEGREE_OPTIONS,
   DIRECTION_OPTIONS,
-  degreeShortLabel,
+  getDegreeLabel,
   KIND_META,
   useIsPhoneViewport,
 } from "@/components/network/graph-meta";
@@ -39,7 +39,6 @@ import { NetworkLoadingStage } from "@/components/network/network-loading-stage"
 import { Empty } from "@/components/ui/empty";
 import { formatCount } from "@/lib/format";
 import {
-  extractNeighborhood,
   filterNetworkGraph,
   GRAPH_BADGE_KINDS,
   type GraphBadgeKind,
@@ -48,14 +47,15 @@ import {
   type GraphFocusDirection,
   type GraphNode,
   type GraphScopeMode,
+  getNeighborhood,
+  getPairKey,
   type NetworkGraphData,
-  pairKey,
 } from "@/lib/network/graph-model";
-import { networkGraphKindQuery } from "@/lib/query-keys";
+import { getNetworkGraphKindQueryOptions } from "@/lib/query-keys";
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-function shortDid(did: string): string {
+function shortenDid(did: string): string {
   return did.length > 22 ? `${did.slice(0, 12)}…${did.slice(-6)}` : did;
 }
 
@@ -115,11 +115,14 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
   const queryClient = useQueryClient();
   const participationLoaded = initialData.loadedKinds.includes("participation");
   const participationQuery = useQuery(
-    networkGraphKindQuery("participation", !participationLoaded && kinds.has("participation")),
+    getNetworkGraphKindQueryOptions(
+      "participation",
+      !participationLoaded && kinds.has("participation"),
+    ),
   );
   const prefetchParticipation = () => {
     if (!participationLoaded) {
-      void queryClient.prefetchQuery(networkGraphKindQuery("participation", true));
+      void queryClient.prefetchQuery(getNetworkGraphKindQueryOptions("participation", true));
     }
   };
 
@@ -341,7 +344,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
         const node = allNodesByDid.get(did) ?? {
           did,
           handle: null,
-          displayName: shortDid(did),
+          displayName: shortenDid(did),
           avatarUrl: null,
           isOrganization: false,
         };
@@ -379,7 +382,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
 
   const neighborhood = useMemo(() => {
     if (!focusRootDid) return null;
-    return extractNeighborhood(
+    return getNeighborhood(
       baseFiltered,
       focusRootDid,
       focusDepth,
@@ -490,7 +493,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
     const incoming = filtered.edges.filter((e) => e.subjectDid === selectedDid);
     const mutualDids = new Set<string>();
     for (const e of outgoing) {
-      if (filtered.mutualPairs.has(pairKey(e.issuerDid, e.subjectDid))) {
+      if (filtered.mutualPairs.has(getPairKey(e.issuerDid, e.subjectDid))) {
         mutualDids.add(e.subjectDid);
       }
     }
@@ -581,7 +584,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
       <ul className="network-trusted-list divided">
         {trustedEvaluators.map(({ did, node, issuedCount }) => {
           const checked = selectedTrustedDids.has(did);
-          const label = node.displayName.startsWith("did:") ? shortDid(did) : node.displayName;
+          const label = node.displayName.startsWith("did:") ? shortenDid(did) : node.displayName;
           return (
             <li key={did} className="network-trusted-item">
               <Checkbox
@@ -590,11 +593,11 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                 onChange={() => toggleTrustedEvaluator(did)}
                 label={
                   <span className="network-trusted-label">
-                    <Avatar {...avatarOf(node)} size="sm" />
+                    <Avatar {...toAvatarProps(node)} size="sm" />
                     <span className="network-trusted-row-copy">
                       <span className="network-trusted-row-name">{label}</span>
                       <span className="network-trusted-row-meta">
-                        {node.handle ? `@${node.handle}` : shortDid(did)}
+                        {node.handle ? `@${node.handle}` : shortenDid(did)}
                         {` · ${issuedCount}`}
                       </span>
                     </span>
@@ -693,7 +696,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                 disabled={disabled}
                 onClick={() => setFocusDepth(opt.value)}
               >
-                <span>{compact ? degreeShortLabel(opt.value) : opt.label}</span>
+                <span>{compact ? getDegreeLabel(opt.value) : opt.label}</span>
                 <span className="network-degree-count">{formatCount(count)}</span>
               </button>
             );
@@ -716,7 +719,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
         activeEdge,
         nodeByDid.get(activeEdge.issuerDid),
         nodeByDid.get(activeEdge.subjectDid),
-        shortDid,
+        shortenDid,
       )
     : null;
 
@@ -741,7 +744,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
                   onPickedAccount?.();
                 }}
               >
-                <Avatar {...avatarOf(node)} size="sm" />
+                <Avatar {...toAvatarProps(node)} size="sm" />
                 <span className="network-leaderboard-name">{node.displayName}</span>
                 <span className="network-leaderboard-count">{count}</span>
               </button>
@@ -1047,7 +1050,7 @@ export function GraphExplorer({ data: initialData }: { data: NetworkGraphData })
               setSelectedDid(focusRootNode.did);
             }}
           >
-            <Avatar {...avatarOf(focusRootNode)} size="sm" />
+            <Avatar {...toAvatarProps(focusRootNode)} size="sm" />
             <span className="network-focus-identity-copy">
               <span className="network-focus-eyebrow">Focused account</span>
               <span className="network-focus-name">

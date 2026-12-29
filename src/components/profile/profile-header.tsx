@@ -14,7 +14,7 @@ import {
 } from "@hypercerts-org/ui-react";
 import { connection } from "next/server";
 import { Fragment, type ReactNode, Suspense } from "react";
-import { ActorName, avatarOf } from "@/components/accounts/actor";
+import { ActorName, toAvatarProps } from "@/components/accounts/actor";
 import { Link2, Mail, Plus } from "@/components/icons";
 import {
   CopyHandleButton,
@@ -26,12 +26,12 @@ import { AlsoOnRow } from "@/components/records/also-on";
 import { IntentLink } from "@/components/ui/intent-link";
 import { PageTitle } from "@/components/ui/page-title";
 import { ViewablePicture } from "@/components/ui/picture-viewer";
-import { formatCount, nameOf, plural, profileFacts } from "@/lib/format";
-import { workspaceHref } from "@/lib/navigation/routes";
-import { domainOf, withoutTrailingSlashes } from "@/lib/safe-url";
+import { formatCount, getActorName, getPluralForm, getProfileFacts } from "@/lib/format";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
+import { getDomain, stripTrailingSlashes } from "@/lib/safe-url";
 import { getActingAs } from "@/server/auth/acting-as";
 import { getAlsoOn } from "@/server/external/also-on";
-import { mayEditAccount } from "@/server/groups/memberships";
+import { canEditAccount } from "@/server/groups/memberships";
 import {
   getAccountStats,
   getActorPlace,
@@ -84,7 +84,7 @@ function isSocialPlatformLabel(kind: SocialKind, label: string): boolean {
   return SOCIAL_ALIASES[kind].includes(normalized);
 }
 
-function socialKindOf(domain: string): SocialKind | null {
+function getSocialKind(domain: string): SocialKind | null {
   if (domain === "bsky.app" || domain === "bsky.social") return "bluesky";
   if (domain === "x.com" || domain === "twitter.com") return "x";
   if (domain === "instagram.com") return "instagram";
@@ -156,25 +156,25 @@ type AccountLink =
       social: SocialKind;
     };
 
-const shortAddress = (url: string) =>
-  withoutTrailingSlashes(url.replace(/^https?:\/\/(www\.)?/i, "")).toLowerCase();
+const shortenAddress = (url: string) =>
+  stripTrailingSlashes(url.replace(/^https?:\/\/(www\.)?/i, "")).toLowerCase();
 
 /**
  * Every link once: the website and labelled links first, then public email,
  * then known social platforms (Bluesky, X, Instagram, LinkedIn, GitHub,
  * YouTube, Facebook, Telegram, Discord, TikTok) rendered consistently as icons.
  */
-function links(actor: ActorDetail): AccountLink[] {
+function getAccountLinks(actor: ActorDetail): AccountLink[] {
   const seen = new Set<string>();
   const primary: AccountLink[] = [];
   const socials: AccountLink[] = [];
   const entries = [...(actor.website ? [{ url: actor.website, label: null }] : []), ...actor.urls];
   for (const { url, label } of entries) {
-    const address = shortAddress(url); // http(s) only, checked when mapped (safeUrl)
+    const address = shortenAddress(url); // http(s) only, checked when mapped (toSafeUrl)
     if (seen.has(address)) continue;
     seen.add(address);
-    const domain = domainOf(url);
-    const detected = socialKindOf(domain);
+    const domain = getDomain(url);
+    const detected = getSocialKind(domain);
     const social = detected && (!label || isSocialPlatformLabel(detected, label)) ? detected : null;
     if (social) {
       socials.push({
@@ -249,12 +249,12 @@ async function AppsAndLinks({
 }) {
   await connection(); // per visit: not in the cached page (profile layout)
   const apps = await getAlsoOn(did);
-  const shown = new Set(apps.map((app) => domainOf(app.href)));
+  const shown = new Set(apps.map((app) => getDomain(app.href)));
   return (
     <>
       <AlsoOnRow links={apps} what={what} />
       <LinkList
-        links={links.filter((link) => link.kind === "email" || !shown.has(domainOf(link.href)))}
+        links={links.filter((link) => link.kind === "email" || !shown.has(getDomain(link.href)))}
       />
     </>
   );
@@ -290,9 +290,9 @@ async function PlaceFact({
  * a geocoder and streams in.
  */
 export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: string }) {
-  const facts = profileFacts(actor);
+  const facts = getProfileFacts(actor);
   const bio = actor.profile.description.trim() || null;
-  const accountLinks = links(actor);
+  const accountLinks = getAccountLinks(actor);
 
   return (
     <header className="profile-header">
@@ -306,17 +306,17 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
         {actor.avatarFullUrl ? (
           <ViewablePicture
             src={actor.avatarFullUrl}
-            label={`View ${nameOf(actor)}'s profile picture full size`}
+            label={`View ${getActorName(actor)}'s profile picture full size`}
             className={`profile-avatar-trigger${actor.isOrganization ? " profile-avatar-trigger-org" : ""}`}
           >
-            <Avatar {...avatarOf(actor)} size="lg" className="profile-avatar" />
+            <Avatar {...toAvatarProps(actor)} size="lg" className="profile-avatar" />
           </ViewablePicture>
         ) : (
-          <Avatar {...avatarOf(actor)} size="lg" className="profile-avatar" />
+          <Avatar {...toAvatarProps(actor)} size="lg" className="profile-avatar" />
         )}
         <div className="profile-identity">
           {(() => {
-            const title = actor.profile.displayName || nameOf(actor);
+            const title = actor.profile.displayName || getActorName(actor);
             const handle = actor.handle;
             const showHandle = Boolean(handle && title !== `@${handle}` && title !== handle);
             return (
@@ -408,7 +408,7 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
               <VisitorActions
                 did={actor.did}
                 path={base}
-                title={nameOf(actor)}
+                title={getActorName(actor)}
                 actor={undefined}
                 follow={null}
                 endorsement={null}
@@ -430,11 +430,11 @@ export function ProfileHeader({ actor, base }: { actor: ActorDetail; base: strin
  */
 async function ViewerActions({ actor, base }: { actor: ActorDetail; base: string }) {
   const actingAs = await getActingAs();
-  const title = nameOf(actor);
+  const title = getActorName(actor);
   if (actingAs === actor.did) {
     // Acting as an organization, only its admins and owners may edit it.
-    const canEdit = await mayEditAccount(actor.did);
-    const editHref = canEdit ? `${workspaceHref(actor.did)}/profile` : null;
+    const canEdit = await canEditAccount(actor.did);
+    const editHref = canEdit ? `${getWorkspaceHref(actor.did)}/profile` : null;
     return <OwnerActions editHref={editHref} path={base} title={title} />;
   }
   return (
@@ -452,10 +452,10 @@ async function ViewerActions({ actor, base }: { actor: ActorDetail; base: string
 /** Prompts the account's editor to add a bio when viewing their own bio-less profile. */
 async function AddBioAction({ did }: { did: string }) {
   if ((await getActingAs()) !== did) return null;
-  if (!(await mayEditAccount(did))) return null;
+  if (!(await canEditAccount(did))) return null;
   return (
     <div>
-      <Button variant="secondary" size="sm" href={`${workspaceHref(did)}/profile`}>
+      <Button variant="secondary" size="sm" href={`${getWorkspaceHref(did)}/profile`}>
         <Plus size={15} aria-hidden />
         Add bio
       </Button>
@@ -532,7 +532,7 @@ function SocialIcon({ kind }: { kind: SocialKind }) {
 const NAMED = 2;
 
 /** "A", "A and B", "A, B and 3 others" (or "and others" past the latest page). */
-function endorserNames(endorsers: ActorCard[], more: boolean): ReactNode {
+function renderEndorserNames(endorsers: ActorCard[], more: boolean): ReactNode {
   const name = (actor: ActorCard) => <ActorName actor={actor} className="trust-name" />;
   const [first, second] = endorsers;
   const rest = endorsers.length - NAMED;
@@ -578,8 +578,11 @@ async function Endorsed({ did, base }: { did: string; base: string }) {
   if (endorsers.length === 0) return null;
   return (
     <IntentLink href={`${base}/endorsements`} className="trust-endorsed">
-      <AvatarStack avatars={endorsers.map(avatarOf)} total={endorsers.length + (more ? 1 : 0)} />
-      <span>Endorsed by {endorserNames(endorsers, more)}</span>
+      <AvatarStack
+        avatars={endorsers.map(toAvatarProps)}
+        total={endorsers.length + (more ? 1 : 0)}
+      />
+      <span>Endorsed by {renderEndorserNames(endorsers, more)}</span>
     </IntentLink>
   );
 }
@@ -594,7 +597,7 @@ async function FollowCounts({ did, base }: { did: string; base: string }) {
       {followers > 0 && (
         <IntentLink href={`${base}/followers`} className="trust-count">
           <strong>{formatCount(followers)}</strong>
-          {plural(followers, " follower", " followers")}
+          {getPluralForm(followers, " follower", " followers")}
         </IntentLink>
       )}
       {followers > 0 && following > 0 && <span aria-hidden> · </span>}

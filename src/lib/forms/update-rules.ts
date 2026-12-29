@@ -1,7 +1,7 @@
 // The checks of the form for an update (`org.hypercerts.context.attachment`,
 // `contentType: "update"`).
 
-import { type StringFieldLimit, stringFieldValidator } from "@/lib/forms/form-rules";
+import { createStringFieldValidator, type StringFieldLimit } from "@/lib/forms/form-rules";
 import { lexiconLimits } from "@/lib/generated/lexicon-limits";
 
 const attachment = lexiconLimits["org.hypercerts.context.attachment"];
@@ -14,8 +14,8 @@ export const updateFieldLimits = {
 
 /** Each text field's check against its lexicon limits: undefined, or what is wrong. */
 export const checkUpdateField = {
-  title: stringFieldValidator(updateFieldLimits.title),
-  shortDescription: stringFieldValidator(updateFieldLimits.shortDescription),
+  title: createStringFieldValidator(updateFieldLimits.title),
+  shortDescription: createStringFieldValidator(updateFieldLimits.shortDescription),
 };
 
 /** Photos and links an update can carry. New photos are sent in one request, which has a limit. */

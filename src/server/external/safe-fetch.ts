@@ -18,7 +18,7 @@ type NextPatchedFetch = typeof globalThis.fetch & {
  * Fails loud if Next.js has patched `globalThis.fetch` without exposing
  * `_nextOriginalFetch`, rather than silently downgrading SSRF protection.
  */
-export const unpatchedFetch: typeof globalThis.fetch = (input, init) => {
+export const fetchUnpatched: typeof globalThis.fetch = (input, init) => {
   const current = globalThis.fetch as NextPatchedFetch;
   if (current.__nextPatched) {
     if (typeof current._nextOriginalFetch !== "function") {
@@ -31,10 +31,10 @@ export const unpatchedFetch: typeof globalThis.fetch = (input, init) => {
   return current(input, init);
 };
 
-/** Creates an SSRF-safe fetch bound to `unpatchedFetch` so Next.js cannot drop its dispatcher. */
+/** Creates an SSRF-safe fetch bound to `fetchUnpatched` so Next.js cannot drop its dispatcher. */
 export function createSafeFetch(options: Parameters<typeof safeFetchWrap>[0] = {}) {
-  return safeFetchWrap({ ...options, fetch: unpatchedFetch });
+  return safeFetchWrap({ ...options, fetch: fetchUnpatched });
 }
 
 /** Refuses private and local addresses (on every redirect hop): for any URL a record or DID names. */
-export const safeFetch = createSafeFetch({ allowImplicitRedirect: true });
+export const fetchPublicUrl = createSafeFetch({ allowImplicitRedirect: true });

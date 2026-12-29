@@ -2,16 +2,16 @@
 // work, safe on the server and in the browser; `server/hypercerts/views` re-exports them.
 
 /** The repository's DID (the URI itself when it has no path). */
-export function didOf(uri: string): string {
+export function getDidFromUri(uri: string): string {
   return uri.split("/")[2] ?? uri;
 }
 
 /** The record's collection NSID, or null. */
-export function collectionOf(uri: string): string | null {
+export function getCollectionFromUri(uri: string): string | null {
   return uri.split("/")[3] ?? null;
 }
 
 /** The record key: the last path segment. */
-export function rkeyOf(uri: string): string {
+export function getRkeyFromUri(uri: string): string {
   return uri.split("/").pop() ?? uri;
 }

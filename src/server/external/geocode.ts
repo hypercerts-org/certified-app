@@ -4,13 +4,13 @@
 import "server-only";
 
 import { cacheLife } from "next/cache";
-import { withinRateLimit } from "@/server/http/rate-limit";
-import { softFail } from "@/server/telemetry/soft-fail";
+import { consumeRateLimit } from "@/server/http/rate-limit";
+import { createFallbackHandler } from "@/server/telemetry/soft-fail";
 
 // Places with Nominatim, OpenStreetMap's geocoder (the same data as the map
 // tiles): a point's short name, "Corvallis, United States", for a profile or
 // project; and, for the location picker, places by name (searchPlaces) and a
-// pin's name (nameOfPoint).
+// pin's name (getPointName).
 //
 // The short name comes from the coordinates rather than the record's name: A record's own name is free text in any format, often a
 // street address; parsing addresses worldwide is a hard problem, while a
@@ -55,7 +55,7 @@ export type NominatimAddress = Partial<
  * village; in the countryside the county or region), then the country. Null
  * without a country.
  */
-export function placeLabel(address: NominatimAddress): string | null {
+export function formatPlaceLabel(address: NominatimAddress): string | null {
   const { country } = address;
   if (!country) return null;
   const local =
@@ -98,7 +98,7 @@ function schedulePump(): void {
   }, delay);
 }
 
-function nextSlot(): Promise<void> {
+function waitForSlot(): Promise<void> {
   const now = Date.now();
   const elapsed = now < lastDispatchAt ? SLOT_INTERVAL_MS : now - lastDispatchAt;
   if (waiters.length === 0 && elapsed >= SLOT_INTERVAL_MS) {
@@ -133,7 +133,7 @@ function nextSlot(): Promise<void> {
 }
 
 /** What is at a point, at Nominatim's `zoom` level: its full name and its address parts. */
-async function reverse(
+async function fetchPlaceAtPoint(
   lat: number,
   lng: number,
   zoom: number,
@@ -150,7 +150,10 @@ async function reverse(
     addressdetails: "1",
     "accept-language": "en",
   }).toString();
-  const body = await ask<{ display_name?: string; address?: NominatimAddress }>(url, bucket);
+  const body = await fetchFromNominatim<{ display_name?: string; address?: NominatimAddress }>(
+    url,
+    bucket,
+  );
   return { name: body.display_name ?? null, address: body.address ?? null };
 }
 
@@ -163,18 +166,18 @@ export async function getPlaceLabel(point: { lat: number; lng: number }): Promis
   // Rounded to about 100 m: one cache entry (and one request) per spot.
   const round = (value: number) => Math.round(value * 1_000) / 1_000;
   // Zoom 10: city level.
-  return reverse(round(point.lat), round(point.lng), 10, "render")
-    .then(({ address }) => (address ? placeLabel(address) : null))
-    .catch(softFail(null, "[geocode] reverse lookup failed", point));
+  return fetchPlaceAtPoint(round(point.lat), round(point.lng), 10, "render")
+    .then(({ address }) => (address ? formatPlaceLabel(address) : null))
+    .catch(createFallbackHandler(null, "[geocode] reverse lookup failed", point));
 }
 
 /** A place found by name: what Nominatim calls it, and its point. */
 export type PlaceHit = { name: string; lat: number; lng: number };
 
 /** Nominatim's answer to fetch `url`, as JSON; throws when it can't answer. */
-async function ask<T>(url: URL, bucket: GeocodeBucket): Promise<T> {
-  await nextSlot();
-  if (!(await withinRateLimit(`geocode:${bucket}`, MAX_PER_MINUTE[bucket]))) {
+async function fetchFromNominatim<T>(url: URL, bucket: GeocodeBucket): Promise<T> {
+  await waitForSlot();
+  if (!(await consumeRateLimit(`geocode:${bucket}`, MAX_PER_MINUTE[bucket]))) {
     throw new Error("Nominatim global rate limit exceeded");
   }
   const response = await fetch(url, {
@@ -185,7 +188,7 @@ async function ask<T>(url: URL, bucket: GeocodeBucket): Promise<T> {
   return (await response.json()) as T;
 }
 
-async function search(query: string, bucket: GeocodeBucket): Promise<PlaceHit[]> {
+async function fetchPlaces(query: string, bucket: GeocodeBucket): Promise<PlaceHit[]> {
   "use cache: remote";
   cacheLife("days");
   const url = new URL(`${NOMINATIM}/search`);
@@ -195,7 +198,10 @@ async function search(query: string, bucket: GeocodeBucket): Promise<PlaceHit[]>
     limit: "6",
     "accept-language": "en",
   }).toString();
-  const hits = await ask<{ display_name?: string; lat?: string; lon?: string }[]>(url, bucket);
+  const hits = await fetchFromNominatim<{ display_name?: string; lat?: string; lon?: string }[]>(
+    url,
+    bucket,
+  );
   return hits.flatMap((hit) => {
     const lat = Number(hit.lat);
     const lng = Number(hit.lon);
@@ -208,7 +214,7 @@ async function search(query: string, bucket: GeocodeBucket): Promise<PlaceHit[]>
 /**
  * Places whose name matches `query`, best first; none when Nominatim can't
  * answer now. Defaults to the `"render"` budget so page-render callers
- * (`placeOf`) never consume the signed-in location picker's reserved quota;
+ * (`getPlaceFromRecord`) never consume the signed-in location picker's reserved quota;
  * `/api/places` opts into `{ bucket: "picker" }`.
  */
 export async function searchPlaces(
@@ -217,16 +223,16 @@ export async function searchPlaces(
 ): Promise<PlaceHit[]> {
   const q = query.trim().replace(/\s+/g, " ").toLowerCase();
   if (q.length < 3) return [];
-  return search(q, options?.bucket ?? "render").catch(
-    softFail([], "[geocode] search failed", { query: q }),
+  return fetchPlaces(q, options?.bucket ?? "render").catch(
+    createFallbackHandler([], "[geocode] search failed", { query: q }),
   );
 }
 
 /** What is at a dropped pin, for its name ("Kitale, Trans-Nzoia, Kenya"); null when unknown. */
-export async function nameOfPoint(point: { lat: number; lng: number }): Promise<string | null> {
+export async function getPointName(point: { lat: number; lng: number }): Promise<string | null> {
   const round = (value: number) => Math.round(value * 10_000) / 10_000;
   // Zoom 14: a neighbourhood or village, specific, not a street address.
-  return reverse(round(point.lat), round(point.lng), 14, "picker")
+  return fetchPlaceAtPoint(round(point.lat), round(point.lng), 14, "picker")
     .then(({ name }) => name)
-    .catch(softFail(null, "[geocode] naming a point failed", point));
+    .catch(createFallbackHandler(null, "[geocode] naming a point failed", point));
 }

@@ -57,7 +57,7 @@ vi.mock("@/server/hypercerts/write/repo-reads", () => ({
 }));
 vi.mock("@/server/external/identity", () => ({
   getDid: (...args: unknown[]) => mocks.getDid(...args),
-  safeFetch: fetch,
+  fetchPublicUrl: fetch,
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
 vi.mock("@hypercerts-org/sdk/activity", async (importOriginal) => ({

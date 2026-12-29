@@ -4,7 +4,7 @@ import type { l } from "@atproto/lex";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
-import { isOwnWorkspace, workspaceDid } from "@/components/workspace/workspace-access";
+import { getWorkspaceDid, isOwnWorkspace } from "@/components/workspace/workspace-access";
 import {
   GroupMembersSection,
   OrganizationsSection,
@@ -63,7 +63,7 @@ async function GroupMembers({ did }: { did: string }) {
 }
 
 async function Overview({ params }: { params: Promise<{ actor: string }> }) {
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
   const own = await isOwnWorkspace(did);
   return (

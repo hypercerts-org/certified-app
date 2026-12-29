@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { commentsBatchQuery, reactionsBatchQuery, toEventBatchData } from "@/lib/query-keys";
+import {
+  getCommentsBatchQueryOptions,
+  getReactionsBatchQueryOptions,
+  toEventBatchData,
+} from "@/lib/query-keys";
 
 const mocks = vi.hoisted(() => ({
   cacheLife: vi.fn(),
@@ -432,13 +436,13 @@ describe("public events through Views", () => {
     expect(page.items).toMatchObject([{ kind: "update", on: null, update: { uri: UPDATE_URI } }]);
     const seed = toEventBatchData(page.seed);
     expect(seed?.rows.size).toBe(1);
-    expect(commentsBatchQuery([UPDATE_URI], seed).initialData).toMatchObject({
+    expect(getCommentsBatchQueryOptions([UPDATE_URI], seed).initialData).toMatchObject({
       counts: { [UPDATE_URI]: 1 },
     });
-    expect(reactionsBatchQuery([UPDATE_URI], seed).initialData).toMatchObject({
+    expect(getReactionsBatchQueryOptions([UPDATE_URI], seed).initialData).toMatchObject({
       reactions: { [UPDATE_URI]: { like: { count: 3 } } },
     });
-    expect(reactionsBatchQuery([UPDATE_URI, CERT_URI], seed).initialData).toBeUndefined();
+    expect(getReactionsBatchQueryOptions([UPDATE_URI, CERT_URI], seed).initialData).toBeUndefined();
   });
 
   it("scopes fallback batches to the acting viewer when all counts are missing", async () => {
@@ -448,8 +452,8 @@ describe("public events through Views", () => {
     const seed = toEventBatchData(page.seed);
     expect(seed?.actor).toBe(VIEWER);
     expect(seed?.rows.size).toBe(0);
-    expect(reactionsBatchQuery([UPDATE_URI], seed).initialData).toBeUndefined();
-    expect(commentsBatchQuery([UPDATE_URI], seed).initialData).toBeUndefined();
+    expect(getReactionsBatchQueryOptions([UPDATE_URI], seed).initialData).toBeUndefined();
+    expect(getCommentsBatchQueryOptions([UPDATE_URI], seed).initialData).toBeUndefined();
   });
 
   it("uses whole-day counts independent of the display cap, and rejects untrusted funding", async () => {

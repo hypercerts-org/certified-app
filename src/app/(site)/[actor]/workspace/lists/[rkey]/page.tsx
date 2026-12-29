@@ -10,9 +10,9 @@ import { ListItemsSkeleton } from "@/components/lists/list-items";
 import { ManageListItems } from "@/components/lists/manage-list-items";
 import { BackLink } from "@/components/ui/back-link";
 import { PageTitle } from "@/components/ui/page-title";
-import { workspaceDid } from "@/components/workspace/workspace-access";
-import { plural } from "@/lib/format";
-import { workspaceHref } from "@/lib/navigation/routes";
+import { getWorkspaceDid } from "@/components/workspace/workspace-access";
+import { getPluralForm } from "@/lib/format";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
 import { LIST_KINDS } from "@/lib/records/lists";
 import { isRkey } from "@/lib/records/validate";
 import { getList, getListItems } from "@/server/hypercerts/queries";
@@ -20,7 +20,7 @@ import { getList, getListItems } from "@/server/hypercerts/queries";
 export const metadata: Metadata = { title: "List", robots: { index: false } };
 
 /** Short fingerprint of a list's items so paginated pages reset after any add or remove. */
-function listRevision(uris: string[]): string {
+function getListRevision(uris: string[]): string {
   let hash = 2166136261;
   for (const uri of uris) {
     for (let i = 0; i < uri.length; i++) {
@@ -36,7 +36,7 @@ function listRevision(uris: string[]): string {
 async function Content({ params }: { params: Promise<{ actor: string; rkey: string }> }) {
   const { rkey } = await params;
   if (!isRkey(rkey)) notFound();
-  const did = await workspaceDid(params);
+  const did = await getWorkspaceDid(params);
   if (!did) return null; // no access: the workspace layout says why
   const list = await getList(did, rkey);
   if (!list) notFound();
@@ -44,7 +44,7 @@ async function Content({ params }: { params: Promise<{ actor: string; rkey: stri
   const kind = LIST_KINDS.find((k) => k.label === list.kind) ?? LIST_KINDS[0];
   return (
     <div className="manage-list">
-      <BackLink fallbackHref={`${workspaceHref(did)}/lists`} />
+      <BackLink fallbackHref={`${getWorkspaceHref(did)}/lists`} />
       <div className="work-page-head">
         <div>
           <PageTitle className="workspace-title">
@@ -54,7 +54,7 @@ async function Content({ params }: { params: Promise<{ actor: string; rkey: stri
             {/* An empty list's "No items yet" below says it; no "0 items" here. */}
             {kind.label} list
             {list.itemCount > 0 &&
-              ` · ${list.itemCount} ${plural(list.itemCount, "item", "items")}`}
+              ` · ${list.itemCount} ${getPluralForm(list.itemCount, "item", "items")}`}
           </Text>
         </div>
         <div className="manage-list-actions">
@@ -79,7 +79,7 @@ async function Content({ params }: { params: Promise<{ actor: string; rkey: stri
         list={list.uri}
         kind={list.kind}
         initial={first}
-        revision={listRevision(list.itemUris)}
+        revision={getListRevision(list.itemUris)}
       />
     </div>
   );

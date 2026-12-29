@@ -94,7 +94,7 @@ export type FilteredGraph = {
   mostRecognized: { node: GraphNode; count: number }[];
 };
 
-export function pairKey(a: string, b: string): string {
+export function getPairKey(a: string, b: string): string {
   return a < b ? `${a}|${b}` : `${b}|${a}`;
 }
 
@@ -102,7 +102,7 @@ export function pairKey(a: string, b: string): string {
  * Computes outward directed reachability from `trustedDids` over `edges`.
  * Any account reachable in 0+ directed hops (issuer -> subject) is included.
  */
-function trustedReachableDids(
+function getTrustedReachableDids(
   edges: readonly GraphEdge[],
   trustedDids: readonly string[],
 ): Set<string> {
@@ -134,7 +134,7 @@ function trustedReachableDids(
   return visited;
 }
 
-function summarizeSubgraph(
+function buildSubgraph(
   edges: GraphEdge[],
   nodeMap: ReadonlyMap<string, GraphNode>,
   trustedSet: ReadonlySet<string>,
@@ -148,7 +148,7 @@ function summarizeSubgraph(
   const mutualPairs = new Set<string>();
   for (const edge of edges) {
     if (directedPairs.has(`${edge.subjectDid}>${edge.issuerDid}`)) {
-      mutualPairs.add(pairKey(edge.issuerDid, edge.subjectDid));
+      mutualPairs.add(getPairKey(edge.issuerDid, edge.subjectDid));
     }
   }
 
@@ -188,7 +188,7 @@ function summarizeSubgraph(
     subject.inDegree++;
     subject.totalDegree++;
 
-    visibleUndirectedPairs.add(pairKey(edge.issuerDid, edge.subjectDid));
+    visibleUndirectedPairs.add(getPairKey(edge.issuerDid, edge.subjectDid));
   }
 
   for (const key of mutualPairs) {
@@ -279,13 +279,13 @@ export function filterNetworkGraph(
       ? data.trustedDids.filter((did) => activeDids.has(did))
       : data.trustedDids;
     if (seedDids.length === 0) {
-      return summarizeSubgraph([], nodeMap, trustedSet);
+      return buildSubgraph([], nodeMap, trustedSet);
     }
-    const reachable = trustedReachableDids(edges, seedDids);
+    const reachable = getTrustedReachableDids(edges, seedDids);
     edges = edges.filter((edge) => reachable.has(edge.issuerDid) && reachable.has(edge.subjectDid));
   }
 
-  return summarizeSubgraph(edges, nodeMap, trustedSet);
+  return buildSubgraph(edges, nodeMap, trustedSet);
 }
 
 /**
@@ -297,7 +297,7 @@ export function filterNetworkGraph(
  * Always computes exact account counts at every degree (1, 2, 3) for the active direction.
  * Returns `null` only when `rootDid` is absent from both `base` and `fallbackNode`.
  */
-export function extractNeighborhood(
+export function getNeighborhood(
   base: FilteredGraph,
   rootDid: string,
   depth: GraphFocusDepth,
@@ -373,7 +373,7 @@ export function extractNeighborhood(
     if (metric.trusted) trustedSet.add(did);
   }
 
-  const graph = summarizeSubgraph(subEdges, nodeMap, trustedSet, [rootDid]);
+  const graph = buildSubgraph(subEdges, nodeMap, trustedSet, [rootDid]);
   return { graph, rootDid, depth, direction, hopByDid, countsByDegree };
 }
 
@@ -397,12 +397,12 @@ export type SimEdge = {
   targetIdx: number;
 };
 
-function nodeRadius(degree: number): number {
+function getNodeRadius(degree: number): number {
   return Math.min(24, 11 + Math.sqrt(Math.max(1, degree)) * 2.5);
 }
 
 /** Target concentric ring radii for 1st, 2nd, and 3rd degree nodes in focused ego-graph mode. */
-export function focusRingRadii(hopByDid: ReadonlyMap<string, number>): {
+export function getFocusRingRadii(hopByDid: ReadonlyMap<string, number>): {
   1: number;
   2: number;
   3: number;
@@ -422,7 +422,7 @@ export function focusRingRadii(hopByDid: ReadonlyMap<string, number>): {
 }
 
 /** Deterministic seed (golden-angle phyllotaxis for full graph, concentric rings for focused account). */
-export function initSimulation(
+export function createSimulation(
   nodes: readonly GraphNode[],
   edges: readonly GraphEdge[],
   metrics: ReadonlyMap<string, GraphNodeMetrics>,
@@ -434,7 +434,7 @@ export function initSimulation(
 
   let simNodes: SimNode[];
   if (focus) {
-    const rings = focusRingRadii(focus.hopByDid);
+    const rings = getFocusRingRadii(focus.hopByDid);
     const byHop: Record<number, GraphNode[]> = { 0: [], 1: [], 2: [], 3: [] };
     for (const node of nodes) {
       const hop = focus.hopByDid.get(node.did) ?? 1;
@@ -465,7 +465,7 @@ export function initSimulation(
         y: pos.y,
         vx: 0,
         vy: 0,
-        radius: isRoot ? Math.max(24, nodeRadius(degree) + 3) : nodeRadius(degree),
+        radius: isRoot ? Math.max(24, getNodeRadius(degree) + 3) : getNodeRadius(degree),
         degree,
       };
     });
@@ -481,7 +481,7 @@ export function initSimulation(
         y: Math.sin(theta) * r,
         vx: 0,
         vy: 0,
-        radius: nodeRadius(degree),
+        radius: getNodeRadius(degree),
         degree,
       };
     });
@@ -638,7 +638,7 @@ export function stepSimulation(
   }
 
   // 3. Centering (or concentric degree ring pull in focus mode) + velocity damping.
-  const focusRings = focus ? focusRingRadii(focus.hopByDid) : null;
+  const focusRings = focus ? getFocusRingRadii(focus.hopByDid) : null;
   const focusRingPull = 0.16;
 
   for (const node of simNodes) {

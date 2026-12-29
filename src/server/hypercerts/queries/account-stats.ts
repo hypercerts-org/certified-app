@@ -48,7 +48,7 @@ const dependencies = [
   tags.follows,
 ];
 
-async function publicStats(actors: string[]) {
+async function getPublicStats(actors: string[]) {
   "use cache";
   cacheLife("public");
   for (const actor of actors) cacheTag(...dependencies.map((tag) => tag(actor)));
@@ -61,5 +61,5 @@ export const getAccountStats = cache(async (...dids: string[]) => {
   const actors = actorsSchema.parse([...new Set(dids)]);
   return actors.length * dependencies.length > 128
     ? fetchAccountStats(actors)
-    : publicStats(actors);
+    : getPublicStats(actors);
 });

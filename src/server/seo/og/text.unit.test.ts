@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitTitle, initialOf, isAllowedOgImageUrl, sanitizeOgText, truncateText } from "./text";
+import { fitTitle, getInitial, isAllowedOgImageUrl, sanitizeOgText, shortenToWidth } from "./text";
 
 describe("isAllowedOgImageUrl", () => {
   it("allows Bluesky CDN HTTPS blob URLs", () => {
@@ -28,9 +28,9 @@ describe("isAllowedOgImageUrl", () => {
   });
 });
 
-describe("truncateText", () => {
+describe("shortenToWidth", () => {
   it("collapses whitespace and cuts cleanly on a word boundary", () => {
-    const out = truncateText("Restoring   watersheds\nacross East Africa with local teams", 34);
+    const out = shortenToWidth("Restoring   watersheds\nacross East Africa with local teams", 34);
     expect(out.length).toBeLessThanOrEqual(34);
     expect(out.endsWith("…")).toBe(true);
     expect(out).not.toMatch(/\s…$/);
@@ -38,14 +38,14 @@ describe("truncateText", () => {
 
   it("counts a Chinese, Japanese, or Korean character as two Latin characters", () => {
     // Nine characters (width 18) and the ellipsis, where Latin text would keep 19.
-    expect(truncateText("地域の小学生と保護者が参加し、在来種の苗木を植樹しました", 20)).toBe(
+    expect(shortenToWidth("地域の小学生と保護者が参加し、在来種の苗木を植樹しました", 20)).toBe(
       "地域の小学生と保護…",
     );
   });
 
   it("returns empty string for nullish or blank input", () => {
-    expect(truncateText("   \n\t ", 50)).toBe("");
-    expect(truncateText(null, 50)).toBe("");
+    expect(shortenToWidth("   \n\t ", 50)).toBe("");
+    expect(shortenToWidth(null, 50)).toBe("");
   });
 });
 
@@ -56,10 +56,10 @@ describe("sanitizeOgText", () => {
     ).toBe("Forest 1 Project © 2026");
     expect(sanitizeOgText("Київ · 東京 · القاهرة — café")).toBe("Київ · 東京 · القاهرة — café");
     expect(sanitizeOgText("می‌خواهم · ශ්‍රී")).toBe("می‌خواهم · ශ්‍රී");
-    expect(initialOf("🌍🌱")).toBe("C");
-    expect(initialOf("👋🏽")).toBe("C");
-    expect(initialOf("👋🏽 Hello")).toBe("H");
-    expect(initialOf("👋🏽 Hello World")).toBe("HW");
+    expect(getInitial("🌍🌱")).toBe("C");
+    expect(getInitial("👋🏽")).toBe("C");
+    expect(getInitial("👋🏽 Hello")).toBe("H");
+    expect(getInitial("👋🏽 Hello World")).toBe("HW");
     expect(fitTitle("🌍🌱 Project", 544).text).toBe("Project");
   });
 
@@ -69,13 +69,13 @@ describe("sanitizeOgText", () => {
   });
 });
 
-describe("initialOf", () => {
+describe("getInitial", () => {
   it("abbreviates a name as the app's avatars do: each of two words' first letter or digit", () => {
-    expect(initialOf("Together 4 Trees")).toBe("T4");
-    expect(initialOf("Rob")).toBe("R");
-    expect(initialOf("@maearth.bsky.social")).toBe("M");
-    expect(initialOf("Ocean (Kenya)")).toBe("OK");
-    expect(initialOf("")).toBe("C");
+    expect(getInitial("Together 4 Trees")).toBe("T4");
+    expect(getInitial("Rob")).toBe("R");
+    expect(getInitial("@maearth.bsky.social")).toBe("M");
+    expect(getInitial("Ocean (Kenya)")).toBe("OK");
+    expect(getInitial("")).toBe("C");
   });
 });
 

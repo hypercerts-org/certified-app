@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { ExternalLink } from "@/components/icons";
 import { isAllowedEmbedHost } from "@/lib/leaflet/embed-url";
 import type { Block, ListItem, RichText as RichTextModel, Span } from "@/lib/records/rich-text";
-import { domainOf } from "@/lib/safe-url";
+import { getDomain } from "@/lib/safe-url";
 
 function Spans({ spans }: { spans: Span[] }) {
   return spans.map((span, i) => {
@@ -108,7 +108,7 @@ function BlockView({ block }: { block: Block }) {
           <div className="leaflet-doc__embed" style={{ aspectRatio: ratio }}>
             <iframe
               src={block.href}
-              title={`Embedded video from ${domainOf(block.href)}`}
+              title={`Embedded video from ${getDomain(block.href)}`}
               loading="lazy"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen"
               allowFullScreen
@@ -121,7 +121,7 @@ function BlockView({ block }: { block: Block }) {
         <p className="rich-text-embed">
           <a href={block.href} target="_blank" rel="ugc nofollow noopener noreferrer">
             <ExternalLink size={16} aria-hidden />
-            Embedded content on {domainOf(block.href)}
+            Embedded content on {getDomain(block.href)}
           </a>
         </p>
       );

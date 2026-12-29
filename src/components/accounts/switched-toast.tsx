@@ -3,9 +3,9 @@
 // The toast shown after switching which identity you act as.
 
 import { Avatar, Button, Text } from "@hypercerts-org/ui-react";
-import { type ActorLike, ActorName, avatarOf } from "@/components/accounts/actor";
+import { type ActorLike, ActorName, toAvatarProps } from "@/components/accounts/actor";
 import { X } from "@/components/icons";
-import { nameOf } from "@/lib/format";
+import { getActorName } from "@/lib/format";
 
 /** An identity you can act as: you, or an organization you belong to. */
 export type SwitchIdentity = ActorLike & { did: string };
@@ -41,9 +41,11 @@ export function SwitchedToast({
         </button>
       </div>
       <div className="switch-toast-body">
-        <Avatar {...avatarOf(identity)} />
+        <Avatar {...toAvatarProps(identity)} />
         <Text as="span" size="body-sm">
-          {self ? "You're now acting as yourself." : `You're now acting as ${nameOf(identity)}.`}
+          {self
+            ? "You're now acting as yourself."
+            : `You're now acting as ${getActorName(identity)}.`}
         </Text>
       </div>
       <div className="switch-toast-actions">

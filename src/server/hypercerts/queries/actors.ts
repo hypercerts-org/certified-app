@@ -5,7 +5,7 @@ import { l } from "@atproto/lex";
 import { app, org } from "@hypercerts-org/api";
 import { cacheLife, cacheTag } from "next/cache";
 import { isDid as isDidParam } from "@/lib/records/validate";
-import { softFail } from "@/server/telemetry/soft-fail";
+import { createFallbackHandler } from "@/server/telemetry/soft-fail";
 import { tags } from "../cache";
 import {
   type ActorCard,
@@ -13,12 +13,20 @@ import {
   isUnlisted,
   type Place,
   type ProfileVersion,
-  plainLocation,
   toActorCard,
   toActorDetail,
+  toPlainLocation,
   toProfileVersion,
 } from "../views";
-import { api, chunks, type Did, fetchOrNull, placeOf, requestOptions, withHandles } from "./client";
+import {
+  api,
+  type Did,
+  fetchOrNull,
+  getPlaceFromRecord,
+  getRequestOptions,
+  splitIntoChunks,
+  withHandles,
+} from "./client";
 
 /** Share one verified projection across profile, location and exact search reads. */
 export async function fetchActor(identifier: string) {
@@ -50,11 +58,11 @@ export async function fetchActor(identifier: string) {
   cacheTag(tags.actor(actor.did));
   cacheTag(tags.identity(actor.did));
   // Map inside `"use cache"`: raw @atproto/lex views contain CID instances
-  // whose prototypes are stripped on cache serialization, breaking blobCid().
+  // whose prototypes are stripped on cache serialization, breaking getBlobCid().
   return {
     detail: toActorDetail(actor),
     createdAt: actor.profile?.record.createdAt ?? actor.organization?.record.createdAt,
-    location: actor.location?.record ? plainLocation(actor.location.record) : null,
+    location: actor.location?.record ? toPlainLocation(actor.location.record) : null,
   };
 }
 
@@ -93,22 +101,22 @@ export async function hasPublishedRecords(did: string): Promise<boolean> {
   const one = { authors: [did as Did], limit: 1 };
   const hasRecords = await Promise.all([
     api
-      .call(org.hypercerts.collection.listCollections, one, requestOptions())
+      .call(org.hypercerts.collection.listCollections, one, getRequestOptions())
       .then((page) => page.collections.length > 0),
     api
-      .call(org.hypercerts.claim.listActivities, one, requestOptions())
+      .call(org.hypercerts.claim.listActivities, one, getRequestOptions())
       .then((page) => page.activities.length > 0),
     api
-      .call(app.certified.badge.listBadgeDefinitions, one, requestOptions())
+      .call(app.certified.badge.listBadgeDefinitions, one, getRequestOptions())
       .then((page) => page.badgeDefinitions.length > 0),
     api
-      .call(app.certified.badge.listBadgeAwards, one, requestOptions())
+      .call(app.certified.badge.listBadgeAwards, one, getRequestOptions())
       .then((page) => page.badgeAwards.length > 0),
     api
-      .call(org.hypercerts.funding.listReceipts, one, requestOptions())
+      .call(org.hypercerts.funding.listReceipts, one, getRequestOptions())
       .then((page) => page.receipts.length > 0),
     api
-      .call(org.hypercerts.context.listEvaluations, one, requestOptions())
+      .call(org.hypercerts.context.listEvaluations, one, getRequestOptions())
       .then((page) => page.evaluations.length > 0),
   ]);
   return hasRecords.includes(true);
@@ -123,7 +131,9 @@ export async function getActorPlace(identifier: string): Promise<Place | null> {
   "use cache";
   cacheLife("public");
   const actor = await fetchActor(identifier);
-  return actor?.location ? placeOf(actor.location, actor.detail.did, { geocodeName: true }) : null;
+  return actor?.location
+    ? getPlaceFromRecord(actor.location, actor.detail.did, { geocodeName: true })
+    : null;
 }
 
 /**
@@ -153,7 +163,7 @@ export async function getIndexedOrganizationCid(did: string): Promise<string | n
 /**
  * Record pages need the DID, even when opened by a verified handle.
  */
-export async function didOfSegment(segment: string): Promise<string | null> {
+export async function resolveSegmentDid(segment: string): Promise<string | null> {
   if (isDidParam(segment)) return segment;
   return (await getActor(segment))?.did ?? null;
 }
@@ -166,7 +176,7 @@ export async function getActorCards(dids: string[]): Promise<ActorCard[]> {
   "use cache";
   cacheLife("public");
   for (const did of dids) cacheTag(tags.actor(did));
-  const cards = await actorCards(dids);
+  const cards = await getActorCardsByDid(dids);
   return dids.flatMap((did) => cards.get(did) ?? []);
 }
 
@@ -174,7 +184,7 @@ export async function getActorCards(dids: string[]): Promise<ActorCard[]> {
 // together. Unknown DIDs come back with both sidecars null and are omitted.
 // Invalid DID strings are dropped before calling the API, and per-batch errors
 // soft-fail so a single bad record cannot break a ledger, timeline, or feed.
-export async function actorCards(
+export async function getActorCardsByDid(
   dids: string[],
   resolveHandles = true,
 ): Promise<Map<string, ActorCard>> {
@@ -183,12 +193,12 @@ export async function actorCards(
   if (validDids.length === 0) return cards;
 
   const pages = await Promise.all(
-    chunks(validDids).map((batch) =>
-      api
-        .call(app.certified.actor.getActors, { actors: batch }, requestOptions())
-        .catch(
-          softFail({ actors: [] }, "[actors] getActors batch failed", { batchSize: batch.length }),
-        ),
+    splitIntoChunks(validDids).map((batch) =>
+      api.call(app.certified.actor.getActors, { actors: batch }, getRequestOptions()).catch(
+        createFallbackHandler({ actors: [] }, "[actors] getActors batch failed", {
+          batchSize: batch.length,
+        }),
+      ),
     ),
   );
   for (const { actors } of pages) {
@@ -208,6 +218,6 @@ export async function getUnlisted(dids: string[]): Promise<string[]> {
   for (const did of dids) cacheTag(tags.actor(did));
   const actors = dids.filter((did): did is Did => l.isDidString(did));
   if (actors.length === 0) return [];
-  const page = await api.call(app.certified.actor.getActors, { actors }, requestOptions());
+  const page = await api.call(app.certified.actor.getActors, { actors }, getRequestOptions());
   return page.actors.filter(isUnlisted).map((actor) => actor.did);
 }

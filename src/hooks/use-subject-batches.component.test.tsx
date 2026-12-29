@@ -7,8 +7,8 @@ import { describe, expect, it, vi } from "vitest";
 import { useSubjectBatches } from "@/hooks/use-subject-batches";
 import {
   type CommentsBatchResponse,
-  commentsBatchQuery,
   type FeedBatchData,
+  getCommentsBatchQueryOptions,
 } from "@/lib/query-keys";
 
 function jsonResponse(body: CommentsBatchResponse, status = 200): Response {
@@ -27,7 +27,9 @@ function SubjectCounts({
   feed?: FeedBatchData;
   extraLookup?: string;
 }) {
-  const resultOf = useSubjectBatches(subjects, (batch) => commentsBatchQuery(batch, feed));
+  const resultOf = useSubjectBatches(subjects, (batch) =>
+    getCommentsBatchQueryOptions(batch, feed),
+  );
   const extra = extraLookup ? resultOf(extraLookup) : undefined;
   const displayed = Array.from(new Set(subjects.filter(Boolean)));
 

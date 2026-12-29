@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   isMember: vi.fn(),
   countInWindow: vi.fn(),
   getReadRepository: vi.fn(),
-  actorCards: vi.fn(),
+  getActorCardsByDid: vi.fn(),
   followAccount: vi.fn(),
   getSdkContext: vi.fn(),
   updateTag: vi.fn(),
@@ -29,7 +29,7 @@ vi.mock("@/server/valkey", () => ({
   StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
 vi.mock("@/server/hypercerts/queries/actors", () => ({
-  actorCards: (...args: unknown[]) => mocks.actorCards(...args),
+  getActorCardsByDid: (...args: unknown[]) => mocks.getActorCardsByDid(...args),
 }));
 vi.mock("@/server/hypercerts/write/repo-reads", () => ({
   getReadRepository: (...args: unknown[]) => mocks.getReadRepository(...args),
@@ -63,7 +63,7 @@ beforeEach(() => {
   mocks.getOAuthSession.mockResolvedValue(SESSION);
   mocks.isMember.mockResolvedValue(true);
   mocks.countInWindow.mockResolvedValue(1);
-  mocks.actorCards.mockResolvedValue(new Map());
+  mocks.getActorCardsByDid.mockResolvedValue(new Map());
   mocks.getSdkContext.mockResolvedValue({});
 });
 

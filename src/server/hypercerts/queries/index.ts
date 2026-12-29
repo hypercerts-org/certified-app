@@ -26,7 +26,6 @@ export {
   isActivityIndexed,
 } from "./activities";
 export {
-  didOfSegment,
   getActor,
   getActorCards,
   getActorPlace,
@@ -34,6 +33,7 @@ export {
   getIndexedProfile,
   getUnlisted,
   hasPublishedRecords,
+  resolveSegmentDid,
 } from "./actors";
 export {
   type AwardedBadge,
@@ -70,9 +70,9 @@ export {
   EXPLORE_PAGE,
   type ExploreItem,
   type ExploreSort,
-  exploreAccounts,
-  exploreFeatured,
-  exploreProjects,
+  getExploreAccounts,
+  getExploreFeatured,
+  getExploreProjects,
 } from "./explore";
 export {
   getFundingSummary,
@@ -129,7 +129,7 @@ export {
   type TimelineItem,
   type TimelineOn,
 } from "./timeline";
-export { timelineForVisit } from "./timeline-access";
+export { getTimelineForVisit } from "./timeline-access";
 export {
   getCombinedWorkspaceHistory,
   getWorkspaceHistory,

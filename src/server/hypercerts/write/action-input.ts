@@ -6,9 +6,9 @@
 import "server-only";
 
 import { l } from "@atproto/lex";
-import { type DescriptionDraft, descriptionProblem } from "@/lib/forms/description-draft";
+import { type DescriptionDraft, getDescriptionProblem } from "@/lib/forms/description-draft";
 import { isImageChoice } from "@/lib/forms/image-choice";
-import { collectionOf, didOf } from "@/lib/records/at-uri";
+import { getCollectionFromUri, getDidFromUri } from "@/lib/records/at-uri";
 import { isAtUri, isDid, isRkey } from "@/lib/records/validate";
 import { normalizeUrl } from "@/lib/safe-url";
 
@@ -23,10 +23,13 @@ export const atUri = l.custom(
   "AT-URI",
 );
 /** The AT-URI of a `collection` record in an account's repository: what an edit or a delete is for. */
-export const recordUri = (collection: string) =>
+export const createRecordUriSchema = (collection: string) =>
   l.custom(
     (value): value is string =>
-      isText(value) && isAtUri(value) && isDid(didOf(value)) && collectionOf(value) === collection,
+      isText(value) &&
+      isAtUri(value) &&
+      isDid(getDidFromUri(value)) &&
+      getCollectionFromUri(value) === collection,
     `AT-URI of a ${collection} record`,
   );
 export const rkey = l.custom((value): value is string => isText(value) && isRkey(value), "rkey");
@@ -34,7 +37,7 @@ export const rkey = l.custom((value): value is string => isText(value) && isRkey
 export const cid = l.custom((value): value is string => isText(value) && value !== "", "CID");
 /** A description field's value (`@/lib/forms/description-draft`). */
 export const description = l.custom(
-  (value): value is DescriptionDraft => !descriptionProblem(value),
+  (value): value is DescriptionDraft => !getDescriptionProblem(value),
   "description",
 );
 /** An image field's value (`@/lib/forms/image-choice`). */
@@ -48,18 +51,18 @@ export const webAddress = l.custom(
   (value): value is string => isText(value) && (!value.trim() || normalizeUrl(value) !== null),
   "web address",
 );
-const degrees = (max: number) =>
+const createDegreesSchema = (max: number) =>
   l.custom(
     (value): value is number => typeof value === "number" && Math.abs(value) <= max,
     `number of degrees up to ${max}`,
   );
-const point = l.object({ lat: degrees(90), lng: degrees(180) });
+const point = l.object({ lat: createDegreesSchema(90), lng: createDegreesSchema(180) });
 /** A location field's value (`@/lib/forms/location-choice`). */
 export const location = l.nullable(
   l.discriminatedUnion("kind", [
     l.object({
       kind: l.literal("saved"),
-      uri: recordUri("app.certified.location"),
+      uri: createRecordUriSchema("app.certified.location"),
       name: text,
       point: l.nullable(point),
     }),

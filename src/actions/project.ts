@@ -15,19 +15,19 @@ import {
 } from "@hypercerts-org/sdk/project";
 import type { DescriptionDraft } from "@/lib/forms/description-draft";
 import { type ImageChoice, isKept } from "@/lib/forms/image-choice";
-import { type LocationChoice, locationRef } from "@/lib/forms/location-choice";
-import { projectHref, workspaceHref } from "@/lib/navigation/routes";
+import { type LocationChoice, toLocationInput } from "@/lib/forms/location-choice";
+import { getProjectHref, getWorkspaceHref } from "@/lib/navigation/routes";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedProjectCid, isProjectIndexed } from "@/server/hypercerts/queries";
-import { didOf, rkeyOf } from "@/server/hypercerts/views";
+import { getDidFromUri, getRkeyFromUri } from "@/server/hypercerts/views";
 import {
   cid,
+  createRecordUriSchema,
   description,
   did,
   image,
   location,
   parseInput,
-  recordUri,
   text,
 } from "@/server/hypercerts/write/action-input";
 import { toDescription } from "@/server/hypercerts/write/description-input";
@@ -41,7 +41,7 @@ import {
   isNotFound,
 } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
-import { failed, getRecordMessages } from "@/server/hypercerts/write/write-messages";
+import { buildFailure, getRecordMessages } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 
 const COLLECTION = org.hypercerts.collection.$type;
@@ -85,12 +85,12 @@ const DRAFT = l.object({
 });
 const PUBLISH_INPUT = l.object({ repo: did, draft: DRAFT });
 const UPDATE_INPUT = l.object({
-  uri: recordUri(COLLECTION),
+  uri: createRecordUriSchema(COLLECTION),
   expectedCid: cid,
   draft: DRAFT,
   keptDescription: l.boolean(),
 });
-const DELETE_INPUT = l.object({ uri: recordUri(COLLECTION) });
+const DELETE_INPUT = l.object({ uri: createRecordUriSchema(COLLECTION) });
 
 /** `draft` as the SDK creates it: an empty field is left out. */
 function toNewProject(draft: ProjectDraft): ProjectInput {
@@ -100,7 +100,7 @@ function toNewProject(draft: ProjectDraft): ProjectInput {
     description: toDescription(draft.description) ?? undefined,
     avatar: draft.avatar instanceof Blob ? draft.avatar : undefined,
     banner: draft.banner instanceof Blob ? draft.banner : undefined,
-    location: draft.location ? locationRef(draft.location) : undefined,
+    location: draft.location ? toLocationInput(draft.location) : undefined,
   };
 }
 
@@ -118,7 +118,7 @@ function toProjectChanges(
     description: keptDescription ? undefined : toDescription(draft.description),
     avatar: isKept(draft.avatar) ? undefined : draft.avatar,
     banner: isKept(draft.banner) ? undefined : draft.banner,
-    location: draft.location ? locationRef(draft.location) : null,
+    location: draft.location ? toLocationInput(draft.location) : null,
   };
 }
 
@@ -131,11 +131,11 @@ export async function publishProject(
   repo: string,
   draft: ProjectDraft,
 ): Promise<PublishProjectResult> {
-  if (!parseInput(PUBLISH_INPUT, { repo, draft })) return failed("invalid", PUBLISH_MESSAGES);
+  if (!parseInput(PUBLISH_INPUT, { repo, draft })) return buildFailure("invalid", PUBLISH_MESSAGES);
 
   try {
     const access = await authorizeWrite(repo, "member");
-    if (!access.ok) return failed(access.reason, PUBLISH_MESSAGES);
+    if (!access.ok) return buildFailure(access.reason, PUBLISH_MESSAGES);
     const { session } = access;
 
     const context = await getSdkContext(session);
@@ -145,7 +145,7 @@ export async function publishProject(
 
     // The account's projects and activities (its first activity is new too),
     // its profile feed, and Explore's lists.
-    const rkey = rkeyOf(created.uri);
+    const rkey = getRkeyFromUri(created.uri);
     const indexed = await waitAndExpire(
       () => isProjectIndexed(created.uri),
       [
@@ -160,9 +160,9 @@ export async function publishProject(
     await trackServerEvent("Create project", {
       props: { scope: access.asOrg ? "organization" : "personal" },
     });
-    return { ok: true, href: projectHref({ authorDid: repo, rkey }), indexed };
+    return { ok: true, href: getProjectHref({ authorDid: repo, rkey }), indexed };
   } catch (err) {
-    return failed(getWriteFailure(err, "publish project"), PUBLISH_MESSAGES);
+    return buildFailure(getWriteFailure(err, "publish project"), PUBLISH_MESSAGES);
   }
 }
 
@@ -178,14 +178,14 @@ export async function updateProject(
   keptDescription: boolean,
 ): Promise<PublishProjectResult> {
   if (!parseInput(UPDATE_INPUT, { uri, expectedCid, draft, keptDescription })) {
-    return failed("invalid", EDIT_MESSAGES);
+    return buildFailure("invalid", EDIT_MESSAGES);
   }
-  const repo = didOf(uri);
+  const repo = getDidFromUri(uri);
 
   const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
   try {
     const access = await authorizeWrite(repo, "editor");
-    if (!access.ok) return failed(access.reason, EDIT_MESSAGES);
+    if (!access.ok) return buildFailure(access.reason, EDIT_MESSAGES);
     const { session } = access;
 
     const context = await getSdkContext(session);
@@ -209,7 +209,11 @@ export async function updateProject(
     await trackServerEvent("Edit project", {
       props: { scope: access.asOrg ? "organization" : "personal" },
     });
-    return { ok: true, href: projectHref({ authorDid: repo, rkey: rkeyOf(uri) }), indexed };
+    return {
+      ok: true,
+      href: getProjectHref({ authorDid: repo, rkey: getRkeyFromUri(uri) }),
+      indexed,
+    };
   } catch (err) {
     if (isNotFound(err, uri)) {
       return { ok: false, message: "This project no longer exists." };
@@ -221,20 +225,20 @@ export async function updateProject(
         fields: { location: "That saved location could not be found. Pick another location." },
       };
     }
-    return failed(getEditFailure(err, "update project"), EDIT_MESSAGES);
+    return buildFailure(getEditFailure(err, "update project"), EDIT_MESSAGES);
   }
 }
 
 /** Deletes the project at `uri` (`org.hypercerts.collection` with `type: "project"`). */
 export async function deleteProject(uri: string): Promise<DeleteProjectResult> {
   if (!parseInput(DELETE_INPUT, { uri })) {
-    return failed("invalid", DELETE_MESSAGES);
+    return buildFailure("invalid", DELETE_MESSAGES);
   }
-  const repo = didOf(uri);
+  const repo = getDidFromUri(uri);
 
   try {
     const access = await authorizeWrite(repo, "editor");
-    if (!access.ok) return failed(access.reason, DELETE_MESSAGES);
+    if (!access.ok) return buildFailure(access.reason, DELETE_MESSAGES);
     const { session } = access;
 
     const context = await getSdkContext(session);
@@ -255,8 +259,8 @@ export async function deleteProject(uri: string): Promise<DeleteProjectResult> {
     await trackServerEvent("Delete project", {
       props: { scope: access.asOrg ? "organization" : "personal" },
     });
-    return { ok: true, href: `${workspaceHref(repo)}/projects`, indexed };
+    return { ok: true, href: `${getWorkspaceHref(repo)}/projects`, indexed };
   } catch (err) {
-    return failed(getEditFailure(err, "delete project"), DELETE_MESSAGES);
+    return buildFailure(getEditFailure(err, "delete project"), DELETE_MESSAGES);
   }
 }

@@ -5,9 +5,9 @@
 
 import { Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { ChevronRight } from "@/components/icons";
-import { skeletonSlots } from "@/components/records/cards";
+import { getSkeletonKeys } from "@/components/records/cards";
 import { IntentLink } from "@/components/ui/intent-link";
-import { plural } from "@/lib/format";
+import { getPluralForm } from "@/lib/format";
 import { LIST_KINDS } from "@/lib/records/lists";
 import type { ListCard } from "@/server/hypercerts/views";
 
@@ -38,7 +38,7 @@ export function ListGroups({ lists, base }: { lists: ListCard[]; base: string })
                       )}
                     </span>
                     <Text as="span" size="body-sm" tone="muted" className="list-row-count">
-                      {`${list.itemCount} ${plural(list.itemCount, "item", "items")}`}
+                      {`${list.itemCount} ${getPluralForm(list.itemCount, "item", "items")}`}
                     </Text>
                     <ChevronRight size={16} aria-hidden />
                   </IntentLink>
@@ -59,7 +59,7 @@ export function ListGroupsSkeleton() {
       <div className="profile-section">
         <Skeleton variant="line" className="skeleton-heading" />
         <div className="list-rows divided">
-          {skeletonSlots(3).map((slot) => (
+          {getSkeletonKeys(3).map((slot) => (
             <div key={slot} className="list-row">
               <Skeleton variant="text" lines={1} className="list-row-text" />
             </div>

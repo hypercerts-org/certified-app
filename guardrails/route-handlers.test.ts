@@ -8,7 +8,7 @@
 //   unauthenticated/cross-origin requests AND rate-limits: it reaches at least
 //   one of MUTATION_GUARDS (`getOAuthSession`, `getOAuthSessionWithId`,
 //   `getUser`, `isSameOrigin`) AND at least one of MUTATION_RATE_LIMITS
-//   (`countInWindow`, `withinRateLimit`, `checkSignInRateLimit`), directly or
+//   (`countInWindow`, `consumeRateLimit`, `consumeSignInRateLimit`), directly or
 //   through helpers in the same file.
 //
 // Deliberate exemptions live in route-handlers.json.
@@ -30,7 +30,7 @@ const ROUTE_FILE = /^src\/app\/(?:.*\/)?route\.ts$/;
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const CACHE_IDENTIFIERS = new Set(["PUBLIC_CACHE_HEADERS", "PRIVATE_NO_STORE_HEADERS"]);
 const MUTATION_GUARDS = ["getOAuthSession", "getOAuthSessionWithId", "getUser", "isSameOrigin"];
-const MUTATION_RATE_LIMITS = ["countInWindow", "withinRateLimit", "checkSignInRateLimit"];
+const MUTATION_RATE_LIMITS = ["countInWindow", "consumeRateLimit", "consumeSignInRateLimit"];
 
 type TopLevelBinding = {
   name: string;
@@ -282,7 +282,7 @@ describe("route handlers", { timeout: 30_000 }, () => {
         "unrateLimitedMutation",
         baseline.unrateLimitedMutation ?? [],
         now.unrateLimitedMutation,
-        "this mutating Route Handler has no rate limit. Call `withinRateLimit` (src/server/http/rate-limit.ts), `countInWindow` (src/server/valkey.ts), or `checkSignInRateLimit`.",
+        "this mutating Route Handler has no rate limit. Call `consumeRateLimit` (src/server/http/rate-limit.ts), `countInWindow` (src/server/valkey.ts), or `consumeSignInRateLimit`.",
       ),
     ];
     expectNone("Route Handlers", problems);

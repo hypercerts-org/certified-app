@@ -24,11 +24,11 @@ import {
 import { ImageCropDialog } from "@/components/ui/image-crop-dialog";
 import { lexiconLimits } from "@/lib/generated/lexicon-limits";
 import { MAX_RAW_CROP_BYTES } from "@/lib/images/image-crop";
-import { tiptapToLinearDocument } from "@/lib/leaflet/from-tiptap";
-import { asLinearDocument } from "@/lib/leaflet/guards";
-import { linearDocumentToTipTap } from "@/lib/leaflet/to-tiptap";
+import { toLinearDocument } from "@/lib/leaflet/from-tiptap";
+import { parseLinearDocument } from "@/lib/leaflet/guards";
+import { toTipTapDocument } from "@/lib/leaflet/to-tiptap";
 import type { LeafletBlobRef, LinearDocument } from "@/lib/leaflet/types";
-import { safeUrl } from "@/lib/safe-url";
+import { toSafeUrl } from "@/lib/safe-url";
 import EmbedDialog, { type EmbedDialogResult } from "./embed-dialog";
 import LinkDialog, { type LinkDialogResult } from "./link-dialog";
 import { LeafletIframe } from "./nodes/leaflet-iframe-node";
@@ -101,7 +101,7 @@ export default function LeafletEditor({
     editable: !readOnly,
     onUpdate({ editor: currentEditor }) {
       const json = currentEditor.getJSON() as { type: string; content?: unknown[] };
-      const next = tiptapToLinearDocument(json as Parameters<typeof tiptapToLinearDocument>[0]);
+      const next = toLinearDocument(json as Parameters<typeof toLinearDocument>[0]);
       lastProducedJsonRef.current = JSON.stringify(next);
       onChangeRef.current(next);
     },
@@ -183,7 +183,7 @@ export default function LeafletEditor({
       editor.chain().focus().unsetLink().run();
       return;
     }
-    const safe = safeUrl(url);
+    const safe = toSafeUrl(url);
     if (!safe) return;
 
     if (stash && !stash.empty) {
@@ -373,7 +373,7 @@ function readImageDimensions(file: File): Promise<{ width: number; height: numbe
 function toInitialDoc(value: LinearDocument | string | null | undefined) {
   if (typeof value === "string") {
     const trimmed = value.trim();
-    if (trimmed.length === 0) return linearDocumentToTipTap(null);
+    if (trimmed.length === 0) return toTipTapDocument(null);
     return {
       type: "doc",
       content: value.split(/\n\s*\n/).map((part) => ({
@@ -382,7 +382,7 @@ function toInitialDoc(value: LinearDocument | string | null | undefined) {
       })),
     };
   }
-  return linearDocumentToTipTap(asLinearDocument(value));
+  return toTipTapDocument(parseLinearDocument(value));
 }
 
 function Toolbar({

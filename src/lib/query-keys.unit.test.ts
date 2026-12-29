@@ -3,10 +3,10 @@ import { FIXED_NOW_ISO, FIXED_NOW_MS } from "@test/clock";
 import { describe, expect, it } from "vitest";
 import type { FeedEngagement, NetworkFeedEntry } from "@/lib/records/feed-grouping";
 import {
-  chunkNewSubjects,
-  commentsBatchQuery,
+  getCommentsBatchQueryOptions,
+  getReactionsBatchQueryOptions,
   queryKeys,
-  reactionsBatchQuery,
+  splitNewSubjects,
   toEventBatchData,
   toFeedBatchData,
 } from "./query-keys";
@@ -49,15 +49,15 @@ const feedEntry = (uri: string, eng?: FeedEngagement): NetworkFeedEntry => ({
   engagement: eng,
 });
 
-describe("chunkNewSubjects", () => {
+describe("splitNewSubjects", () => {
   it("deduplicates, drops seen and empty subjects, sorts, and chunks by batchSize", () => {
     const seen = new Set([SUBJ_B]);
-    const batches = chunkNewSubjects([SUBJ_C, "", SUBJ_B, SUBJ_A, SUBJ_C], seen, 1);
+    const batches = splitNewSubjects([SUBJ_C, "", SUBJ_B, SUBJ_A, SUBJ_C], seen, 1);
     expect(batches).toEqual([[SUBJ_A], [SUBJ_C]]);
   });
 
   it("returns an empty array when every subject was already seen", () => {
-    expect(chunkNewSubjects([SUBJ_A, ""], new Set([SUBJ_A]))).toEqual([]);
+    expect(splitNewSubjects([SUBJ_A, ""], new Set([SUBJ_A]))).toEqual([]);
   });
 });
 
@@ -96,7 +96,7 @@ describe("toFeedBatchData and toEventBatchData", () => {
   });
 });
 
-describe("reactionsBatchQuery and commentsBatchQuery", () => {
+describe("getReactionsBatchQueryOptions and getCommentsBatchQueryOptions", () => {
   it("isolates query keys per viewer and seeds initialData only when all subjects are present", () => {
     const viewerFeed = toFeedBatchData(
       [feedEntry(SUBJ_A, engagement(VIEWER, 2, 4))],
@@ -109,8 +109,8 @@ describe("reactionsBatchQuery and commentsBatchQuery", () => {
       FIXED_NOW_MS,
     );
 
-    const completeReactions = reactionsBatchQuery([SUBJ_A], viewerFeed);
-    const completeComments = commentsBatchQuery([SUBJ_A], viewerFeed);
+    const completeReactions = getReactionsBatchQueryOptions([SUBJ_A], viewerFeed);
+    const completeComments = getCommentsBatchQueryOptions([SUBJ_A], viewerFeed);
     expect(completeReactions.queryKey).toEqual(queryKeys.reactionsBatch([VIEWER, SUBJ_A]));
     expect(completeReactions.initialData).toEqual({
       actor: VIEWER,
@@ -123,17 +123,21 @@ describe("reactionsBatchQuery and commentsBatchQuery", () => {
     });
 
     // Partial batches do not seed initialData so TanStack Query fetches the full batch.
-    expect(reactionsBatchQuery([SUBJ_A, SUBJ_B], viewerFeed).initialData).toBeUndefined();
-    expect(commentsBatchQuery([SUBJ_A, SUBJ_B], viewerFeed).initialData).toBeUndefined();
+    expect(getReactionsBatchQueryOptions([SUBJ_A, SUBJ_B], viewerFeed).initialData).toBeUndefined();
+    expect(getCommentsBatchQueryOptions([SUBJ_A, SUBJ_B], viewerFeed).initialData).toBeUndefined();
 
     // A different viewer gets a distinct cache key and never inherits the prior viewer's rows.
-    const otherReactions = reactionsBatchQuery([SUBJ_A], otherFeed);
+    const otherReactions = getReactionsBatchQueryOptions([SUBJ_A], otherFeed);
     expect(otherReactions.queryKey).not.toEqual(completeReactions.queryKey);
     expect(otherReactions.initialData).toBeUndefined();
 
     // Unscoped visitors omit the viewer segment from the query key.
-    expect(reactionsBatchQuery([SUBJ_A]).queryKey).toEqual(queryKeys.reactionsBatch([SUBJ_A]));
-    expect(commentsBatchQuery([SUBJ_A]).queryKey).toEqual(queryKeys.commentsBatch([SUBJ_A]));
+    expect(getReactionsBatchQueryOptions([SUBJ_A]).queryKey).toEqual(
+      queryKeys.reactionsBatch([SUBJ_A]),
+    );
+    expect(getCommentsBatchQueryOptions([SUBJ_A]).queryKey).toEqual(
+      queryKeys.commentsBatch([SUBJ_A]),
+    );
   });
 
   it("keeps viewer caches isolated inside the same QueryClient", () => {
@@ -145,8 +149,8 @@ describe("reactionsBatchQuery and commentsBatchQuery", () => {
     );
     const otherFeed = toFeedBatchData([], OTHER, FIXED_NOW_MS);
 
-    const viewerQuery = reactionsBatchQuery([SUBJ_A], viewerFeed);
-    const otherQuery = reactionsBatchQuery([SUBJ_A], otherFeed);
+    const viewerQuery = getReactionsBatchQueryOptions([SUBJ_A], viewerFeed);
+    const otherQuery = getReactionsBatchQueryOptions([SUBJ_A], otherFeed);
 
     client.setQueryData(viewerQuery.queryKey, viewerQuery.initialData);
     expect(client.getQueryData(viewerQuery.queryKey)).toEqual({

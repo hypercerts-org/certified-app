@@ -1,7 +1,7 @@
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { WriteOutcomeUnknownError, WriteRejectedError } from "@hypercerts-org/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { tooFast } from "@/server/hypercerts/write/write-messages";
+import { buildTooFastFailure } from "@/server/hypercerts/write/write-messages";
 
 const mocks = vi.hoisted(() => ({
   getOAuthSession: vi.fn<() => Promise<OAuthSession | null>>(),
@@ -61,7 +61,7 @@ vi.mock("@hypercerts-org/sdk/badge", async (importOriginal) => ({
 }));
 vi.mock("@/server/external/identity", () => ({
   getDid: (...args: unknown[]) => mocks.getDid(...args),
-  safeFetch: fetch,
+  fetchPublicUrl: fetch,
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
 vi.mock("@hypercerts-org/sdk/collection", async (importOriginal) => ({
@@ -391,7 +391,7 @@ describe("addListItems on Endorsements lists", () => {
       );
 
     endorsementsCounted(201);
-    expect(await addListItems(USER, "list1", [OTHER, SECOND])).toEqual(tooFast());
+    expect(await addListItems(USER, "list1", [OTHER, SECOND])).toEqual(buildTooFastFailure());
     expect(mocks.countInWindow).toHaveBeenLastCalledWith(`write:list-endorsement:${USER}`, 60, 2);
     expect(mocks.awardBadge).not.toHaveBeenCalled();
     expect(mocks.addCollectionItems).not.toHaveBeenCalled();
@@ -573,7 +573,9 @@ describe("removeAndDeleteEndorsements", () => {
     mocks.getReadRepository.mockResolvedValue(repoReturning(endorsementsListValue(0)));
 
     bulkDeletesCounted(6);
-    expect(await removeAndDeleteEndorsements(USER, "list1", batch51)).toEqual(tooFast());
+    expect(await removeAndDeleteEndorsements(USER, "list1", batch51)).toEqual(
+      buildTooFastFailure(),
+    );
     expect(mocks.countInWindow.mock.calls).toEqual([
       [`write:${USER}`, 60, 1],
       [`write:list-bulk-delete:${USER}`, 60, 1],

@@ -1,11 +1,11 @@
 import { cacheTag } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { projectHref } from "@/lib/navigation/routes";
+import { getProjectHref } from "@/lib/navigation/routes";
 import { getBlobText } from "@/server/external/blobs";
 import { getPlaceLabel, searchPlaces } from "@/server/external/geocode";
 import { callView } from "@/server/external/views-service";
 import { tags } from "../cache";
-import { isTrustedFundingPlatform, trustedFundingAuthors } from "../views";
+import { getTrustedFundingAuthors, isTrustedFundingPlatform } from "../views";
 import { getAccountProjects } from "./account-projects";
 import { CID } from "./test-views";
 
@@ -72,7 +72,7 @@ describe("getAccountProjects", () => {
       });
 
     const { entries, hasGroups, truncated } = await getAccountProjects(ME, [GROUP, ME, GROUP]);
-    const trustedRecorders = trustedFundingAuthors(ME).filter(isTrustedFundingPlatform);
+    const trustedRecorders = getTrustedFundingAuthors(ME).filter(isTrustedFundingPlatform);
     expect(trustedRecorders).not.toContain(ME);
     expect(vi.mocked(callView).mock.calls).toEqual(
       [undefined, "next"].map((cursor) => [
@@ -102,7 +102,7 @@ describe("getAccountProjects", () => {
       involvement: { created: NEITHER, funded: PERSONAL },
       project: { point: { lat: 10, lng: 22 }, avatarUrl: expect.stringContaining(CID) },
     });
-    expect(projectHref(entries[2].project)).toBe(`/${OTHER}/project/last`);
+    expect(getProjectHref(entries[2].project)).toBe(`/${OTHER}/project/last`);
     expect(getBlobText).toHaveBeenCalledWith(GROUP, CID);
     expect(getPlaceLabel).not.toHaveBeenCalled();
     expect(searchPlaces).not.toHaveBeenCalled();

@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   StoreUnavailableError: class StoreUnavailableError extends Error {},
   LockTimeoutError: class LockTimeoutError extends Error {},
   requestLock: vi.fn(),
-  forgetMemberships: vi.fn(),
+  clearCachedMemberships: vi.fn(),
   updateTag: vi.fn(),
   redirect: vi.fn((to: string) => {
     throw new Error(`REDIRECT:${to}`);
@@ -35,11 +35,13 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("next/cache", () => ({ updateTag: mocks.updateTag }));
 vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
-vi.mock("@/server/groups/cgs-members", () => ({ forgetMemberships: mocks.forgetMemberships }));
+vi.mock("@/server/groups/cgs-members", () => ({
+  clearCachedMemberships: mocks.clearCachedMemberships,
+}));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 vi.mock("./config", () => ({
-  oauthMode: () => "loopback",
-  cookieOptions: (name: string) => ({ name, options: { path: "/" } }),
+  getOAuthMode: () => "loopback",
+  getCookieOptions: (name: string) => ({ name, options: { path: "/" } }),
 }));
 vi.mock("./elevated-session", () => ({
   endAllElevatedSessions: mocks.endAllElevatedSessions,
@@ -62,8 +64,8 @@ vi.mock("./stores", () => ({
   },
 }));
 vi.mock("@/server/valkey", () => ({
-  store: mocks.store,
-  storeKey: (name: string) => `certified:${name}`,
+  runValkeyCommand: mocks.store,
+  getStoreKey: (name: string) => `certified:${name}`,
   StoreUnavailableError: mocks.StoreUnavailableError,
 }));
 
@@ -97,7 +99,7 @@ beforeEach(() => {
     throw new Error(`REDIRECT:${to}`);
   });
   mocks.endAllElevatedSessions.mockResolvedValue(undefined);
-  mocks.forgetMemberships.mockResolvedValue(undefined);
+  mocks.clearCachedMemberships.mockResolvedValue(undefined);
 });
 
 /** In-memory Valkey backing ALICE's session set, session records and OAuth tokens. */
@@ -193,7 +195,7 @@ describe("endAppSession and signOut cleanup", () => {
       expect.objectContaining({ maxAge: 0 }),
     );
     expect(mocks.endAllElevatedSessions).toHaveBeenCalledWith(SESSION_ID);
-    expect(mocks.forgetMemberships).toHaveBeenCalledWith(ALICE);
+    expect(mocks.clearCachedMemberships).toHaveBeenCalledWith(ALICE);
     expect(mocks.revoke).toHaveBeenCalledWith(ALICE);
     expect(mocks.updateTag).toHaveBeenCalledWith("session");
   });

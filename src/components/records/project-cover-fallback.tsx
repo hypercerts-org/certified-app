@@ -16,12 +16,12 @@ export function hashSeed(seed: string): number {
 }
 
 /** First displayable letter/digit from a project title, uppercased. */
-function coverMonogram(title: string): string {
+function getCoverMonogram(title: string): string {
   const match = title.trim().match(/[\p{L}\p{N}]/u);
   return match ? match[0].toUpperCase() : "P";
 }
 
-function coverVariant(seed: string): { palette: number; motif: number } {
+function getCoverVariant(seed: string): { palette: number; motif: number } {
   const h = hashSeed(seed || "certified");
   return {
     palette: h % PALETTE_COUNT,
@@ -121,8 +121,8 @@ export function ProjectCoverFallback({
   seed: string;
   label?: string;
 }) {
-  const { palette, motif } = coverVariant(seed);
-  const monogram = coverMonogram(title);
+  const { palette, motif } = getCoverVariant(seed);
+  const monogram = getCoverMonogram(title);
 
   return (
     <span className="project-cover-plate" data-palette={palette} aria-hidden>

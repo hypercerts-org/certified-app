@@ -1,9 +1,9 @@
 // /explore: a preview of each kind of thing to explore.
 
 import { ExploreAll } from "@/components/explore/explore-page";
-import { pageMetadata } from "@/server/seo/metadata";
+import { buildPageMetadata } from "@/server/seo/metadata";
 
-export const metadata = pageMetadata({
+export const metadata = buildPageMetadata({
   title: "Explore",
   description: "Projects and accounts across the network.",
   path: "/explore",

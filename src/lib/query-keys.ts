@@ -88,7 +88,7 @@ export const queryKeys = {
 };
 
 /** On-demand slice of optional `/graph` badge records (`participation`). */
-export function networkGraphKindQuery(kind: "participation", enabled: boolean) {
+export function getNetworkGraphKindQueryOptions(kind: "participation", enabled: boolean) {
   return queryOptions({
     queryKey: queryKeys.networkGraphKind(kind),
     queryFn: ({ signal }): Promise<NetworkGraphKindSlice> =>
@@ -101,7 +101,11 @@ export function networkGraphKindQuery(kind: "participation", enabled: boolean) {
 }
 
 /** One initial page of a workspace's history for a switched scope tab. */
-export function workspaceHistoryQuery(did: string, scope: WorkspaceScope, scopeKey: string) {
+export function getWorkspaceHistoryQueryOptions(
+  did: string,
+  scope: WorkspaceScope,
+  scopeKey: string,
+) {
   return queryOptions({
     queryKey: queryKeys.workspaceHistory(did, scope, scopeKey),
     queryFn: ({ signal }): Promise<Page<WorkspaceHistoryItem>> => {
@@ -116,7 +120,7 @@ export function workspaceHistoryQuery(did: string, scope: WorkspaceScope, scopeK
 }
 
 /** The signed-in user's organizations, kept fresh for 5 minutes like the server cache. */
-export function myOrganizationsQuery() {
+export function getMyOrganizationsQueryOptions() {
   return queryOptions({
     queryKey: queryKeys.myOrganizations,
     queryFn: async ({ signal }): Promise<Organization[]> => {
@@ -130,7 +134,7 @@ export function myOrganizationsQuery() {
 }
 
 /** Prefill email for the signed-in user's feedback form. */
-export function feedbackEmailQuery() {
+export function getFeedbackEmailQueryOptions() {
   return queryOptions({
     queryKey: queryKeys.feedbackEmail,
     queryFn: async ({ signal }): Promise<string> => {
@@ -181,7 +185,7 @@ async function fetchBatch<T extends ReactionsBatchResponse | CommentsBatchRespon
 }
 
 /** One batched `/api/reactions` fetch (likes and reposts) for up to 50 sorted subject AT-URIs. */
-export function reactionsBatchQuery(subjects: readonly string[], feed?: FeedBatchData) {
+export function getReactionsBatchQueryOptions(subjects: readonly string[], feed?: FeedBatchData) {
   const reactions: Record<string, Reactions> = {};
   for (const subject of subjects) {
     const row = feed?.rows.get(subject);
@@ -205,7 +209,7 @@ export function reactionsBatchQuery(subjects: readonly string[], feed?: FeedBatc
  * Pages of what route `path` lists for the query `params` (a `subject` and
  * the like), each from the previous page's cursor.
  */
-function cursorPagesQuery<TPage extends { cursor: string | null }>(
+function getCursorPagesQueryOptions<TPage extends { cursor: string | null }>(
   queryKey: readonly unknown[],
   path: string,
   params: Record<string, string>,
@@ -224,15 +228,19 @@ function cursorPagesQuery<TPage extends { cursor: string | null }>(
 }
 
 /** Pages of the accounts that liked or reposted `subject`, via `/api/reactions?subject=&kind=`. */
-export function reactorsListQuery(subject: string, kind: ReactionKind) {
-  return cursorPagesQuery<ActorListPage>(queryKeys.reactionsList(subject, kind), "/api/reactions", {
-    subject,
-    kind,
-  });
+export function getReactorsListQueryOptions(subject: string, kind: ReactionKind) {
+  return getCursorPagesQueryOptions<ActorListPage>(
+    queryKeys.reactionsList(subject, kind),
+    "/api/reactions",
+    {
+      subject,
+      kind,
+    },
+  );
 }
 
 /** Paginated list of actors who follow a project AT-URI via `/api/follows?kind=project-followers`. */
-export function projectFollowersListQuery(entity: string) {
+export function getProjectFollowersListQueryOptions(entity: string) {
   return infiniteQueryOptions<ActorListPage, Error>({
     queryKey: queryKeys.projectFollowersList(entity),
     queryFn: async ({ pageParam, signal }) => {
@@ -250,7 +258,7 @@ export function projectFollowersListQuery(entity: string) {
 }
 
 /** Groups unseen subject AT-URIs into sorted immutable batches so prior pages stay cache hits. */
-export function chunkNewSubjects(
+export function splitNewSubjects(
   subjects: readonly string[],
   seen: ReadonlySet<string>,
   batchSize = 50,
@@ -272,7 +280,7 @@ export function chunkNewSubjects(
 }
 
 /** One batched `/api/comments?counts=1` fetch for up to 50 sorted subject AT-URIs. */
-export function commentsBatchQuery(subjects: readonly string[], feed?: FeedBatchData) {
+export function getCommentsBatchQueryOptions(subjects: readonly string[], feed?: FeedBatchData) {
   const counts: Record<string, number> = {};
   for (const subject of subjects) {
     const row = feed?.rows.get(subject);
@@ -293,14 +301,18 @@ export function commentsBatchQuery(subjects: readonly string[], feed?: FeedBatch
 }
 
 /** Paginated comment thread for a single subject AT-URI via `/api/comments`. */
-export function commentThreadQuery(subject: string) {
-  return cursorPagesQuery<Page<CommentItem>>(queryKeys.commentThread(subject), "/api/comments", {
-    subject,
-  });
+export function getCommentThreadQueryOptions(subject: string) {
+  return getCursorPagesQueryOptions<Page<CommentItem>>(
+    queryKeys.commentThread(subject),
+    "/api/comments",
+    {
+      subject,
+    },
+  );
 }
 
 /** Sidebar global search results, keeping previous items visible while typing. */
-export function sidebarSearchQuery(query: string, enabled: boolean) {
+export function getSidebarSearchQueryOptions(query: string, enabled: boolean) {
   return queryOptions({
     queryKey: queryKeys.sidebarSearch(query),
     queryFn: ({ signal }) =>
@@ -312,7 +324,7 @@ export function sidebarSearchQuery(query: string, enabled: boolean) {
 }
 
 /** Account typeahead suggestions for `ActorPicker`. */
-export function actorPickerQuery(query: string, enabled: boolean) {
+export function getActorPickerQueryOptions(query: string, enabled: boolean) {
   return queryOptions({
     queryKey: queryKeys.actorPicker(query),
     queryFn: async ({ signal }): Promise<ActorPickerItem[]> => {
@@ -329,7 +341,7 @@ export function actorPickerQuery(query: string, enabled: boolean) {
 }
 
 /** Place search suggestions for `LocationPicker` (Nominatim via `/api/places`). */
-export function placeSearchQuery(query: string, enabled: boolean) {
+export function getPlaceSearchQueryOptions(query: string, enabled: boolean) {
   return queryOptions({
     queryKey: queryKeys.placeSearch(query),
     queryFn: async ({ signal }): Promise<PlaceHit[]> => {
@@ -346,7 +358,7 @@ export function placeSearchQuery(query: string, enabled: boolean) {
 }
 
 /** Reverse-geocode a pinned coordinate into a short place name via `/api/places`. */
-export function placeNameQuery(lat: number, lng: number) {
+export function getPlaceNameQueryOptions(lat: number, lng: number) {
   return queryOptions({
     queryKey: queryKeys.placeName(lat, lng),
     queryFn: async ({ signal }): Promise<string | null> => {

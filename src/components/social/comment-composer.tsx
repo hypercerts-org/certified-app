@@ -5,8 +5,12 @@
 import { CharacterCount } from "@hypercerts-org/ui-react";
 import { postComment } from "@/actions/comment";
 import { useActionForm } from "@/components/forms/use-action-form";
-import { required } from "@/lib/forms/form-rules";
-import { type CommentItem, commentDraftProblem, MAX_COMMENT_LENGTH } from "@/lib/records/comments";
+import { createRequiredRule } from "@/lib/forms/form-rules";
+import {
+  type CommentItem,
+  getCommentDraftProblem,
+  MAX_COMMENT_LENGTH,
+} from "@/lib/records/comments";
 
 export default function CommentComposer({
   repo,
@@ -30,11 +34,11 @@ export default function CommentComposer({
           name="text"
           validators={{
             onDynamic: ({ value }) =>
-              commentDraftProblem(value) === "too-long"
+              getCommentDraftProblem(value) === "too-long"
                 ? `Comments can be at most ${MAX_COMMENT_LENGTH} characters.`
                 : undefined,
             // Only once sent: it is no mistake to leave the box empty.
-            onSubmit: required("Write a comment first."),
+            onSubmit: createRequiredRule("Write a comment first."),
           }}
         >
           {(field) => (

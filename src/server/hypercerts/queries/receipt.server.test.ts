@@ -5,17 +5,17 @@ const mocks = vi.hoisted(() => ({
   apiCall: vi.fn(),
   fetchOrNull: vi.fn(),
   cacheLife: vi.fn(),
-  actorCards: vi.fn(async () => new Map()),
+  getActorCardsByDid: vi.fn(async () => new Map()),
   withHandles: vi.fn(async <T>(cards: T[]) => cards),
   getRecordTitles: vi.fn(async () => new Map()),
 }));
 
 vi.mock("next/cache", () => ({ cacheLife: mocks.cacheLife, cacheTag: vi.fn() }));
-vi.mock("./actors", () => ({ actorCards: mocks.actorCards }));
+vi.mock("./actors", () => ({ getActorCardsByDid: mocks.getActorCardsByDid }));
 vi.mock("./record-titles", () => ({ getRecordTitles: mocks.getRecordTitles }));
 vi.mock("./client", () => ({
   api: { call: mocks.apiCall },
-  requestOptions: () => ({}),
+  getRequestOptions: () => ({}),
   fetchOrNull: mocks.fetchOrNull,
   withHandles: mocks.withHandles,
 }));
@@ -98,7 +98,7 @@ describe("getReceipt", () => {
         author: { did: MAEARTH_DID, handle: "maearth.com" },
       },
     });
-    mocks.actorCards.mockResolvedValueOnce(
+    mocks.getActorCardsByDid.mockResolvedValueOnce(
       new Map([
         [DONOR, donorCard],
         [RECIPIENT, recipientCard],

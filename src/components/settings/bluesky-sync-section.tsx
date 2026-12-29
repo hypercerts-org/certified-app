@@ -20,10 +20,10 @@ import {
   revalidateBlueskySync,
 } from "@/actions/settings/bluesky-sync";
 import type { SocialGraphComparison } from "@/actions/settings/types";
-import { ActorName, avatarOf } from "@/components/accounts/actor";
+import { ActorName, toAvatarProps } from "@/components/accounts/actor";
 import { Users, X } from "@/components/icons";
 import { StatRow } from "@/components/ui/stat-row";
-import { nameOf, plural } from "@/lib/format";
+import { getActorName, getPluralForm } from "@/lib/format";
 import type { ActorCard } from "@/server/hypercerts/views";
 import { SettingsAction, SettingsRow } from "./settings-frame";
 
@@ -111,7 +111,7 @@ export function BlueskySyncSection({
     const q = query.trim().toLowerCase();
     if (!q) return candidates;
     return candidates.filter((actor) => {
-      const name = nameOf(actor).toLowerCase();
+      const name = getActorName(actor).toLowerCase();
       const handle = actor.handle?.toLowerCase() ?? "";
       return name.includes(q) || handle.includes(q) || actor.did.toLowerCase().includes(q);
     });
@@ -208,8 +208,8 @@ export function BlueskySyncSection({
       if (imported > 0) {
         toast(
           direction === "import"
-            ? `Imported ${imported} ${plural(imported, "follow", "follows")} into Certified`
-            : `Added ${imported} ${plural(imported, "follow", "follows")} on Bluesky`,
+            ? `Imported ${imported} ${getPluralForm(imported, "follow", "follows")} into Certified`
+            : `Added ${imported} ${getPluralForm(imported, "follow", "follows")} on Bluesky`,
         );
         void load().then((ok) => {
           if (ok && repoSeq === repoSeqRef.current) refreshedRef.current = true;
@@ -353,7 +353,7 @@ export function BlueskySyncSection({
                   <strong>
                     {result.imported} of {result.total}
                   </strong>{" "}
-                  {plural(result.imported, "follow", "follows")}.
+                  {getPluralForm(result.imported, "follow", "follows")}.
                   {result.failed > 0 ? ` ${result.failed} failed.` : ""}
                   {result.unknown > 0
                     ? ` ${result.unknown} couldn't be confirmed — reload to check.`
@@ -406,7 +406,7 @@ export function BlueskySyncSection({
                       disabled={syncing}
                       label={
                         <span className="settings-sync-actor">
-                          <Avatar {...avatarOf(actor)} size="sm" />
+                          <Avatar {...toAvatarProps(actor)} size="sm" />
                           <span className="settings-sync-actor-text">
                             <ActorName actor={actor} />
                             {actor.handle && (

@@ -11,13 +11,13 @@ import {
   callElevatedPds,
   type ElevatedScope,
   endElevatedSession,
-  establishElevatedSession,
   readPdsError,
+  startElevatedSession,
 } from "@/server/auth/elevated-session";
-import { unlockMessage } from "@/server/auth/scope";
+import { getUnlockMessage } from "@/server/auth/scope";
 import { CgsAuthError, importGroup } from "@/server/groups/cgs";
-import { forgetMemberships } from "@/server/groups/cgs-members";
-import { cgsErrorMessage, isUnknownCgsOutcome } from "@/server/groups/cgs-messages";
+import { clearCachedMemberships } from "@/server/groups/cgs-members";
+import { getCgsErrorMessage, isUnknownCgsOutcome } from "@/server/groups/cgs-messages";
 import { tags } from "@/server/hypercerts/cache";
 import { parseInput, text } from "@/server/hypercerts/write/action-input";
 import { getSdkContext } from "@/server/hypercerts/write/sdk";
@@ -50,16 +50,12 @@ export async function promotePersonalAccountToGroup(input: {
     const { session, sessionId } = auth;
 
     const scope: ElevatedScope = { kind: "personal", callerDid: session.did, sessionId };
-    const established = await establishElevatedSession(
-      scope,
-      password,
-      authFactorToken || undefined,
-    );
+    const established = await startElevatedSession(scope, password, authFactorToken || undefined);
     if (established.status !== "ok") {
       return {
         ok: true,
         status: established.status,
-        message: unlockMessage(established.status),
+        message: getUnlockMessage(established.status),
       };
     }
 
@@ -102,14 +98,14 @@ export async function promotePersonalAccountToGroup(input: {
       }
       // It may be a group now: reloading, as the message asks, must show it.
       if (isUnknownCgsOutcome(err)) {
-        await forgetMemberships(session.did).catch((cacheErr) =>
+        await clearCachedMemberships(session.did).catch((cacheErr) =>
           logError("[settings] failed to clear membership cache after import", cacheErr),
         );
         updateTag(tags.memberships(session.did));
       }
       return {
         ok: false,
-        message: cgsErrorMessage(
+        message: getCgsErrorMessage(
           err,
           "Couldn't turn this account into a group right now. Please try again.",
           {
@@ -132,7 +128,7 @@ export async function promotePersonalAccountToGroup(input: {
       logError("[settings] organization marker after import failed", err, { did: session.did });
     }
 
-    await forgetMemberships(session.did).catch((err) =>
+    await clearCachedMemberships(session.did).catch((err) =>
       logError("[settings] failed to clear membership cache after import", err),
     );
     updateTag(tags.memberships(session.did));

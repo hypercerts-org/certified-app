@@ -16,7 +16,7 @@ const CID = /^(?:b[a-z2-7]{20,}|Qm[1-9A-HJ-NP-Za-km-z]{44})$/;
  * DAG-JSON `{ "/" }`, or a parsed CID (which stringifies to its base32 form).
  * Some records hold junk ("[object Object]"): only a CID's shape passes.
  */
-export function blobCid(blob: unknown): string | null {
+export function getBlobCid(blob: unknown): string | null {
   if (!blob || typeof blob !== "object") return null;
   const ref = (blob as { ref?: unknown }).ref;
   const link =
@@ -52,16 +52,16 @@ export type ImageSize = keyof typeof IMAGE_PRESET;
 const CDN = "https://cdn.bsky.app/img/";
 
 /** Blob `cid` in `did`'s repository, through the image CDN at `size`. */
-export function blobImageUrl(did: string, cid: string, size: ImageSize): string {
+export function getBlobImageUrl(did: string, cid: string, size: ImageSize): string {
   return `${CDN}${IMAGE_PRESET[size]}/plain/${did}/${cid}@jpeg`;
 }
 
 /**
- * The image behind a `blobImageUrl` at another size; any other URL as it is.
+ * The image behind a `getBlobImageUrl` at another size; any other URL as it is.
  * The banner and thumbnail sizes crop (to 3:1, or a square): a share image
  * asks for the "card" size to show a picture whole.
  */
-export function resizedImageUrl(url: string | null, size: ImageSize): string | null {
+export function getResizedImageUrl(url: string | null, size: ImageSize): string | null {
   if (!url?.startsWith(CDN)) return url;
   return CDN + url.slice(CDN.length).replace(/^[a-z_]+\//, `${IMAGE_PRESET[size]}/`);
 }

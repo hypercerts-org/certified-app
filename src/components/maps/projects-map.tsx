@@ -13,7 +13,7 @@ import { MapAttribution } from "@/components/maps/map-attribution";
 import { MapControls } from "@/components/maps/map-controls";
 import { BASEMAP_STYLE, loadMapLibre } from "@/components/maps/maplibre";
 import { IntentLink } from "@/components/ui/intent-link";
-import { projectHref } from "@/lib/navigation/routes";
+import { getProjectHref } from "@/lib/navigation/routes";
 import type { ProjectOwner } from "@/server/hypercerts/queries";
 import type { ProjectCard } from "@/server/hypercerts/views";
 
@@ -29,7 +29,7 @@ const WORLD = { center: [0, 20] as [number, number], zoom: 1.4 };
 const SINGLE_PIN_ZOOM = 9;
 const ESRI_API_KEY = process.env.NEXT_PUBLIC_ESRI_API_KEY?.trim() || undefined;
 
-function esriSatelliteStyle(apiKey: string | undefined): StyleSpecification {
+function getSatelliteStyle(apiKey: string | undefined): StyleSpecification {
   const token = apiKey ? `?token=${encodeURIComponent(apiKey)}` : "";
   const base = apiKey
     ? "https://ibasemaps-api.arcgis.com/arcgis/rest/services"
@@ -58,11 +58,11 @@ function esriSatelliteStyle(apiKey: string | undefined): StyleSpecification {
   };
 }
 
-function styleFor(basemap: Basemap): string | StyleSpecification {
-  return basemap === "satellite" ? esriSatelliteStyle(ESRI_API_KEY) : BASEMAP_STYLE;
+function getMapStyle(basemap: Basemap): string | StyleSpecification {
+  return basemap === "satellite" ? getSatelliteStyle(ESRI_API_KEY) : BASEMAP_STYLE;
 }
 
-function projectPinElement(item: MapProjectItem, selected: boolean): HTMLButtonElement {
+function createProjectPinElement(item: MapProjectItem, selected: boolean): HTMLButtonElement {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "projects-map-pin";
@@ -128,7 +128,7 @@ export function ProjectsMap({
       if (cancelled || !container.current) return;
       const created = new library.Map({
         container: container.current,
-        style: styleFor(initialBasemapRef.current),
+        style: getMapStyle(initialBasemapRef.current),
         center: WORLD.center,
         zoom: WORLD.zoom,
         cooperativeGestures: true,
@@ -157,7 +157,7 @@ export function ProjectsMap({
     const map = mapRef.current;
     if (!map || activeBasemapRef.current === basemap) return;
     activeBasemapRef.current = basemap;
-    map.setStyle(styleFor(basemap));
+    map.setStyle(getMapStyle(basemap));
   }, [basemap]);
 
   // Sync markers and fit bounds whenever the filtered located projects change.
@@ -176,7 +176,7 @@ export function ProjectsMap({
 
     for (const item of located) {
       const { point, uri, title } = item.project;
-      const el = projectPinElement(item, uri === selectedUriRef.current);
+      const el = createProjectPinElement(item, uri === selectedUriRef.current);
       el.addEventListener("click", (event) => {
         event.stopPropagation();
         setSelectedUri(uri);
@@ -293,7 +293,7 @@ export function ProjectsMap({
               </button>
               <div className="projects-map-preview-body">
                 <IntentLink
-                  href={projectHref(selected.project)}
+                  href={getProjectHref(selected.project)}
                   className="projects-map-preview-thumb"
                   tabIndex={-1}
                   aria-hidden
@@ -310,7 +310,7 @@ export function ProjectsMap({
                 </IntentLink>
                 <div className="projects-map-preview-copy">
                   <Heading level={2} size="heading" className="projects-map-preview-title">
-                    <IntentLink href={projectHref(selected.project)} dir="auto">
+                    <IntentLink href={getProjectHref(selected.project)} dir="auto">
                       {selected.project.title}
                     </IntentLink>
                   </Heading>
@@ -351,7 +351,7 @@ export function ProjectsMap({
                       </span>
                     )}
                     <Button
-                      href={projectHref(selected.project)}
+                      href={getProjectHref(selected.project)}
                       variant="ghost"
                       size="sm"
                       className="projects-map-preview-open"

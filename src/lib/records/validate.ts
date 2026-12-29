@@ -51,7 +51,7 @@ export function isEvmAddress(value: string): boolean {
   return /^0x[0-9a-fA-F]{40}$/.test(value);
 }
 
-export function cursorParam(value: string | null): string | undefined {
+export function parseCursorParam(value: string | null): string | undefined {
   return value && value.length <= 8192 ? value : undefined;
 }
 
@@ -66,7 +66,7 @@ const MAX_SUBJECTS = 50;
  * The distinct AT-URIs in `subjects` (repeated, comma-separated, or both):
  * at most 50, sorted. Anything else in it is dropped.
  */
-export function subjectsParam(params: URLSearchParams): string[] {
+export function parseSubjectsParam(params: URLSearchParams): string[] {
   const raw = params.getAll("subjects").flatMap((value) => value.split(","));
   return [...new Set(raw.map((s) => s.trim()))]
     .filter((s) => isAtUri(s))
@@ -79,7 +79,7 @@ export function subjectsParam(params: URLSearchParams): string[] {
  * browser could resolve to another origin (`//host`, `/\host`, schemes, and
  * dot segments that resolve to `//host`, such as `/.//host`).
  */
-export function returnPath(value: unknown): string {
+export function toReturnPath(value: unknown): string {
   if (typeof value !== "string" || value.length > 512) return "/";
   if (!/^\/(?![/\\])[^\s\\]*$/.test(value)) return "/";
   const url = new URL(value, "http://localhost");
@@ -89,13 +89,13 @@ export function returnPath(value: unknown): string {
   // Never back to the sign-in pages: the "Sign in" button on one of them
   // would otherwise nest it. Its own returnTo is where the visitor was going.
   if (url.pathname === "/sign-in" || url.pathname.startsWith("/sign-in/")) {
-    return returnPath(url.searchParams.get("returnTo"));
+    return toReturnPath(url.searchParams.get("returnTo"));
   }
   return value;
 }
 
 /** Decodes a URL segment safely, returning null on malformed percent-encoding. */
-export function safeDecode(value: string): string | null {
+export function decodeOrNull(value: string): string | null {
   try {
     return decodeURIComponent(value);
   } catch {
@@ -104,16 +104,16 @@ export function safeDecode(value: string): string | null {
 }
 
 /** Decodes a pathname for display/matching, falling back to the raw string if malformed. */
-export function safeDecodePathname(value: string): string {
-  return safeDecode(value) ?? value;
+export function decodePathname(value: string): string {
+  return decodeOrNull(value) ?? value;
 }
 
 /** The sign-in page, returning to `path` afterwards. */
-export function signInHref(path: string): string {
+export function getSignInHref(path: string): string {
   return `/sign-in?returnTo=${encodeURIComponent(path)}`;
 }
 
 /** A search parameter's first value (Next gives repeated parameters as an array). */
-export function firstParam(value: string | string[] | undefined): string | undefined {
+export function getFirstParam(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }

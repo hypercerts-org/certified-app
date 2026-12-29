@@ -4,8 +4,8 @@
 import "server-only";
 
 import type { Metadata, ResolvingMetadata } from "next";
-import { nameOf } from "@/lib/format";
-import { actorSegment } from "@/lib/navigation/routes";
+import { getActorName } from "@/lib/format";
+import { getActorSegment } from "@/lib/navigation/routes";
 import type {
   ActivityCard,
   ActorCard,
@@ -22,7 +22,7 @@ export const SITE_NAME = "Certified";
  * to the preview host so OG image links resolve against the preview build
  * instead of production. In production (and local/test defaults), uses `SITE_URL`.
  */
-export function metadataBaseUrl(env: NodeJS.ProcessEnv = process.env): URL {
+export function getMetadataBaseUrl(env: NodeJS.ProcessEnv = process.env): URL {
   if (env.VERCEL_ENV === "preview") {
     const previewHost = env.VERCEL_BRANCH_URL || env.VERCEL_URL;
     if (previewHost) return new URL(`https://${previewHost}`);
@@ -43,7 +43,7 @@ export const DEFAULT_OG_IMAGE = {
 const MAX_DESCRIPTION = 200;
 
 /** Normalizes whitespace and trims a description to a clean social preview length. */
-export function trimMetaDescription(text: string | null | undefined, fallback: string): string {
+export function shortenMetaDescription(text: string | null | undefined, fallback: string): string {
   const clean = text?.replace(/\s+/g, " ").trim();
   if (!clean) return fallback;
   if (clean.length <= MAX_DESCRIPTION) return clean;
@@ -67,7 +67,7 @@ function normalizeImage(image: OgImageInput, fallbackAlt: string) {
  * child page: a page that sets `openGraph` replaces its parent's, image
  * included, so it passes this on as its `image` (the Next.js-documented way).
  */
-export async function parentOgImage(parent: ResolvingMetadata): Promise<OgImageInput> {
+export async function getParentOgImage(parent: ResolvingMetadata): Promise<OgImageInput> {
   const image = (await parent).openGraph?.images?.[0];
   if (!image) return null;
   if (typeof image === "string") return image;
@@ -84,10 +84,10 @@ export async function parentOgImage(parent: ResolvingMetadata): Promise<OgImageI
  * card fields so link previews render cleanly on Facebook, LinkedIn, X, and
  * messaging apps. Pass `routeOgImage: true` only on a page whose own segment
  * has an `opengraph-image` file, so Next.js injects that image; a child page
- * passes `image: await parentOgImage(parent)`. All others get
+ * passes `image: await getParentOgImage(parent)`. All others get
  * `DEFAULT_OG_IMAGE` (`/opengraph-image.png`).
  */
-export function pageMetadata({
+export function buildPageMetadata({
   title,
   absoluteTitle,
   description,
@@ -102,7 +102,7 @@ export function pageMetadata({
   description: string;
   /** Path starting with `/` for canonical and OpenGraph URL. */
   path?: string;
-  /** The share image, when it isn't this route's own (a parent's: `parentOgImage`). */
+  /** The share image, when it isn't this route's own (a parent's: `getParentOgImage`). */
   image?: OgImageInput;
   /** True on routes with a colocated `opengraph-image` file so Next.js supplies `og:image` and `twitter:image`. */
   routeOgImage?: boolean;
@@ -139,14 +139,14 @@ export function pageMetadata({
 
 // Structured data (JSON-LD) for search engines and AI retrieval (SEO/AEO/GEO).
 
-const absoluteUrl = (path: string) => `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+const toAbsoluteUrl = (path: string) => `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
 
 /**
  * Serializes JSON-LD safely for embedding inside `<script type="application/ld+json">`.
  * Escapes `<`, `>`, `&`, and line/paragraph separators so user-authored strings
  * can never break out of the script element.
  */
-export function jsonLdScript(data: Record<string, unknown>): string {
+export function toJsonLdScript(data: Record<string, unknown>): string {
   return JSON.stringify(data)
     .replace(/</g, "\\u003c")
     .replace(/>/g, "\\u003e")
@@ -155,14 +155,14 @@ export function jsonLdScript(data: Record<string, unknown>): string {
     .replace(/\u2029/g, "\\u2029");
 }
 
-function breadcrumbs(items: { name: string; path: string }[]) {
+function buildBreadcrumbs(items: { name: string; path: string }[]) {
   return {
     "@type": "BreadcrumbList",
     itemListElement: items.map((item, i) => ({
       "@type": "ListItem",
       position: i + 1,
       name: item.name,
-      item: absoluteUrl(item.path),
+      item: toAbsoluteUrl(item.path),
     })),
   };
 }
@@ -189,7 +189,7 @@ const WEBSITE = {
 };
 
 /** Landing page structured data: WebSite (published by the Foundation), SoftwareApplication, and FAQPage. */
-export function welcomeJsonLd(
+export function buildWelcomeJsonLd(
   faqItems: readonly { question: string; answer: string }[],
 ): Record<string, unknown> {
   return {
@@ -230,10 +230,10 @@ export function welcomeJsonLd(
 }
 
 /** Public profile structured data (`ProfilePage` wrapping `Person` or `Organization`). */
-export function profileJsonLd(actor: ActorDetail): Record<string, unknown> {
+export function buildProfileJsonLd(actor: ActorDetail): Record<string, unknown> {
   const slug = actor.handle ?? actor.did;
-  const url = absoluteUrl(`/${actorSegment(slug)}`);
-  const name = actor.profile.displayName || nameOf(actor);
+  const url = toAbsoluteUrl(`/${getActorSegment(slug)}`);
+  const name = actor.profile.displayName || getActorName(actor);
   const description =
     (actor.profile.description || actor.longDescription || "").trim() || undefined;
   const sameAs = [
@@ -244,7 +244,7 @@ export function profileJsonLd(actor: ActorDetail): Record<string, unknown> {
 
   const entity: Record<string, unknown> = {
     "@type": actor.isOrganization ? "Organization" : "Person",
-    "@id": accountId(actor.did),
+    "@id": getAccountEntityId(actor.did),
     name,
     identifier: actor.did,
     url,
@@ -271,54 +271,55 @@ export function profileJsonLd(actor: ActorDetail): Record<string, unknown> {
  * address at its DID and `#account`. A handle can change; the DID doesn't.
  * Its `url` is the profile's canonical address, at the handle.
  */
-const accountId = (did: string) => `${absoluteUrl(`/${actorSegment(did)}`)}#account`;
+const getAccountEntityId = (did: string) => `${toAbsoluteUrl(`/${getActorSegment(did)}`)}#account`;
 
 /** The account that published a record, as the record's author. */
-function accountEntity(
+function buildAccountEntity(
   account: Pick<ActorCard, "did" | "handle" | "displayName" | "isOrganization">,
 ) {
-  const url = absoluteUrl(`/${actorSegment(account.handle ?? account.did)}`);
+  const url = toAbsoluteUrl(`/${getActorSegment(account.handle ?? account.did)}`);
   return {
     "@type": account.isOrganization ? "Organization" : "Person",
-    "@id": accountId(account.did),
-    name: nameOf(account),
+    "@id": getAccountEntityId(account.did),
+    name: getActorName(account),
     identifier: account.did,
     url,
   };
 }
 
 /** A record's breadcrumbs: Explore, then its author's (or issuer's) profile, then the record. */
-function recordBreadcrumbs(
+function buildRecordBreadcrumbs(
   owner: { did: string; handle: string | null; displayName: string },
   title: string,
   canonicalPath: string,
 ) {
-  return breadcrumbs([
+  return buildBreadcrumbs([
     { name: SITE_NAME, path: "/explore" },
-    { name: nameOf(owner), path: `/${actorSegment(owner.handle ?? owner.did)}` },
+    { name: getActorName(owner), path: `/${getActorSegment(owner.handle ?? owner.did)}` },
     { name: title, path: canonicalPath },
   ]);
 }
 
-function recordGraph(
+function buildRecordGraph(
   node: Record<string, unknown>,
-  owner: Parameters<typeof accountEntity>[0],
+  owner: Parameters<typeof buildAccountEntity>[0],
   title: string,
   canonicalPath: string,
 ): Record<string, unknown> {
+  const url = toAbsoluteUrl(canonicalPath);
   return {
     "@context": "https://schema.org",
     "@graph": [
-      { ...node, url: absoluteUrl(canonicalPath), author: accountEntity(owner), isPartOf: WEBSITE },
-      recordBreadcrumbs(owner, title, canonicalPath),
+      { ...node, url, author: buildAccountEntity(owner), isPartOf: WEBSITE },
+      buildRecordBreadcrumbs(owner, title, canonicalPath),
     ],
   };
 }
 
 /** Public project structured data (`CreativeWork` + `BreadcrumbList`). */
-export function projectJsonLd(project: ProjectDetail, canonicalPath: string) {
+export function buildProjectJsonLd(project: ProjectDetail, canonicalPath: string) {
   const image = project.bannerUrl ?? project.coverUrl ?? undefined;
-  return recordGraph(
+  return buildRecordGraph(
     {
       "@type": "CreativeWork",
       name: project.title,
@@ -334,8 +335,8 @@ export function projectJsonLd(project: ProjectDetail, canonicalPath: string) {
 }
 
 /** Public activity structured data (`Article` + `BreadcrumbList`). */
-export function activityJsonLd(activity: ActivityCard, canonicalPath: string) {
-  return recordGraph(
+export function buildActivityJsonLd(activity: ActivityCard, canonicalPath: string) {
+  return buildRecordGraph(
     {
       "@type": "Article",
       headline: activity.title,
@@ -355,8 +356,8 @@ export function activityJsonLd(activity: ActivityCard, canonicalPath: string) {
  * Public badge definition structured data (`CreativeWork` + `BreadcrumbList`).
  * A badge is a design its issuer awards; a credential is what someone holds.
  */
-export function badgeJsonLd(badge: BadgeDetail, canonicalPath: string) {
-  return recordGraph(
+export function buildBadgeJsonLd(badge: BadgeDetail, canonicalPath: string) {
+  return buildRecordGraph(
     {
       "@type": "CreativeWork",
       name: badge.title,
@@ -372,17 +373,17 @@ export function badgeJsonLd(badge: BadgeDetail, canonicalPath: string) {
 }
 
 /** Public funding receipt structured data (`CreativeWork` + `BreadcrumbList`). */
-export function receiptJsonLd(
+export function buildReceiptJsonLd(
   r: {
     uri: string;
     title: string;
     description: string;
-    recorder: Parameters<typeof accountEntity>[0];
+    recorder: Parameters<typeof buildAccountEntity>[0];
     date: string | null;
   },
   canonicalPath: string,
 ) {
-  return recordGraph(
+  return buildRecordGraph(
     {
       "@type": "CreativeWork",
       name: r.title,

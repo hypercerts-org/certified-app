@@ -120,7 +120,7 @@ vi.mock("@/server/hypercerts/write/list-lines", () => ({
 vi.mock("@/server/external/identity", () => ({
   getDid: async () => null,
   getHandle: async () => null,
-  safeFetch: vi.fn(),
+  fetchPublicUrl: vi.fn(),
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: vi.fn() }));
 vi.mock("@/server/hypercerts/queries", () => ({
@@ -152,7 +152,7 @@ vi.mock("@/server/hypercerts/write/repo-reads", async (importOriginal) => {
   };
 });
 
-import { tooFast } from "@/server/hypercerts/write/write-messages";
+import { buildTooFastFailure } from "@/server/hypercerts/write/write-messages";
 import * as activity from "./activity";
 import * as badge from "./badge";
 import * as comment from "./comment";
@@ -475,7 +475,7 @@ describe("who may write records", () => {
   it.each(actions)("$name writes nothing past 120 writes a minute", async ({ run }) => {
     actAs("editor");
     mocks.countInWindow.mockResolvedValue(121);
-    expect(await run(ORG)).toEqual(tooFast());
+    expect(await run(ORG)).toEqual(buildTooFastFailure());
     expect(mocks.countInWindow).toHaveBeenCalledExactlyOnceWith(`write:${USER}`, 60, 1);
     expect(mocks.sdkWrite).not.toHaveBeenCalled();
   });

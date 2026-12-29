@@ -11,12 +11,17 @@ import {
   callOAuthPds,
   callPublicPds,
   endElevatedSession,
-  establishElevatedSession,
   hasElevatedSession,
   readPdsError,
+  startElevatedSession,
   verifyGroupPassword,
 } from "@/server/auth/elevated-session";
-import { callElevated, runWithScope, type ScopeTarget, unlockMessage } from "@/server/auth/scope";
+import {
+  callElevated,
+  getUnlockMessage,
+  runWithScope,
+  type ScopeTarget,
+} from "@/server/auth/scope";
 import { resolveHandleFresh } from "@/server/external/identity";
 import { tags } from "@/server/hypercerts/cache";
 import { parseInput, text } from "@/server/hypercerts/write/action-input";
@@ -31,14 +36,14 @@ const UNKNOWN_OUTCOME = "We couldn't confirm whether the change succeeded. Reloa
 const toScopeTarget = (groupDid?: string): ScopeTarget =>
   groupDid === undefined ? { kind: "personal" } : { kind: "group", groupDid };
 
-function cleanHandle(raw: unknown): string | null {
+function parseHandleInput(raw: unknown): string | null {
   const value = parseInput(text, raw);
   if (value === null) return null;
   const normalized = normalizeHandle(value);
   return isHandle(normalized) ? normalized : null;
 }
 
-function cleanEmail(raw: unknown): string | null {
+function parseEmailInput(raw: unknown): string | null {
   const trimmed = parseInput(text, raw)?.trim();
   return trimmed !== undefined && isEmail(trimmed) ? trimmed : null;
 }
@@ -57,7 +62,7 @@ async function expireHandleTags(did: string, handle: string) {
 
 /** Updates the signed-in account's handle (subdomain or verified custom domain). */
 export async function updateOwnHandle(rawHandle: string): Promise<SimpleResult> {
-  const handle = cleanHandle(rawHandle);
+  const handle = parseHandleInput(rawHandle);
   if (!handle) return { ok: false, message: "Enter a valid username or domain name." };
   try {
     const session = await getOAuthSession();
@@ -100,7 +105,7 @@ export async function updateGroupAccountHandle(
   groupDid: string,
   rawHandle: string,
 ): Promise<SimpleResult> {
-  const handle = cleanHandle(rawHandle);
+  const handle = parseHandleInput(rawHandle);
   if (!handle) return { ok: false, message: "Enter a valid username or domain name." };
   return runWithScope(
     { kind: "group", groupDid },
@@ -150,8 +155,8 @@ export async function unlockAccountSession(
       ? "Couldn't verify the group's password right now."
       : "Couldn't verify your password right now. Please try again.",
     async (scope) => {
-      const result = await establishElevatedSession(scope, password, authFactorToken || undefined);
-      return { ok: true, status: result.status, message: unlockMessage(result.status) };
+      const result = await startElevatedSession(scope, password, authFactorToken || undefined);
+      return { ok: true, status: result.status, message: getUnlockMessage(result.status) };
     },
   );
 }
@@ -251,7 +256,7 @@ export async function updateAccountEmail(
   input: { email: string; token?: string },
   groupDid?: string,
 ): Promise<SimpleResult> {
-  const email = cleanEmail(input?.email);
+  const email = parseEmailInput(input?.email);
   if (!email) return { ok: false, message: "Enter a valid email address." };
   const token = parseInput(text, input?.token)?.trim() ?? "";
   const target = toScopeTarget(groupDid);
@@ -299,7 +304,7 @@ export async function confirmAccountEmail(
   input: { email: string; token: string },
   groupDid?: string,
 ): Promise<SimpleResult> {
-  const email = cleanEmail(input?.email);
+  const email = parseEmailInput(input?.email);
   const token = parseInput(text, input?.token)?.trim() ?? "";
   const target = toScopeTarget(groupDid);
   const isGroup = target.kind === "group";
@@ -333,7 +338,7 @@ export async function requestPasswordReset(
   rawEmail: string,
   groupDid?: string,
 ): Promise<SimpleResult> {
-  const email = cleanEmail(rawEmail);
+  const email = parseEmailInput(rawEmail);
   if (!email) return { ok: false, message: "Enter a valid email address." };
   const target = toScopeTarget(groupDid);
   return runWithScope(

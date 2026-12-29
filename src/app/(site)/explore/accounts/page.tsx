@@ -1,9 +1,9 @@
 // /explore/accounts: every account on the network, to browse and search.
 
 import { ExploreKindPage } from "@/components/explore/explore-page";
-import { pageMetadata } from "@/server/seo/metadata";
+import { buildPageMetadata } from "@/server/seo/metadata";
 
-export const metadata = pageMetadata({
+export const metadata = buildPageMetadata({
   title: "Accounts · Explore",
   description:
     "People and organizations publishing portable profiles and impact records on Certified.",

@@ -2,11 +2,11 @@
 // (org.hypercerts.collection, org.hypercerts.defs) through the generated
 // lexicon-limits.ts, so the client form doesn't bundle @atproto/lex.
 
-import { type StringFieldLimit, stringFieldValidator } from "@/lib/forms/form-rules";
+import { createStringFieldValidator, type StringFieldLimit } from "@/lib/forms/form-rules";
 import { lexiconLimits } from "@/lib/generated/lexicon-limits";
 
 const collection = lexiconLimits["org.hypercerts.collection"];
-const defs = (name: "smallImage" | "largeImage") =>
+const getImageLimits = (name: "smallImage" | "largeImage") =>
   lexiconLimits[`org.hypercerts.defs#${name}`].image;
 
 /** The lexicon's limits for each text field of the form. */
@@ -17,28 +17,28 @@ export const projectFieldLimits = {
 
 /** Each text field's check against its lexicon limits: undefined, or what is wrong. */
 export const checkProjectField = {
-  title: stringFieldValidator(projectFieldLimits.title),
-  shortDescription: stringFieldValidator(projectFieldLimits.shortDescription),
+  title: createStringFieldValidator(projectFieldLimits.title),
+  shortDescription: createStringFieldValidator(projectFieldLimits.shortDescription),
 };
 
 /** The avatar's accepted types and largest size (`org.hypercerts.defs#smallImage`). */
 export const avatarLimits: { accept: string[]; maxSize: number | null } = {
-  accept: [...defs("smallImage").accept],
-  maxSize: defs("smallImage").maxSize,
+  accept: [...getImageLimits("smallImage").accept],
+  maxSize: getImageLimits("smallImage").maxSize,
 };
 
 /** The banner's accepted types and largest size (`org.hypercerts.defs#largeImage`). */
 export const bannerLimits: { accept: string[]; maxSize: number | null } = {
-  accept: [...defs("largeImage").accept],
-  maxSize: defs("largeImage").maxSize,
+  accept: [...getImageLimits("largeImage").accept],
+  maxSize: getImageLimits("largeImage").maxSize,
 };
 
 /**
  * What is wrong with the short description. A new project needs one
- * (`required`): it starts with an activity made from it (the SDK's rule, so the
+ * (`createRequiredRule`): it starts with an activity made from it (the SDK's rule, so the
  * project shows in other apps), and an activity needs a short description.
  */
-export function shortDescriptionProblem(text: string, required: boolean): string | undefined {
+export function getShortDescriptionProblem(text: string, required: boolean): string | undefined {
   const trimmed = text.trim();
   if (!trimmed) return required ? "Add a short description for the project." : undefined;
   return checkProjectField.shortDescription({ value: trimmed });

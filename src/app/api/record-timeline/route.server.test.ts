@@ -4,7 +4,7 @@ import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 
 const mocks = vi.hoisted(() => ({
   getTimelinePage: vi.fn(),
-  mayEditAccount: vi.fn(),
+  canEditAccount: vi.fn(),
   logError: vi.fn(),
 }));
 
@@ -12,7 +12,7 @@ vi.mock("@/server/hypercerts/queries/event-pages", () => ({
   getTimelinePage: mocks.getTimelinePage,
 }));
 vi.mock("@/server/hypercerts/queries", () => import("@/server/hypercerts/queries/timeline-access"));
-vi.mock("@/server/groups/memberships", () => ({ mayEditAccount: mocks.mayEditAccount }));
+vi.mock("@/server/groups/memberships", () => ({ canEditAccount: mocks.canEditAccount }));
 vi.mock("@/server/auth/dal", () => ({ SessionUnavailableError: class extends Error {} }));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
@@ -46,24 +46,24 @@ describe("GET /api/record-timeline", () => {
     expect(mocks.getTimelinePage).not.toHaveBeenCalled();
   });
 
-  it("checks mayEditAccount once per unique author on every visit, responds private no-store, and does not mutate cached items", async () => {
+  it("checks canEditAccount once per unique author on every visit, responds private no-store, and does not mutate cached items", async () => {
     const items = ["a", "b", "a"].map((did, i) => ({
       kind: "update",
       update: { uri: `at://did:web:${did}.test/org.hypercerts.context.attachment/${i}` },
     }));
     mocks.getTimelinePage.mockResolvedValue({ items, cursor: null });
-    mocks.mayEditAccount.mockImplementation(async (did: string) => did === "did:web:a.test");
+    mocks.canEditAccount.mockImplementation(async (did: string) => did === "did:web:a.test");
 
     const first = await request(root, "views_next");
     expect(first.status).toBe(200);
     expect(first.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
     expect(mocks.getTimelinePage).toHaveBeenCalledWith(root, "views_next", undefined);
-    expect(mocks.mayEditAccount).toHaveBeenCalledTimes(2);
+    expect(mocks.canEditAccount).toHaveBeenCalledTimes(2);
     expect(await first.json()).toMatchObject({
       items: [{ editable: true }, { editable: false }, { editable: true }],
     });
 
-    mocks.mayEditAccount.mockResolvedValue(false);
+    mocks.canEditAccount.mockResolvedValue(false);
     const second = await request(root, "views_next");
     expect(second.status).toBe(200);
     expect(await second.json()).toMatchObject({

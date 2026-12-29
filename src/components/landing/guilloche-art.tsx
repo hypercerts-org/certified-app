@@ -39,7 +39,7 @@ const CY = 400;
  * each point is rotated by twist*sin(t), so the lobe tips shear in
  * opposite directions — the signature guilloche loop.
  */
-function twistedLoopPath(reach: number, waist: number, twist: number, points = 160): string {
+function getTwistedLoopPath(reach: number, waist: number, twist: number, points = 160): string {
   let d = "";
   for (let i = 0; i <= points; i++) {
     const t = (i / points) * Math.PI * 2;
@@ -54,7 +54,7 @@ function twistedLoopPath(reach: number, waist: number, twist: number, points = 1
 }
 
 /** Closed scalloped ring r(t) = base + amp*sin(lobes*t). */
-function scallopPath(base: number, amp: number, lobes: number, points = 200): string {
+function getScallopPath(base: number, amp: number, lobes: number, points = 200): string {
   let d = "";
   for (let i = 0; i <= points; i++) {
     const t = (i / points) * Math.PI * 2;
@@ -68,7 +68,7 @@ function scallopPath(base: number, amp: number, lobes: number, points = 200): st
 
 /** Plain circle of radius r centered offsetY above the plate center,
  *  sampled like the other generators so it can SMIL-morph into them. */
-function offsetRingPath(r: number, offsetY: number, points = 200): string {
+function getOffsetRingPath(r: number, offsetY: number, points = 200): string {
   let d = "";
   for (let i = 0; i <= points; i++) {
     const t = (i / points) * Math.PI * 2;
@@ -131,7 +131,12 @@ function Layer({
   );
 }
 
-function stamps(href: string, copies: number, spreadDeg: number, opacity: (i: number) => number) {
+function renderStamps(
+  href: string,
+  copies: number,
+  spreadDeg: number,
+  opacity: (i: number) => number,
+) {
   return Array.from({ length: copies }, (_, i) => (
     <use
       key={i}
@@ -209,8 +214,8 @@ function Wanderer({
   );
 }
 
-const QUIET_OUTER = twistedLoopPath(320, 64, 0.55);
-const QUIET_INNER = twistedLoopPath(250, 48, -0.62);
+const QUIET_OUTER = getTwistedLoopPath(320, 64, 0.55);
+const QUIET_INNER = getTwistedLoopPath(250, 48, -0.62);
 
 /**
  * Quiet, non-morphing guilloche for the organizations band's
@@ -235,9 +240,9 @@ export function GuillocheQuiet() {
           opacity={0.3}
           vectorEffect="non-scaling-stroke"
         />
-        <Layer dur={104}>{stamps("#lpg-quiet-outer", 16, 360, () => 0.3)}</Layer>
+        <Layer dur={104}>{renderStamps("#lpg-quiet-outer", 16, 360, () => 0.3)}</Layer>
         <Layer dur={72} reverse>
-          {stamps("#lpg-quiet-inner", 12, 360, () => 0.24)}
+          {renderStamps("#lpg-quiet-inner", 12, 360, () => 0.24)}
         </Layer>
       </svg>
     </div>
@@ -245,16 +250,16 @@ export function GuillocheQuiet() {
 }
 
 const OUTER_SHAPES = [
-  offsetRingPath(135, -230, 200),
-  twistedLoopPath(335, 62, 0.58, 200),
-  scallopPath(230, 105, 6, 200),
+  getOffsetRingPath(135, -230, 200),
+  getTwistedLoopPath(335, 62, 0.58, 200),
+  getScallopPath(230, 105, 6, 200),
 ];
 const INNER_SHAPES = [
-  offsetRingPath(110, -245, 200),
-  twistedLoopPath(272, 54, -0.66, 200),
-  scallopPath(130, 60, 6, 200),
+  getOffsetRingPath(110, -245, 200),
+  getTwistedLoopPath(272, 54, -0.66, 200),
+  getScallopPath(130, 60, 6, 200),
 ];
-const STAR_PATH = scallopPath(150, 70, 6, 280);
+const STAR_PATH = getScallopPath(150, 70, 6, 280);
 const NEST_SCALES = Array.from({ length: 11 }, (_, i) => 0.22 + i * 0.123);
 const COUNTER_SCALES = Array.from({ length: 5 }, (_, i) => 0.28 + i * 0.11);
 const FAN_FADE = "1;1;0.3;1";
@@ -363,7 +368,7 @@ export default function GuillocheArt({
         {/* Morphing fan — outer and inner counter-rotating zones */}
         <Layer dur={t(190)}>
           <CycleFade values={FAN_FADE} dur={flowDur} />
-          {stamps(`#${idPrefix}-outer`, 24, 360, (i) => (i % 2 === 0 ? 0.17 : 0.12))}
+          {renderStamps(`#${idPrefix}-outer`, 24, 360, (i) => (i % 2 === 0 ? 0.17 : 0.12))}
           <Wanderer
             href={`#${idPrefix}-outer`}
             rotate={15}
@@ -390,7 +395,7 @@ export default function GuillocheArt({
         </Layer>
         <Layer dur={t(130)} reverse>
           <CycleFade values={FAN_FADE} dur={flowDur} />
-          {stamps(`#${idPrefix}-inner`, 16, 360, () => 0.2)}
+          {renderStamps(`#${idPrefix}-inner`, 16, 360, () => 0.2)}
           <Wanderer
             href={`#${idPrefix}-inner`}
             rotate={45}

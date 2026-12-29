@@ -106,12 +106,12 @@ const fakeValkey = vi.hoisted(() => {
 
 const pds = vi.hoisted(() => ({
   getPdsUrl: vi.fn(async () => "https://pds.example"),
-  safeFetch: vi.fn(),
+  fetchPublicUrl: vi.fn(),
   calls: [] as RecordedCall[],
 }));
 
 vi.mock("@/server/auth/stores", () => ({
-  jsonStore: (prefix: string, ttlSeconds: number) => ({
+  createJsonStore: (prefix: string, ttlSeconds: number) => ({
     get: async (key: string) => {
       if (fakeValkey.getDown()) throw new Error("Valkey down");
       const raw = fakeValkey.readKv(`certified:${prefix}${key}`);
@@ -129,12 +129,12 @@ vi.mock("@/server/auth/stores", () => ({
 }));
 
 vi.mock("@/server/valkey", () => ({
-  storeKey: (name: string) => `certified:${name}`,
+  getStoreKey: (name: string) => `certified:${name}`,
   countInWindow: async (name: string) => {
     if (fakeValkey.getDown()) throw new Error("Valkey down");
     return fakeValkey.incrementCounter(name);
   },
-  store: async <T>(op: (client: unknown) => Promise<T>): Promise<T> => {
+  runValkeyCommand: async <T>(op: (client: unknown) => Promise<T>): Promise<T> => {
     if (fakeValkey.getDown()) throw new Error("Valkey down");
     const fakeClient = {
       sMembers: async (key: string) => fakeValkey.membersOf(key),
@@ -179,7 +179,7 @@ vi.mock("@/server/valkey", () => ({
 
 vi.mock("@/server/external/identity", () => ({
   getPdsUrl: (...args: unknown[]) => pds.getPdsUrl(...(args as [])),
-  safeFetch: (url: string, init?: RequestInit) => {
+  fetchPublicUrl: (url: string, init?: RequestInit) => {
     const pathname = new URL(url).pathname;
     pds.calls.push({
       url,
@@ -188,7 +188,7 @@ vi.mock("@/server/external/identity", () => ({
       headers: { ...((init?.headers as Record<string, string> | undefined) ?? {}) },
       body: typeof init?.body === "string" ? init.body : undefined,
     });
-    return pds.safeFetch(url, init);
+    return pds.fetchPublicUrl(url, init);
   },
 }));
 vi.mock("@/server/telemetry/log", () => ({ logError: () => {} }));
@@ -197,8 +197,8 @@ import {
   callElevatedPds,
   endAllElevatedSessions,
   endElevatedSession,
-  establishElevatedSession,
   hasElevatedSession,
+  startElevatedSession,
   verifyGroupPassword,
 } from "./elevated-session";
 
@@ -216,23 +216,23 @@ describe("elevated PDS sessions", () => {
     fakeValkey.reset(FIXED_NOW_MS);
     pds.calls.length = 0;
     pds.getPdsUrl.mockResolvedValue("https://pds.example");
-    pds.safeFetch.mockReset();
+    pds.fetchPublicUrl.mockReset();
   });
 
   it("refuses to store a session if the PDS returns a different DID than requested", async () => {
-    pds.safeFetch.mockResolvedValueOnce(
+    pds.fetchPublicUrl.mockResolvedValueOnce(
       Response.json({ did: GROUP, accessJwt: "acc", refreshJwt: "ref" }),
     );
     const scope = { kind: "personal" as const, callerDid: ALICE, sessionId: SESS_A };
 
-    expect(await establishElevatedSession(scope, "secret")).toEqual({ status: "unavailable" });
+    expect(await startElevatedSession(scope, "secret")).toEqual({ status: "unavailable" });
     expect(await hasElevatedSession(scope)).toBe(false);
   });
 
   it("fails closed when Valkey is down during unlock rate limiting", async () => {
     fakeValkey.setDown(true);
 
-    const res = await establishElevatedSession(
+    const res = await startElevatedSession(
       { kind: "personal", callerDid: ALICE, sessionId: SESS_A },
       "secret",
     );
@@ -243,11 +243,11 @@ describe("elevated PDS sessions", () => {
   it("binds elevated sessions to the browser app session so another browser cannot reuse step-up", async () => {
     const scopeA = { kind: "personal" as const, callerDid: ALICE, sessionId: SESS_A };
     const scopeB = { kind: "personal" as const, callerDid: ALICE, sessionId: SESS_B };
-    pds.safeFetch.mockResolvedValueOnce(
+    pds.fetchPublicUrl.mockResolvedValueOnce(
       Response.json({ did: ALICE, accessJwt: "acc", refreshJwt: "ref" }),
     );
 
-    expect(await establishElevatedSession(scopeA, "secret")).toEqual({ status: "ok" });
+    expect(await startElevatedSession(scopeA, "secret")).toEqual({ status: "ok" });
     expect(await hasElevatedSession(scopeA)).toBe(true);
     expect(await hasElevatedSession(scopeB)).toBe(false);
     expect(await callElevatedPds(scopeB, "com.atproto.server.listAppPasswords")).toEqual({
@@ -256,17 +256,17 @@ describe("elevated PDS sessions", () => {
   });
 
   it("checks the per-caller limit before incrementing the shared group target counter", async () => {
-    pds.safeFetch.mockImplementation(async () =>
+    pds.fetchPublicUrl.mockImplementation(async () =>
       Response.json({ error: "AuthenticationRequired" }, { status: 401 }),
     );
     const scope = { kind: "group" as const, callerDid: ALICE, groupDid: GROUP, sessionId: SESS_A };
 
     for (let i = 0; i < 10; i++) {
-      expect(await establishElevatedSession(scope, "wrong")).toEqual({ status: "invalid" });
+      expect(await startElevatedSession(scope, "wrong")).toEqual({ status: "invalid" });
     }
     // Further attempts by the already-limited caller must not consume the group's shared budget.
     for (let i = 0; i < 15; i++) {
-      expect(await establishElevatedSession(scope, "wrong")).toEqual({ status: "rateLimited" });
+      expect(await startElevatedSession(scope, "wrong")).toEqual({ status: "rateLimited" });
     }
     expect(callsTo("com.atproto.server.createSession")).toHaveLength(10);
 
@@ -278,7 +278,7 @@ describe("elevated PDS sessions", () => {
       sessionId: SESS_B,
     };
     for (let i = 0; i < 10; i++) {
-      expect(await establishElevatedSession(other, "wrong")).toEqual({ status: "invalid" });
+      expect(await startElevatedSession(other, "wrong")).toEqual({ status: "invalid" });
     }
     expect(callsTo("com.atproto.server.createSession")).toHaveLength(20);
 
@@ -289,37 +289,37 @@ describe("elevated PDS sessions", () => {
       groupDid: GROUP,
       sessionId: "sess-c",
     };
-    expect(await establishElevatedSession(carol, "wrong")).toEqual({ status: "rateLimited" });
+    expect(await startElevatedSession(carol, "wrong")).toEqual({ status: "rateLimited" });
     expect(callsTo("com.atproto.server.createSession")).toHaveLength(20);
   });
 
   it("maps 2FA required, invalid code, wrong password, and 429 to distinct outcomes", async () => {
-    pds.safeFetch
+    pds.fetchPublicUrl
       .mockResolvedValueOnce(Response.json({ error: "AuthFactorTokenRequired" }, { status: 401 }))
       .mockResolvedValueOnce(Response.json({ error: "InvalidToken" }, { status: 400 }))
       .mockResolvedValueOnce(Response.json({ error: "AuthenticationRequired" }, { status: 401 }))
       .mockResolvedValueOnce(Response.json({ error: "RateLimitExceeded" }, { status: 429 }));
 
     const scope = { kind: "personal" as const, callerDid: ALICE, sessionId: SESS_A };
-    expect(await establishElevatedSession(scope, "pw")).toEqual({ status: "twoFactorRequired" });
-    expect(await establishElevatedSession(scope, "pw", "000000")).toEqual({
+    expect(await startElevatedSession(scope, "pw")).toEqual({ status: "twoFactorRequired" });
+    expect(await startElevatedSession(scope, "pw", "000000")).toEqual({
       status: "invalidCode",
     });
-    expect(await establishElevatedSession(scope, "wrong")).toEqual({ status: "invalid" });
-    expect(await establishElevatedSession(scope, "pw")).toEqual({ status: "rateLimited" });
+    expect(await startElevatedSession(scope, "wrong")).toEqual({ status: "invalid" });
+    expect(await startElevatedSession(scope, "pw")).toEqual({ status: "rateLimited" });
   });
 
   it("omits Content-Type and body on bodyless POST calls, refreshes once on 401, and keeps the sign-out index alive", async () => {
     const scope = { kind: "personal" as const, callerDid: ALICE, sessionId: SESS_A };
-    pds.safeFetch.mockResolvedValueOnce(
+    pds.fetchPublicUrl.mockResolvedValueOnce(
       Response.json({ did: ALICE, accessJwt: "acc-1", refreshJwt: "ref-1" }),
     );
-    expect(await establishElevatedSession(scope, "secret")).toEqual({ status: "ok" });
+    expect(await startElevatedSession(scope, "secret")).toEqual({ status: "ok" });
 
     // Advance partway through the 10-minute TTL before triggering a 401 refresh.
     fakeValkey.advanceSeconds(400);
 
-    pds.safeFetch
+    pds.fetchPublicUrl
       .mockResolvedValueOnce(Response.json({ error: "ExpiredToken" }, { status: 401 }))
       .mockResolvedValueOnce(Response.json({ accessJwt: "acc-2", refreshJwt: "ref-2" }))
       .mockResolvedValueOnce(Response.json({ tokenRequired: true }));
@@ -346,7 +346,7 @@ describe("elevated PDS sessions", () => {
 
     // Even if the browser index had expired before a refresh, refresh re-populates it so sign-out revokes the latest refreshJwt.
     fakeValkey.clearIndexes();
-    pds.safeFetch
+    pds.fetchPublicUrl
       .mockResolvedValueOnce(Response.json({ error: "ExpiredToken" }, { status: 401 }))
       .mockResolvedValueOnce(Response.json({ accessJwt: "acc-3", refreshJwt: "ref-3" }))
       .mockResolvedValueOnce(Response.json({ tokenRequired: true }))
@@ -363,13 +363,13 @@ describe("elevated PDS sessions", () => {
 
   it("expires elevated sessions once the replaced 10-minute TTL elapses after refresh", async () => {
     const scope = { kind: "personal" as const, callerDid: ALICE, sessionId: SESS_A };
-    pds.safeFetch
+    pds.fetchPublicUrl
       .mockResolvedValueOnce(Response.json({ did: ALICE, accessJwt: "acc-1", refreshJwt: "ref-1" }))
       .mockResolvedValueOnce(Response.json({ error: "ExpiredToken" }, { status: 401 }))
       .mockResolvedValueOnce(Response.json({ accessJwt: "acc-2", refreshJwt: "ref-2" }))
       .mockResolvedValueOnce(Response.json({ ok: true }));
 
-    await establishElevatedSession(scope, "secret");
+    await startElevatedSession(scope, "secret");
     fakeValkey.advanceSeconds(300);
     await callElevatedPds(scope, "com.atproto.server.listAppPasswords");
 
@@ -385,11 +385,11 @@ describe("elevated PDS sessions", () => {
   it("lets the sign-out index expire along with the sessions it lists", async () => {
     const scope = { kind: "personal" as const, callerDid: ALICE, sessionId: SESS_A };
     const index = `certified:elevated-index:${SESS_A}`;
-    pds.safeFetch.mockResolvedValueOnce(
+    pds.fetchPublicUrl.mockResolvedValueOnce(
       Response.json({ did: ALICE, accessJwt: "acc-1", refreshJwt: "ref-1" }),
     );
 
-    await establishElevatedSession(scope, "secret");
+    await startElevatedSession(scope, "secret");
     fakeValkey.advanceSeconds(599);
     expect(fakeValkey.membersOf(index)).toHaveLength(1);
 
@@ -399,11 +399,11 @@ describe("elevated PDS sessions", () => {
 
   it("revokes the remote PDS session and clears Valkey on endElevatedSession", async () => {
     const scope = { kind: "group" as const, callerDid: ALICE, groupDid: GROUP, sessionId: SESS_A };
-    pds.safeFetch
+    pds.fetchPublicUrl
       .mockResolvedValueOnce(Response.json({ did: GROUP, accessJwt: "a", refreshJwt: "r" }))
       .mockResolvedValueOnce(new Response(null, { status: 200 }));
 
-    await establishElevatedSession(scope, "group-pw");
+    await startElevatedSession(scope, "group-pw");
     expect(await hasElevatedSession(scope)).toBe(true);
 
     await endElevatedSession(scope);
@@ -430,17 +430,17 @@ describe("elevated PDS sessions", () => {
     };
     const groupB = { kind: "group" as const, callerDid: ALICE, groupDid: GROUP, sessionId: SESS_B };
 
-    pds.safeFetch
+    pds.fetchPublicUrl
       .mockResolvedValueOnce(Response.json({ did: ALICE, accessJwt: "a0", refreshJwt: "ref-p" }))
       .mockResolvedValueOnce(Response.json({ did: GROUP, accessJwt: "a1", refreshJwt: "ref-g1" }))
       .mockResolvedValueOnce(Response.json({ did: GROUP_2, accessJwt: "a2", refreshJwt: "ref-g2" }))
       .mockResolvedValueOnce(Response.json({ did: GROUP, accessJwt: "b1", refreshJwt: "ref-b1" }))
       .mockResolvedValue(new Response(null, { status: 200 }));
 
-    await establishElevatedSession(personalA, "pw");
-    await establishElevatedSession(groupA1, "pw");
-    await establishElevatedSession(groupA2, "pw");
-    await establishElevatedSession(groupB, "pw");
+    await startElevatedSession(personalA, "pw");
+    await startElevatedSession(groupA1, "pw");
+    await startElevatedSession(groupA2, "pw");
+    await startElevatedSession(groupB, "pw");
 
     await endAllElevatedSessions(SESS_A);
 
@@ -456,7 +456,7 @@ describe("elevated PDS sessions", () => {
   });
 
   it("verifies group password reset and cleans up the probe session", async () => {
-    pds.safeFetch
+    pds.fetchPublicUrl
       .mockResolvedValueOnce(Response.json({ did: GROUP, accessJwt: "a", refreshJwt: "probe-ref" }))
       .mockResolvedValueOnce(new Response(null, { status: 200 }));
 
@@ -466,13 +466,13 @@ describe("elevated PDS sessions", () => {
     );
 
     // 2FA required still proves the password matches this group.
-    pds.safeFetch.mockResolvedValueOnce(
+    pds.fetchPublicUrl.mockResolvedValueOnce(
       Response.json({ error: "AuthFactorTokenRequired" }, { status: 401 }),
     );
     expect(await verifyGroupPassword(GROUP, "new-password")).toBe(true);
 
     // 401 without 2FA means a different account was reset.
-    pds.safeFetch.mockResolvedValueOnce(
+    pds.fetchPublicUrl.mockResolvedValueOnce(
       Response.json({ error: "AuthenticationRequired" }, { status: 401 }),
     );
     expect(await verifyGroupPassword(GROUP, "new-password")).toBe(false);

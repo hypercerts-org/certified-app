@@ -6,7 +6,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { type RuntimeLock, requestLocalLock } from "@atproto/oauth-client-node";
 import { logError } from "@/server/telemetry/log";
-import { store, storeKey } from "@/server/valkey";
+import { getStoreKey, runValkeyCommand } from "@/server/valkey";
 
 // The OAuth client's requestLock, shared across server instances.
 //
@@ -37,10 +37,10 @@ export class LockTimeoutError extends Error {
   }
 }
 
-async function acquire(key: string, token: string, name: string) {
+async function acquireLock(key: string, token: string, name: string) {
   const deadline = Date.now() + LEASE_MS;
   const set = { condition: "NX", expiration: { type: "PX", value: LEASE_MS } } as const;
-  while (!(await store((r) => r.set(key, token, set)))) {
+  while (!(await runValkeyCommand((r) => r.set(key, token, set)))) {
     if (Date.now() >= deadline) throw new LockTimeoutError(name);
     await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
   }
@@ -49,15 +49,15 @@ async function acquire(key: string, token: string, name: string) {
 // upstream: atproto-oauth-adapter
 export const requestLock: RuntimeLock = (name, fn) =>
   requestLocalLock(name, async () => {
-    const key = storeKey(`oauth:lock:${name}`);
+    const key = getStoreKey(`oauth:lock:${name}`);
     const token = randomUUID();
-    await acquire(key, token, name);
+    await acquireLock(key, token, name);
     try {
       return await fn();
     } finally {
       // A failed release only delays the next holder until the lease ends.
-      await store((r) => r.eval(RELEASE, { keys: [key], arguments: [token] })).catch((err) =>
-        logError("[oauth-lock] release failed", err),
+      await runValkeyCommand((r) => r.eval(RELEASE, { keys: [key], arguments: [token] })).catch(
+        (err) => logError("[oauth-lock] release failed", err),
       );
     }
   });

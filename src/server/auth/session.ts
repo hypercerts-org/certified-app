@@ -11,8 +11,8 @@ import {
 } from "@atproto/oauth-client-node";
 import { cookies } from "next/headers";
 import { logError } from "@/server/telemetry/log";
-import { StoreUnavailableError, store, storeKey } from "@/server/valkey";
-import { cookieOptions } from "./config";
+import { getStoreKey, runValkeyCommand, StoreUnavailableError } from "@/server/valkey";
+import { getCookieOptions } from "./config";
 import { endAllElevatedSessions } from "./elevated-session";
 import { LockTimeoutError, requestLock } from "./lock";
 import { getOAuthClient } from "./oauth-client";
@@ -36,28 +36,28 @@ import { sessionStore } from "./stores";
 // pages show; writes never read it (see getActingAs).
 
 // Resolved per request: the flags depend on runtime configuration.
-const cookie = () => cookieOptions("certified_session");
-const actingAsCookie = () => cookieOptions("certified_acting_as");
+const getSessionCookieOptions = () => getCookieOptions("certified_session");
+const getActingAsCookieOptions = () => getCookieOptions("certified_acting_as");
 const TTL_SECONDS = 30 * 24 * 60 * 60;
 
 export type AppSession = { did: string; createdAt: string };
 
-const sessionKey = (id: string) => storeKey(`session:${id}`);
-const accountKey = (did: string) => storeKey(`account-sessions:${did}`);
+const getSessionKey = (id: string) => getStoreKey(`session:${id}`);
+const getAccountKey = (did: string) => getStoreKey(`account-sessions:${did}`);
 // Separate from the OAuth client's per-DID refresh lock (`did`), so revoking
 // inside this lock never deadlocks with `getOAuthClient().revoke(did)`.
-const sessionLifecycleLock = (did: string) => `session-lifecycle:${did}`;
-const hash = (token: string) => createHash("sha256").update(token).digest("hex");
+const getSessionLockName = (did: string) => `session-lifecycle:${did}`;
+const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 /** SHA-256 hash of this browser's session cookie, or null when absent. */
-export async function currentSessionId(): Promise<string | null> {
-  const token = (await cookies()).get(cookie().name)?.value;
-  return token ? hash(token) : null;
+export async function getCurrentSessionId(): Promise<string | null> {
+  const token = (await cookies()).get(getSessionCookieOptions().name)?.value;
+  return token ? hashToken(token) : null;
 }
 
 /** The organization this browser acts as, as stored: unchecked. */
 export async function readActingAs(): Promise<string | null> {
-  return (await cookies()).get(actingAsCookie().name)?.value || null;
+  return (await cookies()).get(getActingAsCookieOptions().name)?.value || null;
 }
 
 /**
@@ -65,12 +65,12 @@ export async function readActingAs(): Promise<string | null> {
  * Only in a Server Action or Route Handler; the caller checks membership.
  */
 export async function setActingAs(did: string | null): Promise<void> {
-  const { name, options } = actingAsCookie();
+  const { name, options } = getActingAsCookieOptions();
   (await cookies()).set(name, did ?? "", { ...options, maxAge: did ? TTL_SECONDS : 0 });
 }
 
 async function readAppSessionById(id: string): Promise<AppSession | null> {
-  const raw = await store((r) => r.get(sessionKey(id)));
+  const raw = await runValkeyCommand((r) => r.get(getSessionKey(id)));
   return raw ? (JSON.parse(raw) as AppSession) : null;
 }
 
@@ -79,14 +79,14 @@ async function readAppSessionById(id: string): Promise<AppSession | null> {
  * the session cookie's name and flags, and whether its token still names a
  * session.
  */
-export const sessionCookie = cookie;
+export const sessionCookie = getSessionCookieOptions;
 
 export async function hasAppSession(token: string): Promise<boolean> {
-  return (await store((r) => r.exists(sessionKey(hash(token))))) === 1;
+  return (await runValkeyCommand((r) => r.exists(getSessionKey(hashToken(token))))) === 1;
 }
 
 export async function readAppSession(): Promise<AppSession | null> {
-  const id = await currentSessionId();
+  const id = await getCurrentSessionId();
   return id ? readAppSessionById(id) : null;
 }
 
@@ -100,28 +100,31 @@ export async function endAppSession({
 }: {
   revokeIfLast: boolean;
 }): Promise<AppSession | null> {
-  const id = await currentSessionId();
+  const id = await getCurrentSessionId();
   // Same flags as when set: a __Host- cookie is only replaced by a Secure one.
-  (await cookies()).set(cookie().name, "", { ...cookie().options, maxAge: 0 });
+  (await cookies()).set(getSessionCookieOptions().name, "", {
+    ...getSessionCookieOptions().options,
+    maxAge: 0,
+  });
   await setActingAs(null);
   if (!id) return null;
   await endAllElevatedSessions(id).catch((err) => logError("[auth] elevated cleanup failed", err));
   const session = await readAppSessionById(id);
-  await store((r) => r.del(sessionKey(id)));
+  await runValkeyCommand((r) => r.del(getSessionKey(id)));
   if (!session) return null;
 
-  const account = accountKey(session.did);
-  await store((r) => r.sRem(account, id));
+  const account = getAccountKey(session.did);
+  await runValkeyCommand((r) => r.sRem(account, id));
   if (!revokeIfLast) return session;
-  await requestLock(sessionLifecycleLock(session.did), async () => {
+  await requestLock(getSessionLockName(session.did), async () => {
     // Sessions that expired on their own are still listed; drop them first.
-    const others = await store((r) => r.sMembers(account));
+    const others = await runValkeyCommand((r) => r.sMembers(account));
     for (const other of others) {
-      if (!(await store((r) => r.exists(sessionKey(other))))) {
-        await store((r) => r.sRem(account, other));
+      if (!(await runValkeyCommand((r) => r.exists(getSessionKey(other))))) {
+        await runValkeyCommand((r) => r.sRem(account, other));
       }
     }
-    if ((await store((r) => r.sCard(account))) > 0) return;
+    if ((await runValkeyCommand((r) => r.sCard(account))) > 0) return;
     try {
       await (await getOAuthClient()).revoke(session.did);
     } catch (err) {
@@ -139,12 +142,12 @@ export async function endAppSession({
  * only the DID, so the tokens of a later sign-in would bring it back.
  */
 export async function endAccountSessions(did: string): Promise<void> {
-  const account = accountKey(did);
-  const ids = await store((r) => r.sMembers(account));
+  const account = getAccountKey(did);
+  const ids = await runValkeyCommand((r) => r.sMembers(account));
   if (ids.length === 0) return;
-  await store((r) => r.del(ids.map(sessionKey)));
+  await runValkeyCommand((r) => r.del(ids.map(getSessionKey)));
   // Only the sessions listed just now: one added since is a new sign-in.
-  await store((r) => r.sRem(account, ids));
+  await runValkeyCommand((r) => r.sRem(account, ids));
   await Promise.all(
     ids.map((id) =>
       endAllElevatedSessions(id).catch((err) => logError("[auth] elevated cleanup failed", err)),
@@ -176,7 +179,7 @@ function isStoreFailure(err: unknown): boolean {
  */
 export async function finishSignInSession(did: string, tokens: NodeSavedSession): Promise<void> {
   const token = randomBytes(32).toString("base64url");
-  const id = hash(token);
+  const id = hashToken(token);
   const session: AppSession = { did, createdAt: new Date().toISOString() };
   const tokenArgs = sessionStore.setArgs(did, tokens);
 
@@ -185,7 +188,7 @@ export async function finishSignInSession(did: string, tokens: NodeSavedSession)
 
   // Under the lock, so that a sign-out that found no other session can't revoke
   // these tokens.
-  await requestLock(sessionLifecycleLock(did), async () => {
+  await requestLock(getSessionLockName(did), async () => {
     const client = await getOAuthClient();
     try {
       previous = await client.restore(did, true);
@@ -201,15 +204,15 @@ export async function finishSignInSession(did: string, tokens: NodeSavedSession)
     // Written over the previous tokens, so that no request finds the account
     // without any.
     replaced = previous ? await sessionStore.get(did) : undefined;
-    await store((r) =>
+    await runValkeyCommand((r) =>
       r
         .multi()
         .set(...tokenArgs)
-        .set(sessionKey(id), JSON.stringify(session), {
+        .set(getSessionKey(id), JSON.stringify(session), {
           expiration: { type: "EX", value: TTL_SECONDS },
         })
-        .sAdd(accountKey(did), id)
-        .expire(accountKey(did), TTL_SECONDS)
+        .sAdd(getAccountKey(did), id)
+        .expire(getAccountKey(did), TTL_SECONDS)
         .exec(),
     );
   });
@@ -222,7 +225,13 @@ export async function finishSignInSession(did: string, tokens: NodeSavedSession)
   );
   // Set last: ending the previous session reads and clears these cookies.
   const jar = await cookies();
-  jar.set(cookie().name, token, { ...cookie().options, maxAge: TTL_SECONDS });
+  jar.set(getSessionCookieOptions().name, token, {
+    ...getSessionCookieOptions().options,
+    maxAge: TTL_SECONDS,
+  });
   // A new account starts as itself.
-  jar.set(actingAsCookie().name, "", { ...actingAsCookie().options, maxAge: 0 });
+  jar.set(getActingAsCookieOptions().name, "", {
+    ...getActingAsCookieOptions().options,
+    maxAge: 0,
+  });
 }

@@ -12,7 +12,7 @@ import type {
   GraphNode,
   NetworkGraphData,
 } from "@/lib/network/graph-model";
-import { itemUrisOf } from "@/lib/records/lists";
+import { getItemUris } from "@/lib/records/lists";
 import { isDid } from "@/lib/records/validate";
 import { getBlueskyProfiles } from "@/server/external/bluesky";
 import { resolveHandleFresh } from "@/server/external/identity";
@@ -22,10 +22,23 @@ import {
 } from "@/server/external/views-service";
 import { readPages } from "@/server/hypercerts/read-pages";
 import { logError } from "@/server/telemetry/log";
-import { softFail } from "@/server/telemetry/soft-fail";
+import { createFallbackHandler } from "@/server/telemetry/soft-fail";
 import { tags } from "../cache";
-import { awardSubject, didOf, formatDate, isAllowedBadgeIssuer, toActorCard } from "../views";
-import { type AtUri, api, chunks, type Did, fetchOrNull, requestOptions } from "./client";
+import {
+  formatDate,
+  getAwardSubject,
+  getDidFromUri,
+  isAllowedBadgeIssuer,
+  toActorCard,
+} from "../views";
+import {
+  type AtUri,
+  api,
+  type Did,
+  fetchOrNull,
+  getRequestOptions,
+  splitIntoChunks,
+} from "./client";
 
 /** As sent in a URL: anyone can award longer ones, and enough make `getActors` refuse. */
 const MAX_DID_LENGTH = lexiconLimits["app.certified.defs#did"].did.maxLength;
@@ -68,7 +81,7 @@ const MAX_BADGE_TITLE_CHARS = 120;
 const MAX_NOTE_CHARS = 500;
 const MAX_DISPLAY_NAME_CHARS = 120;
 
-function trimBounded(value: unknown, maxChars: number): string | null {
+function shortenText(value: unknown, maxChars: number): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   if (!trimmed) return null;
@@ -101,7 +114,7 @@ async function resolveHandlesBounded(
 ): Promise<Map<string, string | null>> {
   const handles = new Map<string, string | null>();
   const deadline = Date.now() + budgetMs;
-  for (const batch of chunks(dids, HANDLE_BATCH_SIZE)) {
+  for (const batch of splitIntoChunks(dids, HANDLE_BATCH_SIZE)) {
     if (handles.size > 0 && Date.now() >= deadline) break;
     const pairs = await Promise.all(
       batch.map(async (did) => [did, await resolveOneHandle(did)] as const),
@@ -113,7 +126,7 @@ async function resolveHandlesBounded(
 
 async function fetchPriorityAwards(kind: GraphBadgeKind, authors: readonly Did[]) {
   if (authors.length === 0) return [];
-  const batches = chunks([...new Set(authors)], 100);
+  const batches = splitIntoChunks([...new Set(authors)], 100);
   const pages = await Promise.all(
     batches.map(async (batch) => {
       const retainedByIssuer = new Map<string, number>();
@@ -128,7 +141,7 @@ async function fetchPriorityAwards(kind: GraphBadgeKind, authors: readonly Did[]
               limit: 100,
               cursor,
             },
-            requestOptions(),
+            getRequestOptions(),
           );
           const kept = [];
           for (const award of page.badgeAwards) {
@@ -164,7 +177,7 @@ async function fetchKindAwards(kind: GraphBadgeKind, priorityAuthors: readonly D
             limit: 100,
             cursor,
           },
-          requestOptions(),
+          getRequestOptions(),
         );
         // Apply per-issuer cap while paging (F32) so one flooding issuer cannot
         // exhaust the retained item budget and displace older legitimate awards.
@@ -192,20 +205,13 @@ async function fetchKindAwards(kind: GraphBadgeKind, priorityAuthors: readonly D
   };
 }
 
-async function assembleKinds(
+async function buildKindsGraph(
   kinds: readonly GraphBadgeKind[],
   extraDids: readonly Did[] = [],
   resolveHandlesCap = HANDLE_RESOLVE_CAP,
-): Promise<{
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-  truncatedKinds: GraphBadgeKind[];
-}> {
+): Promise<{ nodes: GraphNode[]; edges: GraphEdge[]; truncatedKinds: GraphBadgeKind[] }> {
   const kindResults = await Promise.all(
-    kinds.map(async (kind) => ({
-      kind,
-      page: await fetchKindAwards(kind, extraDids),
-    })),
+    kinds.map(async (kind) => ({ kind, page: await fetchKindAwards(kind, extraDids) })),
   );
 
   const truncatedKinds: GraphBadgeKind[] = [];
@@ -227,13 +233,8 @@ async function assembleKinds(
         if (!isAllowedBadgeIssuer(award.badge?.record, issuerDid)) continue;
         const issuerCount = countByIssuer.get(issuerDid) ?? 0;
         if (issuerCount >= MAX_AWARDS_PER_ISSUER) continue;
-        const subjectRaw = awardSubject(award.record?.subject);
-        if (!subjectRaw) continue;
-        const subjectDid = subjectRaw.startsWith("did:")
-          ? subjectRaw
-          : subjectRaw.startsWith("at://")
-            ? didOf(subjectRaw)
-            : null;
+        const subject = getAwardSubject(award.record?.subject);
+        const subjectDid = subject?.startsWith("at://") ? getDidFromUri(subject) : subject;
         if (
           !subjectDid ||
           !isDid(subjectDid) ||
@@ -251,7 +252,7 @@ async function assembleKinds(
           issuerSeed.set(issuerDid, {
             did: card.did,
             handle: card.handle,
-            displayName: trimBounded(card.displayName, MAX_DISPLAY_NAME_CHARS) ?? card.did,
+            displayName: shortenText(card.displayName, MAX_DISPLAY_NAME_CHARS) ?? card.did,
             avatarUrl: card.avatarUrl,
             isOrganization: Boolean(card.isOrganization),
           });
@@ -262,7 +263,6 @@ async function assembleKinds(
         degreeByDid.set(issuerDid, (degreeByDid.get(issuerDid) ?? 0) + 1);
         degreeByDid.set(subjectDid, (degreeByDid.get(subjectDid) ?? 0) + 1);
 
-        const defRecord = award.badge?.record;
         const createdAt =
           typeof award.record?.createdAt === "string" ? award.record.createdAt : null;
         const parsedTime = createdAt ? new Date(createdAt).getTime() : 0;
@@ -270,11 +270,11 @@ async function assembleKinds(
         edges.push({
           uri: award.uri,
           badgeUri: award.badge?.uri ?? null,
-          badgeTitle: trimBounded(defRecord?.title, MAX_BADGE_TITLE_CHARS),
+          badgeTitle: shortenText(award.badge?.record?.title, MAX_BADGE_TITLE_CHARS),
           issuerDid,
           subjectDid,
           kind,
-          note: trimBounded(award.record?.note, MAX_NOTE_CHARS),
+          note: shortenText(award.record?.note, MAX_NOTE_CHARS),
           dateLabel: formatDate(createdAt),
           time: Number.isFinite(parsedTime) ? parsedTime : 0,
         });
@@ -289,8 +289,8 @@ async function assembleKinds(
   // missing unlisted-visibility flags are never cached for hours.
   const nodeByDid = new Map<string, GraphNode>();
   const actorPages = await Promise.all(
-    chunks([...allDids], 100).map((batch) =>
-      api.call(app.certified.actor.getActors, { actors: batch }, requestOptions()),
+    splitIntoChunks([...allDids], 100).map((batch) =>
+      api.call(app.certified.actor.getActors, { actors: batch }, getRequestOptions()),
     ),
   );
   const unlistedDids = new Set<string>();
@@ -304,7 +304,7 @@ async function assembleKinds(
       nodeByDid.set(card.did, {
         did: card.did,
         handle: card.handle,
-        displayName: trimBounded(card.displayName, MAX_DISPLAY_NAME_CHARS) ?? card.did,
+        displayName: shortenText(card.displayName, MAX_DISPLAY_NAME_CHARS) ?? card.did,
         avatarUrl: card.avatarUrl,
         isOrganization: Boolean(card.isOrganization),
       });
@@ -372,7 +372,7 @@ async function assembleKinds(
         ? base.displayName
         : null;
     const displayName =
-      trimBounded(certName ?? bsky?.displayName ?? handle, MAX_DISPLAY_NAME_CHARS) ?? did;
+      shortenText(certName ?? bsky?.displayName ?? handle, MAX_DISPLAY_NAME_CHARS) ?? did;
     return {
       did,
       handle,
@@ -399,16 +399,16 @@ export async function getNetworkGraphData(): Promise<NetworkGraphData> {
     params: { uri: TRUSTED_EVALUATORS_URI as AtUri },
   });
   const rawDids = body
-    ? [...new Set(itemUrisOf(body.collection.record).map((uri) => uri.split("/")[2]))]
+    ? [...new Set(getItemUris(body.collection.record).map((uri) => uri.split("/")[2]))]
     : await readTrustedEvaluatorDidsFromPds({ strict: true }).catch(
-        softFail(null, "[network-graph] trusted evaluators' PDS read failed"),
+        createFallbackHandler(null, "[network-graph] trusted evaluators' PDS read failed"),
       );
   // A PDS that is down mustn't take the graph with it: keep it briefly, without the list.
   if (rawDids) cacheLife("hours");
   else cacheLife("minutes");
   const trustedDids = (rawDids ?? []).filter((did): did is Did => Boolean(did) && isDid(did));
 
-  const { nodes, edges, truncatedKinds } = await assembleKinds(
+  const { nodes, edges, truncatedKinds } = await buildKindsGraph(
     INITIAL_GRAPH_KINDS,
     trustedDids,
     HANDLE_RESOLVE_CAP,
@@ -438,7 +438,7 @@ export async function getNetworkGraphKindData(
   cacheLife("hours");
   cacheTag(tags.networkGraph());
 
-  const { nodes, edges, truncatedKinds } = await assembleKinds([kind], [], 80);
+  const { nodes, edges, truncatedKinds } = await buildKindsGraph([kind], [], 80);
   return {
     kind,
     nodes,

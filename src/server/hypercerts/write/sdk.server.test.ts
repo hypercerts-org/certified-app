@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   createSDKContext: vi.fn(),
   getOAuthClient: vi.fn(),
   getCreatedViaSigner: vi.fn(),
-  safeFetch: vi.fn(),
+  fetchPublicUrl: vi.fn(),
   fetchLatestCommit: vi.fn(),
 }));
 
@@ -36,7 +36,7 @@ vi.mock("@/server/hypercerts/write/created-via", () => ({
 }));
 vi.mock("@/server/external/identity", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/external/identity")>()),
-  safeFetch: (...args: unknown[]) => mocks.safeFetch(...args),
+  fetchPublicUrl: (...args: unknown[]) => mocks.fetchPublicUrl(...args),
 }));
 vi.mock("@/server/hypercerts/write/latest-commit", () => ({
   fetchLatestCommit: (...args: unknown[]) => mocks.fetchLatestCommit(...args),
@@ -278,7 +278,7 @@ describe("getSdkContext fetch routing and CGS JWT guard", () => {
     });
     mocks.getOAuthClient.mockResolvedValue({ identityResolver: {} });
     mocks.getCreatedViaSigner.mockResolvedValue({ status: "disabled", reason: "test" });
-    mocks.safeFetch.mockResolvedValue(new Response(null));
+    mocks.fetchPublicUrl.mockResolvedValue(new Response(null));
   });
 
   it("passes the #created-via signer only when ready", async () => {
@@ -301,7 +301,7 @@ describe("getSdkContext fetch routing and CGS JWT guard", () => {
     expect("signer" in secondCall).toBe(false);
   });
 
-  it("routes the configured CGS origin through bounded direct fetch and every other host through safeFetch", async () => {
+  it("routes the configured CGS origin through bounded direct fetch and every other host through fetchPublicUrl", async () => {
     const directFetch = vi.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(null),
     );
@@ -331,11 +331,11 @@ describe("getSdkContext fetch routing and CGS JWT guard", () => {
     expect(init?.signal).toBeInstanceOf(AbortSignal);
     controller.abort();
     expect(init?.signal?.aborted).toBe(true);
-    expect(mocks.safeFetch).not.toHaveBeenCalled();
+    expect(mocks.fetchPublicUrl).not.toHaveBeenCalled();
 
     await runFetch("https://pds.example/xrpc/com.atproto.repo.getRecord", { headers: {} });
     await runFetch("https://other.example/xrpc/app.certified.group.member.list");
-    expect(mocks.safeFetch).toHaveBeenCalledTimes(2);
+    expect(mocks.fetchPublicUrl).toHaveBeenCalledTimes(2);
     expect(directFetch).toHaveBeenCalledTimes(1);
   });
 

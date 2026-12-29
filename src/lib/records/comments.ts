@@ -26,7 +26,7 @@ export type CommentItem = {
  * Single-line title derived from comment text, truncated on a grapheme
  * boundary to fit within `org.hypercerts.context.attachment`'s 256-byte limit.
  */
-export function commentTitle(text: string): string {
+export function getCommentTitle(text: string): string {
   const singleLine = text.replace(/\s+/g, " ").trim();
   if (encoder.encode(singleLine).length <= MAX_COMMENT_TITLE_BYTES) return singleLine;
   const ellipsis = "…";
@@ -43,7 +43,7 @@ export function commentTitle(text: string): string {
 }
 
 /** Validates a comment draft before sending it. */
-export function commentDraftProblem(text: string): "empty" | "too-long" | null {
+export function getCommentDraftProblem(text: string): "empty" | "too-long" | null {
   const trimmed = text.trim();
   if (!trimmed) return "empty";
   if (trimmed.length > MAX_COMMENT_CODE_UNITS || hasMoreGraphemes(trimmed, MAX_COMMENT_LENGTH)) {

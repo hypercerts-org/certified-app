@@ -15,12 +15,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { Fragment, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { avatarOf } from "@/components/accounts/actor";
+import { toAvatarProps } from "@/components/accounts/actor";
 import { ArrowRight, Folder, Search } from "@/components/icons";
 import { CloseOnRouteChange } from "@/components/ui/close-on-route-change";
 import { useSettled } from "@/hooks/use-settled";
-import { exploreHref } from "@/lib/navigation/explore-state";
-import { sidebarSearchQuery } from "@/lib/query-keys";
+import { getExploreHref } from "@/lib/navigation/explore-state";
+import { getSidebarSearchQueryOptions } from "@/lib/query-keys";
 import { isDid, isHandle } from "@/lib/records/validate";
 import type { SearchRow } from "@/server/hypercerts/search";
 
@@ -64,7 +64,7 @@ function RowPicture({ item }: { item: Item }) {
   if (item.kind === "account") {
     return (
       <Avatar
-        {...avatarOf({
+        {...toAvatarProps({
           handle: null,
           displayName: item.title,
           avatarUrl: item.imageUrl,
@@ -127,7 +127,7 @@ function SearchBox({
     withShortcut,
   );
 
-  const results = useQuery(sidebarSearchQuery(query, searching));
+  const results = useQuery(getSidebarSearchQueryOptions(query, searching));
 
   const data = searching ? results.data : undefined;
   const items: Item[] = searching
@@ -138,7 +138,7 @@ function SearchBox({
         {
           id: "explore",
           kind: "explore",
-          href: exploreHref("all", `?q=${encodeURIComponent(query)}`),
+          href: getExploreHref("all", `?q=${encodeURIComponent(query)}`),
           title: `Search Explore for “${query}”`,
         },
       ]
@@ -169,7 +169,7 @@ function SearchBox({
             go(`/${isDid(cleaned) ? cleaned : encodeURIComponent(cleaned)}`);
             return;
           }
-          go(exploreHref("all", `?q=${encodeURIComponent(typed)}`));
+          go(getExploreHref("all", `?q=${encodeURIComponent(typed)}`));
         }}
       >
         <Combobox<Item>

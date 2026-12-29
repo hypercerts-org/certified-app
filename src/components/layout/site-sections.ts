@@ -3,7 +3,12 @@
 // workspace-sections.ts is for the workspace's.
 
 import { Apps, type CertifiedIcon, Explore, Feed, Graph } from "@/components/icons";
-import { SETTINGS_PATH, under, WORKSPACE_PATH, workspaceSection } from "@/lib/navigation/routes";
+import {
+  createPathMatcher,
+  getWorkspaceSection,
+  SETTINGS_PATH,
+  WORKSPACE_PATH,
+} from "@/lib/navigation/routes";
 import { isDid, isHandle } from "@/lib/records/validate";
 
 export type SitePage = {
@@ -19,7 +24,7 @@ export const FEED_PAGE: SitePage & { readonly description: string } = {
   description: "Updates from accounts you follow",
   icon: Feed,
   href: "/feed",
-  isActive: under("/feed"),
+  isActive: createPathMatcher("/feed"),
 };
 
 /** Network's pages: everyone's work. */
@@ -29,14 +34,14 @@ export const NETWORK_PAGES: readonly (SitePage & { readonly description: string 
     description: "Projects and accounts",
     href: "/explore",
     icon: Explore,
-    isActive: under("/explore"),
+    isActive: createPathMatcher("/explore"),
   },
   {
     label: "Graph",
     description: "Endorsements and badges",
     href: "/graph",
     icon: Graph,
-    isActive: under("/graph"),
+    isActive: createPathMatcher("/graph"),
   },
 ];
 
@@ -45,7 +50,7 @@ export const APPS_PAGE: SitePage = {
   label: "Apps",
   icon: Apps,
   href: "/apps",
-  isActive: under("/apps"),
+  isActive: createPathMatcher("/apps"),
 };
 
 const WORKSPACE_SECTION_TITLES: Record<string, string> = {
@@ -89,9 +94,9 @@ const WORKSPACE_SUBPAGE_TITLES: readonly [RegExp, string][] = [
  * mobile pages share one consistent header pattern. Returns null only on `/`
  * (which redirects) or unrecognized paths.
  */
-export function phoneHeaderTitle(pathname: string): string | null {
+export function getPhoneHeaderTitle(pathname: string): string | null {
   for (const [base, title] of STATIC_PHONE_TITLES) {
-    if (under(base)(pathname)) return title;
+    if (createPathMatcher(base)(pathname)) return title;
   }
   if (SETTINGS_PATH.test(pathname)) {
     return pathname === "/settings" || pathname.startsWith("/settings/")
@@ -103,7 +108,7 @@ export function phoneHeaderTitle(pathname: string): string | null {
     for (const [pattern, title] of WORKSPACE_SUBPAGE_TITLES) {
       if (pattern.test(pathname)) return title;
     }
-    const section = workspaceSection(pathname);
+    const section = getWorkspaceSection(pathname);
     return WORKSPACE_SECTION_TITLES[section] ?? "Workspace";
   }
 

@@ -14,12 +14,12 @@ import {
 } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { app, org } from "@hypercerts-org/lexicon";
-import { blobCid, blobImageUrl, type ImageSize } from "@/lib/images/blob-image";
-import { asLinearDocument } from "@/lib/leaflet/guards";
+import { getBlobCid, getBlobImageUrl, type ImageSize } from "@/lib/images/blob-image";
+import { parseLinearDocument } from "@/lib/leaflet/guards";
 import type { LinearDocument } from "@/lib/leaflet/types";
 import { isAtUri, isDid, isRkey } from "@/lib/records/validate";
-import { safeUrl } from "@/lib/safe-url";
-import { getPdsUrl, safeFetch } from "@/server/external/identity";
+import { toSafeUrl } from "@/lib/safe-url";
+import { fetchPublicUrl, getPdsUrl } from "@/server/external/identity";
 import { canEdit } from "@/server/groups/cgs-members";
 import { ENDORSEMENT_BADGE_TYPE, PLAIN_ENDORSEMENT } from "@/server/hypercerts/views";
 import { logError } from "@/server/telemetry/log";
@@ -46,7 +46,7 @@ export type ReadRepository = {
 };
 
 /** Whether `uri` is a valid AT-URI belonging to `repo`'s `collection` with a valid rkey. */
-function belongsToRepoCollection(uri: string, repo: string, collection: string): boolean {
+function isInRepoCollection(uri: string, repo: string, collection: string): boolean {
   const prefix = `at://${repo}/${collection}/`;
   if (!uri.startsWith(prefix) || !isAtUri(uri)) return false;
   return isRkey(uri.slice(prefix.length));
@@ -101,7 +101,7 @@ async function getRecordsFrom(
   const records = Array.isArray(body.records)
     ? body.records.filter(
         (record) =>
-          typeof record?.uri === "string" && belongsToRepoCollection(record.uri, repo, collection),
+          typeof record?.uri === "string" && isInRepoCollection(record.uri, repo, collection),
       )
     : [];
   return { records, cursor: body.cursor };
@@ -109,7 +109,7 @@ async function getRecordsFrom(
 
 /** Unauthenticated PDS client for reading `did`'s public records (SSRF-safe). */
 async function getPdsClient(did: string): Promise<Client> {
-  return new Client({ service: await getPdsUrl(did), fetch: safeFetch });
+  return new Client({ service: await getPdsUrl(did), fetch: fetchPublicUrl });
 }
 
 /** Read-only PDS handle for `did`: the user's own session client, or `did`'s public PDS. */
@@ -213,9 +213,9 @@ export function getStoredImageUrl(
   size: ImageSize,
 ): string | null {
   if (!isLexMap(field)) return null;
-  if (field.$type === "org.hypercerts.defs#uri") return safeUrl(field.uri, true);
-  const cid = blobCid(field.image);
-  return cid ? blobImageUrl(did, cid, size) : null;
+  if (field.$type === "org.hypercerts.defs#uri") return toSafeUrl(field.uri, true);
+  const cid = getBlobCid(field.image);
+  return cid ? getBlobImageUrl(did, cid, size) : null;
 }
 
 /** Reads `app.certified.actor.profile/self` from `repo`'s PDS. */
@@ -299,8 +299,8 @@ export function classifyAttachmentContentEntry(
   }
   if (obj.blob && typeof obj.blob === "object") {
     const mime = (obj.blob as { mimeType?: unknown }).mimeType;
-    const cid = blobCid(obj.blob);
-    const thumbnailUrl = cid ? blobImageUrl(did, cid, "card") : null;
+    const cid = getBlobCid(obj.blob);
+    const thumbnailUrl = cid ? getBlobImageUrl(did, cid, "card") : null;
     if (typeof mime === "string" && mime.startsWith("image/") && cid && thumbnailUrl) {
       return { kind: "image", cid, thumbnailUrl };
     }
@@ -320,7 +320,7 @@ export async function readUpdateDraft(
   const plainDesc = toLongDescription(val.description);
   const leafletDoc =
     plainDesc.readOnly && val.description && typeof val.description === "object"
-      ? asLinearDocument(lexToJson(val.description))
+      ? parseLinearDocument(lexToJson(val.description))
       : null;
   const description: string | LinearDocument = leafletDoc ?? plainDesc.text;
   const descriptionReadOnly = leafletDoc ? false : plainDesc.readOnly;
@@ -373,7 +373,7 @@ export async function findEndorsementDefinition(repo: ReadRepository): Promise<s
   for (let page = 0; page < MAX_DEFINITION_PAGES; page++) {
     const batch = await repo.listRecords(badgeDefinition.$type, { limit: 100, cursor });
     for (const record of batch.records) {
-      if (!belongsToRepoCollection(record.uri, repo.did, badgeDefinition.$type)) continue;
+      if (!isInRepoCollection(record.uri, repo.did, badgeDefinition.$type)) continue;
       const checked = badgeDefinition.$safeValidate(record.value);
       if (!checked.success) continue;
       const def = checked.value;

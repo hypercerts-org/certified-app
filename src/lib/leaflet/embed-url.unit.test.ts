@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isAllowedEmbedHost, normaliseEmbedUrl } from "./embed-url";
+import { isAllowedEmbedHost, normalizeEmbedUrl } from "./embed-url";
 
 const ID = "dQw4w9WgXcQ";
 const NOCOOKIE = `https://www.youtube-nocookie.com/embed/${ID}`;
 
-describe("normaliseEmbedUrl", () => {
+describe("normalizeEmbedUrl", () => {
   it("turns YouTube watch, share, embed and Shorts links into privacy-enhanced embeds", () => {
     for (const url of [
       `https://www.youtube.com/watch?v=${ID}`,
@@ -12,13 +12,13 @@ describe("normaliseEmbedUrl", () => {
       `https://youtu.be/${ID}`,
       `https://m.youtube.com/embed/${ID}`,
     ]) {
-      expect(normaliseEmbedUrl(url)).toEqual({
+      expect(normalizeEmbedUrl(url)).toEqual({
         embedUrl: NOCOOKIE,
         aspectRatio: { width: 16, height: 9 },
         provider: "youtube",
       });
     }
-    expect(normaliseEmbedUrl(`https://youtube.com/shorts/${ID}`)?.aspectRatio).toEqual({
+    expect(normalizeEmbedUrl(`https://youtube.com/shorts/${ID}`)?.aspectRatio).toEqual({
       width: 9,
       height: 16,
     });
@@ -26,8 +26,8 @@ describe("normaliseEmbedUrl", () => {
 
   it("turns Vimeo links into do-not-track player embeds", () => {
     const embed = "https://player.vimeo.com/video/123456789?dnt=1";
-    expect(normaliseEmbedUrl("https://vimeo.com/123456789")?.embedUrl).toBe(embed);
-    expect(normaliseEmbedUrl("https://player.vimeo.com/video/123456789")?.embedUrl).toBe(embed);
+    expect(normalizeEmbedUrl("https://vimeo.com/123456789")?.embedUrl).toBe(embed);
+    expect(normalizeEmbedUrl("https://player.vimeo.com/video/123456789")?.embedUrl).toBe(embed);
   });
 
   it("refuses other sites and malformed IDs", () => {
@@ -39,7 +39,7 @@ describe("normaliseEmbedUrl", () => {
       "https://vimeo.com/abc",
       "https://www.youtube.com/redirect?q=https://evil.example",
     ]) {
-      expect(normaliseEmbedUrl(url)).toBeNull();
+      expect(normalizeEmbedUrl(url)).toBeNull();
     }
   });
 });

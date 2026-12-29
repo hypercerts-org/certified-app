@@ -16,11 +16,11 @@ import { RotateCcw, ZoomIn, ZoomOut } from "@/components/icons";
 import { useObjectUrl } from "@/hooks/use-object-url";
 import {
   clampPan,
-  computeCoverScale,
-  computeOutputSize,
-  computeSourceRect,
   exportCroppedImage,
   FLEXIBLE_ASPECT_OPTIONS,
+  getCoverScale,
+  getOutputSize,
+  getSourceRect,
   IMAGE_CROP_PRESETS,
   type ImageCropPresetId,
 } from "@/lib/images/image-crop";
@@ -127,7 +127,7 @@ export function ImageCropDialog({
   }, [stageWidth, effectiveAspect]);
 
   const baseScale = natural
-    ? computeCoverScale(natural.width, natural.height, box.width, box.height)
+    ? getCoverScale(natural.width, natural.height, box.width, box.height)
     : 1;
   const scale = baseScale * zoom;
 
@@ -136,7 +136,7 @@ export function ImageCropDialog({
     : { x: 0, y: 0 };
 
   const sourceRect = natural
-    ? computeSourceRect(
+    ? getSourceRect(
         natural.width,
         natural.height,
         box.width,
@@ -148,7 +148,7 @@ export function ImageCropDialog({
     : null;
 
   const outputSize = sourceRect
-    ? computeOutputSize(sourceRect.sw, sourceRect.sh, preset, activeAspect)
+    ? getOutputSize(sourceRect.sw, sourceRect.sh, preset, activeAspect)
     : null;
 
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {

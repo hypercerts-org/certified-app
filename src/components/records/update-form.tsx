@@ -13,8 +13,8 @@ import { DescriptionField } from "@/components/records/description-field";
 import { KeptField, useRecordForm } from "@/components/records/record-form";
 import { ImageCropDialog } from "@/components/ui/image-crop-dialog";
 import { useObjectUrl } from "@/hooks/use-object-url";
-import { descriptionProblem } from "@/lib/forms/description-draft";
-import { optionalUrl, required, textRule } from "@/lib/forms/form-rules";
+import { getDescriptionProblem } from "@/lib/forms/description-draft";
+import { createOptionalUrlRule, createRequiredRule, createTextRule } from "@/lib/forms/form-rules";
 import {
   checkUpdateField,
   MAX_NEW_PHOTO_BYTES,
@@ -93,7 +93,10 @@ export function UpdateForm(props: UpdateFormProps) {
             <form.AppField
               name="title"
               validators={{
-                onDynamic: required("Add a title for this update.", checkUpdateField.title),
+                onDynamic: createRequiredRule(
+                  "Add a title for this update.",
+                  checkUpdateField.title,
+                ),
               }}
             >
               {(field) => (
@@ -107,7 +110,7 @@ export function UpdateForm(props: UpdateFormProps) {
             <form.AppField
               name="shortDescription"
               validators={{
-                onDynamic: textRule(checkUpdateField.shortDescription),
+                onDynamic: createTextRule(checkUpdateField.shortDescription),
               }}
             >
               {(field) => (
@@ -128,7 +131,7 @@ export function UpdateForm(props: UpdateFormProps) {
             ) : (
               <form.AppField
                 name="description"
-                validators={{ onDynamic: ({ value }) => descriptionProblem(value) }}
+                validators={{ onDynamic: ({ value }) => getDescriptionProblem(value) }}
               >
                 {(field) => (
                   <DescriptionField
@@ -168,7 +171,7 @@ export function UpdateForm(props: UpdateFormProps) {
                       key={index}
                       name={`links[${index}]`}
                       validators={{
-                        onDynamic: optionalUrl(
+                        onDynamic: createOptionalUrlRule(
                           "Enter a valid URL, such as https://example.org/report.",
                         ),
                       }}

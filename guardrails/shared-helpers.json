@@ -34,22 +34,10 @@
       "src/components/workspace/workspace-endorsements.tsx": 1,
       "src/components/workspace/workspace-overview.tsx": 1,
       "src/lib/network/graph-model.ts": 2,
-      "src/lib/records/rich-text.ts": 1,
-      "src/server/external/views-service.ts": 2
+      "src/lib/records/rich-text.ts": 1
     }
   },
   "names": {
-    "cardPng": [
-      "src/app/(site)/[actor]/(profile)/lists/[rkey]/opengraph-image.tsx",
-      "src/app/(site)/[actor]/(profile)/opengraph-image.tsx",
-      "src/app/(site)/[actor]/activity/[rkey]/opengraph-image.tsx",
-      "src/app/(site)/[actor]/badge/[rkey]/opengraph-image.tsx",
-      "src/app/(site)/[actor]/project/[rkey]/opengraph-image.tsx"
-    ],
-    "cookie": [
-      "src/server/auth/session.ts",
-      "src/server/auth/sign-in-state.ts"
-    ],
     "formatDate": [
       "src/components/settings/app-passwords-row.tsx",
       "src/server/hypercerts/views/fields.ts"

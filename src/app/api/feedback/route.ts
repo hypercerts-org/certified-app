@@ -3,12 +3,12 @@
 
 import { unstable_rethrow } from "next/navigation";
 import { connection, type NextRequest } from "next/server";
-import { isEmail, returnPath } from "@/lib/records/validate";
+import { isEmail, toReturnPath } from "@/lib/records/validate";
 import { getOAuthSession, getUser, SessionUnavailableError } from "@/server/auth/dal";
 import { callOAuthPds } from "@/server/auth/elevated-session";
 import { escapeSlackText } from "@/server/external/slack";
 import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
-import { clientIp } from "@/server/http/client-ip";
+import { getClientIp } from "@/server/http/client-ip";
 import { PayloadTooLargeError, readTextBody } from "@/server/http/request-body";
 import { isSameOrigin } from "@/server/http/same-origin";
 import { trackServerEvent } from "@/server/telemetry/analytics";
@@ -23,7 +23,7 @@ const MAX_PAGE = 500;
 const MAX_PER_MINUTE = 5;
 const WEBHOOK_TIMEOUT_MS = 6_000;
 
-function validWebhookUrl(raw: string | undefined): URL | null {
+function parseWebhookUrl(raw: string | undefined): URL | null {
   if (!raw?.trim()) return null;
   try {
     const url = new URL(raw.trim());
@@ -39,7 +39,7 @@ function validWebhookUrl(raw: string | undefined): URL | null {
   }
 }
 
-async function allowFeedback(subject: string): Promise<"ok" | "limited" | "unavailable"> {
+async function consumeFeedbackLimit(subject: string): Promise<"ok" | "limited" | "unavailable"> {
   try {
     return (await countInWindow(`feedback:${subject}`, 60)) <= MAX_PER_MINUTE ? "ok" : "limited";
   } catch (err) {
@@ -55,7 +55,7 @@ async function allowFeedback(subject: string): Promise<"ok" | "limited" | "unava
  * message is indented beneath `Message:`, so newlines in the message cannot
  * forge `Account:` / `Page:` / `Reply to:` lines.
  */
-function feedbackText(feedback: {
+function formatFeedback(feedback: {
   kind: string;
   message: string;
   email: string | null;
@@ -190,8 +190,8 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const rateLimitSubject = actorDid ?? `ip:${clientIp(request.headers)}`;
-  const rateLimit = await allowFeedback(rateLimitSubject);
+  const rateLimitSubject = actorDid ?? `ip:${getClientIp(request.headers)}`;
+  const rateLimit = await consumeFeedbackLimit(rateLimitSubject);
   if (rateLimit === "limited") {
     return Response.json(
       {
@@ -211,7 +211,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const safePage = rawPage && returnPath(rawPage) === rawPage ? rawPage.slice(0, MAX_PAGE) : null;
+  const safePage = rawPage && toReturnPath(rawPage) === rawPage ? rawPage.slice(0, MAX_PAGE) : null;
 
   const payload = {
     kind,
@@ -222,14 +222,14 @@ export async function POST(request: NextRequest) {
     submittedAt: new Date().toISOString(),
   };
 
-  const webhook = validWebhookUrl(process.env.FEEDBACK_WEBHOOK_URL);
+  const webhook = parseWebhookUrl(process.env.FEEDBACK_WEBHOOK_URL);
   if (webhook) {
     try {
       const res = await fetch(webhook, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          text: feedbackText(payload),
+          text: formatFeedback(payload),
           feedback: payload,
         }),
         redirect: "error",

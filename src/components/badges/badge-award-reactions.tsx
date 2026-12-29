@@ -5,12 +5,12 @@
 
 import { IdentityLink } from "@hypercerts-org/ui-react";
 import { useId, useState } from "react";
-import { identityOf } from "@/components/accounts/actor";
+import { toIdentityProps } from "@/components/accounts/actor";
 import { ChevronDown, ExternalLink } from "@/components/icons";
 import { IntentLink } from "@/components/ui/intent-link";
 import { formatCount } from "@/lib/format";
-import { actorHref } from "@/lib/navigation/routes";
-import { withoutTrailingSlashes } from "@/lib/safe-url";
+import { getActorHref } from "@/lib/navigation/routes";
+import { stripTrailingSlashes } from "@/lib/safe-url";
 import type { AwardedBadge } from "@/server/hypercerts/queries";
 
 type ReactionStatus = "unanswered" | "accepted" | "rejected";
@@ -86,8 +86,8 @@ export function BadgeAwardReactions({ awards }: { awards: AwardedBadge[] }) {
                   <div className="badge-reaction-head">
                     {award.recipient.kind === "account" ? (
                       <IdentityLink
-                        {...identityOf(award.recipient.actor)}
-                        href={actorHref(award.recipient.actor)}
+                        {...toIdentityProps(award.recipient.actor)}
+                        href={getActorHref(award.recipient.actor)}
                       />
                     ) : (
                       <IntentLink
@@ -118,7 +118,7 @@ export function BadgeAwardReactions({ awards }: { awards: AwardedBadge[] }) {
                       rel="ugc nofollow noopener noreferrer"
                       className="badge-link"
                     >
-                      {withoutTrailingSlashes(award.url.replace(/^https?:\/\/(www\.)?/i, ""))}
+                      {stripTrailingSlashes(award.url.replace(/^https?:\/\/(www\.)?/i, ""))}
                       <ExternalLink size={14} aria-hidden />
                       <span className="visually-hidden"> (opens in a new tab)</span>
                     </a>

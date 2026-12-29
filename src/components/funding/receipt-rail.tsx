@@ -2,11 +2,11 @@
 // details (rail, network, transaction, net amount), and permanent record IDs.
 
 import { Card, CopyableId, Heading, IdentityLink, Text } from "@hypercerts-org/ui-react";
-import { identityOf } from "@/components/accounts/actor";
+import { toIdentityProps } from "@/components/accounts/actor";
 import { CheckCircle, ChevronRight, ExternalLink, Info } from "@/components/icons";
 import { IntentLink } from "@/components/ui/intent-link";
-import { nameOf } from "@/lib/format";
-import { actorHref, receiptHref } from "@/lib/navigation/routes";
+import { getActorName } from "@/lib/format";
+import { getActorHref, getReceiptHref } from "@/lib/navigation/routes";
 import type { ReceiptDetail } from "@/server/hypercerts/queries";
 import type { FundingProvenance } from "@/server/hypercerts/views";
 
@@ -16,8 +16,8 @@ type ProvenanceCopy = {
   detail: string;
 };
 
-function provenanceSummary(receipt: ReceiptDetail): ProvenanceCopy {
-  const recorderName = receipt.platformName ?? nameOf(receipt.recorder);
+function getProvenanceSummary(receipt: ReceiptDetail): ProvenanceCopy {
+  const recorderName = receipt.platformName ?? getActorName(receipt.recorder);
   const senderDetail =
     receipt.confirmationStatus === "unavailable"
       ? "Published by the sender. We couldn't check whether the recipient published a matching confirmation right now."
@@ -64,9 +64,9 @@ function provenanceSummary(receipt: ReceiptDetail): ProvenanceCopy {
 }
 
 export function ReceiptRail({ receipt }: { receipt: ReceiptDetail }) {
-  const recorderIdentity = identityOf(receipt.recorder);
+  const recorderIdentity = toIdentityProps(receipt.recorder);
   const recorderName = receipt.platformName ?? recorderIdentity.name;
-  const provenance = provenanceSummary(receipt);
+  const provenance = getProvenanceSummary(receipt);
   const whenIso = receipt.occurredAt ?? receipt.createdAt ?? undefined;
   const hasPaymentDetails = Boolean(
     receipt.paymentRail || receipt.network || receipt.transaction || receipt.netAmount,
@@ -93,7 +93,7 @@ export function ReceiptRail({ receipt }: { receipt: ReceiptDetail }) {
         </Text>
         {receipt.counterpartyUri && (
           <IntentLink
-            href={receiptHref(receipt.counterpartyUri)}
+            href={getReceiptHref(receipt.counterpartyUri)}
             className="receipt-counterparty-link"
           >
             View matching counterparty receipt
@@ -108,7 +108,7 @@ export function ReceiptRail({ receipt }: { receipt: ReceiptDetail }) {
                 <IdentityLink
                   {...recorderIdentity}
                   name={recorderName}
-                  href={actorHref(receipt.recorder)}
+                  href={getActorHref(receipt.recorder)}
                 />
               </dd>
             </div>

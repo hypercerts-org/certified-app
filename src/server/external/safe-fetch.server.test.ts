@@ -73,7 +73,7 @@ describe("safe-fetch under Next.js patched fetch", () => {
     vi.stubGlobal("fetch", createPatchedFetcher(deduped, { workAsyncStorage }));
     vi.resetModules();
 
-    const { safeFetch } = await import("./safe-fetch");
+    const { fetchPublicUrl } = await import("./safe-fetch");
 
     for (const [method, url] of [
       ["GET", "https://127.0.0.1/"],
@@ -84,7 +84,7 @@ describe("safe-fetch under Next.js patched fetch", () => {
       let caught: unknown;
       try {
         await workAsyncStorage.run(WORK_STORE, () =>
-          safeFetch(url, method === "POST" ? { method: "POST", body: "{}" } : undefined),
+          fetchPublicUrl(url, method === "POST" ? { method: "POST", body: "{}" } : undefined),
         );
       } catch (err) {
         caught = err;
@@ -114,7 +114,7 @@ describe("safe-fetch under Next.js patched fetch", () => {
     const safe = createSafeFetch({ allowImplicitRedirect: true });
     await workAsyncStorage.run(WORK_STORE, () => safe("https://certified.app/start"));
 
-    // Next's patched fetch would strip `dispatcher`; unpatchedFetch preserves it.
+    // Next's patched fetch would strip `dispatcher`; fetchUnpatched preserves it.
     expect(capturedDispatcher).toBeDefined();
 
     // Simulate undici following a 302 redirect hop onto the preserved dispatcher.
@@ -150,8 +150,8 @@ describe("safe-fetch under Next.js patched fetch", () => {
     );
     vi.resetModules();
 
-    const { unpatchedFetch } = await import("./safe-fetch");
-    expect(() => unpatchedFetch("https://certified.app/")).toThrow(
+    const { fetchUnpatched } = await import("./safe-fetch");
+    expect(() => fetchUnpatched("https://certified.app/")).toThrow(
       /refusing to bypass SSRF dispatcher/i,
     );
   });

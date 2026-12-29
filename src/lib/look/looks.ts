@@ -30,12 +30,12 @@ function readStoredLook(): LookId | null {
 /** Sync `data-hc-look` from `localStorage` (called by `ThemeSync` on cross-tab changes). */
 export function syncLookFromStorage() {
   const stored = readStoredLook();
-  if (stored === null || stored === currentLook()) return;
+  if (stored === null || stored === getCurrentLook()) return;
   setDocumentLook(stored);
   notifyLookListeners();
 }
 
-function subscribeLook(listener: () => void) {
+function subscribeToLook(listener: () => void) {
   lookListeners.add(listener);
   return () => {
     lookListeners.delete(listener);
@@ -43,7 +43,7 @@ function subscribeLook(listener: () => void) {
 }
 
 /** The active look currently applied to `<html>` (source of truth in the browser). */
-export function currentLook(): LookId {
+export function getCurrentLook(): LookId {
   if (typeof document === "undefined") return DEFAULT_LOOK;
   const raw = document.documentElement.getAttribute("data-hc-look");
   return isLookId(raw) ? raw : DEFAULT_LOOK;
@@ -63,17 +63,17 @@ function applyLook(id: LookId) {
 
 /** Current look and setter, synced across tabs via `ThemeSync`. */
 export function useLook(): [LookId, (id: LookId) => void] {
-  const look = useSyncExternalStore(subscribeLook, currentLook, () => DEFAULT_LOOK);
+  const look = useSyncExternalStore(subscribeToLook, getCurrentLook, () => DEFAULT_LOOK);
   const set = useCallback((id: LookId) => applyLook(id), []);
   return [look, set];
 }
 
-function readDarkMode(): boolean {
+function isDarkMode(): boolean {
   if (typeof document === "undefined") return false;
   return document.documentElement.getAttribute("data-hc-mode") === "dark";
 }
 
-function subscribeDarkMode(listener: () => void) {
+function subscribeToDarkMode(listener: () => void) {
   if (typeof document === "undefined" || typeof MutationObserver === "undefined") {
     return () => {};
   }
@@ -87,5 +87,5 @@ function subscribeDarkMode(listener: () => void) {
 
 /** Whether `data-hc-mode="dark"` is active on `<html>`, for scoped previews. */
 export function useIsDarkMode(): boolean {
-  return useSyncExternalStore(subscribeDarkMode, readDarkMode, () => false);
+  return useSyncExternalStore(subscribeToDarkMode, isDarkMode, () => false);
 }

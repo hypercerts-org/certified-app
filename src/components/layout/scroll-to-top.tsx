@@ -4,7 +4,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { safeDecodePathname } from "@/lib/records/validate";
+import { decodePathname } from "@/lib/records/validate";
 
 /**
  * Every link to another page opens it at the top. Next.js scrolls only when
@@ -23,7 +23,7 @@ let skipNextScroll: true | string | null = null;
  * given, only a navigation landing on that path is suppressed.
  */
 export function suppressNextScrollToTop(pathname?: string) {
-  skipNextScroll = pathname ? safeDecodePathname(pathname).toLowerCase() : true;
+  skipNextScroll = pathname ? decodePathname(pathname).toLowerCase() : true;
 }
 
 export function ScrollToTop() {
@@ -40,7 +40,7 @@ export function ScrollToTop() {
   }, []);
 
   useEffect(() => {
-    const normalized = safeDecodePathname(pathname).toLowerCase();
+    const normalized = decodePathname(pathname).toLowerCase();
 
     if (first.current) {
       first.current = false;

@@ -13,7 +13,7 @@ import {
   listGroupMemberships,
   listGroupMembers as sdkListGroupMembers,
 } from "@hypercerts-org/sdk/group";
-import { jsonStore } from "@/server/auth/stores";
+import { createJsonStore } from "@/server/auth/stores";
 import { readPages } from "@/server/hypercerts/read-pages";
 import { getSdkContext } from "@/server/hypercerts/write/sdk";
 import { logError } from "@/server/telemetry/log";
@@ -23,7 +23,7 @@ export type { GroupMember };
 export type Membership = Pick<GroupMembership, "groupDid" | "role">;
 
 /** Admins and owners may edit an organization's profile (CGS enforces it too). */
-export const manages = ({ role }: Membership) => role === "admin" || role === "owner";
+export const canManage = ({ role }: Membership) => role === "admin" || role === "owner";
 
 /** More than anyone plausibly belongs to; a guard against a looping cursor. */
 const MAX_PAGES = 10;
@@ -50,8 +50,8 @@ async function readMembershipsFresh(
 // and a CGS call on every request. Decisions about what the user may do never
 // read it: canEdit asks CGS, and CGS checks the role again on every write. A
 // change made elsewhere shows within five minutes; signing out clears it.
-const membershipCache = displayCache<Membership>("memberships");
-const groupMembersCache = displayCache<GroupMember>("group-members");
+const membershipCache = createDisplayCache<Membership>("memberships");
+const groupMembersCache = createDisplayCache<GroupMember>("group-members");
 
 const STAMP_READ_FAILED = Symbol("stamp-read-failed");
 
@@ -60,9 +60,9 @@ const STAMP_READ_FAILED = Symbol("stamp-read-failed");
  * stamp, for longer than a CGS read takes, so a read that began before a
  * removal or demotion doesn't put the old answer back after it.
  */
-function displayCache<T>(name: string) {
-  const cache = jsonStore<T[]>(`cgs:${name}:`, 5 * 60);
-  const stamp = jsonStore<string>(`cgs:${name}-stamp:`, 60);
+function createDisplayCache<T>(name: string) {
+  const cache = createJsonStore<T[]>(`cgs:${name}:`, 5 * 60);
+  const stamp = createJsonStore<string>(`cgs:${name}-stamp:`, 60);
   const readStamp = (key: string) => stamp.get(key).catch(() => STAMP_READ_FAILED);
   return {
     get: cache.get,
@@ -109,7 +109,7 @@ export async function getMembershipsForDisplay(session: OAuthSession): Promise<M
 }
 
 /** Drops the user's cached memberships (on sign-out or membership change). */
-export async function forgetMemberships(did: string): Promise<void> {
+export async function clearCachedMemberships(did: string): Promise<void> {
   await membershipCache.forget(did);
 }
 
@@ -138,7 +138,7 @@ export async function canEdit(session: OAuthSession, did: string): Promise<boole
   if (did === session.did) return true;
   const { items, more } = await readMembershipsFresh(session);
   const match = items.find((m) => m.groupDid === did);
-  if (match) return manages(match);
+  if (match) return canManage(match);
   if (more) {
     throw new Error(`Edit check truncated after ${MAX_PAGES} pages; could not verify ${did}`);
   }
@@ -192,6 +192,6 @@ export async function getGroupMembersForDisplay(
 }
 
 /** Drops the cached member list for `groupDid` after a membership change. */
-export async function forgetGroupMembers(groupDid: string): Promise<void> {
+export async function clearCachedGroupMembers(groupDid: string): Promise<void> {
   await groupMembersCache.forget(groupDid);
 }

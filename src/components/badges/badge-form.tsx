@@ -7,7 +7,11 @@
 
 import { Checkbox, Field, SegmentedControl, Select } from "@hypercerts-org/ui-react";
 import { createBadge } from "@/actions/badge";
-import { AccountsField, entries, type PickedAccount } from "@/components/badges/accounts-field";
+import {
+  AccountsField,
+  type PickedAccount,
+  splitEntries,
+} from "@/components/badges/accounts-field";
 import { Badge } from "@/components/icons";
 import { useRecordForm } from "@/components/records/record-form";
 import { useObjectUrl } from "@/hooks/use-object-url";
@@ -17,10 +21,10 @@ import {
   iconLimits,
   MAX_ALLOWED_ISSUERS,
 } from "@/lib/forms/badge-rules";
-import { required, textRule } from "@/lib/forms/form-rules";
+import { createRequiredRule, createTextRule } from "@/lib/forms/form-rules";
 import type { ImageChoice } from "@/lib/forms/image-choice";
-import { imageProblem } from "@/lib/forms/image-choice";
-import { workspaceHref } from "@/lib/navigation/routes";
+import { getImageProblem } from "@/lib/forms/image-choice";
+import { getWorkspaceHref } from "@/lib/navigation/routes";
 
 const BADGE_TYPES = [
   { value: "certification", label: "Certification" },
@@ -74,7 +78,7 @@ const LABELS: Record<string, string> = {
 };
 
 /** The badge type as stored: the chosen one, or the one typed for Other. */
-const badgeTypeOf = (draft: BadgeDraft) =>
+const getBadgeType = (draft: BadgeDraft) =>
   draft.preset === "custom" ? draft.customType.trim() : draft.preset;
 
 export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: string }) {
@@ -84,12 +88,12 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
       const issuers = [
         ...(draft.includeSelf ? [repo] : []),
         ...draft.issuers.map((item) => item.value),
-        ...entries(draft.typedIssuer),
+        ...splitEntries(draft.typedIssuer),
       ];
       const allowedIssuers = { self: [repo], specific: issuers, anyone: null };
       const result = await createBadge(repo, {
         title: draft.title,
-        badgeType: badgeTypeOf(draft),
+        badgeType: getBadgeType(draft),
         description: draft.description,
         icon: draft.icon instanceof Blob ? draft.icon : null,
         allowedIssuers: allowedIssuers[draft.issuerPolicy],
@@ -97,7 +101,7 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
       if (!result.ok) return result;
       return {
         ok: true,
-        href: `${workspaceHref(repo)}/badges/awarded`,
+        href: `${getWorkspaceHref(repo)}/badges/awarded`,
         done: "Badge created",
         indexed: result.indexed,
       };
@@ -114,7 +118,10 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
               <form.AppField
                 name="title"
                 validators={{
-                  onDynamic: required("Add a title for the badge.", checkBadgeField.title),
+                  onDynamic: createRequiredRule(
+                    "Add a title for the badge.",
+                    checkBadgeField.title,
+                  ),
                 }}
               >
                 {(field) => (
@@ -148,7 +155,10 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
                   <form.AppField
                     name="customType"
                     validators={{
-                      onDynamic: required("Enter a badge type.", checkBadgeField.badgeType),
+                      onDynamic: createRequiredRule(
+                        "Enter a badge type.",
+                        checkBadgeField.badgeType,
+                      ),
                     }}
                   >
                     {(field) => (
@@ -162,7 +172,7 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
             <form.AppField
               name="description"
               validators={{
-                onDynamic: textRule(checkBadgeField.description),
+                onDynamic: createTextRule(checkBadgeField.description),
               }}
             >
               {(field) => (
@@ -218,7 +228,7 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
                         onDynamic: ({ value, fieldApi }) => {
                           const { includeSelf, typedIssuer } = fieldApi.form.state.values;
                           const count =
-                            (includeSelf ? 1 : 0) + value.length + entries(typedIssuer).length;
+                            (includeSelf ? 1 : 0) + value.length + splitEntries(typedIssuer).length;
                           if (count === 0)
                             return "Add at least one account allowed to award this badge.";
                           return count > MAX_ALLOWED_ISSUERS
@@ -270,7 +280,7 @@ export function BadgeForm({ repo, cancelHref }: { repo: string; cancelHref: stri
 
             <form.AppField
               name="icon"
-              validators={{ onDynamic: ({ value }) => imageProblem(value, iconLimits) }}
+              validators={{ onDynamic: ({ value }) => getImageProblem(value, iconLimits) }}
             >
               {(field) => (
                 <field.ImageField

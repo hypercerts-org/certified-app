@@ -3,7 +3,11 @@
 
 import type { NextRequest } from "next/server";
 import { isAtUri } from "@/lib/records/validate";
-import { apiUnavailable, jsonError, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import {
+  createErrorResponse,
+  createUnavailableResponse,
+  PUBLIC_CACHE_HEADERS,
+} from "@/server/http/api-response";
 import { getList, getListItems } from "@/server/hypercerts/queries";
 
 export async function GET(request: NextRequest) {
@@ -12,18 +16,18 @@ export async function GET(request: NextRequest) {
   const rawCursor = params.get("cursor");
   const offset = rawCursor === null ? 0 : /^\d+$/.test(rawCursor) ? Number(rawCursor) : Number.NaN;
   if (!isAtUri(uri) || !uri.includes("/org.hypercerts.collection/")) {
-    return jsonError("InvalidList", 400);
+    return createErrorResponse("InvalidList", 400);
   }
   if (!Number.isSafeInteger(offset)) {
-    return jsonError("InvalidCursor", 400);
+    return createErrorResponse("InvalidCursor", 400);
   }
   try {
     const [, , did, , rkey] = uri.split("/");
     const list = await getList(did, rkey);
-    if (!list) return jsonError("ListNotFound", 404);
+    if (!list) return createErrorResponse("ListNotFound", 404);
     return Response.json(await getListItems(list, offset), { headers: PUBLIC_CACHE_HEADERS });
   } catch (err) {
-    return apiUnavailable("[api/lists/items] GET /api/lists/items failed", err, {
+    return createUnavailableResponse("[api/lists/items] GET /api/lists/items failed", err, {
       context: { uri, offset },
     });
   }

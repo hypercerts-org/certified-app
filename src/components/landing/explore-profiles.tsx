@@ -2,11 +2,11 @@
 
 import { Avatar } from "@hypercerts-org/ui-react";
 import { unstable_rethrow } from "next/navigation";
-import { ActorName, avatarOf } from "@/components/accounts/actor";
+import { ActorName, toAvatarProps } from "@/components/accounts/actor";
 import LpArrow from "@/components/landing/lp-arrow";
 import { IntentLink } from "@/components/ui/intent-link";
 import { formatCount } from "@/lib/format";
-import { actorHref } from "@/lib/navigation/routes";
+import { getActorHref } from "@/lib/navigation/routes";
 import { getAccountStats, getActor } from "@/server/hypercerts/queries";
 import { logError } from "@/server/telemetry/log";
 
@@ -123,10 +123,10 @@ export default async function ExploreProfiles() {
               return (
                 <IntentLink
                   key={featured.did}
-                  href={actor ? actorHref(actor) : actorHref(featured.did)}
+                  href={actor ? getActorHref(actor) : getActorHref(featured.did)}
                   className="lp-explore__row"
                 >
-                  <Avatar {...avatarOf(account)} size="lg" className="lp-explore__avatar" />
+                  <Avatar {...toAvatarProps(account)} size="lg" className="lp-explore__avatar" />
                   <span className="lp-explore__text">
                     <span className="lp-explore__title-line">
                       <ActorName actor={account} className="lp-explore__name" />

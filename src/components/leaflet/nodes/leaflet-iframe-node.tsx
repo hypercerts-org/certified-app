@@ -5,7 +5,7 @@
 import { mergeAttributes, Node } from "@tiptap/core";
 import { type NodeViewProps, NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import { isAllowedEmbedHost } from "@/lib/leaflet/embed-url";
-import { safeUrl } from "@/lib/safe-url";
+import { toSafeUrl } from "@/lib/safe-url";
 
 /**
  * TipTap custom block node for `pub.leaflet.blocks.iframe` (YouTube / Vimeo).
@@ -45,7 +45,7 @@ function LeafletIframeNodeView({ node, selected }: NodeViewProps) {
     aspectHeight: number;
   };
   if (!url || !isAllowedEmbedHost(url)) {
-    const safe = url ? safeUrl(url) : null;
+    const safe = url ? toSafeUrl(url) : null;
     return (
       <NodeViewWrapper as="div" className="leaflet-doc__embed leaflet-doc__embed--unsupported">
         {!url ? (

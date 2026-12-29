@@ -7,9 +7,9 @@
 import "server-only";
 
 import type { app } from "@hypercerts-org/api";
-import { blobCid, blobImageUrl } from "@/lib/images/blob-image";
-import { rkeyOf } from "@/lib/records/at-uri";
-import { safeUrl } from "@/lib/safe-url";
+import { getBlobCid, getBlobImageUrl } from "@/lib/images/blob-image";
+import { getRkeyFromUri } from "@/lib/records/at-uri";
+import { toSafeUrl } from "@/lib/safe-url";
 import { type ActorCard, toActorCard } from "./actors";
 import { formatDate, formatMonth } from "./fields";
 
@@ -44,7 +44,7 @@ export function toEndorsementCard(award: BadgeAwardView): EndorsementCard {
 
 export type BadgeCard = {
   uri: string;
-  /** The definition's owner and record key: its page (badgeHref). */
+  /** The definition's owner and record key: its page (getBadgeHref). */
   ownerDid: string;
   rkey: string;
   title: string;
@@ -137,7 +137,7 @@ export function toBadgeCard(
     validUntilLabel: formatMonth(until),
     expired: Number.isFinite(untilTime) && untilTime < now,
     note: award.record.note?.trim() || null,
-    url: safeUrl(award.record.url),
+    url: toSafeUrl(award.record.url),
     status: award.responseStatus === "unanswered" ? "unanswered" : award.responseStatus,
     weight: Number.isFinite(weight) ? weight : 0,
     time: new Date(award.record.createdAt ?? "").getTime() || 0,
@@ -152,17 +152,17 @@ export function sortBadges<T extends BadgeCard>(cards: T[]): T[] {
 }
 
 /** A badge type as a label: "certification" reads "Certification". */
-function badgeTypeLabel(type: string): string | null {
+function getBadgeTypeLabel(type: string): string | null {
   return type ? type.charAt(0).toUpperCase() + type.slice(1) : null;
 }
 
 /** A badge's icon: a blob in the repository of the account that defined it. */
-function badgeIconUrl(
+function getBadgeIconUrl(
   ownerDid: string,
   icon: app.certified.badge.definition.Main["icon"],
 ): string | null {
-  const cid = blobCid(icon);
-  return cid ? blobImageUrl(ownerDid, cid, "thumbnail") : null;
+  const cid = getBlobCid(icon);
+  return cid ? getBlobImageUrl(ownerDid, cid, "thumbnail") : null;
 }
 
 /** What a badge definition says of itself, and its page; null without a title. */
@@ -174,11 +174,11 @@ function toBadgeDefinition(
   if (!title) return null;
   return {
     ownerDid: view.did,
-    rkey: rkeyOf(view.uri),
+    rkey: getRkeyFromUri(view.uri),
     title,
-    type: badgeTypeLabel(definition.badgeType),
+    type: getBadgeTypeLabel(definition.badgeType),
     description: definition.description?.trim() || null,
-    iconUrl: badgeIconUrl(view.did, definition.icon),
+    iconUrl: getBadgeIconUrl(view.did, definition.icon),
   };
 }
 

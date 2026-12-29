@@ -1,39 +1,39 @@
 import { globSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  activityHref,
-  actorHref,
-  actorSegment,
-  badgeHref,
-  editUpdateHref,
-  groupSettingsHref,
-  newUpdateHref,
+  createPathMatcher,
+  getActivityHref,
+  getActorHref,
+  getActorSegment,
+  getBadgeHref,
+  getEditUpdateHref,
+  getGroupSettingsHref,
+  getNewUpdateHref,
+  getProjectHref,
+  getReceiptHref,
+  getSettingsSection,
+  getSubjectHref,
+  getWorkspaceHref,
+  getWorkspaceSection,
   PRIVATE_PATH,
-  projectHref,
-  receiptHref,
   SETTINGS_PATH,
-  settingsSection,
-  subjectHref,
-  under,
   WORKSPACE_PATH,
   withScope,
-  workspaceHref,
-  workspaceSection,
 } from "./routes";
 
 const RECORDER_DID = "did:plc:7ffezlhobzihdt3nbazysgvr";
 
 describe("route builders", () => {
   it("formats actor segments, profile hrefs, and workspace/settings routes", () => {
-    expect(actorSegment(RECORDER_DID)).toBe(RECORDER_DID);
-    expect(actorSegment("alice example")).toBe("alice%20example");
+    expect(getActorSegment(RECORDER_DID)).toBe(RECORDER_DID);
+    expect(getActorSegment("alice example")).toBe("alice%20example");
 
-    expect(actorHref("alice.example")).toBe("/alice.example");
-    expect(actorHref({ did: RECORDER_DID, handle: "alice.example" })).toBe("/alice.example");
-    expect(actorHref({ did: RECORDER_DID, handle: null })).toBe(`/${RECORDER_DID}`);
+    expect(getActorHref("alice.example")).toBe("/alice.example");
+    expect(getActorHref({ did: RECORDER_DID, handle: "alice.example" })).toBe("/alice.example");
+    expect(getActorHref({ did: RECORDER_DID, handle: null })).toBe(`/${RECORDER_DID}`);
 
-    expect(workspaceHref(RECORDER_DID)).toBe(`/${RECORDER_DID}/workspace`);
-    expect(groupSettingsHref(RECORDER_DID)).toBe(`/${RECORDER_DID}/settings`);
+    expect(getWorkspaceHref(RECORDER_DID)).toBe(`/${RECORDER_DID}/workspace`);
+    expect(getGroupSettingsHref(RECORDER_DID)).toBe(`/${RECORDER_DID}/settings`);
     expect(withScope("/workspace", "all")).toBe("/workspace");
     expect(withScope("/workspace", "groups")).toBe("/workspace?scope=groups");
     expect(withScope("/workspace", "personal")).toBe("/workspace?scope=personal");
@@ -44,15 +44,15 @@ describe("route builders", () => {
     expect(WORKSPACE_PATH.test(`/${RECORDER_DID}/edit`)).toBe(true);
     expect(WORKSPACE_PATH.test("/explore")).toBe(false);
 
-    expect(workspaceSection(`/${RECORDER_DID}/workspace`)).toBe("");
-    expect(workspaceSection(`/${RECORDER_DID}/workspace/projects/123`)).toBe("/projects");
+    expect(getWorkspaceSection(`/${RECORDER_DID}/workspace`)).toBe("");
+    expect(getWorkspaceSection(`/${RECORDER_DID}/workspace/projects/123`)).toBe("/projects");
 
     expect(SETTINGS_PATH.test("/settings/appearance")).toBe(true);
     expect(SETTINGS_PATH.test(`/${RECORDER_DID}/settings`)).toBe(true);
-    expect(settingsSection("/settings")).toBe("");
-    expect(settingsSection(`/${RECORDER_DID}/settings/members`)).toBe("/members");
+    expect(getSettingsSection("/settings")).toBe("");
+    expect(getSettingsSection(`/${RECORDER_DID}/settings/members`)).toBe("/members");
 
-    const underProjects = under("/workspace/projects");
+    const underProjects = createPathMatcher("/workspace/projects");
     expect(underProjects("/workspace/projects")).toBe(true);
     expect(underProjects("/workspace/projects/new")).toBe(true);
     expect(underProjects("/workspace/projects-extra")).toBe(false);
@@ -60,46 +60,48 @@ describe("route builders", () => {
 
   it("builds record and update page URLs", () => {
     const activityUri = `at://${RECORDER_DID}/org.hypercerts.claim.activity/3act`;
-    expect(projectHref({ authorDid: RECORDER_DID, rkey: "3proj" })).toBe(
+    expect(getProjectHref({ authorDid: RECORDER_DID, rkey: "3proj" })).toBe(
       `/${RECORDER_DID}/project/3proj`,
     );
-    expect(activityHref(activityUri)).toBe(`/${RECORDER_DID}/activity/3act`);
-    expect(badgeHref({ ownerDid: RECORDER_DID, rkey: "3badge" })).toBe(
+    expect(getActivityHref(activityUri)).toBe(`/${RECORDER_DID}/activity/3act`);
+    expect(getBadgeHref({ ownerDid: RECORDER_DID, rkey: "3badge" })).toBe(
       `/${RECORDER_DID}/badge/3badge`,
     );
-    expect(newUpdateHref(RECORDER_DID, activityUri)).toBe(
+    expect(getNewUpdateHref(RECORDER_DID, activityUri)).toBe(
       `/${RECORDER_DID}/workspace/projects/new-update?subject=${encodeURIComponent(activityUri)}`,
     );
-    expect(editUpdateHref(RECORDER_DID, "3upd", activityUri)).toBe(
+    expect(getEditUpdateHref(RECORDER_DID, "3upd", activityUri)).toBe(
       `/${RECORDER_DID}/workspace/projects/edit-update/3upd?subject=${encodeURIComponent(activityUri)}`,
     );
   });
 });
 
-describe("receiptHref", () => {
+describe("getReceiptHref", () => {
   it("builds a receipt page URL from an AT-URI string or recorderDid + rkey", () => {
-    expect(receiptHref(`at://${RECORDER_DID}/org.hypercerts.funding.receipt/3abc123`)).toBe(
+    expect(getReceiptHref(`at://${RECORDER_DID}/org.hypercerts.funding.receipt/3abc123`)).toBe(
       `/${RECORDER_DID}/receipt/3abc123`,
     );
-    expect(receiptHref({ recorderDid: RECORDER_DID, rkey: "3abc123" })).toBe(
+    expect(getReceiptHref({ recorderDid: RECORDER_DID, rkey: "3abc123" })).toBe(
       `/${RECORDER_DID}/receipt/3abc123`,
     );
   });
 });
 
-describe("subjectHref", () => {
+describe("getSubjectHref", () => {
   it("resolves project, activity, and funding receipt AT-URIs and returns null for others", () => {
-    expect(subjectHref(`at://${RECORDER_DID}/org.hypercerts.collection/3proj`)).toBe(
+    expect(getSubjectHref(`at://${RECORDER_DID}/org.hypercerts.collection/3proj`)).toBe(
       `/${RECORDER_DID}/project/3proj`,
     );
-    expect(subjectHref(`at://${RECORDER_DID}/org.hypercerts.claim.activity/3act`)).toBe(
+    expect(getSubjectHref(`at://${RECORDER_DID}/org.hypercerts.claim.activity/3act`)).toBe(
       `/${RECORDER_DID}/activity/3act`,
     );
-    expect(subjectHref(`at://${RECORDER_DID}/org.hypercerts.funding.receipt/3rec`)).toBe(
+    expect(getSubjectHref(`at://${RECORDER_DID}/org.hypercerts.funding.receipt/3rec`)).toBe(
       `/${RECORDER_DID}/receipt/3rec`,
     );
-    expect(subjectHref(`at://${RECORDER_DID}/org.hypercerts.context.measurement/3meas`)).toBeNull();
-    expect(subjectHref("not-an-at-uri")).toBeNull();
+    expect(
+      getSubjectHref(`at://${RECORDER_DID}/org.hypercerts.context.measurement/3meas`),
+    ).toBeNull();
+    expect(getSubjectHref("not-an-at-uri")).toBeNull();
   });
 });
 

@@ -18,9 +18,9 @@ import { unstable_rethrow } from "next/navigation";
 import type { ActivityDraft } from "@/actions/activity";
 import type { ProjectDraft } from "@/actions/project";
 import type { LocationChoice } from "@/lib/forms/location-choice";
-import { asLinearDocument } from "@/lib/leaflet/guards";
+import { parseLinearDocument } from "@/lib/leaflet/guards";
 import type { LinearDocument } from "@/lib/leaflet/types";
-import { editableTextOf, richTextOf } from "@/lib/records/rich-text";
+import { toEditableText, toRichText } from "@/lib/records/rich-text";
 import { isDid } from "@/lib/records/validate";
 import { getHandle } from "@/server/external/identity";
 import { getPlace } from "@/server/hypercerts/queries";
@@ -223,14 +223,14 @@ function toProjectFields(value: LexMap) {
   const plainDescription = toDescriptionText(value.description);
   const leafletDescription: LinearDocument | null =
     plainDescription === null && value.description && typeof value.description === "object"
-      ? asLinearDocument(lexToJson(value.description))
+      ? parseLinearDocument(lexToJson(value.description))
       : null;
   const description: string | LinearDocument | null = plainDescription ?? leafletDescription;
   const keptDescription = description === null;
   const keptDescriptionPreview = keptDescription
     ? (() => {
-        const rich = richTextOf(value.description);
-        return rich ? editableTextOf(rich) : null;
+        const rich = toRichText(value.description);
+        return rich ? toEditableText(rich) : null;
       })()
     : null;
   return {

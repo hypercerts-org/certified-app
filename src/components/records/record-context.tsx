@@ -97,7 +97,7 @@ export function EvaluationBody({ evaluation }: { evaluation: Evaluation }) {
 // Measurements ---------------------------------------------------------------
 
 /** The value with its unit, unless the value already says it ("30,000 records"). */
-function withUnit({ value, unit }: Measurement): string {
+function formatWithUnit({ value, unit }: Measurement): string {
   if (!unit || value.toLowerCase().includes(unit.toLowerCase())) return value;
   return unit === "%" ? `${value}%` : `${value} ${unit}`;
 }
@@ -109,7 +109,7 @@ function withUnit({ value, unit }: Measurement): string {
 export function MeasurementBody({ measurement }: { measurement: Measurement }) {
   return (
     <div className="measurement">
-      <span className="measurement-value">{withUnit(measurement)}</span>
+      <span className="measurement-value">{formatWithUnit(measurement)}</span>
       <span className="measurement-metric" dir="auto">
         {measurement.metric}
       </span>

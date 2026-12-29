@@ -22,7 +22,7 @@ import {
 } from "@/components/workspace/workspace-history";
 import { useWorkspaceScope } from "@/hooks/use-workspace-scope";
 import { formatCount } from "@/lib/format";
-import { workspaceHistoryQuery } from "@/lib/query-keys";
+import { getWorkspaceHistoryQueryOptions } from "@/lib/query-keys";
 import type { WorkspaceHistoryItem, WorkspaceScope } from "@/server/hypercerts/queries";
 import type { Page } from "@/server/hypercerts/views";
 
@@ -179,7 +179,7 @@ export function WorkspaceOverviewHistory({
   const activeScope: WorkspaceScope = hasGroups ? scope : "personal";
   const needsFetch = activeScope !== initialScope;
   const scopedHistory = useQuery({
-    ...workspaceHistoryQuery(did, activeScope, initialHistory.scopeKey),
+    ...getWorkspaceHistoryQueryOptions(did, activeScope, initialHistory.scopeKey),
     enabled: needsFetch,
   });
   const activeHistory = needsFetch ? scopedHistory.data : initialHistory;

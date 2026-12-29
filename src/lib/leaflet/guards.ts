@@ -44,7 +44,7 @@ function isBoundedLeafletTree(root: unknown): boolean {
  * `{ $type: "pub.leaflet.pages.linearDocument", blocks }` shape and bare-blocks
  * shapes seen in legacy records, rejecting over-deep or malformed block trees.
  */
-export function asLinearDocument(value: unknown): LinearDocument | null {
+export function parseLinearDocument(value: unknown): LinearDocument | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const obj = value as Record<string, unknown>;
   const blocks = obj.blocks;
@@ -72,7 +72,7 @@ export function asLinearDocument(value: unknown): LinearDocument | null {
 export function isEmptyLinearDocument(value: unknown): boolean {
   if (value === null || value === undefined) return true;
   if (typeof value === "string") return value.trim().length === 0;
-  const doc = asLinearDocument(value);
+  const doc = parseLinearDocument(value);
   if (!doc || doc.blocks.length === 0) return true;
   return doc.blocks.every((entry) => {
     const block = entry?.block as unknown as Record<string, unknown> | undefined;

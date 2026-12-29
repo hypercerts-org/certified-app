@@ -47,7 +47,7 @@ export function isListType(type: unknown): type is string {
  * list) in a projects list, and so on. A type this app doesn't know takes
  * anything.
  */
-export function fitsList(listType: unknown, uri: string, value: unknown): boolean {
+export function isAllowedInList(listType: unknown, uri: string, value: unknown): boolean {
   const holds = typeof listType === "string" ? HOLDS[listType] : undefined;
   if (!holds) return true;
   const collection = uri.split("/")[3];
@@ -56,7 +56,7 @@ export function fitsList(listType: unknown, uri: string, value: unknown): boolea
 }
 
 /** The URIs of a collection record's items (`items[].itemIdentifier.uri`), skipping malformed ones. */
-export function itemUrisOf(record: { items?: unknown }): string[] {
+export function getItemUris(record: { items?: unknown }): string[] {
   const items = Array.isArray(record.items) ? record.items : [];
   return items.flatMap((item) => {
     const uri = (item as { itemIdentifier?: { uri?: unknown } } | null)?.itemIdentifier?.uri;
@@ -65,4 +65,4 @@ export function itemUrisOf(record: { items?: unknown }): string[] {
 }
 
 /** A list item's key across pages: its URI. */
-export const itemKey = (item: { uri: string }) => item.uri;
+export const getListItemKey = (item: { uri: string }) => item.uri;

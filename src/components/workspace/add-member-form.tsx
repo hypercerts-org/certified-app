@@ -6,7 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import * as groupActions from "@/actions/group";
 import { useActionForm } from "@/components/forms/use-action-form";
-import { required } from "@/lib/forms/form-rules";
+import { createRequiredRule } from "@/lib/forms/form-rules";
 import { queryKeys } from "@/lib/query-keys";
 
 export function AddMemberForm({
@@ -46,7 +46,7 @@ export function AddMemberForm({
         <form.AppField
           name="target"
           validators={{
-            onDynamic: required("Enter a username, profile link, or Permanent ID."),
+            onDynamic: createRequiredRule("Enter a username, profile link, or Permanent ID."),
           }}
         >
           {(field) => (

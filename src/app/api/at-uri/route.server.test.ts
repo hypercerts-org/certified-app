@@ -6,7 +6,7 @@ const SAMPLE_DID = "did:plc:4e6f7ttsgwnupd7w3rhpkxvc";
 
 const mocks = vi.hoisted(() => ({
   countInWindow: vi.fn(),
-  didOfSegment: vi.fn(),
+  resolveSegmentDid: vi.fn(),
   getActor: vi.fn(),
   getList: vi.fn(),
   logError: vi.fn(),
@@ -21,7 +21,7 @@ vi.mock("@/server/valkey", () => ({
   StoreUnavailableError: class StoreUnavailableError extends Error {},
 }));
 vi.mock("@/server/hypercerts/queries", () => ({
-  didOfSegment: mocks.didOfSegment,
+  resolveSegmentDid: mocks.resolveSegmentDid,
   getActor: mocks.getActor,
   getList: mocks.getList,
 }));
@@ -39,7 +39,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.countInWindow.mockResolvedValue(1);
   mocks.getActor.mockResolvedValue({ did: SAMPLE_DID, handle: "forest.certified.one" });
-  mocks.didOfSegment.mockResolvedValue(SAMPLE_DID);
+  mocks.resolveSegmentDid.mockResolvedValue(SAMPLE_DID);
   mocks.getList.mockResolvedValue(null);
 });
 
@@ -98,7 +98,7 @@ describe("GET /api/at-uri", () => {
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toBe("/maearth.com/activity/3mm6gvnxpsn2o");
     expect(res.headers.get("cache-control")).toBe(PUBLIC_CACHE_HEADERS["Cache-Control"]);
-    expect(mocks.didOfSegment).not.toHaveBeenCalled();
+    expect(mocks.resolveSegmentDid).not.toHaveBeenCalled();
     expect(mocks.getActor).not.toHaveBeenCalled();
     expect(mocks.getList).not.toHaveBeenCalled();
   });
@@ -111,13 +111,13 @@ describe("GET /api/at-uri", () => {
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toBe("/maearth.com/lists/3list1");
     expect(res.headers.get("cache-control")).toBe(PUBLIC_CACHE_HEADERS["Cache-Control"]);
-    expect(mocks.didOfSegment).toHaveBeenCalledWith("maearth.com");
+    expect(mocks.resolveSegmentDid).toHaveBeenCalledWith("maearth.com");
     expect(mocks.getList).toHaveBeenCalledWith(SAMPLE_DID, "3list1");
     expect(mocks.getActor).not.toHaveBeenCalled();
   });
 
   it("degrades unknown handle collections to /project with private no-store headers", async () => {
-    mocks.didOfSegment.mockResolvedValueOnce(null);
+    mocks.resolveSegmentDid.mockResolvedValueOnce(null);
     const res = await GET(req("/at://unknown.example/org.hypercerts.collection/3proj1"));
     expect(res.status).toBe(307);
     expect(res.headers.get("location")).toBe("/unknown.example/project/3proj1");

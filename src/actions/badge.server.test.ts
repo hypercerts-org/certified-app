@@ -60,7 +60,7 @@ vi.mock("@hypercerts-org/sdk/badge", async (importOriginal) => ({
   respondToBadgeAward: (...args: unknown[]) => mocks.respondToBadgeAward(...args),
 }));
 
-import { tooFast } from "@/server/hypercerts/write/write-messages";
+import { buildTooFastFailure } from "@/server/hypercerts/write/write-messages";
 import {
   awardBadgeToSubjects,
   createBadge,
@@ -378,7 +378,7 @@ describe("rate limits", () => {
 
     mocks.awardBadge.mockClear();
     mocks.countInWindow.mockResolvedValueOnce(2).mockResolvedValueOnce(401);
-    expect(await award([SUBJECT, OTHER])).toEqual(tooFast());
+    expect(await award([SUBJECT, OTHER])).toEqual(buildTooFastFailure());
     expect(mocks.awardBadge).not.toHaveBeenCalled();
   });
 });

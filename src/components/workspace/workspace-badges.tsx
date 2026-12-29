@@ -13,7 +13,7 @@ import { SECTION_ACTION } from "@/components/ui/button-roles";
 import { Empty } from "@/components/ui/empty";
 import { IntentLink } from "@/components/ui/intent-link";
 import { formatCount } from "@/lib/format";
-import { badgeHref, workspaceHref } from "@/lib/navigation/routes";
+import { getBadgeHref, getWorkspaceHref } from "@/lib/navigation/routes";
 import type { AwardedBadge } from "@/server/hypercerts/queries";
 import type { BadgeCard, BadgeDetail } from "@/server/hypercerts/views";
 
@@ -23,7 +23,7 @@ const RESPONSE_KIND = {
   rejected: "rejected",
 } as const;
 
-const definitionUriOf = (badge: Pick<BadgeCard, "ownerDid" | "rkey">) =>
+const getDefinitionUri = (badge: Pick<BadgeCard, "ownerDid" | "rkey">) =>
   `at://${badge.ownerDid}/app.certified.badge.definition/${badge.rkey}`;
 
 /**
@@ -50,7 +50,7 @@ export function ReceivedBadges({ repo, badges }: { repo: string; badges: BadgeCa
           <BadgeResponseButtons
             repo={repo}
             awardUri={badge.uri}
-            badgeUri={definitionUriOf(badge)}
+            badgeUri={getDefinitionUri(badge)}
             kind={RESPONSE_KIND[badge.status]}
           />
         )}
@@ -73,7 +73,7 @@ type AwardedBadgeGroup = {
 function groupAwardedBadges(created: BadgeDetail[], awards: AwardedBadge[]): AwardedBadgeGroup[] {
   const byUri = new Map<string, AwardedBadgeGroup>();
   for (const award of awards) {
-    const definitionUri = definitionUriOf(award);
+    const definitionUri = getDefinitionUri(award);
     const existing = byUri.get(definitionUri);
     if (existing) {
       existing.awards.push(award);
@@ -143,7 +143,7 @@ export function AwardedBadges({
               <BadgeIcon badge={group} />
               <div className="badge-row-text">
                 <p className="badge-row-head">
-                  <IntentLink href={badgeHref(group)} className="badge-title" dir="auto">
+                  <IntentLink href={getBadgeHref(group)} className="badge-title" dir="auto">
                     {group.title}
                   </IntentLink>
                   {group.type && <span className="badge-type">{group.type}</span>}
@@ -180,7 +180,7 @@ export function NewBadge({ repo, compact = false }: { repo: string; compact?: bo
   return (
     <Button
       {...SECTION_ACTION}
-      href={`${workspaceHref(repo)}/badges/new`}
+      href={`${getWorkspaceHref(repo)}/badges/new`}
       aria-label={compact ? "Create badge" : undefined}
     >
       <Plus size={16} aria-hidden />

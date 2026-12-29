@@ -8,7 +8,7 @@ import { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { type UpdateProfileInput, updateProfile } from "@hypercerts-org/sdk/actor";
 import { type UpdateOrganizationInput, updateOrganization } from "@hypercerts-org/sdk/organization";
-import { locationRef } from "@/lib/forms/location-choice";
+import { toLocationInput } from "@/lib/forms/location-choice";
 import { normalizeUrl } from "@/lib/safe-url";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedOrganizationCid, getIndexedProfile } from "@/server/hypercerts/queries";
@@ -42,8 +42,8 @@ import { authorizeWrite } from "@/server/hypercerts/write/write-access";
 import {
   type ActionFailed,
   type ActionFailure,
-  failed,
-  invalidInput,
+  buildFailure,
+  buildInvalidFailure,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
 import { logError } from "@/server/telemetry/log";
@@ -122,7 +122,7 @@ async function requireEditableRepo(
 ): Promise<{ ok: true; session: OAuthSession; repository: ReadRepository } | ProfileActionFailure> {
   const access = await authorizeWrite(repo, "editor");
   if (!access.ok) {
-    return failed(access.reason, FAILURE_MESSAGES);
+    return buildFailure(access.reason, FAILURE_MESSAGES);
   }
   return {
     ok: true,
@@ -152,7 +152,7 @@ const toListOrNull = <T>(list: readonly T[] | undefined) => (list?.length === 0 
 export async function saveProfileFields(
   input: ProfileSave,
 ): Promise<ProfileActionResult<ProfileDetails>> {
-  if (!parseInput(PROFILE_SAVE, input)) return invalidInput(FAILURE_MESSAGES.invalid);
+  if (!parseInput(PROFILE_SAVE, input)) return buildInvalidFailure(FAILURE_MESSAGES.invalid);
   const { repo, expectedCid, patch } = input;
 
   try {
@@ -182,7 +182,7 @@ export async function saveProfileFields(
     const saved = await readBack(() => readProfileDetails(repository), "profile", repo);
     return saved ? { ok: true, data: { ...saved, cid: updated.cid } } : RELOAD_AFTER_SAVE;
   } catch (err) {
-    return failed(getEditFailure(err, "save profile"), FAILURE_MESSAGES);
+    return buildFailure(getEditFailure(err, "save profile"), FAILURE_MESSAGES);
   }
 }
 
@@ -196,7 +196,7 @@ async function getChangedAdditionalLocations(
   { addLocation, removeLocationUri }: OrganizationPatch,
 ): Promise<NonNullable<UpdateOrganizationInput["additionalLocations"]> | string> {
   const { additionalLocationUris } = await readOrganizationDetails(repository);
-  const added = addLocation ? locationRef(addLocation) : null;
+  const added = addLocation ? toLocationInput(addLocation) : null;
   const uris = new Set(additionalLocationUris);
   if (removeLocationUri) uris.delete(removeLocationUri);
   if (added && "uri" in added) uris.add(added.uri);
@@ -220,7 +220,7 @@ async function getChangedAdditionalLocations(
 export async function saveOrganizationFields(
   input: OrganizationSave,
 ): Promise<ProfileActionResult<OrganizationDetails>> {
-  if (!parseInput(ORGANIZATION_SAVE, input)) return invalidInput(FAILURE_MESSAGES.invalid);
+  if (!parseInput(ORGANIZATION_SAVE, input)) return buildInvalidFailure(FAILURE_MESSAGES.invalid);
   const { repo, expectedCid, patch } = input;
   const { addLocation, removeLocationUri, ...fields } = patch;
   const picked = [patch.location, addLocation];
@@ -234,7 +234,7 @@ export async function saveOrganizationFields(
       addLocation || removeLocationUri
         ? await getChangedAdditionalLocations(repository, patch)
         : undefined;
-    if (typeof additionalLocations === "string") return invalidInput(additionalLocations);
+    if (typeof additionalLocations === "string") return buildInvalidFailure(additionalLocations);
 
     const context = await getSdkContext(session);
     const editOptions = await getEditOptions(session, repo);
@@ -247,7 +247,7 @@ export async function saveOrganizationFields(
       foundedDate: toTextOrNull(patch.foundedDate && `${patch.foundedDate}T00:00:00.000Z`),
       urls: toListOrNull(patch.urls?.map(({ url, label }) => ({ url, ...(label && { label }) }))),
       longDescription: toTextOrNull(patch.longDescription),
-      location: patch.location && locationRef(patch.location),
+      location: patch.location && toLocationInput(patch.location),
       additionalLocations: toListOrNull(additionalLocations),
     };
     const updated = await updateOrganization(context, changes, editOptions);
@@ -268,8 +268,8 @@ export async function saveOrganizationFields(
     return saved ? { ok: true, data: { ...saved, cid: updated.cid } } : RELOAD_AFTER_SAVE;
   } catch (err) {
     if (picked.some((choice) => choice?.kind === "saved" && isNotFound(err, choice.uri))) {
-      return invalidInput("That saved location could not be found. Pick another location.");
+      return buildInvalidFailure("That saved location could not be found. Pick another location.");
     }
-    return failed(getEditFailure(err, "save organization"), FAILURE_MESSAGES);
+    return buildFailure(getEditFailure(err, "save organization"), FAILURE_MESSAGES);
   }
 }

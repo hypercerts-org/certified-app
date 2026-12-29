@@ -10,11 +10,11 @@ import { useCursorPages } from "@/hooks/use-cursor-pages";
 import type { ActivityCard, Page } from "@/server/hypercerts/views";
 import { ActivityPost } from "./cards";
 
-function pageUrl(projectUri: string, cursor: string) {
+function getActivityPageUrl(projectUri: string, cursor: string) {
   return `/api/activities?${new URLSearchParams({ cursor, project: projectUri })}`;
 }
 
-const activityKey = (activity: ActivityCard) => activity.uri;
+const getActivityKey = (activity: ActivityCard) => activity.uri;
 
 /** A project's activities as posts (ActivityPost), with Load more. */
 export function ActivityList({
@@ -27,11 +27,14 @@ export function ActivityList({
   /** Whose page this is: its own activities don't name their author. */
   ownerDid?: string;
 }) {
-  const nextPageUrl = useCallback((cursor: string) => pageUrl(projectUri, cursor), [projectUri]);
+  const nextPageUrl = useCallback(
+    (cursor: string) => getActivityPageUrl(projectUri, cursor),
+    [projectUri],
+  );
   const { items, hasMore, loading, error, loadMore } = useCursorPages(
     initial,
     nextPageUrl,
-    activityKey,
+    getActivityKey,
   );
 
   // A project page can come back empty after filtering (collection items that

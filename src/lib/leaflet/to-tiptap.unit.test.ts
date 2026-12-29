@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import * as safeUrlModule from "@/lib/safe-url";
-import { tiptapToLinearDocument } from "./from-tiptap";
-import { linearDocumentToTipTap } from "./to-tiptap";
+import { toLinearDocument } from "./from-tiptap";
+import { toTipTapDocument } from "./to-tiptap";
 import {
   BLOCK_TEXT,
   FEATURE_BOLD,
@@ -10,7 +10,7 @@ import {
   type LinearDocument,
 } from "./types";
 
-describe("linearDocumentToTipTap", () => {
+describe("toTipTapDocument", () => {
   it("converts overlapping bold, italic, safe links, and newlines to TipTap inline nodes", () => {
     const doc: LinearDocument = {
       blocks: [
@@ -37,7 +37,7 @@ describe("linearDocumentToTipTap", () => {
       ],
     };
 
-    expect(linearDocumentToTipTap(doc)).toEqual({
+    expect(toTipTapDocument(doc)).toEqual({
       type: "doc",
       content: [
         {
@@ -61,8 +61,8 @@ describe("linearDocumentToTipTap", () => {
     });
   });
 
-  it("evaluates safeUrl once per facet in O(M log M) without dropping facets", () => {
-    const spy = vi.spyOn(safeUrlModule, "safeUrl");
+  it("evaluates toSafeUrl once per facet in O(M log M) without dropping facets", () => {
+    const spy = vi.spyOn(safeUrlModule, "toSafeUrl");
     const doc: LinearDocument = {
       blocks: [
         {
@@ -78,8 +78,8 @@ describe("linearDocumentToTipTap", () => {
       ],
     };
 
-    const out = linearDocumentToTipTap(doc);
-    // 1,200 facets -> 1,200 safeUrl calls (quadratic would be >700,000), with no silent truncation.
+    const out = toTipTapDocument(doc);
+    // 1,200 facets -> 1,200 toSafeUrl calls (quadratic would be >700,000), with no silent truncation.
     expect(spy).toHaveBeenCalledTimes(1_200);
     expect(out.content[0]?.content?.length).toBeGreaterThan(0);
   });
@@ -91,8 +91,8 @@ describe("linearDocumentToTipTap", () => {
       })),
     };
 
-    const tipTap = linearDocumentToTipTap(doc);
-    const roundTripped = tiptapToLinearDocument(tipTap);
+    const tipTap = toTipTapDocument(doc);
+    const roundTripped = toLinearDocument(tipTap);
     expect(roundTripped.blocks).toHaveLength(600);
   });
 });

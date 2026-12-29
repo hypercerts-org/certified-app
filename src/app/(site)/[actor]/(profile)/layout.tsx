@@ -7,10 +7,10 @@ import { ProfileAddress } from "@/components/profile/profile-address";
 import { ProfileHeader, ProfileHeaderSkeleton } from "@/components/profile/profile-header";
 import { ProfileRail, ProfileRailSkeleton } from "@/components/profile/profile-rail";
 import { ProfileTabsSkeleton, RouteTabs } from "@/components/ui/route-tabs";
-import { actorSegment } from "@/lib/navigation/routes";
+import { getActorSegment } from "@/lib/navigation/routes";
 import { getAccountStats } from "@/server/hypercerts/queries";
 import { getProfileByRoute, type Profile } from "@/server/routing/profile-route";
-import { softFail } from "@/server/telemetry/soft-fail";
+import { createFallbackHandler } from "@/server/telemetry/soft-fail";
 
 // A public profile: the header, then its pages as tabs beside its facts. Each tab is its own
 // URL, prerendered and cached like the rest of the profile; only the header's
@@ -46,7 +46,7 @@ async function Header({ loading }: { loading: Promise<Profile> }) {
   return (
     <>
       {base === `/${actor.did}` && actor.handle && (
-        <ProfileAddress from={base} to={`/${actorSegment(actor.handle)}`} />
+        <ProfileAddress from={base} to={`/${getActorSegment(actor.handle)}`} />
       )}
       <ProfileHeader actor={actor} base={base} />
     </>
@@ -85,7 +85,7 @@ async function Tabs({ loading }: { loading: Promise<Profile> }) {
   await connection(); // per visit: not in the cached page (profile layout)
   const { actor } = await loading;
   const [account] = await getAccountStats(actor.did).catch(
-    softFail([], "[profile] evaluation count failed", {
+    createFallbackHandler([], "[profile] evaluation count failed", {
       did: actor.did,
     }),
   );

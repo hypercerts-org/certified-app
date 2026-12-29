@@ -6,8 +6,8 @@ import "server-only";
 import { cacheLife } from "next/cache";
 import { createSafeFetch } from "@/server/external/safe-fetch";
 import { getIssuerBadgesForSubject } from "@/server/hypercerts/queries";
-import { didOf, MAEARTH_DID, rkeyOf } from "@/server/hypercerts/views";
-import { softFail } from "@/server/telemetry/soft-fail";
+import { getDidFromUri, getRkeyFromUri, MAEARTH_DID } from "@/server/hypercerts/views";
+import { createFallbackHandler } from "@/server/telemetry/soft-fail";
 import gainforestIcon from "./icons/gainforest.png";
 import goodmarketIcon from "./icons/goodmarket.png";
 import maearthIcon from "./icons/maearth.png";
@@ -66,7 +66,7 @@ const APPS = {
 
 type AppId = keyof typeof APPS;
 
-const link = (id: AppId, href: string, note: string | null = null): AlsoOnLink => {
+const toAlsoOnLink = (id: AppId, href: string, note: string | null = null): AlsoOnLink => {
   const { app, icon, about } = APPS[id];
   return { app, icon, about, href, note };
 };
@@ -102,7 +102,10 @@ async function getGainforestPages(): Promise<GainforestPages> {
     return pages;
   } catch (err) {
     cacheLife("minutes");
-    return softFail({ projects: [], accounts: [] }, "[also-on] GainForest unavailable")(err);
+    return createFallbackHandler(
+      { projects: [], accounts: [] },
+      "[also-on] GainForest unavailable",
+    )(err);
   }
 }
 
@@ -147,47 +150,47 @@ async function fetchGainforestPages(): Promise<GainforestPages> {
 }
 
 /** A source's link, or none when it has none or can't be read now (logged). */
-async function source(name: string, read: () => Promise<AlsoOnLink | null>) {
-  return read().catch(softFail(null, `[also-on] ${name} unavailable`));
+async function readSource(name: string, read: () => Promise<AlsoOnLink | null>) {
+  return read().catch(createFallbackHandler(null, `[also-on] ${name} unavailable`));
 }
 
-async function forProject(uri: string): Promise<(AlsoOnLink | null)[]> {
-  const did = didOf(uri);
-  const rkey = rkeyOf(uri);
+async function getProjectLinks(uri: string): Promise<(AlsoOnLink | null)[]> {
+  const did = getDidFromUri(uri);
+  const rkey = getRkeyFromUri(uri);
   return Promise.all([
-    source("Ma Earth", async () => {
+    readSource("Ma Earth", async () => {
       const own = maearth.projects[uri];
-      if (own) return link("maearth", own);
+      if (own) return toAlsoOnLink("maearth", own);
       const organization = maearth.accounts[did];
       if (!organization) return null;
       const badges = await getIssuerBadgesForSubject(uri, APPS.maearth.did);
       const round3 = badges.some(
         (badge) => badge.issuer.did === APPS.maearth.did && badge.title === "Ma Earth Round 3",
       );
-      return round3 ? link("maearth", organization) : null;
+      return round3 ? toAlsoOnLink("maearth", organization) : null;
     }),
-    source("GainForest", async () => {
+    readSource("GainForest", async () => {
       const { projects } = await getGainforestPages();
       return projects.includes(`${did}/${rkey}`)
-        ? link("gainforest", `${GAINFOREST}/en/projects/${encodeURIComponent(did)}/${rkey}`)
+        ? toAlsoOnLink("gainforest", `${GAINFOREST}/en/projects/${encodeURIComponent(did)}/${rkey}`)
         : null;
     }),
   ]);
 }
 
-async function forAccount(did: string): Promise<(AlsoOnLink | null)[]> {
+async function getAccountPageLinks(did: string): Promise<(AlsoOnLink | null)[]> {
   return Promise.all([
-    source("Ma Earth", async () => {
+    readSource("Ma Earth", async () => {
       const page = maearth.accounts[did];
-      return page ? link("maearth", page) : null;
+      return page ? toAlsoOnLink("maearth", page) : null;
     }),
-    source("GainForest", async () => {
+    readSource("GainForest", async () => {
       const { accounts } = await getGainforestPages();
       return accounts.includes(did)
-        ? link("gainforest", `${GAINFOREST}/en/account/${encodeURIComponent(did)}`)
+        ? toAlsoOnLink("gainforest", `${GAINFOREST}/en/account/${encodeURIComponent(did)}`)
         : null;
     }),
-    source("Good Market", async () => {
+    readSource("Good Market", async () => {
       const badges = await getIssuerBadgesForSubject(did, APPS.goodmarket.did);
       const approved = badges.find(
         (badge) =>
@@ -195,7 +198,7 @@ async function forAccount(did: string): Promise<(AlsoOnLink | null)[]> {
           badge.title === "Good Market Approved" &&
           badge.url,
       );
-      return approved?.url ? link("goodmarket", approved.url, "Approved") : null;
+      return approved?.url ? toAlsoOnLink("goodmarket", approved.url, "Approved") : null;
     }),
   ]);
 }
@@ -207,9 +210,9 @@ async function forAccount(did: string): Promise<(AlsoOnLink | null)[]> {
  */
 export async function getAlsoOn(subject: string): Promise<AlsoOnLink[]> {
   const links = subject.startsWith("did:")
-    ? await forAccount(subject)
+    ? await getAccountPageLinks(subject)
     : subject.includes("/org.hypercerts.collection/")
-      ? await forProject(subject)
+      ? await getProjectLinks(subject)
       : [];
   return links.filter((link): link is AlsoOnLink => link !== null);
 }

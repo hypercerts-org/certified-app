@@ -1,20 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
-  endorsementLine,
   formatCount,
-  humanize,
+  formatEndorsement,
+  formatToken,
+  getActorName,
+  getPluralForm,
+  getProfileFacts,
   isCoordinates,
   isPlusCode,
-  nameOf,
-  plural,
-  profileFacts,
 } from "./format";
 
-describe("plural and formatCount", () => {
+describe("getPluralForm and formatCount", () => {
   it("uses the singular only for exactly one", () => {
-    expect(plural(1, "item", "items")).toBe("item");
-    expect(plural(0, "item", "items")).toBe("items");
-    expect(plural(2, "item", "items")).toBe("items");
+    expect(getPluralForm(1, "item", "items")).toBe("item");
+    expect(getPluralForm(0, "item", "items")).toBe("items");
+    expect(getPluralForm(2, "item", "items")).toBe("items");
   });
 
   it("groups a count and names it when given the nouns", () => {
@@ -24,35 +24,37 @@ describe("plural and formatCount", () => {
   });
 });
 
-describe("nameOf", () => {
+describe("getActorName", () => {
   it("prefers the profile display name, falls back to @handle when displayName is the DID, then DID", () => {
     const did = "did:plc:alice123";
-    expect(nameOf({ displayName: "Alice", handle: "alice.example", did })).toBe("Alice");
-    expect(nameOf({ displayName: did, handle: "alice.example", did })).toBe("@alice.example");
-    expect(nameOf({ displayName: did, handle: null, did })).toBe(did);
+    expect(getActorName({ displayName: "Alice", handle: "alice.example", did })).toBe("Alice");
+    expect(getActorName({ displayName: did, handle: "alice.example", did })).toBe("@alice.example");
+    expect(getActorName({ displayName: did, handle: null, did })).toBe(did);
   });
 });
 
-describe("endorsementLine", () => {
+describe("formatEndorsement", () => {
   it("joins badge and note when present and returns undefined when both are absent", () => {
-    expect(endorsementLine({ badge: "Steward", note: "Great work" })).toBe("Steward · Great work");
-    expect(endorsementLine({ badge: "Steward", note: null })).toBe("Steward");
-    expect(endorsementLine({ badge: null, note: "Great work" })).toBe("Great work");
-    expect(endorsementLine({ badge: null, note: null })).toBeUndefined();
+    expect(formatEndorsement({ badge: "Steward", note: "Great work" })).toBe(
+      "Steward · Great work",
+    );
+    expect(formatEndorsement({ badge: "Steward", note: null })).toBe("Steward");
+    expect(formatEndorsement({ badge: null, note: "Great work" })).toBe("Great work");
+    expect(formatEndorsement({ badge: null, note: null })).toBeUndefined();
   });
 });
 
-describe("humanize", () => {
+describe("formatToken", () => {
   it("turns snake_case and kebab-case tokens into readable labels without mangling acronyms", () => {
-    expect(humanize("climate_action")).toBe("Climate action");
-    expect(humanize("public-goods")).toBe("Public goods");
-    expect(humanize("  soil__health--lab  ")).toBe("Soil health lab");
-    expect(humanize("CO2_offset")).toBe("CO2 offset");
-    expect(humanize("   ")).toBe("");
+    expect(formatToken("climate_action")).toBe("Climate action");
+    expect(formatToken("public-goods")).toBe("Public goods");
+    expect(formatToken("  soil__health--lab  ")).toBe("Soil health lab");
+    expect(formatToken("CO2_offset")).toBe("CO2 offset");
+    expect(formatToken("   ")).toBe("");
   });
 });
 
-describe("profileFacts", () => {
+describe("getProfileFacts", () => {
   const base = {
     isOrganization: false,
     organizationTypes: [],
@@ -63,7 +65,7 @@ describe("profileFacts", () => {
 
   it("gives an organization's types and founding month", () => {
     expect(
-      profileFacts({
+      getProfileFacts({
         ...base,
         isOrganization: true,
         organizationTypes: ["nonprofit", "cooperative"],
@@ -74,14 +76,14 @@ describe("profileFacts", () => {
   });
 
   it("gives a person's pronouns and joining month", () => {
-    expect(profileFacts({ ...base, pronouns: "she/her", joinedLabel: "May 2026" })).toEqual([
+    expect(getProfileFacts({ ...base, pronouns: "she/her", joinedLabel: "May 2026" })).toEqual([
       "she/her",
       "Joined May 2026",
     ]);
   });
 
   it("leaves out what the account doesn't have", () => {
-    expect(profileFacts({ ...base, isOrganization: true })).toEqual([]);
+    expect(getProfileFacts({ ...base, isOrganization: true })).toEqual([]);
   });
 });
 

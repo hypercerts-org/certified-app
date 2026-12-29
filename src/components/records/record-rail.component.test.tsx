@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { badgeStats, InNumbers, RecordFacts } from "./record-rail";
+import { getBadgeStats, InNumbers, RecordFacts } from "./record-rail";
 
 const emptyFunding = {
   hasReceipts: true,
@@ -57,7 +57,7 @@ describe("InNumbers", () => {
   });
 
   it("renders stats alongside funding and formats singular or capped badge counts", () => {
-    const stats = badgeStats({ value: 1, capped: false }, "/org/project");
+    const stats = getBadgeStats({ value: 1, capped: false }, "/org/project");
     render(<InNumbers stats={stats} funding={emptyFunding} base="/org/project" />);
 
     const statsList = screen.getByRole("list", { name: "In numbers" });

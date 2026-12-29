@@ -11,9 +11,9 @@ import { toast } from "sonner";
 import { SwitchedToast, type SwitchIdentity } from "@/components/accounts/switched-toast";
 import { IntentLink } from "@/components/ui/intent-link";
 import { useActAs } from "@/hooks/use-act-as";
-import { nameOf } from "@/lib/format";
-import { actorHref, WORKSPACE_PATH, workspaceHref } from "@/lib/navigation/routes";
-import { safeDecodePathname } from "@/lib/records/validate";
+import { getActorName } from "@/lib/format";
+import { getActorHref, getWorkspaceHref, WORKSPACE_PATH } from "@/lib/navigation/routes";
+import { decodePathname } from "@/lib/records/validate";
 
 function useSwitchToOrg(
   organization: SwitchIdentity,
@@ -28,7 +28,7 @@ function useSwitchToOrg(
   const actAs = useActAs();
   const activeToastRef = useRef<string | number | undefined>(undefined);
   const [switching, setSwitching] = useState(false);
-  const label = nameOf(organization);
+  const label = getActorName(organization);
 
   const undo = (previousDid: string) =>
     startTransition(async () => {
@@ -103,9 +103,9 @@ export function OrgWorkspaceSwitchLink({
     onUndone: () => {
       // Leave the org workspace if still inside it so Undo returns to the org profile
       // rather than stranding the viewer on a mismatched workspace or lock gate.
-      const path = safeDecodePathname(window.location.pathname);
+      const path = decodePathname(window.location.pathname);
       if (WORKSPACE_PATH.test(path)) {
-        router.push(actorHref(organization));
+        router.push(getActorHref(organization));
       }
     },
   });
@@ -137,16 +137,16 @@ export function SwitchToOrgAction({ organization }: { organization: SwitchIdenti
   const { switching, trigger } = useSwitchToOrg(organization, {
     onUndone: (previousDid) => {
       // Leave the org's gated Members/Activity page cleanly for the previous identity's workspace.
-      const path = safeDecodePathname(window.location.pathname);
+      const path = decodePathname(window.location.pathname);
       if (WORKSPACE_PATH.test(path)) {
-        router.push(workspaceHref(previousDid));
+        router.push(getWorkspaceHref(previousDid));
       }
     },
   });
 
   return (
     <Button variant="primary" loading={switching} onClick={trigger}>
-      Switch to {nameOf(organization)}
+      Switch to {getActorName(organization)}
     </Button>
   );
 }
