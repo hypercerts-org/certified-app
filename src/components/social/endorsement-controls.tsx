@@ -4,7 +4,7 @@
 // endorsements on the profile, revoking given endorsements, and endorsing
 // someone by handle, DID, or Certified profile link.
 
-import { Button, Card } from "@hypercerts-org/ui-react";
+import { Button, Card, Table } from "@hypercerts-org/ui-react";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import {
@@ -97,27 +97,29 @@ export function GivenEndorsementRows({
   return (
     <RevokedContext value={(uri) => setRevoked((before) => new Set(before).add(uri))}>
       <Card variant="panel" className="work-table-card">
-        <div className="work-table-scroll">
-          <table className="work-table">
-            <thead>
-              <tr>
-                <th scope="col">
-                  <span className="work-table-heading">Account</span>
-                </th>
-                <th scope="col">
-                  <span className="work-table-heading">Lists</span>
-                </th>
-                <th scope="col" className="work-table-col-period">
-                  <span className="work-table-heading work-table-heading-end">Date</span>
-                </th>
-                <th scope="col" className="work-table-col-action">
-                  <span className="work-table-heading work-table-heading-end">Action</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>{shown.map((row) => row.row)}</tbody>
-          </table>
-        </div>
+        <Table
+          caption="Given endorsements"
+          containerClassName="work-table-scroll"
+          className="work-table"
+        >
+          <thead>
+            <tr>
+              <th scope="col">
+                <span className="work-table-heading">Account</span>
+              </th>
+              <th scope="col">
+                <span className="work-table-heading">Lists</span>
+              </th>
+              <th scope="col" className="work-table-col-period">
+                <span className="work-table-heading work-table-heading-end">Date</span>
+              </th>
+              <th scope="col" className="work-table-col-action">
+                <span className="work-table-heading work-table-heading-end">Action</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>{shown.map((row) => row.row)}</tbody>
+        </Table>
       </Card>
     </RevokedContext>
   );

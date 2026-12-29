@@ -2,7 +2,7 @@
 // Endorsements: received (hidden ones included, tagged, with Hide/Show
 // actions), given (with Revoke), and the endorsement lists the account keeps.
 
-import { Avatar, Badge, Button, Card, Text } from "@hypercerts-org/ui-react";
+import { Avatar, Badge, Button, Card, Table, Text } from "@hypercerts-org/ui-react";
 import type { ReactNode } from "react";
 import { ActorName, toAvatarProps } from "@/components/accounts/actor";
 import { PeopleListSkeleton } from "@/components/accounts/people-list";
@@ -91,48 +91,50 @@ export function ReceivedEndorsements({
   return (
     <>
       <Card variant="panel" className="work-table-card">
-        <div className="work-table-scroll">
-          <table className="work-table">
-            <thead>
-              <tr>
-                <th scope="col">
-                  <span className="work-table-heading">Account</span>
-                </th>
-                <th scope="col">
-                  <span className="work-table-heading">Status</span>
-                </th>
-                <th scope="col" className="work-table-col-period">
-                  <span className="work-table-heading work-table-heading-end">Date</span>
-                </th>
-                <th scope="col" className="work-table-col-action">
-                  <span className="work-table-heading work-table-heading-end">Action</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.rows.map((row) => (
-                <EndorsementTableRow
-                  key={row.uri}
-                  row={row}
-                  status={
-                    row.hidden ? (
-                      <Badge variant="tag">Hidden</Badge>
-                    ) : (
-                      <span className="work-table-status-muted">On profile</span>
-                    )
-                  }
-                  action={
-                    <EndorsementVisibilityButton
-                      repo={repo}
-                      awardUri={row.uri}
-                      renderedHidden={Boolean(row.hidden)}
-                    />
-                  }
-                />
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Table
+          caption="Received endorsements"
+          containerClassName="work-table-scroll"
+          className="work-table"
+        >
+          <thead>
+            <tr>
+              <th scope="col">
+                <span className="work-table-heading">Account</span>
+              </th>
+              <th scope="col">
+                <span className="work-table-heading">Status</span>
+              </th>
+              <th scope="col" className="work-table-col-period">
+                <span className="work-table-heading work-table-heading-end">Date</span>
+              </th>
+              <th scope="col" className="work-table-col-action">
+                <span className="work-table-heading work-table-heading-end">Action</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {page.rows.map((row) => (
+              <EndorsementTableRow
+                key={row.uri}
+                row={row}
+                status={
+                  row.hidden ? (
+                    <Badge variant="tag">Hidden</Badge>
+                  ) : (
+                    <span className="work-table-status-muted">On profile</span>
+                  )
+                }
+                action={
+                  <EndorsementVisibilityButton
+                    repo={repo}
+                    awardUri={row.uri}
+                    renderedHidden={Boolean(row.hidden)}
+                  />
+                }
+              />
+            ))}
+          </tbody>
+        </Table>
       </Card>
       <More page={page} />
     </>
@@ -219,63 +221,65 @@ export function WorkspaceListsTable({
 }) {
   return (
     <Card variant="panel" className="work-table-card">
-      <div className="work-table-scroll">
-        <table className="work-table">
-          <thead>
-            <tr>
+      <Table
+        caption={showType ? "Lists" : "Endorsement lists"}
+        containerClassName="work-table-scroll"
+        className="work-table"
+      >
+        <thead>
+          <tr>
+            <th scope="col">
+              <span className="work-table-heading">List</span>
+            </th>
+            {showType && (
               <th scope="col">
-                <span className="work-table-heading">List</span>
+                <span className="work-table-heading">Type</span>
               </th>
-              {showType && (
-                <th scope="col">
-                  <span className="work-table-heading">Type</span>
-                </th>
-              )}
-              <th scope="col" className="work-table-col-period">
-                <span className="work-table-heading work-table-heading-end">Items</span>
-              </th>
-              <th scope="col" className="work-table-col-chevron">
-                <span className="visually-hidden">Open</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {lists.map((list) => (
-              <tr key={list.uri} className="work-table-row">
-                <td className="work-table-cell-project">
-                  <IntentLink href={`${base}/${list.rkey}`} className="work-table-list-link">
-                    <span className="work-table-title" dir="auto">
-                      {list.title}
+            )}
+            <th scope="col" className="work-table-col-period">
+              <span className="work-table-heading work-table-heading-end">Items</span>
+            </th>
+            <th scope="col" className="work-table-col-chevron">
+              <span className="visually-hidden">Open</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {lists.map((list) => (
+            <tr key={list.uri} className="work-table-row">
+              <td className="work-table-cell-project">
+                <IntentLink href={`${base}/${list.rkey}`} className="work-table-list-link">
+                  <span className="work-table-title" dir="auto">
+                    {list.title}
+                  </span>
+                  {list.summary && (
+                    <span className="explore-account-table-bio" dir="auto">
+                      {list.summary}
                     </span>
-                    {list.summary && (
-                      <span className="explore-account-table-bio" dir="auto">
-                        {list.summary}
-                      </span>
-                    )}
-                  </IntentLink>
+                  )}
+                </IntentLink>
+              </td>
+              {showType && (
+                <td>
+                  <Badge variant="tag">{list.kind}</Badge>
                 </td>
-                {showType && (
-                  <td>
-                    <Badge variant="tag">{list.kind}</Badge>
-                  </td>
-                )}
-                <td className="work-table-cell-period">
-                  {list.itemCount === 1 ? "1 item" : `${formatCount(list.itemCount)} items`}
-                </td>
-                <td className="work-table-cell-chevron">
-                  <IntentLink
-                    href={`${base}/${list.rkey}`}
-                    aria-label={`Open ${list.title}`}
-                    tabIndex={-1}
-                  >
-                    <ChevronRight size={16} aria-hidden />
-                  </IntentLink>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+              )}
+              <td className="work-table-cell-period">
+                {list.itemCount === 1 ? "1 item" : `${formatCount(list.itemCount)} items`}
+              </td>
+              <td className="work-table-cell-chevron">
+                <IntentLink
+                  href={`${base}/${list.rkey}`}
+                  aria-label={`Open ${list.title}`}
+                  tabIndex={-1}
+                >
+                  <ChevronRight size={16} aria-hidden />
+                </IntentLink>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </Table>
     </Card>
   );
 }

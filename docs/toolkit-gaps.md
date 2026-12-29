@@ -14,8 +14,9 @@ Keep toolkit overrides in the “Toolkit bridges” section of `src/app/globals.
 
 ## Use existing components first
 
-- [ ] Migrate ordinary tables in `follow-lists.tsx`, `explore-items.tsx` and `endorsement-controls.tsx` to `Table` where applicable. Supply captions, verify keyboard scrolling and remove unused `.work-table` rules.
-- [ ] Review the remaining `.work-table` layouts in `manage-list-items.tsx`, `workspace-endorsements.tsx` and `workspace-badges.tsx`. Preserve list semantics where rows are not tabular.
+- [x] Use the toolkit `Table` for seven tables in `follow-lists.tsx`, `explore-items.tsx`, `endorsement-controls.tsx` and `workspace-endorsements.tsx`. See `endorsement-controls.component.test.tsx` for keyboard access to the named region and Revoke control.
+- [x] Verified keyboard scrolling and responsive columns on all seven rendered tables in both themes at 360 and 1,152 px. Keep `.work-table-scroll` for container queries and the sortable projects table.
+- [ ] Review the remaining `.work-table` layouts in `manage-list-items.tsx` and `workspace-badges.tsx`. Preserve list semantics where rows are not tabular.
 - [ ] Try `Combobox` for `graph-explorer.tsx` search. Check keyboard navigation, focus return and Escape in fullscreen.
 - [x] `site-search.tsx` uses `Combobox` with `inputRef` and a trailing keyboard hint.
 - [ ] Check whether a native input `name` and plain form submission can simplify `site-search.tsx` without losing selection or shortcut behavior.
