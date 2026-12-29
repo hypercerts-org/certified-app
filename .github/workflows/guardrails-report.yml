@@ -3,7 +3,7 @@ name: Guardrails report
 # Comments on each pull request with the baselines it raises, the checks it
 # weakens and the improvements it locks in (guardrails/report.mjs). Exits
 # non-zero when baselines are raised, rule files change, or checks are weakened
-# unless the PR carries the `allow-guardrail-exception` label.
+# unless a reviewer explicitly labels the current revision for an exception.
 #
 # pull_request_target runs this workflow and the report script as they are on
 # the base branch, with a token that may comment. The pull request's commits
@@ -40,5 +40,6 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          ALLOW_GUARDRAIL_EXCEPTION: ${{ contains(github.event.pull_request.labels.*.name, 'allow-guardrail-exception') && '1' || '0' }}
+          # A label left over from an earlier push must never approve new code.
+          EXCEPTION_REVIEWER: ${{ github.event.action == 'labeled' && github.event.label.name == 'allow-guardrail-exception' && github.event.sender.login != github.event.pull_request.user.login && github.event.sender.login || '' }}
         run: node guardrails/report.mjs --fail-on-weaken "$BASE_SHA" "$HEAD_SHA"

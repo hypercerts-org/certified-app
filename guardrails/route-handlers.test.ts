@@ -13,7 +13,9 @@
 //
 // Deliberate exemptions live in route-handlers.json.
 
-import { describe, it } from "vitest";
+import { parseSync } from "oxc-parser";
+import { describe, expect, it } from "vitest";
+import { calleeName, callsIn, reachability, topLevelBindings } from "./bindings";
 import {
   expectNone,
   type Node,
@@ -22,7 +24,6 @@ import {
   type Source,
   sourceFiles,
   UPDATING,
-  walk,
   writeBaseline,
 } from "./source";
 
@@ -31,71 +32,6 @@ const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 const CACHE_IDENTIFIERS = new Set(["PUBLIC_CACHE_HEADERS", "PRIVATE_NO_STORE_HEADERS"]);
 const MUTATION_GUARDS = ["getOAuthSession", "getOAuthSessionWithId", "getUser", "isSameOrigin"];
 const MUTATION_RATE_LIMITS = ["countInWindow", "withinRateLimit", "checkSignInRateLimit"];
-
-type TopLevelBinding = {
-  name: string;
-  node: unknown;
-  isFunction: boolean;
-  exported: boolean;
-};
-
-function topLevelBindings(source: Source): TopLevelBinding[] {
-  const found: TopLevelBinding[] = [];
-  const exportedNames = new Set<string>();
-
-  for (const statement of source.program.body) {
-    if (statement.type === "ExportNamedDeclaration" && !statement.declaration) {
-      for (const spec of statement.specifiers) {
-        if (spec.local.type === "Identifier") exportedNames.add(spec.local.name);
-      }
-    }
-  }
-
-  for (const statement of source.program.body) {
-    const directExport = statement.type === "ExportNamedDeclaration";
-    const node = directExport && statement.declaration ? statement.declaration : statement;
-    if (node.type === "FunctionDeclaration" && node.id) {
-      found.push({
-        name: node.id.name,
-        node: node.body,
-        isFunction: true,
-        exported: directExport || exportedNames.has(node.id.name),
-      });
-      continue;
-    }
-    if (node.type !== "VariableDeclaration") continue;
-    for (const declaration of node.declarations) {
-      if (declaration.id.type !== "Identifier" || !declaration.init) continue;
-      const init = declaration.init;
-      const isFunction =
-        init.type === "ArrowFunctionExpression" || init.type === "FunctionExpression";
-      found.push({
-        name: declaration.id.name,
-        node: isFunction ? init.body : init,
-        isFunction,
-        exported: directExport || exportedNames.has(declaration.id.name),
-      });
-    }
-  }
-  return found;
-}
-
-function calleeName(node: Node): string | undefined {
-  const callee = node.callee as Node & { name?: string; property?: { name?: string } };
-  return callee.name ?? callee.property?.name;
-}
-
-function callsIn(node: unknown): Set<string> {
-  const names = new Set<string>();
-  walk(node, (inner) => {
-    if (inner.type === "CallExpression") {
-      const name = calleeName(inner);
-      if (name) names.add(name);
-    }
-    return undefined;
-  });
-  return names;
-}
 
 /** Collects identifier references in `node`, ignoring non-computed property keys/names. */
 function collectRefsAndPolicy(
@@ -169,27 +105,6 @@ function collectRefsAndPolicy(
   return false;
 }
 
-function callReachability(
-  bindings: TopLevelBinding[],
-  targets: string[],
-): (name: string) => boolean {
-  const graph = new Map<string, Set<string>>();
-  for (const binding of bindings) {
-    if (binding.isFunction) graph.set(binding.name, callsIn(binding.node));
-  }
-  const memo = new Map<string, boolean>();
-  const reaches = (name: string, seen: Set<string>): boolean => {
-    if (targets.includes(name)) return true;
-    if (memo.has(name)) return memo.get(name) as boolean;
-    if (seen.has(name)) return false;
-    seen.add(name);
-    const result = [...(graph.get(name) ?? [])].some((call) => reaches(call, seen));
-    memo.set(name, result);
-    return result;
-  };
-  return (name) => reaches(name, new Set());
-}
-
 type Baseline = {
   uncachedGet: string[];
   unguardedMutation: string[];
@@ -198,37 +113,38 @@ type Baseline = {
 
 const BASELINE_FILE = "route-handlers.json";
 
-function current(): Baseline {
+function current(sources: Pick<Source, "file" | "program">[] = sourceFiles()): Baseline {
   const result: Baseline = {
     uncachedGet: [],
     unguardedMutation: [],
     unrateLimitedMutation: [],
   };
 
-  for (const source of sourceFiles().filter((s) => ROUTE_FILE.test(s.file))) {
+  for (const source of sources.filter((s) => ROUTE_FILE.test(s.file))) {
     const bindings = topLevelBindings(source);
-    const bindingNodes = new Map(bindings.map((binding) => [binding.name, binding.node]));
-    const reachesGuard = callReachability(bindings, MUTATION_GUARDS);
-    const reachesRateLimit = callReachability(bindings, MUTATION_RATE_LIMITS);
+    const bindingNodes = new Map(bindings.map((binding) => [binding.name, binding.body]));
+    const reachesGuard = reachability(bindings, MUTATION_GUARDS);
+    const reachesRateLimit = reachability(bindings, MUTATION_RATE_LIMITS);
 
     for (const binding of bindings) {
-      if (!binding.exported || !binding.isFunction) continue;
-      const entry = `${source.file}#${binding.name}`;
+      for (const method of binding.exports) {
+        const entry = `${source.file}#${method}`;
 
-      if (binding.name === "GET") {
-        if (!collectRefsAndPolicy(binding.node, bindingNodes, new Set(["GET"]))) {
-          result.uncachedGet.push(entry);
+        if (method === "GET") {
+          if (!collectRefsAndPolicy(binding.body, bindingNodes, new Set([binding.name]))) {
+            result.uncachedGet.push(entry);
+          }
+          continue;
         }
-        continue;
-      }
 
-      if (MUTATING_METHODS.has(binding.name)) {
-        const calls = [...callsIn(binding.node)];
-        if (!calls.some((call) => reachesGuard(call))) {
-          result.unguardedMutation.push(entry);
-        }
-        if (!calls.some((call) => reachesRateLimit(call))) {
-          result.unrateLimitedMutation.push(entry);
+        if (MUTATING_METHODS.has(method)) {
+          const calls = [...callsIn(binding.body)];
+          if (!calls.some((call) => reachesGuard(call))) {
+            result.unguardedMutation.push(entry);
+          }
+          if (!calls.some((call) => reachesRateLimit(call))) {
+            result.unrateLimitedMutation.push(entry);
+          }
         }
       }
     }
@@ -239,6 +155,19 @@ function current(): Baseline {
   result.unrateLimitedMutation.sort();
   return result;
 }
+
+it("checks each HTTP method exported under an alias", () => {
+  const file = "src/app/api/sample/route.ts";
+  const { program } = parseSync(
+    file,
+    `function handler() {} export { handler as GET, handler as POST }`,
+  );
+  expect(current([{ file, program }])).toEqual({
+    uncachedGet: [`${file}#GET`],
+    unguardedMutation: [`${file}#POST`],
+    unrateLimitedMutation: [`${file}#POST`],
+  });
+});
 
 function compareLists(name: string, allowed: string[], now: string[], advice: string): string[] {
   const known = new Set(allowed);

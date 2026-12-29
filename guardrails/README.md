@@ -27,7 +27,9 @@ They run in `pnpm test`, so CI runs them on every pull request. `pnpm guardrails
 
 On every pull request, `.github/workflows/guardrails-report.yml` comments with what the change does to the guardrails: baselines it raises (exceptions a reviewer should look at), checks it weakens (skipped tests, removed assertions, new lint suppressions, changed rule files) and improvements it locks in. It runs `report.mjs` from the base branch with `--fail-on-weaken` (also enabled via `GUARDRAILS_STRICT=1`), which reads the pull request's baseline files and diff through the GitHub API, so the pull request's commits never reach the runner that holds the commenting token.
 
-When a pull request raises a baseline, modifies a guardrail rule file, or weakens checks, the report check exits non-zero after posting the comment so the regression is surfaced loudly (and can block merges when branch protection requires the check). Once a reviewer confirms the exception is deliberate, add the `allow-guardrail-exception` label to the pull request: the workflow re-runs on label changes and passes. `GITHUB_TOKEN=$(gh auth token) GITHUB_REPOSITORY=hypercerts-org/certified-app node guardrails/report.mjs <base> <head>` prints the same report for any two pushed commits or branches.
+The report fails for raised baselines, changed rules, possible weakenings and incomplete comparisons (missing TypeScript patches or GitHub's 300-file cap). It counts net assertion losses per diff hunk. A matcher rewrite may still change meaning, so review the tests themselves. Only a required status check can block merging.
+
+After checking all findings and unread files, a reviewer with write access other than the author can apply `allow-guardrail-exception`. Only the event adding that label grants an exception. Later pushes, reopenings and other label changes run the strict check again. Remove and reapply the label after reviewing the new revision. `GITHUB_TOKEN=$(gh auth token) GITHUB_REPOSITORY=hypercerts-org/certified-app node guardrails/report.mjs <base> <head>` prints the report for two pushed commits or branches.
 
 ## Baselines
 
