@@ -73,7 +73,7 @@ To review a change against this codebase's standards (architecture, data and cac
 
 If you are adapting this repository as a template for another Hypercerts or Certified app, read `docs/partner-template-guide.md` first for the copy-versus-adapt map, non-negotiable ATProto and security invariants, and partner workflow guardrails.
 
-Styling follows `docs/design-system.md`: type, spacing and colors only from its tokens, and its patterns (page header, sections, rows, empty states). Toolkit gaps bridged in CSS are listed in `docs/toolkit-gaps.md`. Icons come from `@/components/icons` (`src/components/icons/`) following the Pure Aperture system in `docs/icons.md`; do not import `lucide-react` directly.
+Styling follows `docs/design-system.md`: type, spacing and colors only from its tokens, and its patterns (page header, sections, rows, empty states). The CSS only shrinks (`guardrails/css.test.ts`): use a toolkit component or a class the app already has before writing a rule, and delete the rules a change leaves unused. Toolkit gaps bridged in CSS are listed in `docs/toolkit-gaps.md`. Icons come from `@/components/icons` (`src/components/icons/`) following the Pure Aperture system in `docs/icons.md`; do not import `lucide-react` directly.
 
 Use pnpm, the version pinned in `package.json`. Before handing work back, `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test` and `pnpm build` must pass.
 
