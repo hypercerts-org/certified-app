@@ -1,81 +1,76 @@
 # Toolkit gaps
 
-Components and props certified.app needed from `@hypercerts-org/ui-react` and
-built itself, or bridged with app CSS. Each is a proposal for
-[hypercerts-design](https://github.com/hypercerts-org/hypercerts-design); when
-one ships, the app code or CSS named beside it goes.
+This tracks what Certified still builds around [Hypercerts UI](https://github.com/hypercerts-org/hypercerts-design). Reviewed with `@hypercerts-org/ui-react@0.3.5` on 29 December 2026. Check the installed version first.
 
-> **Linear tracking (as of 2026-12-17):** The `0.3.3` and `0.3.4` batch shipped
-> under [`TECH-968`](https://linear.app/hypercerts/issue/TECH-968) (Done).
-> `0.3.5` is still the latest release, and none of the remaining CSS bridges
-> or app components below have an open Linear issue.
+**Close a row in the adoption PR:** change `[ ]` to `[x]`, link the PR or test and remove the replaced CSS or component. If a toolkit release lands first, add its version and leave the row open. Split partial migrations by caller. Test keyboard operation, narrow screens and both themes using the [design review checklist](design-system.md#review-a-ui-change).
 
-The rule for app CSS: never select a toolkit component's internal classes
-(`.rounded-full`, `.text-hc-*`) or style `*` inside one. The only exceptions
-are the rules in the "Toolkit bridges" section at the end of
-`src/app/globals.css`, each listed here. Two bridges sit elsewhere in
-`globals.css` (tooltips at the edge, side tooltips) and should move into
-that section.
+Keep toolkit overrides in the “Toolkit bridges” section of `src/app/globals.css`. Some existing exceptions live near their callers or in `network.css`. Avoid selectors that depend on toolkit internals. A local pattern is a candidate for sharing when another caller needs the same behavior.
 
-## Bridged in CSS today
+## Icons
 
-| Gap                                 | Proposal                                                                                                                                                                                 | Bridge in the app                                                                                                                                                              |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Framed archival empty state         | `EmptyState variant="panel"` with circular icon medallion, and `actions` for several buttons that wrap                                                                                   | `.empty`, `.empty-medallion > svg` (`Empty`, `empty.tsx`)                                                                                                                      |
-| Fading long text                    | `ExpandableText variant="fade"`: the last lines fade out, and the toggle is a plain underlined link without a chevron                                                                    | `.expandable-fade`                                                                                                                                                             |
-| IdentityLink name on narrow screens | `IdentityLink` hides its name from sight below a width (still the link's name), keeping the avatar                                                                                       | `.list-item-who > [dir="auto"]` and the `@container explore` `.explore-row` copy (`globals.css`)                                                                               |
-| Touch font on Textarea and Select   | `Textarea` and `Select` step up to `field-touch` on touch screens, as inputs do since 0.3.4                                                                                              | `@media (pointer: coarse)` `textarea, select` rule in `globals.css`                                                                                                            |
-| App density                         | A compact Certified type scale for applications (14px body, 28px page titles), and a body font size in `base.css`, which sets none                                                       | the type tokens and `body` rule in the theme block of `globals.css`                                                                                                            |
-| Tooltips at the edge                | Button tooltips stay inside the viewport (align to the edge or flip), and add no width while hidden (today a hidden tooltip near the right edge widens the page)                         | a short `tooltip` on the profile's "More actions" button; `.site-main { overflow-x: clip }`                                                                                    |
-| Side tooltips                       | `Tooltip side="right"` (and `"left"`), for icon rails such as the collapsed sidebar                                                                                                      | the collapsed sidebar's `[data-tooltip]::after` tips (`globals.css`)                                                                                                           |
-| Visually hidden field labels        | `Field hideLabel`: keeps the label in the accessibility tree for repeated rows after the first                                                                                           | `.contributor-row:not(:first-child) > div > label` (`globals.css`)                                                                                                             |
-| Shadowless segmented control frame  | `SegmentedControl` outer hairline border, `1px` active option border so active state stays crisp when `--hc-shadow-sm: none`, and option corners of the track's radius minus its padding | `[role="radiogroup"]:has(> button[role="radio"])` (`globals.css`)                                                                                                              |
-| Compact toolbar search input        | `SearchInput size="sm"` (`2.25rem`) to align level with compact toolbar view switchers                                                                                                   | `.explore-search`, `.explore-search > input` (`globals.css`), `.network-search-wrap .network-search-input`, `.network-mobile-search-bar .network-search-input` (`network.css`) |
-| Compact combobox height             | `Combobox size="sm"` exists since 0.3.3 but only changes padding; it needs a fixed `2.25rem` height matching the collapsed sidebar icon rail                                             | `.sidebar-search-popover input` (`globals.css`)                                                                                                                                |
-| Muted filter checkbox accent        | `Checkbox tone="muted"` for secondary filter rails                                                                                                                                       | `.feed-rail-card input[type="checkbox"]` (`globals.css`)                                                                                                                       |
-| Joined button-group radii           | `ButtonGroup` for hairline-joined utility icon controls in record headers (also the Like button and its count)                                                                           | `.record-utility-group` rules (`globals.css`)                                                                                                                                  |
-| Avatar tint                         | `Avatar tint` (or a `seed`) for photo-less avatars: one of a few background and initials colours, light and dark                                                                         | `.explore-account-card [class*="avatar-tint-"]` and the `.avatar-tint-0` to `-4` tokens (`globals.css`)                                                                        |
-| Frosted media-overlay button        | `Button variant="overlay"` for Crop / Remove controls placed over uploaded photo previews                                                                                                | `.record-form-image-preview .record-form-image-actions button` (`globals.css`)                                                                                                 |
-| Compact inline warning banner       | `Banner density="compact"` with vertically centered icon and single-row inline action                                                                                                    | `.network-explorer .network-slim-banner`, `.network-slim-banner > svg` (`network.css`)                                                                                         |
-| Touch-sized small icon buttons      | `Button size="icon-sm"` steps up to `2.75rem` (44px) under `@media (pointer: coarse)`                                                                                                    | `.network-icon-close` under `@media (pointer: coarse)` (`network.css`)                                                                                                         |
-| Compact phone top-bar pill buttons  | `Button shape="pill"` and compact `2rem` height for phone top-bar actions + `32×32` circular icon triggers with invisible touch hit-area expansion                                       | `.phone-header-action :is(a, button)`, `.site-header-actions > form button` (`globals.css`)                                                                                    |
-| Compact mobile filter trigger       | `Button size="xs"` (`2rem`) for single-row mobile filter/view dropdown triggers                                                                                                          | `.work-filter-menu-trigger` (`globals.css`)                                                                                                                                    |
-| Floating dock Dialog                | `Dialog placement="bottom-floating" \| "top"` with frosted glass surface for phone dock menus and keyboard-safe mobile search                                                            | `.dock-popover`, `.dock-popover.search-dialog`, `.frosted-hud` (`globals.css`)                                                                                                 |
-| Fullscreen canvas floating HUD      | Persistent-dock floating sheets & peek card above a live interactive canvas (outside modal `Dialog` so sibling dock tabs stay tappable directly)                                         | `GraphMobileFullscreen`, `GraphMobilePeekCard`, `GraphMobileSearchSheet` (`network/graph-mobile-*.tsx`, `network.css`)                                                         |
+- [x] Compare the 164 named icons with [design #33](https://github.com/hypercerts-org/hypercerts-design/pull/33). All names match.
+- [ ] Verify the installed release exports `@hypercerts-org/ui-react/icons` (`0.3.5` does not). Compare aliases, types, accessible names, stroke behavior and [visual checks](icons.md) before switching.
+- [ ] Migrate imports and remove duplicate geometry and registry code in `src/components/icons/`. Update the authoring guide and keep consumer rendering tests.
 
-## Built in the app
+## Use existing components first
 
-| Gap                       | Proposal                                                                                                                                                                | Where it lives now                                                                                                                                                                              |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tabs that are links       | `NavTabs`: `items: { href, label, count?, current }` as `<nav>` links with `aria-current`, underline and segmented variants, scrolling sideways                         | `RouteTabs` (`route-tabs.tsx`)                                                                                                                                                                  |
-| Pending-link state        | Let the `UIProvider` link adapter report "pending" (Next's `useLinkStatus`), so tabs and nav items look current while their page loads                                  | `LinkPending` (`link-pending.tsx`) and its CSS                                                                                                                                                  |
-| Navigation rows           | `NavItem` / `NavList`: icon and label link with current, unavailable (with a reason) and pending states                                                                 | `.sidebar-item` (`sidebar-nav.tsx`), `.nav-link`, `.bottom-nav-item`, and `.menu-row` (`site-destinations.tsx`, `site-nav.tsx`, `help-menu.tsx`)                                                |
-| Compact switcher          | `SegmentedControl` compact hairline variant for filter/view toggles                                                                                                     | `.work-filter-switch`, `.segmented-links` (`globals.css`)                                                                                                                                       |
-| Sortable table            | `Table` sortable column headers with asc/desc indicators and keyboard focus. `Table` itself exists in 0.3.5 but is never imported: seven files hand-build `.work-table` | `work-projects-view.tsx` (sorting); `follow-lists.tsx`, `explore-items.tsx`, `endorsement-controls.tsx`, `manage-list-items.tsx`, `workspace-endorsements.tsx`, `workspace-badges.tsx` (tables) |
-| Media rows                | `MediaRow`: square thumbnail (image or icon), title, meta line, trailing slot, optional `href`, hairline list styling                                                   | `.overview-row` family (`workspace-overview.tsx`, `workspace-groups-list.tsx`)                                                                                                                  |
-| Counts                    | `Stat` / `StatRow`: a number over its label, optional `href`, tabular figures, "+" when capped                                                                          | `StatRow` (`stat-row.tsx`)                                                                                                                                                                      |
-| Search in a GET form      | `SearchInput` / `Combobox` with `name`, `inputRef`, a plain-form submit mode without debounce, and a shortcut hint                                                      | the sidebar's search (`site-search.tsx`)                                                                                                                                                        |
-| Toasts with actions       | `Toast` action buttons, pause on hover and focus, an imperative `toast()`; or a documented theme mapping for Sonner                                                     | Sonner, themed in `globals.css` (27 files), and the acting-as toast in `site-nav.tsx`                                                                                                           |
-| Facts                     | `DescriptionList`: label and value pairs                                                                                                                                | the record rail (`record-rail.tsx`), the workspace's identity card, the new-group confirmation                                                                                                  |
-| Setting rows with actions | `SettingRow` with an actions column (the toolkit's `SettingRow` has none, so it is unused)                                                                              | `SettingsRow` (`settings/settings-frame.tsx`)                                                                                                                                                   |
-| Confirm with progress     | `ConfirmDialog` with a loading state and an error for async confirmations                                                                                               | `action-dialogs.tsx`                                                                                                                                                                            |
-| Dialogs mounted open      | `ResponsiveDialog` picks dialog or sheet before its first paint: mounted open, it shows as a sheet for a frame, then replaces its content                               | `FormDialog` (`forms/form-parts.tsx`) opens once mounted                                                                                                                                        |
-| Eyebrow as a heading      | `Eyebrow as="h2"` / `"h3"` / `"h4"` (today only `p`, `label`, `span`)                                                                                                   | `<h2/h3/h4 className="network-heading-eyebrow">` (`graph-explorer.tsx`, `graph-inspector.tsx`, `graph-mobile-sheets.tsx`)                                                                       |
-| Theme persistence         | A theme hook and boot script to go with `ThemeToggle` (which is controlled only): stored choice, OS sync, no flash on load                                              | `theme-control.tsx`, `lib/look/theme.ts`, `lib/look/`, `settings/look-picker.tsx`, `ThemeSync` in `providers.tsx`                                                                               |
-| Image cropping            | `ImageCrop` beside `FileDropzone`: pan, zoom and resize with pointer, wheel and keyboard                                                                                | `image-crop-dialog.tsx` (442 lines) and `lib/images/image-crop`                                                                                                                                 |
-| Rich text editor          | A Leaflet rich text editor with converters to and from `pub.leaflet` documents                                                                                          | `leaflet/leaflet-editor.tsx`, `leaflet/nodes`, `src/lib/leaflet/` (about 1,470 lines)                                                                                                           |
+- [ ] Migrate ordinary tables in `follow-lists.tsx`, `explore-items.tsx` and `endorsement-controls.tsx` to `Table` where applicable. Supply captions, verify keyboard scrolling and remove unused `.work-table` rules.
+- [ ] Review the remaining `.work-table` layouts in `manage-list-items.tsx`, `workspace-endorsements.tsx` and `workspace-badges.tsx`. Preserve list semantics where rows are not tabular.
+- [ ] Try `Combobox` for `graph-explorer.tsx` search. Check keyboard navigation, focus return and Escape in fullscreen.
+- [x] `site-search.tsx` uses `Combobox` with `inputRef` and a trailing keyboard hint.
+- [ ] Check whether a native input `name` and plain form submission can simplify `site-search.tsx` without losing selection or shortcut behavior.
 
-## Shipped
+## Shared behavior to prioritize
 
-In `@hypercerts-org/ui-react`, and in use:
+- [ ] **Settings:** give `SettingRow` separate value and action slots. Replace `SettingsRow` in `settings/settings-frame.tsx` after testing inline editing and narrow layouts.
+- [ ] **Async confirmation:** let `ConfirmDialog` show progress and inline errors. Prevent double submission, handle dismissal during a request and restore focus. Replace the corresponding logic in `action-dialogs.tsx`.
+- [ ] **Open on mount:** make `ResponsiveDialog` keep its content and focus on first paint across sheet and desktop layouts. Remove `FormDialog`'s mounted flag in `forms/form-parts.tsx`.
+- [ ] **Sortable tables:** support a keyboard-operable sort header with direction indicators and `aria-sort`. Migrate `work-projects-view.tsx`; leave data ordering in the app.
+- [ ] **Linked tabs:** replace `RouteTabs` with navigation links that support `aria-current`, counts, horizontal scrolling and segmented or underlined styles.
+- [ ] **Pending navigation:** let the link adapter surface pending state to tabs and navigation rows. Replace `LinkPending` only when Next.js transitions still give immediate feedback.
+- [ ] **Navigation rows:** compare `sidebar-nav.tsx`, `site-destinations.tsx`, `site-nav.tsx` and `help-menu.tsx` for a shared icon, label, current and unavailable state.
+- [ ] **Tooltips:** support side placement and viewport collision handling. Replace the collapsed sidebar's `[data-tooltip]::after` and check hidden tips never widen the profile page before revisiting `.site-main` clipping.
+- [ ] **Toasts:** agree on action and pause behavior or document the Sonner theme integration. Test the acting-as action in `site-nav.tsx`.
 
-- 0.3.3: `Button pressed` on `secondary` and `ghost`, `MenuButton size="sm"`,
-  `Checkbox align`, `CopyableId wrap`, `InputGroupInput invalid`, and
-  `Combobox` with `Field`'s props, `size`, `inline`, `listboxClassName` and
-  `leading` / `trailing` slots (the site search and `ActorPicker`).
-- 0.3.4: `Avatar shape` and an opaque fallback, `IdentityRow avatarShape`,
-  `IdentityLink`, `AvatarStack` (the app's `ActorAvatar`, `ActorLink`,
-  `ActorRow` and stacks; `actor.tsx` now only maps an account to their
-  props), `DatePicker fullWidth`, the touch-screen font floor on inputs, and
-  `SearchInput` without the browser's second clear button. `CopyableId wrap`
-  replaces `HandleId` and `PermanentId`.
+## CSS bridges to remove as support lands
+
+### Forms and controls
+
+- [ ] Apply the input touch font floor to `Textarea` and `Select`; remove the coarse-pointer `textarea, select` override.
+- [ ] Support visually hidden `Field` labels for subsequent `.contributor-row` fields without losing their accessible names.
+- [ ] Match compact `SearchInput` height to toolbar controls (`.explore-search` and `.network-search-input`, `2.25rem`).
+- [ ] Match compact `Combobox` height to the sidebar rail (`.sidebar-search-popover input`, `2.25rem`).
+- [ ] Support muted filter checkboxes (`.feed-rail-card input[type="checkbox"]`).
+- [ ] Give `SegmentedControl` a visible active border without shadows, inset radii and compact sizing. Replace the radiogroup selector and `.work-filter-switch` where appropriate.
+- [ ] Join adjacent icon buttons and counts with shared borders and outer radii (`.record-utility-group`).
+- [ ] Preserve a 44px touch target for small icon buttons (`.network-icon-close`, `network.css`).
+- [ ] Check compact mobile actions and filter triggers (`.phone-header-action`, `.site-header-actions`, `.work-filter-menu-trigger`) with touch hit areas intact.
+
+### Content and layout
+
+- [ ] Support an `EmptyState` panel with icon medallion and wrapping actions (`Empty`, `.empty`, `.empty-medallion`).
+- [ ] Support a fading `ExpandableText` ending with an underlined toggle (`.expandable-fade`).
+- [ ] Let `IdentityLink` visually hide a narrow row's name while retaining its accessible name (`.list-item-who`, `.explore-row`).
+- [ ] Compare compact app typography with the shared theme before retiring the body and type overrides in `globals.css`.
+- [ ] Support stable avatar tints in both themes (`.avatar-tint-0` through `-4`, `.explore-account-card`).
+- [ ] Support overlay buttons on image previews (`.record-form-image-actions`).
+- [ ] Support compact inline `Banner` actions (`.network-slim-banner`, `network.css`).
+- [ ] Allow `Eyebrow` to render real headings (`.network-heading-eyebrow` in graph views).
+
+## Keep local until reuse is clear
+
+Check off a proposal when a second use justifies migration or a decision to keep it local is recorded.
+
+- [ ] Compare workspace overview and group rows for a shared media row (`.overview-row`).
+- [ ] Compare `StatRow` links, capped counts and labels across products.
+- [ ] Compare label/value pairs in `record-rail.tsx`, workspace identity and new-group confirmation for a description list.
+- [ ] Evaluate theme persistence, OS sync and first paint together (`theme-control.tsx`, `lib/look/`, `ThemeSync`).
+- [ ] Evaluate accessible image cropping beside `FileDropzone` (`image-crop-dialog.tsx`, `lib/images/image-crop`).
+- [ ] Evaluate a separate Leaflet editor and converters (`components/leaflet/`, `lib/leaflet/`). SDK JSON input alone does not replace editing.
+- [ ] Check reuse of floating phone dialogs (`.dock-popover`, `.search-dialog`, `.frosted-hud`) with the keyboard open.
+- [ ] Keep non-modal graph overlays separate from modal dialogs unless a shared component keeps the dock interactive (`graph-mobile-*.tsx`).
+
+## Already adopted
+
+- [x] `0.3.3`: pressed buttons, compact menus, checkbox alignment, wrapping IDs, invalid input groups and combobox slots ([TECH-968](https://linear.app/hypercerts/issue/TECH-968)).
+- [x] `0.3.4`: avatar shapes, identity rows and links, stacks, full-width dates, input touch sizing and search clear-button fixes (TECH-968).

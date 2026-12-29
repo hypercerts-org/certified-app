@@ -13,7 +13,7 @@ it moves into `hypercerts-design` as a theme of its own later). The landing
 page (`/welcome`, `src/app/landing.css`) is an editorial page with a system
 of its own and is outside this one.
 
-`src/app/design-tokens.test.ts` keeps it that way: outside the theme block,
+`src/app/design-tokens.unit.test.ts` keeps it that way: outside the theme block,
 it fails on a literal color, font size, letter spacing, gap, padding,
 margin, radius, shadow, underline offset, numeric weight, font family or
 duration in `globals.css` and `network.css`.
@@ -22,8 +22,17 @@ Built-in visual styles ("looks", selectable in Settings → Appearance) live in
 `src/app/looks.css` and override only the allowlisted `--hc-*` and app tokens
 under `:root[data-hc-theme="certified"][data-hc-look="<id>"]` (keeping
 provenance accents intact and never touching toolkit component internals).
-`src/app/looks.test.ts` enforces token completeness, Certified preview parity,
+`src/app/looks.unit.test.ts` enforces token completeness, Certified preview parity,
 and WCAG AA contrast in both light and dark modes.
+
+## Review a UI change
+
+Copy these checks into the PR. Track shared component work in [Toolkit gaps](toolkit-gaps.md).
+
+- [ ] Check the installed toolkit and existing patterns before adding a component or CSS override.
+- [ ] Check light and dark mode, keyboard focus, touch targets and narrow screens with long names.
+- [ ] Run `pnpm test src/app/design-tokens.unit.test.ts src/app/looks.unit.test.ts` for token changes.
+- [ ] Document any new bridge or tick off the one this change removes.
 
 ## Type
 
@@ -152,7 +161,7 @@ All icons come from `@/components/icons` (`src/components/icons/`), following th
 **Pure Aperture** system documented in [`docs/icons.md`](icons.md) (`1.5px` pure
 ink, `butt` caps, `miter` joins, signature apertures, and NE checkmark exits on
 trust icons). Never import `lucide-react` directly. Automated invariants live in
-`src/components/icons/icons.test.ts`. The canonical shared data also lives in
+`src/components/icons/icons.unit.test.ts` and `src/components/icons/icons.component.test.tsx`. The canonical shared data also lives in
 `hypercerts-design` (`packages/shared/icons/`, `brand/10-icons.md`).
 
 ## Patterns
