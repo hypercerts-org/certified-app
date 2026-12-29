@@ -66,15 +66,21 @@ async function personalScope(): Promise<
 async function groupAdminScope(
   groupDid: string,
 ): Promise<{ ok: true; scope: ElevatedScope; callerDid: string } | ActionFailure> {
-  if (!parseInput(did, groupDid)) return { ok: false, message: "Invalid group." };
+  const validGroupDid = parseInput(did, groupDid);
+  if (!validGroupDid) return { ok: false, message: "Invalid group." };
   const auth = await getOAuthSessionWithId();
   if (!auth) return { ok: false, message: "Your session has ended. Sign in again." };
-  if (!(await canEdit(auth.session, groupDid))) {
+  if (!(await canEdit(auth.session, validGroupDid))) {
     return { ok: false, message: "Only admins and owners can manage this group's account." };
   }
   return {
     ok: true,
-    scope: { kind: "group", callerDid: auth.session.did, groupDid, sessionId: auth.sessionId },
+    scope: {
+      kind: "group",
+      callerDid: auth.session.did,
+      groupDid: validGroupDid,
+      sessionId: auth.sessionId,
+    },
     callerDid: auth.session.did,
   };
 }

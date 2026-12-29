@@ -22,6 +22,7 @@ import { tags } from "@/server/hypercerts/cache";
 import { getIndexedEntityFollow, getIndexedFollow } from "@/server/hypercerts/queries";
 import { collectionOf, didOf, type FollowRef } from "@/server/hypercerts/views";
 import { did, knownUris, parseInput, text } from "@/server/hypercerts/write/action-input";
+import { lookupIndexed } from "@/server/hypercerts/write/index-lookup";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import { sdkContext, writeFailure, writeTo } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
@@ -32,7 +33,6 @@ import {
   tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
-import { logError } from "@/server/telemetry/log";
 
 type Action = "follow" | "unfollow";
 type Kind = "account" | "project";
@@ -139,14 +139,13 @@ export async function follow(input: { repo: string; subject: string }): Promise<
       return tooFast();
     }
     const repo = writeTo(session, actor);
-    let existing: FollowRef | null;
-    try {
-      existing = await how.indexed(actor, target);
-    } catch (err) {
-      logError("[follow] index check failed", err, { actor, target });
-      return failed("unavailable", problems, asOrg);
-    }
-    if (existing) return { ok: true, follow: existing, indexed: true };
+    const existing = await lookupIndexed(
+      () => how.indexed(actor, target),
+      "[follow] index check failed",
+      { actor, target },
+    );
+    if (existing.status === "unavailable") return failed("unavailable", problems, asOrg);
+    if (existing.status === "found") return { ok: true, follow: existing.value, indexed: true };
     const made = await how.create(await sdkContext(session), target, repo);
     const indexed = await waitAndExpire(
       async () => (await how.indexed(actor, target)) !== null,
@@ -187,15 +186,18 @@ export async function unfollow(input: {
     if (!(await withinRateLimit(`write:follow:${session.did}`, FOLLOW_RATE_LIMIT))) {
       return tooFast();
     }
-    let shown: FollowRef | null = null;
-    try {
-      shown = await how.indexed(actor, target);
-    } catch (err) {
-      logError("[unfollow] index check failed", err, { actor, target });
+    const shown = await lookupIndexed(
+      () => how.indexed(actor, target),
+      "[unfollow] index check failed",
+      { actor, target },
+    );
+    if (shown.status === "unavailable" && known.length === 0) {
       // Without a known follow there is nothing to delete, and "done" would be untrue.
-      if (known.length === 0) return failed("unavailable", problems, asOrg);
+      return failed("unavailable", problems, asOrg);
     }
-    const removed = [...new Set([...known, ...(shown ? [shown.uri] : [])])];
+    const removed = [
+      ...new Set([...known, ...(shown.status === "found" ? [shown.value.uri] : [])]),
+    ];
     const context = await sdkContext(session);
     // One at a time: each is its own write, and a failure stops the rest.
     for (const uri of removed) await how.remove(context, uri, repo);

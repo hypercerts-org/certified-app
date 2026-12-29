@@ -278,13 +278,10 @@ const lost = (action: "follow" | "unfollow" | "endorse" | "unendorse") =>
         : `We couldn't confirm the ${action === "endorse" ? "endorsement" : action}. Reload to check.`,
   }) as const;
 
-/**
- * A record the page passes as it is, or still on its way (a promise the
- * server streams in, so the button doesn't wait for it).
- */
-type Streamed<T> = T | Promise<T>;
+/** A failed streamed lookup must never be treated as an absent record. */
+type Streamed<T> = T | Promise<T | "unavailable">;
 
-const isPromise = <T,>(value: Streamed<T>): value is Promise<T> =>
+const isPromise = <T,>(value: Streamed<T>): value is Promise<T | "unavailable"> =>
   typeof (value as Promise<T> | null)?.then === "function";
 
 type ToggleConfig<T extends { uri: string }> = {
@@ -353,10 +350,18 @@ function StreamedToggleButton<T extends { uri: string }>({
   record,
   config,
 }: {
-  record: Promise<T | null>;
+  record: Streamed<T | null>;
   config: ToggleConfig<T>;
 }) {
-  return <OptimisticToggleButton rendered={use(record)} config={config} />;
+  const rendered = isPromise(record) ? use(record) : record;
+  if (rendered === "unavailable") {
+    return (
+      <Button variant={config.inactiveVariant} size="sm" disabled>
+        {config.inactiveLabel} unavailable
+      </Button>
+    );
+  }
+  return <OptimisticToggleButton rendered={rendered} config={config} />;
 }
 
 function StreamedToggleControl<T extends { uri: string }>({
@@ -377,15 +382,12 @@ function StreamedToggleControl<T extends { uri: string }>({
     </Button>
   );
   if (actor === undefined) return inert;
-  if (actor && isPromise(record)) {
+  if (actor) {
     return (
       <Suspense fallback={inert}>
         <StreamedToggleButton key={actor} record={record} config={config} />
       </Suspense>
     );
-  }
-  if (actor && !isPromise(record)) {
-    return <OptimisticToggleButton key={actor} rendered={record} config={config} />;
   }
   return (
     <Button href={signInHref(path)} variant={config.inactiveVariant} size="sm">
@@ -440,11 +442,7 @@ export function FollowControl({
   );
 }
 
-/**
- * Endorse for whoever visits: as `actor`, the account they act as, with its
- * plain `endorsement` of `subject` if any; signed out (`actor` null), it leads
- * to signing in and back to `path`. Inert until both are known, like Follow.
- */
+/** Endorse as the current actor, or take a signed-out visitor to sign in. */
 function EndorseControl({
   subject,
   path,

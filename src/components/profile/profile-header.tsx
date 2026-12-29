@@ -40,6 +40,7 @@ import {
   getFollow,
 } from "@/server/hypercerts/queries";
 import type { ActorCard, ActorDetail } from "@/server/hypercerts/views";
+import { softFail } from "@/server/telemetry/soft-fail";
 
 type SocialKind =
   | "bluesky"
@@ -444,7 +445,13 @@ async function ViewerActions({ actor, base }: { actor: ActorDetail; base: string
       title={title}
       actor={actingAs}
       follow={actingAs ? getFollow(actingAs, actor.did) : null}
-      endorsement={actingAs ? getEndorsement(actingAs, actor.did) : null}
+      endorsement={
+        actingAs
+          ? getEndorsement(actingAs, actor.did).catch(
+              softFail("unavailable" as const, "[profile] endorsement lookup failed"),
+            )
+          : null
+      }
     />
   );
 }

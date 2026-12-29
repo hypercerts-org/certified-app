@@ -112,12 +112,11 @@ async function resolveHandlesBounded(
 }
 
 async function fetchPriorityAwards(kind: GraphBadgeKind, authors: readonly Did[]) {
-  if (authors.length === 0) return [];
   const batches = chunks([...new Set(authors)], 100);
   const pages = await Promise.all(
     batches.map(async (batch) => {
       const retainedByIssuer = new Map<string, number>();
-      const { items: awards } = await readPages(
+      return readPages(
         async (cursor) => {
           const page = await api.call(
             app.certified.badge.listBadgeAwards,
@@ -142,17 +141,16 @@ async function fetchPriorityAwards(kind: GraphBadgeKind, authors: readonly Did[]
           }
           return { items: kept, cursor: page.cursor };
         },
-        { pages: MAX_PRIORITY_PAGES_PER_BATCH },
+        { pages: MAX_PRIORITY_PAGES_PER_BATCH, onLimit: "return-truncated" },
       );
-      return awards;
     }),
   );
-  return pages.flat();
+  return { items: pages.flatMap((page) => page.items), more: pages.some((page) => page.more) };
 }
 
 async function fetchKindAwards(kind: GraphBadgeKind, priorityAuthors: readonly Did[] = []) {
   const retainedByIssuer = new Map<string, number>();
-  const [priorityItems, scan] = await Promise.all([
+  const [priority, scan] = await Promise.all([
     fetchPriorityAwards(kind, priorityAuthors),
     readPages(
       async (cursor) => {
@@ -183,12 +181,13 @@ async function fetchKindAwards(kind: GraphBadgeKind, priorityAuthors: readonly D
       {
         pages: MAX_SCAN_PAGES_BY_KIND[kind],
         items: MAX_PAGES_BY_KIND[kind] * 100,
+        onLimit: "return-truncated",
       },
     ),
   ]);
   return {
-    items: [...priorityItems, ...scan.items],
-    more: scan.more,
+    items: [...priority.items, ...scan.items],
+    more: priority.more || scan.more,
   };
 }
 
