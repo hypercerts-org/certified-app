@@ -50,8 +50,8 @@ type RowProps = { organization: OrganizationDetails; save: SaveOrganization };
 /** Callout prompting personal accounts to add organization metadata or convert to a group. */
 export function OrganizationCallout({ onAddDetails }: { onAddDetails: () => void }) {
   return (
-    <Card variant="tint" className="profile-org-callout">
-      <div className="profile-org-callout-copy">
+    <Card variant="tint" className="flex flex-col gap-4">
+      <div className="flex max-w-2xl flex-col gap-1">
         <Heading level={2} size="heading">
           Using this account for an organization?
         </Heading>
@@ -60,7 +60,7 @@ export function OrganizationCallout({ onAddDetails }: { onAddDetails: () => void
           turn this account into an organization account that teammates can manage together.
         </Text>
       </div>
-      <div className="profile-org-callout-actions">
+      <div className="flex flex-wrap items-center gap-2">
         <Button variant="secondary" size="sm" onClick={onAddDetails}>
           <Organization size={15} aria-hidden />
           Add organization details
@@ -84,7 +84,7 @@ export function OrganizationTypeRow({ organization, save }: RowProps) {
       fields={(form) => <OrganizationTypeFields form={form} fields="types" />}
     >
       {organization.organizationType.length > 0 && (
-        <div className="settings-tag-list">
+        <div className="flex flex-wrap gap-2">
           {organization.organizationType.map((type) => (
             <Badge key={type} variant="neutral">
               {getTypeLabel(type)}
@@ -124,7 +124,7 @@ export function LinksRow({ organization, save }: RowProps) {
       fields={(form) => <LinkFields form={form} fields={{ links: "links" }} max={20} />}
     >
       {organization.urls.length > 0 && (
-        <ul className="settings-url-list">
+        <ul className="flex flex-col gap-1">
           {organization.urls.map(({ url, label }) => {
             const href = toSafeUrl(url);
             const text = label ? `${label} (${url})` : url;
@@ -222,7 +222,7 @@ export function PrimaryLocationRow({
       )}
     >
       {name && (
-        <div className="settings-location-preview">
+        <div className="flex max-w-sm flex-col gap-3">
           <Text dir="auto">{name}</Text>
           {point && <LocationMap point={point} label={name} imageUrl={avatarUrl} />}
         </div>
@@ -246,7 +246,11 @@ export function LogoRow({ organization, save }: RowProps) {
     >
       {organization.logoUrl ? (
         /* biome-ignore lint/performance/noImgElement: AT Protocol blob CDN image */
-        <img src={organization.logoUrl} alt="" className="settings-logo-preview" />
+        <img
+          src={organization.logoUrl}
+          alt=""
+          className="max-h-14 max-w-56 self-start rounded-hc-control border border-line bg-tint px-3 py-2 object-contain"
+        />
       ) : (
         <NotSet />
       )}
@@ -289,14 +293,14 @@ export function AdditionalLocationsRow({
       }
     >
       {uris.length > 0 ? (
-        <ul className="settings-additional-locations">
+        <ul className="flex flex-col gap-2">
           {uris.map((uri) => {
             const label = places.find((place) => place.uri === uri)?.name ?? uri;
             return (
-              <li key={uri} className="settings-additional-location-item">
-                <span className="settings-additional-location-name">
-                  <Location size={15} aria-hidden />
-                  <Text as="span" size="body-sm" dir="auto">
+              <li key={uri} className="flex items-center justify-between gap-3">
+                <span className="inline-flex min-w-0 items-center gap-2">
+                  <Location size={15} aria-hidden className="shrink-0 text-muted" />
+                  <Text as="span" size="body-sm" tone="ink" dir="auto">
                     {label}
                   </Text>
                 </span>

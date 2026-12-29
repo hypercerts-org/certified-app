@@ -18,7 +18,12 @@ import {
   requireGroupSettings,
   SettingsRowsSkeleton,
 } from "@/components/settings/settings-access";
-import { SettingsGroup, SettingsRow, SettingsSection } from "@/components/settings/settings-frame";
+import {
+  SettingsAction,
+  SettingsGroup,
+  SettingsRow,
+  SettingsSection,
+} from "@/components/settings/settings-frame";
 
 async function GroupAccountSettings({ params }: { params: Promise<{ actor: string }> }) {
   const access = await requireGroupSettings(params);
@@ -90,7 +95,11 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
           <SettingsRow
             label="Session"
             description="Sign this browser out of Certified. Other browsers stay signed in."
-            actions={<SignOutForm buttonClassName="settings-action">Sign out</SignOutForm>}
+            actions={
+              <SignOutForm>
+                <SettingsAction type="submit">Sign out</SettingsAction>
+              </SignOutForm>
+            }
           >
             <Text size="body-sm" tone="muted">
               Signed in on this browser.

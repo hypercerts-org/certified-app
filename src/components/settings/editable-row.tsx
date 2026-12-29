@@ -89,7 +89,7 @@ function EditForm<Values extends object>({
   });
   return (
     <form.AppForm>
-      <form.Form className="settings-form">
+      <form.Form>
         {fields(form)}
         <form.SaveActions onCancel={onCancel} />
       </form.Form>

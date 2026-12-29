@@ -41,8 +41,13 @@ async function submitForm(form: ReturnType<typeof useFormContext>) {
   await form.handleSubmit();
 }
 
-/** The `<form>`: submitting validates, sends, and moves to the first field at fault. */
+/**
+ * The `<form>`: submitting validates, sends, and moves to the first field at
+ * fault. Its fields are stacked, no wider than is easy to read, unless
+ * `className` lays them out.
+ */
 export function Form({
+  className = "flex w-full max-w-lg flex-col gap-4",
   children,
   ...props
 }: Pick<ComponentProps<"form">, "id" | "className" | "children">) {
@@ -50,6 +55,7 @@ export function Form({
   return (
     <form
       {...props}
+      className={className}
       // Before the page is interactive, a GET would put the fields in the address.
       method="post"
       noValidate
@@ -173,7 +179,7 @@ export function SaveActions({
   return (
     <>
       <FormError />
-      <div className="settings-form-actions">
+      <div className="flex flex-wrap items-center gap-2">
         <SubmitButton size="sm">{label}</SubmitButton>
         {children}
         <Button variant="ghost" size="sm" disabled={submitting} onClick={onCancel}>

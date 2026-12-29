@@ -68,7 +68,7 @@ export function TurnAccountIntoGroupRow({ did, handle }: { did: Did; handle: str
       >
         {converting ? (
           <form.AppForm>
-            <form.Form className="settings-form">
+            <form.Form>
               <Text size="body-sm">
                 Enter your account password to confirm. It&apos;s used once to authorize
                 organization account access and is never stored.

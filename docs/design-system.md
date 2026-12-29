@@ -33,6 +33,10 @@ and WCAG AA contrast in both light and dark modes.
 3. **A CSS rule** only for what neither can reach: the map and the text
    editor, whose HTML isn't ours, and animations.
 
+A component of our own that other apps in the ecosystem would use, such as a
+new dashboard, is a candidate for the toolkit: suggest it in
+`docs/toolkit-gaps.md`. One that only makes sense here stays here.
+
 Tailwind reads the same tokens as the toolkit, through its theme:
 
 | For     | Use                                                                         |

@@ -145,11 +145,24 @@ export function ProfileSettings({
       save={(description) => saveProfile({ description })}
     >
       {profile.description && (
-        <Text className="settings-multiline" dir="auto">
+        <Text className="wrap-anywhere whitespace-pre-wrap" dir="auto">
           {profile.description}
         </Text>
       )}
     </TextRow>
+  );
+
+  const picture = (
+    <Avatar
+      {...toAvatarProps({
+        did: repo,
+        handle,
+        displayName: profile.displayName,
+        avatarUrl: profile.avatarUrl,
+        isOrganization: isOrganizationShape,
+      })}
+      size="lg"
+    />
   );
 
   const photoRow = (
@@ -168,52 +181,27 @@ export function ProfileSettings({
       save={(avatar) => saveProfile({ avatar })}
     >
       {isOrganizationShape ? (
-        <div className="settings-org-icon-preview">
-          {profile.avatarUrl ? (
-            /* biome-ignore lint/performance/noImgElement: AT Protocol blob CDN image */
-            <img
-              src={profile.avatarUrl}
-              alt=""
-              className="settings-avatar-preview"
-              data-organization=""
-            />
-          ) : (
-            <Avatar
-              {...toAvatarProps({
-                did: repo,
-                handle,
-                displayName: profile.displayName,
-                avatarUrl: null,
-                isOrganization: true,
-              })}
-              size="lg"
-            />
-          )}
-          <div className="settings-org-icon-meta">
-            <Text as="span" size="body-sm" tone="ink" className="settings-org-icon-name" dir="auto">
+        <div className="inline-flex max-w-full items-center gap-3 self-start rounded-hc-control border border-line bg-tint p-2 pr-4">
+          {picture}
+          <div className="flex min-w-0 flex-col">
+            <Text
+              as="span"
+              size="body-sm"
+              tone="ink"
+              className="truncate font-hc-medium"
+              dir="auto"
+            >
               {profile.displayName || handle || "Organization name"}
             </Text>
             {handle && (
-              <Text as="span" size="body-sm" tone="muted" className="settings-org-icon-handle">
+              <Text as="span" size="body-sm" tone="muted" className="truncate">
                 @{handle}
               </Text>
             )}
           </div>
         </div>
-      ) : profile.avatarUrl ? (
-        /* biome-ignore lint/performance/noImgElement: AT Protocol blob CDN image */
-        <img src={profile.avatarUrl} alt="" className="settings-avatar-preview" />
       ) : (
-        <Avatar
-          {...toAvatarProps({
-            did: repo,
-            handle,
-            displayName: profile.displayName,
-            avatarUrl: null,
-            isOrganization: false,
-          })}
-          size="lg"
-        />
+        picture
       )}
     </ProfileMediaRow>
   );
@@ -231,7 +219,11 @@ export function ProfileSettings({
     >
       {profile.bannerUrl ? (
         /* biome-ignore lint/performance/noImgElement: AT Protocol blob CDN image */
-        <img src={profile.bannerUrl} alt="" className="settings-banner-preview" />
+        <img
+          src={profile.bannerUrl}
+          alt=""
+          className="aspect-16/5 w-full max-w-xs rounded-hc-control border border-line bg-tint object-cover"
+        />
       ) : (
         <NotSet />
       )}
@@ -319,7 +311,7 @@ export function ProfileSettings({
             </Text>
           ) : (
             organization.longDescription && (
-              <Text className="settings-multiline" dir="auto">
+              <Text className="wrap-anywhere whitespace-pre-wrap" dir="auto">
                 {organization.longDescription}
               </Text>
             )

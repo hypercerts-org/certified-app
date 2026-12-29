@@ -389,8 +389,7 @@ function AccountMenuContent({
       </Eyebrow>
       <ul className="menu-list" aria-labelledby={youId}>
         <li>
-          {/* A new sign-in replaces this browser's session (the callback
-              ends the old one), so the row says so. */}
+          {/* A new sign-in ends this browser's session, so the row says so. */}
           <SignInButton anotherAccount returnTo="/" buttonClassName="menu-row">
             <LogIn size={16} aria-hidden />
             <span className="menu-row-text">
@@ -404,9 +403,11 @@ function AccountMenuContent({
           </SignInButton>
         </li>
         <li>
-          <SignOutForm buttonClassName="menu-row">
-            <LogOut size={16} aria-hidden />
-            Sign out
+          <SignOutForm>
+            <button type="submit" className="menu-row">
+              <LogOut size={16} aria-hidden />
+              Sign out
+            </button>
           </SignOutForm>
         </li>
       </ul>
