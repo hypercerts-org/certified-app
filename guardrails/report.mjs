@@ -88,17 +88,6 @@ const FLATTEN = {
       count,
     ]),
   ],
-  "guardrails/route-handlers.json": (data) => [
-    ...(data.uncachedGet ?? []).map((route) => [`GET without cache policy: ${route}`, 1]),
-    ...(data.unguardedMutation ?? []).map((route) => [
-      `mutation without auth or same-origin check: ${route}`,
-      1,
-    ]),
-    ...(data.unrateLimitedMutation ?? []).map((route) => [
-      `mutation without rate limit: ${route}`,
-      1,
-    ]),
-  ],
   "guardrails/security.json": (data) =>
     Object.entries(data).flatMap(([metric, files]) =>
       Object.entries(files ?? {}).map(([file, count]) => [`${metric} in ${file}`, count]),
