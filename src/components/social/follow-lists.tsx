@@ -16,6 +16,7 @@ import {
   Table,
   UIProvider,
 } from "@hypercerts-org/ui-react";
+import Image from "next/image";
 import { type ReactNode, useCallback } from "react";
 import {
   ActorHandle,
@@ -240,8 +241,13 @@ function FollowedProjects({
                     >
                       <span className="work-table-thumb" aria-hidden>
                         {row.project.coverUrl ? (
-                          // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
-                          <img src={row.project.coverUrl} alt="" loading="lazy" />
+                          <Image
+                            src={row.project.coverUrl}
+                            alt=""
+                            width={40}
+                            height={40}
+                            unoptimized
+                          />
                         ) : (
                           <Folder size={16} strokeWidth={1.5} />
                         )}

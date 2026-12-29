@@ -3,6 +3,7 @@
 // on the server, later ones in the browser.
 
 import { Avatar, Card, Heading, Skeleton, Table, Text } from "@hypercerts-org/ui-react";
+import Image from "next/image";
 import { ActorHandle, ActorName, toAvatarProps } from "@/components/accounts/actor";
 import { OwnerPill } from "@/components/accounts/owner-pill";
 import { Folder } from "@/components/icons";
@@ -176,8 +177,7 @@ function ProjectsTable({ projects }: { projects: ExploreProject[] }) {
                   <IntentLink href={getProjectHref(project)} className="work-table-project-link">
                     <span className="work-table-thumb" aria-hidden>
                       {thumbUrl ? (
-                        // biome-ignore lint/performance/noImgElement: indexed images come from many hosts
-                        <img src={thumbUrl} alt="" loading="lazy" />
+                        <Image src={thumbUrl} alt="" width={40} height={40} unoptimized />
                       ) : (
                         <Folder size={16} strokeWidth={1.5} />
                       )}
