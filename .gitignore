@@ -13,13 +13,12 @@
 # testing
 /coverage
 
-# playwright
+# playwright (screens/README.md)
 /test-results
 /playwright-report
-/blob-report
-/playwright/.cache
-# Seeded session state for tier-3 E2E — contains a live session cookie.
-/e2e/.auth
+/screens/before
+# A live session cookie.
+/screens/.auth.json
 
 # next.js
 /.next/
