@@ -142,7 +142,7 @@ async function fetchPriorityAwards(kind: GraphBadgeKind, authors: readonly Did[]
           }
           return { items: kept, cursor: page.cursor };
         },
-        { pages: MAX_PRIORITY_PAGES_PER_BATCH },
+        { pages: MAX_PRIORITY_PAGES_PER_BATCH, onLimit: "return-truncated" },
       );
       return awards;
     }),
@@ -183,6 +183,7 @@ async function fetchKindAwards(kind: GraphBadgeKind, priorityAuthors: readonly D
       {
         pages: MAX_SCAN_PAGES_BY_KIND[kind],
         items: MAX_PAGES_BY_KIND[kind] * 100,
+        onLimit: "return-truncated",
       },
     ),
   ]);

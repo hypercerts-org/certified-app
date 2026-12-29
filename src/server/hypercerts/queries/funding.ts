@@ -69,7 +69,11 @@ export async function fetchCounterpartyConfirmations(
         );
         return { items: page.receipts.map(toReceipt), cursor: page.cursor };
       },
-      { pages: MAX_CONFIRMATION_PAGES, budgetMs: CONFIRMATION_BUDGET_MS },
+      {
+        pages: MAX_CONFIRMATION_PAGES,
+        budgetMs: CONFIRMATION_BUDGET_MS,
+        onLimit: "return-truncated",
+      },
     );
     return { receipts: items.filter(filter), capped: more, unavailable: outOfTime };
   } catch (err) {

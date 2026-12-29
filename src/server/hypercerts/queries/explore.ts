@@ -239,7 +239,7 @@ async function featuredProjectUris(): Promise<string[]> {
       );
       return { items: page.badgeAwards, cursor: page.cursor };
     },
-    { pages: FEATURED_PAGES },
+    { pages: FEATURED_PAGES, onLimit: "return-truncated" },
   );
   const uris = new Set<string>();
   for (const award of awards) {

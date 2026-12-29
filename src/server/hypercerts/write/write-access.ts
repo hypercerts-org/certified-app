@@ -3,6 +3,7 @@
 // never trust the memberships cached for display, see memberships.ts).
 import "server-only";
 
+import type { l } from "@atproto/lex";
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { getOAuthSession } from "@/server/auth/dal";
 import { canEdit, isMember } from "@/server/groups/cgs-members";
@@ -23,7 +24,7 @@ type WriteAccess =
   | { ok: true; session: OAuthSession; asOrg: boolean }
   | { ok: false; reason: "signed-out" | "forbidden"; asOrg: boolean };
 
-export async function authorizeWrite(repo: string, gate: WriteGate): Promise<WriteAccess> {
+export async function authorizeWrite(repo: l.DidString, gate: WriteGate): Promise<WriteAccess> {
   const session = await getOAuthSession();
   if (!session) return { ok: false, reason: "signed-out", asOrg: false };
   const asOrg = repo !== session.did;

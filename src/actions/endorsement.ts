@@ -22,6 +22,7 @@ import {
 import { collectionOf, didOf, type EndorsementRef, rkeyOf } from "@/server/hypercerts/views";
 import { atUri, did, knownUris, parseInput, text } from "@/server/hypercerts/write/action-input";
 import { endorsementBadge, endorsementTags } from "@/server/hypercerts/write/endorsements";
+import { lookupIndexed } from "@/server/hypercerts/write/index-lookup";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import {
   awardedBadgeUri,
@@ -39,7 +40,6 @@ import {
   tooFast,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
-import { logError } from "@/server/telemetry/log";
 
 type Action = "endorse" | "unendorse";
 const ENDORSEMENT_RATE_LIMIT = 60;
@@ -140,14 +140,15 @@ export async function endorse(input: { repo: string; subject: string }): Promise
     if (!(await withinRateLimit(`write:endorsement:${session.did}`, ENDORSEMENT_RATE_LIMIT))) {
       return tooFast();
     }
-    let existing: EndorsementRef | null;
-    try {
-      existing = await getIndexedEndorsement(actor, target);
-    } catch (err) {
-      logError("[endorse] index check failed", err, { actor, target });
-      return failed("unavailable", MESSAGES.endorse, asOrg);
+    const existing = await lookupIndexed(
+      () => getIndexedEndorsement(actor, target),
+      "[endorse] index check failed",
+      { actor, target },
+    );
+    if (existing.status === "unavailable") return failed("unavailable", MESSAGES.endorse, asOrg);
+    if (existing.status === "found") {
+      return { ok: true, endorsement: existing.value, indexed: true };
     }
-    if (existing) return { ok: true, endorsement: existing, indexed: true };
 
     return await issueEndorsement(
       session,
@@ -188,15 +189,24 @@ export async function unendorse(input: {
     if (!(await withinRateLimit(`write:endorsement:${session.did}`, ENDORSEMENT_RATE_LIMIT))) {
       return tooFast();
     }
-    let shown: EndorsementRef[] = [];
-    try {
-      shown = await getIndexedEndorsements(actor, target);
-    } catch (err) {
-      logError("[unendorse] index check failed", err, { actor, target });
+    const shown = await lookupIndexed(
+      async () => {
+        const awards = await getIndexedEndorsements(actor, target);
+        return awards.length > 0 ? awards : null;
+      },
+      "[unendorse] index check failed",
+      { actor, target },
+    );
+    if (shown.status === "unavailable" && known.length === 0) {
       // Without a known award there is nothing to delete, and "done" would be untrue.
-      if (known.length === 0) return failed("unavailable", MESSAGES.unendorse, asOrg);
+      return failed("unavailable", MESSAGES.unendorse, asOrg);
     }
-    const removed = [...new Set([...known, ...shown.map((award) => award.uri)])];
+    const removed = [
+      ...new Set([
+        ...known,
+        ...(shown.status === "found" ? shown.value.map((award) => award.uri) : []),
+      ]),
+    ];
     const repo = await readRepositoryFor(session, actor);
     const context = await sdkContext(session);
     const targetOpt = writeTo(session, actor);
@@ -242,7 +252,7 @@ export async function endorseFromWorkspace(
   const note = input.note?.trim();
   let asOrg = false;
   try {
-    const access = await authorizeWrite(repo, "member");
+    const access = await authorizeWrite(checked.repo, "member");
     asOrg = access.asOrg;
     if (!access.ok) return failed(access.reason, MESSAGES.endorse, asOrg);
     const { session } = access;
@@ -255,17 +265,16 @@ export async function endorseFromWorkspace(
         "Couldn't find that account. Enter a username, DID, or Certified profile link.",
       );
     }
-    if (target === repo) {
+    if (target === checked.repo) {
       return invalidInput(asOrg ? "A group can't endorse itself." : "You can't endorse yourself.");
     }
-    let existing: EndorsementRef | null;
-    try {
-      existing = await getIndexedEndorsement(repo, target);
-    } catch (err) {
-      logError("[endorse] workspace index check failed", err, { repo, target });
-      return failed("unavailable", MESSAGES.endorse, asOrg);
-    }
-    if (existing) {
+    const existing = await lookupIndexed(
+      () => getIndexedEndorsement(checked.repo, target),
+      "[endorse] workspace index check failed",
+      { repo: checked.repo, target },
+    );
+    if (existing.status === "unavailable") return failed("unavailable", MESSAGES.endorse, asOrg);
+    if (existing.status === "found") {
       return invalidInput("This account is already endorsed.");
     }
 
@@ -288,12 +297,12 @@ export async function revokeEndorsement(
 ): Promise<UnendorseResult> {
   const checked = parseInput(REVOKE_INPUT, { repo, input });
   if (!checked) return failed("invalid", MESSAGES.unendorse);
-  const rkey = awardRkey(input.awardUri, repo);
+  const rkey = awardRkey(input.awardUri, checked.repo);
   if (!rkey) return failed("invalid", MESSAGES.unendorse);
 
   let asOrg = false;
   try {
-    const access = await authorizeWrite(repo, "member");
+    const access = await authorizeWrite(checked.repo, "member");
     asOrg = access.asOrg;
     if (!access.ok) return failed(access.reason, MESSAGES.unendorse, asOrg);
     const { session } = access;
@@ -305,7 +314,7 @@ export async function revokeEndorsement(
     await deleteBadgeAward(
       await sdkContext(session),
       { award: { uri: input.awardUri } },
-      writeTo(session, repo),
+      writeTo(session, checked.repo),
     );
     const indexed = await waitAndExpire(
       async () => !(await badgeAwardIndexed(input.awardUri)),

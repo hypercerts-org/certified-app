@@ -63,7 +63,7 @@ async function fetchBadgeCards(did: string, response: BadgeResponse) {
       );
       return { items, cursor: page.cursor };
     },
-    { pages: BADGE_PAGES },
+    { pages: BADGE_PAGES, onLimit: "return-truncated" },
   );
   return { cards, more };
 }
@@ -205,7 +205,7 @@ async function awardedBadgeCards(did: string) {
       );
       return { items: page.badgeAwards, cursor: page.cursor };
     },
-    { pages: BADGE_PAGES },
+    { pages: BADGE_PAGES, onLimit: "return-truncated" },
   );
   const now = Date.now();
   const cards = awards.flatMap((award) => {
