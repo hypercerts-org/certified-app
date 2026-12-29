@@ -121,6 +121,7 @@ const changedRules = files
   .flatMap((changed) => [changed.filename, changed.previous_filename].filter(Boolean))
   .filter((path) => RULE_FILES.test(path));
 const weakened = [];
+const assertionChanges = [];
 const unread = [];
 for (const { filename, patch } of files) {
   if (!/\.tsx?$/.test(filename)) continue;
@@ -128,23 +129,21 @@ for (const { filename, patch } of files) {
     unread.push(filename);
     continue;
   }
-  for (const hunk of patch.split(/^@@ .*@@.*$/m)) {
-    let removed = 0;
-    for (const line of hunk.split("\n")) {
-      if (
-        line.startsWith("+") &&
-        /\b(it|test|describe)\.(skip|only|todo)\b|\bbiome-ignore\b/.test(line)
-      ) {
-        weakened.push(`${filename}: adds \`${line.slice(1).trim().slice(0, 100)}\``);
-      }
-      // A changed matcher or rewrapped line is not a lost assertion.
-      if (/\.test\.tsx?$/.test(filename) && /^[+-]/.test(line)) {
-        const count = line.match(/\bexpect(?:\.soft)?\s*\(/g)?.length ?? 0;
-        removed += line.startsWith("-") ? count : -count;
-      }
+  // Counts cannot distinguish a lost test from a move or a table-driven rewrite.
+  let removed = 0;
+  for (const line of patch.split("\n")) {
+    if (
+      line.startsWith("+") &&
+      /\b(it|test|describe)\.(skip|only|todo)\b|\bbiome-ignore\b/.test(line)
+    ) {
+      weakened.push(`${filename}: adds \`${line.slice(1).trim().slice(0, 100)}\``);
     }
-    if (removed > 0) weakened.push(`${filename}: ${removed} fewer assertion(s) in a diff hunk`);
+    if (/\.test\.tsx?$/.test(filename) && /^[+-]/.test(line)) {
+      const count = line.match(/\bexpect(?:\.soft)?\s*\(/g)?.length ?? 0;
+      removed += line.startsWith("-") ? count : -count;
+    }
   }
+  if (removed > 0) assertionChanges.push(`${filename}: ${removed} fewer calls to \`expect\``);
 }
 // GitHub's compare lists at most 300 files and leaves out very large patches.
 if (files.length >= 300) unread.push("(files past the first 300)");
@@ -167,7 +166,7 @@ if (needsReview && PR_NUMBER && reviewer) {
   allowException = ["admin", "write"].includes(permission);
 }
 const summaryLine = !needsReview
-  ? "No baseline increases or potential check removals detected."
+  ? "No guardrail exception required."
   : failOnWeaken && allowException
     ? `@${reviewer} allowed an exception for \`${head}\`. The next push requires a new review.`
     : failOnWeaken
@@ -183,6 +182,12 @@ if (raised.length) {
 }
 if (weakened.length)
   sections.push(`### Potentially weakened checks (${weakened.length})`, list(weakened));
+if (assertionChanges.length)
+  sections.push(
+    "### Assertion counts (advisory)",
+    "Check that the same behavior is still covered.",
+    list(assertionChanges),
+  );
 if (unread.length) {
   sections.push(
     "### Not checked for weakened checks",
