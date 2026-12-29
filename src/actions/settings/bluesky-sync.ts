@@ -5,15 +5,16 @@
 
 import { Client, currentDatetimeString, l, XrpcResponseError } from "@atproto/lex";
 import { followAccount } from "@hypercerts-org/sdk/social";
-import { updateTag } from "next/cache";
 import { isDid } from "@/lib/records/validate";
 import { getOAuthSession, SessionUnavailableError } from "@/server/auth/dal";
 import { consumeRateLimit } from "@/server/http/rate-limit";
 import { tags } from "@/server/hypercerts/cache";
 import { getActorCardsByDid } from "@/server/hypercerts/queries/actors";
+import { getIndexedFollow } from "@/server/hypercerts/queries/social";
 import { readPages } from "@/server/hypercerts/read-pages";
 import type { ActorCard } from "@/server/hypercerts/views";
 import { parseInput, did as validDid } from "@/server/hypercerts/write/action-input";
+import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import { getReadRepository, type ReadRepository } from "@/server/hypercerts/write/repo-reads";
 import { getSdkContext, getWriteFailure, getWriteOptions } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
@@ -168,13 +169,12 @@ export async function compareSocialGraph(
 
 /**
  * Imports selected Bluesky follows into `repoDid`'s Certified graph using
- * `@hypercerts-org/sdk/social` (`followAccount`). Pass `{ skipRevalidate: true }`
- * during 1-by-1 streaming loops and call `revalidateBlueskySync` once at the end.
+ * `@hypercerts-org/sdk/social` (`followAccount`). The page imports them in
+ * small batches, then calls `revalidateBlueskySync` once at the end.
  */
 export async function importBlueskyFollows(
   repoDid: string,
   subjectDids: string[],
-  options?: { skipRevalidate?: boolean },
 ): Promise<SocialGraphSyncBatchResult | ActionFailure> {
   const repoAccount = parseInput(validDid, repoDid);
   if (!repoAccount || !parseInput(SUBJECT_LIST, subjectDids)) {
@@ -200,14 +200,14 @@ export async function importBlueskyFollows(
 
     const context = await getSdkContext(session);
     const writeOptions = getWriteOptions(session, repoAccount);
-    const importedDids: string[] = [];
+    let imported = 0;
     let unknownCount = 0;
     const errors: { subjectDid: string; message: string; unknown?: boolean }[] = [];
 
     for (const subjectDid of uniqueDids) {
       try {
         await followAccount(context, { subject: { did: subjectDid } }, writeOptions);
-        importedDids.push(subjectDid);
+        imported++;
       } catch (err) {
         const reason = getWriteFailure(err, "importBlueskyFollow");
         const isUnknown = reason === "unknown";
@@ -222,18 +222,9 @@ export async function importBlueskyFollows(
       }
     }
 
-    if (importedDids.length > 0 && !options?.skipRevalidate) {
-      updateTag(tags.follows(repoDid));
-      updateTag(tags.feed(repoDid));
-      for (const subjectDid of importedDids) {
-        updateTag(tags.follows(subjectDid));
-        updateTag(tags.feed(subjectDid));
-      }
-      await trackServerEvent("Bluesky sync", { props: { direction: "import" } });
-    }
     return {
       ok: true,
-      imported: importedDids.length,
+      imported,
       failed: errors.length - unknownCount,
       unknown: unknownCount,
       errors,
@@ -246,7 +237,10 @@ export async function importBlueskyFollows(
   }
 }
 
-/** Flushes follow and feed cache tags once after a multi-step Bluesky import finishes. */
+/**
+ * Ends an import: waits for its last follow in the index, then expires the
+ * follows and feeds it changed (of the first hundred accounts).
+ */
 export async function revalidateBlueskySync(
   repoDid: string,
   importedDids: string[],
@@ -255,18 +249,14 @@ export async function revalidateBlueskySync(
   if (!repoAccount || !parseInput(SUBJECT_LIST, importedDids)) return;
   const access = await authorizeWrite(repoAccount, "member", { rateLimited: false });
   if (!access.ok) return;
-  updateTag(tags.follows(repoDid));
-  updateTag(tags.feed(repoDid));
-  const capped = [...new Set(importedDids)]
-    .filter((d) => typeof d === "string" && isDid(d))
-    .slice(0, 100);
-  for (const subjectDid of capped) {
-    updateTag(tags.follows(subjectDid));
-    updateTag(tags.feed(subjectDid));
-  }
-  if (capped.length > 0) {
-    await trackServerEvent("Bluesky sync", { props: { direction: "import" } });
-  }
+  const subjects = [...new Set(importedDids)].filter((d) => typeof d === "string" && isDid(d));
+  const last = subjects.at(-1);
+  if (!last) return;
+  await waitAndExpire(
+    async () => (await getIndexedFollow(repoAccount, last)) !== null,
+    [repoAccount, ...subjects.slice(0, 100)].flatMap((d) => [tags.follows(d), tags.feed(d)]),
+  );
+  await trackServerEvent("Bluesky sync", { props: { direction: "import" } });
 }
 
 /**

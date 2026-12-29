@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 
 const mocks = vi.hoisted(() => ({
   getBadge: vi.fn(),
@@ -81,7 +81,7 @@ describe("GET /api/badges/holders", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe(PUBLIC_CACHE_HEADERS["Cache-Control"]);
+    expect(res.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
     expect(mocks.getBadge).toHaveBeenCalledExactlyOnceWith(BADGE_URI);
     expect(mocks.getBadgeHolders).toHaveBeenCalledExactlyOnceWith(
       BADGE_URI,

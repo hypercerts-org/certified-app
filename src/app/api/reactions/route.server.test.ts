@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 
 const mocks = vi.hoisted(() => ({
   getActingAs: vi.fn(),
@@ -90,11 +90,11 @@ describe("GET /api/reactions", () => {
     expect(mocks.getReactors).not.toHaveBeenCalled();
   });
 
-  it("lists reactors for one subject with public cache headers", async () => {
+  it("lists reactors for one subject without CDN caching", async () => {
     mocks.getReactors.mockResolvedValueOnce({ items: [], total: 1, cursor: "next-cursor" });
     const res = await get(`subject=${encodeURIComponent(uriA)}&kind=repost&cursor=c0`);
     expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe(PUBLIC_CACHE_HEADERS["Cache-Control"]);
+    expect(res.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
     expect(mocks.getReactors).toHaveBeenCalledWith(uriA, "repost", "c0");
     expect(await res.json()).toMatchObject({ total: 1, cursor: "next-cursor" });
   });

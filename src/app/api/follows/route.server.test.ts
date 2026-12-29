@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 
 const mocks = vi.hoisted(() => ({
   getProjectFollowers: vi.fn(),
@@ -46,7 +46,7 @@ describe("GET /api/follows", () => {
     expect(mocks.getProjectFollowers).not.toHaveBeenCalled();
   });
 
-  it("dispatches following, projects, and project-followers with public cache headers and strips total on project-followers", async () => {
+  it("dispatches following, projects, and project-followers without CDN caching and strips total on project-followers", async () => {
     mocks.getFollows.mockResolvedValueOnce({ items: [{ uri: "f1" }], cursor: "c2" });
     const followingRes = await GET(
       new NextRequest(
@@ -54,7 +54,9 @@ describe("GET /api/follows", () => {
       ),
     );
     expect(followingRes.status).toBe(200);
-    expect(followingRes.headers.get("cache-control")).toBe(PUBLIC_CACHE_HEADERS["Cache-Control"]);
+    expect(followingRes.headers.get("cache-control")).toBe(
+      PRIVATE_NO_STORE_HEADERS["Cache-Control"],
+    );
     expect(mocks.getFollows).toHaveBeenCalledWith(validDid, "following", "c1");
     expect(await followingRes.json()).toEqual({ items: [{ uri: "f1" }], cursor: "c2" });
 
@@ -66,7 +68,9 @@ describe("GET /api/follows", () => {
       new NextRequest(`http://localhost:3000/api/follows?kind=projects&actor=${validDid}`),
     );
     expect(projectsRes.status).toBe(200);
-    expect(projectsRes.headers.get("cache-control")).toBe(PUBLIC_CACHE_HEADERS["Cache-Control"]);
+    expect(projectsRes.headers.get("cache-control")).toBe(
+      PRIVATE_NO_STORE_HEADERS["Cache-Control"],
+    );
     expect(mocks.getFollowedProjects).toHaveBeenCalledWith(validDid, undefined);
 
     mocks.getProjectFollowers.mockResolvedValueOnce({
@@ -81,7 +85,7 @@ describe("GET /api/follows", () => {
     );
     expect(projectFollowersRes.status).toBe(200);
     expect(projectFollowersRes.headers.get("cache-control")).toBe(
-      PUBLIC_CACHE_HEADERS["Cache-Control"],
+      PRIVATE_NO_STORE_HEADERS["Cache-Control"],
     );
     expect(await projectFollowersRes.json()).toEqual({ items: [{ uri: "pf1" }], cursor: "c3" });
   });

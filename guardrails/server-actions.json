@@ -2,6 +2,10 @@
   "unauthenticated": [
     "src/actions/auth.ts#signOut"
   ],
+  "unawaitedWrites": [
+    "src/actions/document-image.ts#uploadDocumentImage",
+    "src/actions/settings/bluesky-sync.ts#importBlueskyFollows"
+  ],
   "unparsedInput": [],
   "unrateLimited": [
     "src/actions/acting-as.ts#switchActingAs",

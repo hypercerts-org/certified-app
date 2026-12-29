@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 
 const mocks = vi.hoisted(() => ({
   getActorEvaluations: vi.fn(),
@@ -34,7 +34,7 @@ describe("GET /api/evaluations", () => {
     expect(mocks.getActorEvaluations).not.toHaveBeenCalled();
   });
 
-  it("returns publicly cached evaluations and forwards a valid cursor", async () => {
+  it("returns uncached evaluations and forwards a valid cursor", async () => {
     mocks.getActorEvaluations.mockResolvedValueOnce({
       items: [{ uri: `at://${validDid}/org.hypercerts.context.evaluation/e1` }],
       cursor: "next_2",
@@ -44,7 +44,7 @@ describe("GET /api/evaluations", () => {
       new NextRequest(`http://localhost:3000/api/evaluations?actor=${validDid}&cursor=page_1`),
     );
     expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe(PUBLIC_CACHE_HEADERS["Cache-Control"]);
+    expect(res.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
     expect(mocks.getActorEvaluations).toHaveBeenCalledWith(validDid, "page_1");
     expect(await res.json()).toEqual({
       items: [{ uri: `at://${validDid}/org.hypercerts.context.evaluation/e1` }],

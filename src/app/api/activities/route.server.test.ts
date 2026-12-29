@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 
 const mocks = vi.hoisted(() => ({
   getProjectActivities: vi.fn(),
@@ -34,7 +34,7 @@ describe("GET /api/activities", () => {
     expect(mocks.getProjectActivities).not.toHaveBeenCalled();
   });
 
-  it("returns paginated activities with public cache headers and forwards cursor", async () => {
+  it("returns paginated activities, kept out of the CDN, and forwards cursor", async () => {
     const page = {
       items: [{ uri: "at://did:plc:a/org.hypercerts.claim.activity/1" }],
       cursor: "c2",
@@ -47,7 +47,7 @@ describe("GET /api/activities", () => {
       ),
     );
     expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe(PUBLIC_CACHE_HEADERS["Cache-Control"]);
+    expect(res.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
     expect(mocks.getProjectActivities).toHaveBeenCalledExactlyOnceWith({
       project: PROJECT_URI,
       cursor: "c1",

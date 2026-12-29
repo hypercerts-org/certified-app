@@ -3,6 +3,7 @@ import { act, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EndorseResult, UnendorseResult } from "@/actions/endorsement";
 import type { FollowResult, UnfollowResult } from "@/actions/follow";
+import { ProjectFollowersButton } from "@/components/social/likes-dialog";
 import type { EndorsementRef, FollowRef } from "@/server/hypercerts/views";
 import { FollowControl, VisitorActions } from "./profile-actions";
 
@@ -37,6 +38,7 @@ vi.mock("sonner", () => ({
 
 const ACTOR = "did:plc:actor111111111111111111";
 const SUBJECT = "did:plc:subject2222222222222222";
+const PROJECT = `at://${SUBJECT}/org.hypercerts.collection/project1`;
 const FOLLOW_REF: FollowRef = {
   uri: `at://${ACTOR}/app.bsky.graph.follow/follow001`,
   cid: "bafyreifollow1",
@@ -66,6 +68,37 @@ beforeEach(() => {
 });
 
 describe("FollowControl (OptimisticToggleButton)", () => {
+  it("shows the new follower when the followers dialog is opened again after a follow", async () => {
+    let names = ["Alice Watershed"];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          items: names.map((displayName) => ({
+            actor: { did: `did:plc:${displayName}`, handle: null, displayName, avatarUrl: null },
+          })),
+          cursor: null,
+        }),
+      ),
+    );
+    mockFollow.mockResolvedValue({ ok: true, follow: FOLLOW_REF, indexed: true });
+    const { user } = renderWithQuery(
+      <>
+        <ProjectFollowersButton uri={PROJECT} count={1} />
+        <FollowControl subject={PROJECT} path="/project" actor={ACTOR} follow={null} />
+      </>,
+    );
+    await user.click(screen.getByRole("button", { name: "1 follower" }));
+    expect(await screen.findByText("Alice Watershed")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close" }));
+
+    names = ["Bob Forest", "Alice Watershed"];
+    await user.click(screen.getByRole("button", { name: "Follow" }));
+    await user.click(screen.getByRole("button", { name: "1 follower" }));
+
+    expect(await screen.findByText("Bob Forest")).toBeInTheDocument();
+  });
+
   it("holds confirmed Following state when indexed: true and rendered prop stays stale, then clears when rendered updates", async () => {
     const pending = deferred<FollowResult>();
     mockFollow.mockReturnValue(pending.promise);

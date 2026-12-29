@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PRIVATE_NO_STORE_HEADERS, PUBLIC_CACHE_HEADERS } from "@/server/http/api-response";
+import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 
 const mocks = vi.hoisted(() => ({
   getList: vi.fn(),
@@ -72,7 +72,7 @@ describe("GET /api/lists/items", () => {
     expect(mocks.getListItems).not.toHaveBeenCalled();
   });
 
-  it("defaults absent cursor to 0, accepts valid decimal offsets, and returns public cache headers", async () => {
+  it("defaults absent cursor to 0, accepts valid decimal offsets, and is never CDN-cached", async () => {
     const list = { uri: LIST_URI, items: [] };
     mocks.getList.mockResolvedValue(list);
     mocks.getListItems.mockResolvedValue({ items: [{ uri: "item-1" }], cursor: "25" });
@@ -81,7 +81,7 @@ describe("GET /api/lists/items", () => {
       new NextRequest(`http://localhost:3000/api/lists/items?list=${encodeURIComponent(LIST_URI)}`),
     );
     expect(defaultRes.status).toBe(200);
-    expect(defaultRes.headers.get("cache-control")).toBe(PUBLIC_CACHE_HEADERS["Cache-Control"]);
+    expect(defaultRes.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
     expect(mocks.getList).toHaveBeenCalledWith(DID, "3list123");
     expect(mocks.getListItems).toHaveBeenCalledWith(list, 0);
     expect(await defaultRes.json()).toEqual({ items: [{ uri: "item-1" }], cursor: "25" });

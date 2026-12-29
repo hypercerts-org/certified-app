@@ -1,18 +1,25 @@
 // Shared cache headers and 503 error responses for internal GET Route Handlers.
-// Every GET route uses `PUBLIC_CACHE_HEADERS` for public index reads or
-// `PRIVATE_NO_STORE_HEADERS` for viewer-specific data, and wraps upstream calls
+// Every GET route uses `PUBLIC_CACHE_HEADERS` for network-wide reads or
+// `PRIVATE_NO_STORE_HEADERS` for what the viewer sees or changes, and wraps upstream calls
 // with `createUnavailableResponse` so failures never leak stack traces or get CDN-cached.
 import "server-only";
 
 import { SessionUnavailableError } from "@/server/auth/dal";
 import { logError } from "@/server/telemetry/log";
 
-/** Brief CDN caching for public read-only JSON API routes. */
+/**
+ * Brief CDN caching for public answers about the whole network (Explore, search,
+ * the graph) and receipts. Never for a list a write here changes: `updateTag`
+ * can't clear the CDN.
+ */
 export const PUBLIC_CACHE_HEADERS = {
   "Cache-Control": "public, s-maxage=60, stale-while-revalidate=600",
 } as const;
 
-/** Private, uncached headers for per-viewer API routes and error responses. */
+/**
+ * Uncached: per-viewer answers, errors, and lists about one account or record,
+ * which people's own writes change.
+ */
 export const PRIVATE_NO_STORE_HEADERS = {
   "Cache-Control": "private, no-store",
 } as const;

@@ -5,14 +5,14 @@
 // and delete). More items load a page at a time, as on the profile.
 
 import { Button, Card, Checkbox, ResponsiveDialog } from "@hypercerts-org/ui-react";
-import { useCallback, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import * as listActions from "@/actions/list";
 import { ListChecks } from "@/components/icons";
 import { ListItemRows } from "@/components/lists/list-items";
 import { Empty } from "@/components/ui/empty";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";
-import { useCursorPages } from "@/hooks/use-cursor-pages";
+import { useListItemPages } from "@/hooks/use-list-item-pages";
 import { getActorName, getPluralForm } from "@/lib/format";
 import { getDidFromUri } from "@/lib/records/at-uri";
 import { getListItemKey, MAX_DELETED_ENDORSEMENTS } from "@/lib/records/lists";
@@ -51,20 +51,7 @@ export function ManageListItems({
   initial: Page<ListItem>;
   revision?: string;
 }) {
-  const pageUrl = useCallback(
-    (cursor: string) => {
-      const params = new URLSearchParams({ list, cursor });
-      if (revision) params.set("v", revision);
-      return `/api/lists/items?${params}`;
-    },
-    [list, revision],
-  );
-  const { items, hasMore, loading, error, loadMore } = useCursorPages(
-    initial,
-    pageUrl,
-    getListItemKey,
-    revision,
-  );
+  const { items, hasMore, loading, error, loadMore } = useListItemPages(list, initial, revision);
   const [selection, setSelection] = useState<{
     revision: string | undefined;
     uris: ReadonlySet<string>;

@@ -173,7 +173,7 @@ export function BlueskySyncSection({
         if (cancelRef.current || repoSeq !== repoSeqRef.current) break;
         const batch = dids.slice(i, i + CHUNK_SIZE);
         const result = await (direction === "import"
-          ? importBlueskyFollows(repoDid, batch, { skipRevalidate: true })
+          ? importBlueskyFollows(repoDid, batch)
           : exportCertifiedFollowsToBluesky(batch)
         ).catch(() => ({
           ok: false as const,

@@ -13,6 +13,9 @@
 //   edit that also creates a record is one CGS `applyWrites`, which only
 //   `getEditOptions`'s `swapCommit` protects against a concurrent change.
 //
+// - It waits for the index after a write, so the page it returns shows it: an
+//   action that calls one of WRITES below also calls one of WAITS.
+//
 // Calls are followed into helpers of the same file only, so a call into
 // unrelated code can't count as authenticating. What doesn't comply today is
 // in server-actions.json.
@@ -66,6 +69,20 @@ const RATE_LIMITS = [
   "consumeUnlockRateLimit",
 ];
 
+/**
+ * Calls that write a record: with the options that say whose repository it goes
+ * to, or for an account that just became a group. Group membership is not a
+ * record: the group service keeps it, and the index never shows it.
+ */
+const WRITES = ["getWriteOptions", "getEditOptions", "createOrganization"];
+/**
+ * Calls that wait for the index to show a write. Two actions stay in the
+ * baseline: `uploadDocumentImage` stores a file and no record, and
+ * `importBlueskyFollows` leaves the wait to `revalidateBlueskySync`, which the
+ * page calls once after the last of many imports.
+ */
+const WAITS = ["waitAndExpire", "waitForIndex"];
+
 const isServerActionFile = (source: Source) =>
   source.program.body.some(
     (statement) => statement.type === "ExpressionStatement" && statement.directive === "use server",
@@ -108,6 +125,7 @@ type Baseline = {
   unauthenticated: string[];
   unparsedInput: string[];
   unrateLimited: string[];
+  unawaitedWrites: string[];
   updatesWithWriteOptions: Record<string, number>;
 };
 
@@ -118,6 +136,7 @@ function current(): Baseline {
     unauthenticated: [],
     unparsedInput: [],
     unrateLimited: [],
+    unawaitedWrites: [],
     updatesWithWriteOptions: {},
   };
   for (const source of sourceFiles().filter(isServerActionFile)) {
@@ -125,6 +144,8 @@ function current(): Baseline {
     const authenticates = reachability(bindings, AUTHENTICATES);
     const parses = reachability(bindings, PARSES);
     const rateLimits = reachability(bindings, RATE_LIMITS);
+    const writes = reachability(bindings, WRITES);
+    const waits = reachability(bindings, WAITS);
     for (const { body, exports, params } of bindings) {
       if (!params) continue;
       for (const name of exports) {
@@ -137,6 +158,8 @@ function current(): Baseline {
         if (params.length > 0 && !parsed) result.unparsedInput.push(`${source.file}#${name}`);
         if (!calls.some((call) => rateLimits(call)))
           result.unrateLimited.push(`${source.file}#${name}`);
+        if (calls.some((call) => writes(call)) && !calls.some((call) => waits(call)))
+          result.unawaitedWrites.push(`${source.file}#${name}`);
       }
     }
     const updates = sdkUpdates(source);
@@ -155,6 +178,7 @@ function current(): Baseline {
   result.unauthenticated.sort();
   result.unparsedInput.sort();
   result.unrateLimited.sort();
+  result.unawaitedWrites.sort();
   return result;
 }
 
@@ -177,12 +201,13 @@ describe("server actions", { timeout: 30_000 }, () => {
   });
 
   it.skipIf(UPDATING)(
-    "authenticate, parse their input, rate-limit and save edits with getEditOptions",
+    "authenticate, parse their input, rate-limit, wait for the index and save edits with getEditOptions",
     () => {
       const baseline = readBaseline<Baseline>(BASELINE_FILE, {
         unauthenticated: [],
         unparsedInput: [],
         unrateLimited: [],
+        unawaitedWrites: [],
         updatesWithWriteOptions: {},
       });
       const now = current();
@@ -204,6 +229,12 @@ describe("server actions", { timeout: 30_000 }, () => {
           baseline.unrateLimited ?? [],
           now.unrateLimited,
           "this Server Action has no rate limit. Call `authorizeWrite` (src/server/hypercerts/write/write-access.ts), `consumeRateLimit` (src/server/http/rate-limit.ts) or `countInWindow` (src/server/valkey.ts) before writing or calling external services.",
+        ),
+        ...compareLists(
+          "unawaitedWrites",
+          baseline.unawaitedWrites ?? [],
+          now.unawaitedWrites,
+          "this Server Action writes without waiting for the index, so the page may not show the write. End it with `waitAndExpire` (src/server/hypercerts/write/index-refresh.ts).",
         ),
       ];
       for (const [file, count] of Object.entries(now.updatesWithWriteOptions)) {

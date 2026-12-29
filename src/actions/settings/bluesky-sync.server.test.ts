@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   countInWindow: vi.fn(),
   getReadRepository: vi.fn(),
   getActorCardsByDid: vi.fn(),
+  getIndexedFollow: vi.fn(),
   followAccount: vi.fn(),
   getSdkContext: vi.fn(),
   updateTag: vi.fn(),
@@ -30,6 +31,9 @@ vi.mock("@/server/valkey", () => ({
 }));
 vi.mock("@/server/hypercerts/queries/actors", () => ({
   getActorCardsByDid: (...args: unknown[]) => mocks.getActorCardsByDid(...args),
+}));
+vi.mock("@/server/hypercerts/queries/social", () => ({
+  getIndexedFollow: (...args: unknown[]) => mocks.getIndexedFollow(...args),
 }));
 vi.mock("@/server/hypercerts/write/repo-reads", () => ({
   getReadRepository: (...args: unknown[]) => mocks.getReadRepository(...args),
@@ -65,6 +69,7 @@ beforeEach(() => {
   mocks.countInWindow.mockResolvedValue(1);
   mocks.getActorCardsByDid.mockResolvedValue(new Map());
   mocks.getSdkContext.mockResolvedValue({});
+  mocks.getIndexedFollow.mockResolvedValue({ uri: "at://follow/1", cid: "bafy1" });
 });
 
 describe("sync input", () => {
@@ -274,7 +279,7 @@ describe("importBlueskyFollows and revalidateBlueskySync", () => {
     expect(mocks.updateTag).not.toHaveBeenCalled();
   });
 
-  it("skips self and duplicates, expires subject tags, and maps unknown vs rejected outcomes via real getWriteFailure", async () => {
+  it("skips self and duplicates, and maps unknown vs rejected outcomes via real getWriteFailure", async () => {
     mocks.followAccount
       .mockResolvedValueOnce({ uri: "at://follow/1" })
       .mockRejectedValueOnce(new WriteOutcomeUnknownError("followAccount: timeout", []))
@@ -309,34 +314,24 @@ describe("importBlueskyFollows and revalidateBlueskySync", () => {
       { subject: { did: BOB } },
       { repo: GROUP },
     );
-    expect(mocks.updateTag.mock.calls.flat()).toEqual([
-      `follows:${GROUP}`,
-      `feed:${GROUP}`,
-      `follows:${BOB}`,
-      `feed:${BOB}`,
-    ]);
   });
 
-  it("defers tag invalidation when skipRevalidate is set and flushes once in revalidateBlueskySync", async () => {
-    mocks.followAccount.mockResolvedValueOnce({ uri: "at://follow/2" });
-
-    expect(await importBlueskyFollows(GROUP, [BOB], { skipRevalidate: true })).toEqual({
-      ok: true,
-      imported: 1,
-      failed: 0,
-      unknown: 0,
-      errors: [],
+  it("waits for the last imported follow in the index before expiring any page", async () => {
+    mocks.getIndexedFollow.mockResolvedValueOnce(null);
+    const expiredWhenChecked: number[] = [];
+    mocks.getIndexedFollow.mockImplementation(async () => {
+      expiredWhenChecked.push(mocks.updateTag.mock.calls.length);
+      return { uri: "at://follow/2", cid: "bafy2" };
     });
-    expect(mocks.updateTag).not.toHaveBeenCalled();
 
-    await revalidateBlueskySync(GROUP, [BOB, BOB]);
+    await revalidateBlueskySync(GROUP, [BOB, BOB, CAROL]);
 
-    expect(mocks.updateTag.mock.calls.flat()).toEqual([
-      `follows:${GROUP}`,
-      `feed:${GROUP}`,
-      `follows:${BOB}`,
-      `feed:${BOB}`,
-    ]);
+    expect(mocks.getIndexedFollow).toHaveBeenCalledTimes(2);
+    expect(mocks.getIndexedFollow).toHaveBeenLastCalledWith(GROUP, CAROL);
+    expect(expiredWhenChecked).toEqual([0]);
+    expect(mocks.updateTag.mock.calls.flat()).toEqual(
+      [GROUP, BOB, CAROL].flatMap((did) => [`follows:${did}`, `feed:${did}`]),
+    );
   });
 });
 
