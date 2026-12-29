@@ -205,7 +205,7 @@ describe("trackServerEvent", () => {
     const secondBody = JSON.parse(
       (fetchMock.mock.calls[1] as unknown as [URL, RequestInit])[1].body as string,
     );
-    expect(firstBody.url).toBe("https://certified.app/settings");
-    expect(secondBody.url).toBe("https://certified.app/workspace/projects");
+    expect(firstBody).toMatchObject({ url: "https://certified.app/settings" });
+    expect(secondBody).toMatchObject({ url: "https://certified.app/workspace/projects" });
   });
 });

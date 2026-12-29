@@ -115,7 +115,8 @@ vi.mock("@/server/auth/stores", () => ({
     get: async (key: string) => {
       if (fakeValkey.getDown()) throw new Error("Valkey down");
       const raw = fakeValkey.readKv(`certified:${prefix}${key}`);
-      return raw ? JSON.parse(raw) : undefined;
+      const value: unknown = raw ? JSON.parse(raw) : undefined;
+      return value;
     },
     set: async (key: string, value: unknown) => {
       if (fakeValkey.getDown()) throw new Error("Valkey down");

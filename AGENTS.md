@@ -159,6 +159,18 @@ const newProject = toNewProject(draft);
 const created = await createProject(context, newProject, writeOptions);
 ```
 
+## Types
+
+The type checker should catch a mistake before anyone runs the code, so every value has a type that says what it is.
+
+- **Never `any`.** The lint also stops code that uses or returns one it got from a library, such as `JSON.parse`: check the value first, with a schema.
+- **`unknown` is for a value nobody has checked yet:** a caught error, or what a type guard or a `parse…` function is given. Check it once, where it comes in, and pass on the type.
+- **No casts (`as X`, `x!`).** They make a wrong type compile. Ask for the type you need instead (`did: Did`, not `did: string`), or check the value. `as const` and `satisfies` are fine, as they check rather than trust.
+- **Check with a schema, not by hand:** `l.object` from `@atproto/lex`, or the lexicon's own (`contributorIdentity.$matches(value)`), not `typeof (value as { identity?: unknown }).identity`.
+- **`null` is "none", `undefined` is "not given".** In an edit, `null` clears a field and `undefined` leaves it as stored.
+
+`guardrails/ratchet.test.ts` counts the casts and the `unknown`s per file: the counts only go down.
+
 ## Guardrails
 
 `pnpm test` includes the guardrail tests in `guardrails/` (`pnpm guardrails` runs only them). They fail when a change adds a copy of an existing helper, imports a package outside its module, adds code nothing uses, copies a block of code, pages through the API in a loop of its own, or grows the counts in `guardrails/ratchet.json`. Each failure says what to use instead. Server Actions must authenticate, parse their input with `parseInput` and save edits with `getEditOptions`. Code that works around something missing upstream is tagged `// upstream: <key>`, with the key listed in `docs/ecosystem-friction.md`. Every pull request gets a guardrails report comment listing the exceptions it adds. Fix the code; don't raise a baseline to get green. When a change is deliberate, run `pnpm guardrails:update` and explain it in the pull request. When a fix lowers a count, the tests ask you to run it too, so the improvement stays. `pnpm guardrails:all` lists every existing problem, for cleanup work. See `guardrails/README.md`.

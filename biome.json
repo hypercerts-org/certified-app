@@ -35,6 +35,8 @@
       "nursery": {
         "noFloatingPromises": "error",
         "noMisusedPromises": "error",
+        "noUnsafeMemberAccess": "error",
+        "noUnsafeReturn": "error",
         "useAwaitThenable": "error"
       }
     },
@@ -51,6 +53,17 @@
     }
   },
   "overrides": [
+    {
+      "includes": ["**/*.mjs"],
+      "linter": {
+        "rules": {
+          "nursery": {
+            "noUnsafeMemberAccess": "off",
+            "noUnsafeReturn": "off"
+          }
+        }
+      }
+    },
     {
       "includes": ["src/components/landing/**", "src/app/landing.css"],
       "linter": {

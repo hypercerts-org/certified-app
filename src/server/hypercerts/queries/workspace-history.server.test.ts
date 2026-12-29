@@ -229,7 +229,9 @@ describe("workspace history through Views", () => {
   it("sends every membership in one call, even at the CGS limit", async () => {
     const groups = Array.from({ length: 1000 }, (_, i) => `did:web:org${i}.test`);
     const fetchMock = vi.fn(async (_: unknown, init: RequestInit) => {
-      expect(JSON.parse(String(init.body)).params.actors).toEqual([VIEWER, ...groups.sort()]);
+      expect(JSON.parse(String(init.body))).toMatchObject({
+        params: { actors: [VIEWER, ...groups.sort()] },
+      });
       return Response.json({ feed: [] });
     });
     vi.stubGlobal("fetch", fetchMock);

@@ -169,7 +169,7 @@ function installSessionStore(sessionIds: string[], activeIds = sessionIds) {
     records,
     listed,
     lockOf,
-    storedTokens: () => JSON.parse(tokens.get(TOKENS_KEY) ?? "null"),
+    storedTokens: (): unknown => JSON.parse(tokens.get(TOKENS_KEY) ?? "null"),
     failOn: (command: "get" | "exec", failure: Error) => failures.set(command, failure),
   };
 }

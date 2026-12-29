@@ -4,6 +4,7 @@
 import "server-only";
 
 import { randomBytes } from "node:crypto";
+import { l } from "@atproto/lex";
 import { cookies } from "next/headers";
 import { toReturnPath } from "@/lib/records/validate";
 import { getCookieOptions } from "./config";
@@ -22,7 +23,8 @@ import { stateStore } from "./stores";
 const getSignInCookieOptions = () => getCookieOptions("certified_sign_in");
 const TTL_SECONDS = 10 * 60;
 
-type AppState = { nonce: string; returnTo: string };
+const APP_STATE = l.object({ nonce: l.string(), returnTo: l.string() });
+type AppState = l.Infer<typeof APP_STATE>;
 
 /** The app state for `authorize()`. Only in a Server Action or Route Handler. */
 export async function startSignIn(returnTo: string): Promise<string> {
@@ -39,10 +41,8 @@ export async function startSignIn(returnTo: string): Promise<string> {
 
 function parseAppState(state: string | null | undefined): AppState | null {
   try {
-    const value = JSON.parse(state ?? "");
-    return typeof value?.nonce === "string"
-      ? { nonce: value.nonce, returnTo: toReturnPath(value.returnTo) }
-      : null;
+    const { nonce, returnTo } = APP_STATE.parse(JSON.parse(state ?? ""));
+    return { nonce, returnTo: toReturnPath(returnTo) };
   } catch {
     return null;
   }
