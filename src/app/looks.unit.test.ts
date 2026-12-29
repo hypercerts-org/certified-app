@@ -84,7 +84,7 @@ function splitTopLevelCommas(selector: string): string[] {
 }
 
 function parseRules(css: string): CssRule[] {
-  const cleaned = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@import\s+[^;]+;/g, "");
+  const cleaned = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@(import|layer)\s+[^;{]+;/g, "");
   const rules: CssRule[] = [];
   for (const match of cleaned.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
     const selector = match[1].trim().replace(/\s+/g, " ");

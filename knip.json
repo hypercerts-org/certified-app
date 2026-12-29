@@ -4,7 +4,8 @@
     "src/server/external/also-on/update-maearth-pages.mjs",
     "src/server/hypercerts/test-accounts/find-test-server-accounts.mjs",
     "guardrails/report.mjs",
-    "test/diagnostics.mjs"
+    "test/diagnostics.mjs",
+    "screens/hide.css"
   ],
   "ignore": ["src/lib/generated/**"]
 }

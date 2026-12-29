@@ -24,7 +24,7 @@ import { Evaluation, Plus, Projects } from "@/components/icons";
 
 The app exports **164 icons** across 8 categories (`navigation`, `domain`, `arrows`, `actions`, `communication`, `status`, `media`, `editor`) from `src/components/icons/index.ts`. `ICON_REGISTRY` enumerates them in `src/components/icons/registry.ts`.
 
-> **Shared source:** [hypercerts-design](https://github.com/hypercerts-org/hypercerts-design/tree/main/packages/shared/icons) and `brand/10-icons.md`. The names match, but `ui-react@0.3.5` does not export `./icons`. Keep changes in sync until the [toolkit migration](toolkit-gaps.md#icons) lands.
+> **Shared source:** [hypercerts-design](https://github.com/hypercerts-org/hypercerts-design/tree/main/packages/shared/icons) and `brand/10-icons.md`. The names match, and `ui-react@0.3.6` exports them from `@hypercerts-org/ui-react/icons`. Keep changes in sync until the [toolkit migration](toolkit-gaps.md#icons) lands.
 
 ### Asking an AI to add a new icon
 

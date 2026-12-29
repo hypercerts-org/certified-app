@@ -25,9 +25,30 @@ provenance accents intact and never touching toolkit component internals).
 `src/app/looks.unit.test.ts` enforces token completeness, Certified preview parity,
 and WCAG AA contrast in both light and dark modes.
 
-The CSS only shrinks: `guardrails/css.test.ts` fails when a stylesheet grows
-or a new one is added. Use a toolkit component first, then a class that is
-already here.
+## How to style something
+
+1. **A toolkit component**, if there is one. If it almost fits, it gets a
+   variant in the toolkit (`docs/toolkit-gaps.md`), not an override here.
+2. **Tailwind classes** in a small component of our own.
+3. **A CSS rule** only for what neither can reach: the map and the text
+   editor, whose HTML isn't ours, and animations.
+
+Tailwind reads the same tokens as the toolkit, through its theme:
+
+| For     | Use                                                                         |
+| ------- | --------------------------------------------------------------------------- |
+| Color   | `text-ink`, `text-copy`, `text-muted`, `bg-page`, `bg-panel`, `border-line` |
+| Type    | `text-hc-body`, `text-hc-body-sm`, `text-hc-label`, `font-hc-medium`        |
+| Spacing | Tailwind's own scale: `gap-4` is 16px, the same as `--space-4`              |
+| Corners | `rounded-hc-control`, `rounded-hc-tag`, `rounded-hc-pill`                   |
+
+Prefer the standard step over an exact old value: 14px of padding becomes
+`p-3` or `p-4`, not `p-[14px]`. Tailwind's stock colors (`bg-blue-500`) don't
+exist here. A look or dark mode changes the token, never the class.
+
+The rules in `globals.css` win over any Tailwind class, so an element that
+moves to Tailwind loses its rules in the same change. The CSS only shrinks:
+`guardrails/css.test.ts` fails when a stylesheet grows or a new one is added.
 
 ## Review a UI change
 

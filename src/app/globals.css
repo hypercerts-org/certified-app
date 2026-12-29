@@ -1,4 +1,10 @@
-@import "@hypercerts-org/ui-react/styles.css";
+/* Tailwind with the toolkit's theme, generated for the classes in src/. Rules
+   in this file are in no layer, so they win over any utility: remove an
+   element's rules here when it moves to Tailwind. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source("..");
+@import "@hypercerts-org/ui-react/tailwind.css";
 @import "@hypercerts-org/ui-react/base.css";
 
 /* Layout only. Colors, type, radii and spacing scale come from the theme. */
@@ -863,11 +869,6 @@ button.menu-row:disabled:not([aria-current]) {
 
 .settings-group-action {
   flex-shrink: 0;
-}
-
-.settings-rows {
-  display: flex;
-  flex-direction: column;
 }
 
 .settings-row {

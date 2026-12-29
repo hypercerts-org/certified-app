@@ -10,7 +10,7 @@ import { expectNone, ROOT, readBaseline, UPDATING, writeBaseline } from "./sourc
 const BASELINE_FILE = "css.json";
 
 const ADVICE =
-  "Use a component from @hypercerts-org/ui-react, or a class the app already has. " +
+  "Use a component from @hypercerts-org/ui-react, or Tailwind classes (docs/design-system.md). " +
   "If neither fits, remove as much CSS as you add. A missing feature goes in docs/toolkit-gaps.md. " +
   "`pnpm guardrails:update` doesn't raise this: a deliberate exception is a number changed by hand in " +
   `guardrails/${BASELINE_FILE}, explained in the pull request.`;
