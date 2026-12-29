@@ -55,6 +55,7 @@ Investigate TECH-943 in parallel. Production reproduction is unconfirmed. The gr
 
 Check the [January decision on CGS and Atmosphere Groups](https://linear.app/hypercerts/issue/TECH-1163) before investing in new service endpoints.
 
+- [x] **Local CGS reads.** Stop live checks at the matching role (`cgs-members.server.test.ts`) and load at most five organization rosters concurrently.
 - [ ] **Look up one membership directly** ([TECH-1191](https://linear.app/hypercerts/issue/TECH-1191)). Replace capped enumeration for single-group checks in `cgs-members.ts`; never use cached display roles to authorize writes.
 - [ ] **Load rosters without one call per group** ([TECH-1209](https://linear.app/hypercerts/issue/TECH-1209)). Replace the loop in `workspace/groups/page.tsx` with a bounded read that respects each group's permissions and pagination. `upstream: cgs-groups-with-members`
 - [ ] **Measure service-auth round trips** per membership page before changing the caches in `memberships.ts`. Preserve revocation and method-specific token checks. `upstream: cgs-service-auth-cost`

@@ -106,6 +106,20 @@ describe("SDK-backed memberships", () => {
     });
   });
 
+  it("stops at a matching role even if the following page is unavailable", async () => {
+    const member = { items: [{ groupDid: MEMBER_OF, role: "member" }], cursor: "more" };
+    sdk.listGroupMemberships
+      .mockRejectedValue(new Error("CGS unavailable"))
+      .mockResolvedValueOnce(member)
+      .mockResolvedValueOnce(member)
+      .mockResolvedValueOnce({ items: [], cursor: "next" })
+      .mockResolvedValueOnce({ items: [{ groupDid: ORG, role: "admin" }], cursor: "more" });
+    expect(await isMember(SESSION, MEMBER_OF)).toBe(true);
+    expect(await canEdit(SESSION, MEMBER_OF)).toBe(false);
+    expect(await canEdit(SESSION, ORG)).toBe(true);
+    await expect(canEdit(SESSION, OUTSIDER)).rejects.toThrow();
+  });
+
   it("checks live membership and edit rights against CGS", async () => {
     expect(await isMember(SESSION, USER)).toBe(true);
     expect(await isMember(SESSION, ORG)).toBe(true);
