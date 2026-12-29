@@ -10,6 +10,7 @@ import { humanize } from "@/lib/format";
 import { blobCid, blobImageUrl } from "@/lib/images/blob-image";
 import { type RichText, richTextOf } from "@/lib/records/rich-text";
 import { safeUrl } from "@/lib/safe-url";
+import { signImageProxyUrl } from "@/server/external/image-proxy";
 import { type ActorCard, toActorCard } from "./actors";
 import type { EventRecord } from "./events";
 import { formatDate, formatValue } from "./fields";
@@ -106,8 +107,9 @@ function webLinks(uris: (string | undefined)[]): FileLink[] {
       // Malformed percent-encoding: keep the raw segment for extension matching.
     }
     const label = /\.[a-z0-9]{2,5}$/i.test(file) ? file : hostname.replace(/^www\./, "");
-    // A picture on the web loads only over https (no mixed content).
-    const picture = /\.(jpe?g|png|webp|gif)$/i.test(file) ? safeUrl(uri, true) : null;
+    // Inline thumbnails load through the signed image proxy (or CDN directly);
+    // `href` stays the original outbound link.
+    const picture = /\.(jpe?g|png|webp|gif)$/i.test(file) ? signImageProxyUrl(uri) : null;
     return [picture ? { href: uri, label, thumbnail: picture } : { href: uri, label }];
   });
 }
