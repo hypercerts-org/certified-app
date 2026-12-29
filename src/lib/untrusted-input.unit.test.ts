@@ -2,30 +2,11 @@
 // and validators in `src/lib/`. Uses a pure seeded Mulberry32 PRNG (no
 // Math.random, no clocks, no mocks) so failures are 100% reproducible.
 
+import { createRng } from "@test/rng";
 import { describe, expect, it } from "vitest";
 import { type Block, type ListItem, leadOf, richTextOf, spansOf } from "./records/rich-text";
 import { isAtUri, isDid, isEmail, isHandle, isRkey, returnPath } from "./records/validate";
 import { normalizeUrl, safeUrl, withoutTrailingSlashes } from "./safe-url";
-
-/** Pure deterministic 32-bit PRNG (Mulberry32) — avoids Math.random(). */
-function createRng(seed: number) {
-  let state = seed >>> 0;
-  const next = () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  const int = (min: number, max: number) => min + Math.floor(next() * (max - min + 1));
-  const pick = <T>(items: readonly T[]): T => items[Math.floor(next() * items.length)];
-  const string = (alphabet: string, maxLen: number) => {
-    const len = int(0, maxLen);
-    let out = "";
-    for (let i = 0; i < len; i++) out += alphabet[Math.floor(next() * alphabet.length)];
-    return out;
-  };
-  return { next, int, pick, string };
-}
 
 const PROTOTYPE_KEYS = [
   "toString",
@@ -248,21 +229,28 @@ describe("untrusted input fuzzing: record validators & returnPath", () => {
       strings.push(`${rng.pick(prefixes)}${rng.string(FUZZ_ALPHABET, 64)}`);
     }
 
+    expect(isDid("did:web:example.org")).toBe(true);
+    expect(isAtUri("at://did:plc:abc123/app.bsky.feed.post/key")).toBe(true);
+    expect(isRkey("key")).toBe(true);
+    expect(isHandle("alice.example.org")).toBe(true);
+    expect(isEmail("alice@example.org")).toBe(true);
     for (const value of strings) {
-      const didOk = isDid(value);
-      expect(typeof didOk).toBe("boolean");
-      if (didOk) expect(value).toMatch(/^did:(plc|web):/);
-
-      const uriOk = isAtUri(value);
-      expect(typeof uriOk).toBe("boolean");
-      if (uriOk) {
-        expect(value.startsWith("at://")).toBe(true);
-        expect(value.slice(5).split("/")).toHaveLength(3);
+      if (isDid(value)) expect(value).toMatch(/^did:(plc|web):\S+$/);
+      if (isAtUri(value)) {
+        expect(value).toMatch(/^at:\/\/did:[^/]+\/[^/]+\/[^/]+$/);
+        expect(isRkey(value.split("/").at(-1) ?? "")).toBe(true);
       }
-
-      expect(typeof isRkey(value)).toBe("boolean");
-      expect(typeof isHandle(value)).toBe("boolean");
-      expect(typeof isEmail(value)).toBe("boolean");
+      if (isRkey(value)) {
+        expect(value).toMatch(/^[a-zA-Z0-9._~:-]{1,512}$/);
+        expect([".", ".."]).not.toContain(value);
+      }
+      if (isHandle(value)) expect(value).toMatch(/^[a-z0-9.-]+\.[a-z][a-z0-9-]*$/i);
+      if (isEmail(value)) {
+        expect(value.length).toBeLessThanOrEqual(254);
+        expect(value.split("@")).toHaveLength(2);
+        expect(value).not.toMatch(/\s/);
+        expect(value.split("@")[1]).toContain(".");
+      }
     }
   });
 

@@ -1,6 +1,5 @@
-// Fail-closed pre-write read contract: every mutating Server Action that checks
-// the index or reads a PDS record before writing must perform zero SDK writes
-// and return `{ ok: false }` whenever that pre-write read rejects.
+// When a write depends on an index or PDS read, a failed read must stop it.
+// Revocations with a known URI can proceed during an index outage.
 
 import type { OAuthSession } from "@atproto/oauth-client-node";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -152,6 +151,7 @@ vi.mock("@/server/hypercerts/write/repo-reads", async (importOriginal) => ({
 }));
 
 import * as activity from "./activity";
+import { deleteComment } from "./comment";
 import * as endorsement from "./endorsement";
 import * as follow from "./follow";
 import * as list from "./list";
@@ -366,6 +366,20 @@ const FAULT_CASES: FaultCase[] = [
       activity.updateActivity(ACTIVITY_URI, "bafy1", activityDraft, {
         description: false,
         workScope: false,
+      }),
+  },
+  {
+    name: "deleteComment (cannot verify the attachment is a comment)",
+    prepareHealthy: () => {
+      mocks.getRecord.mockResolvedValueOnce({ value: { contentType: "comment" } });
+    },
+    injectFault: () => {
+      mocks.getRecord.mockRejectedValueOnce(UPSTREAM_ERROR);
+    },
+    run: () =>
+      deleteComment({
+        commentUri: uriIn(ORG, "org.hypercerts.context.attachment"),
+        subject: SUBJECT_ACTIVITY,
       }),
   },
   {
