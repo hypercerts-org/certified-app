@@ -193,7 +193,7 @@ function isValidAtUri(uri: AtUri): uri is AtUri {
 }
 
 /** The records `uris` name (each once, `MAX_BATCH_URIS` at most), a hundred per `fetchBatch`. */
-async function fetchByUris<T>(
+export async function fetchByUris<T>(
   uris: AtUri[],
   fetchBatch: (batch: AtUri[]) => Promise<T[]>,
 ): Promise<T[]> {
