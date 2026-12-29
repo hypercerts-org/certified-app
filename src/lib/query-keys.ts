@@ -148,7 +148,9 @@ export function getFeedbackEmailQueryOptions() {
 /** Only seed complete batches for the active viewer. Older pages keep their normal fetch. */
 export function toFeedBatchData(entries: NetworkFeedEntry[], actor: Did, updatedAt: number) {
   const rows = new Map<string, FeedEngagement>();
-  for (const { uri, engagement } of entries) {
+  for (const entry of entries) {
+    if (entry.kind === "endorsementGroup") continue;
+    const { uri, engagement } = entry;
     if (engagement?.viewerDid === actor) rows.set(uri, engagement);
   }
   return { actor, rows, updatedAt };

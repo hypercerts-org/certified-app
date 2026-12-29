@@ -10,6 +10,7 @@ import {
   FEED_EVENT_KINDS,
   type FeedEventKind,
   type NetworkFeedEntry,
+  type NetworkFeedRecord,
   type OrganizationQualityTier,
 } from "@/lib/records/feed-grouping";
 import type { AtUri, Did } from "@/lib/records/identifiers";
@@ -134,7 +135,7 @@ function toItemEntry(
   actors: Map<string, ActorCard>,
   missingActorDids: Set<Did>,
   targetLinks: Map<string, FeedLink>,
-): NetworkFeedEntry | null {
+): NetworkFeedRecord | null {
   const uri = toTrimmedString(item.uri);
   if (!uri || !isAtUri(uri)) return null;
   const actor = getActorOrMarkMissing(actors, missingActorDids, getAccountRefDid(item.actor));
@@ -191,46 +192,35 @@ function toItemEntry(
   }
 }
 
-function toGroupEntries(
+function toGroupEntry(
   group: Record<string, unknown>,
   actors: Map<string, ActorCard>,
   missingActorDids: Set<Did>,
-  skippedGroups: { emptySubjects: number },
-): NetworkFeedEntry[] {
-  if (toTrimmedString(group.kind) !== "endorsement") return [];
-  const actorMembers = Array.isArray(group.actors) ? group.actors : [];
-  const actorDid = getAccountRefDid(toRecordOrNull(actorMembers[0])?.ref);
+): NetworkFeedEntry | null {
+  if (group.kind !== "endorsement" || !Array.isArray(group.actors)) return null;
+  const actorDid = getAccountRefDid(toRecordOrNull(group.actors[0])?.ref);
   const actor = getActorOrMarkMissing(actors, missingActorDids, actorDid);
-  if (!actor) return [];
-  const subjects = Array.isArray(group.subjects) ? group.subjects : [];
-  const rawCount = toNumberOrNull(group.count);
-  const groupCount = rawCount !== null && rawCount > 0 ? rawCount : undefined;
-  if (subjects.length === 0) {
-    if (groupCount !== undefined) skippedGroups.emptySubjects += 1;
-    return [];
+  const from = toTrimmedString(group.from) ?? toTrimmedString(group.sortAt);
+  if (!actor || !from) return null;
+  const subjects = new Map<Did, ActorCard>();
+  for (const member of Array.isArray(group.subjects) ? group.subjects : []) {
+    const did = getAccountRefDid(toRecordOrNull(member)?.ref);
+    const subject = getActorOrMarkMissing(actors, missingActorDids, did);
+    if (subject) subjects.set(subject.did, subject);
   }
-  const from = toTrimmedString(group.from);
+  // Views lists at most ten subjects. The count covers the entire hour.
+  const total = toNumberOrNull(group.count) ?? subjects.size;
+  if (total <= 0) return null;
   const createdAt = toTrimmedString(group.sortAt) ?? from;
-  const dateLabel = formatDate(createdAt);
-  // groupView names no record URI and caps subjects at 10 while count is exact.
-  const groupKey: AtUri = `at://${actor.did}/org.hypercerts.view.endorsementGroup/${from ?? createdAt ?? ""}`;
-  const entries: NetworkFeedEntry[] = [];
-  for (const member of subjects) {
-    const subjectDid = getAccountRefDid(toRecordOrNull(member)?.ref);
-    const subject = getActorOrMarkMissing(actors, missingActorDids, subjectDid);
-    if (!subject) continue;
-    const uri: AtUri = `${groupKey}-${subject.did}`;
-    entries.push({
-      uri,
-      actor,
-      dateLabel,
-      createdAt,
-      kind: "endorsement",
-      subject,
-      ...(groupCount !== undefined ? { groupCount, groupKey } : {}),
-    });
-  }
-  return entries;
+  return {
+    kind: "endorsementGroup",
+    key: `endorsement:${actor.did}:${from}`,
+    actor,
+    dateLabel: formatDate(createdAt),
+    createdAt,
+    subjects: [...subjects.values()],
+    total,
+  };
 }
 
 export type NetworkFeedQuery = {
@@ -274,18 +264,17 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
   const actors = toActorsByDid(rawActors);
   const targetLinks = await getTargetLinks(getTargetUris(feed, records), records);
   const missingActorDids = new Set<Did>();
-  const skippedGroups = { emptySubjects: 0 };
   const items: NetworkFeedEntry[] = [];
   for (const raw of feed) {
     const row = toRecordOrNull(raw);
     if (row?.$type === ITEM_VIEW_TYPE) {
       const entry = toItemEntry(row, records, actors, missingActorDids, targetLinks);
-      if (entry) {
-        const counts = engagement.get(entry.uri);
-        items.push(counts ? { ...entry, engagement: counts } : entry);
-      }
+      if (!entry) continue;
+      const counts = engagement.get(entry.uri);
+      items.push(counts ? { ...entry, engagement: counts } : entry);
     } else if (row?.$type === GROUP_VIEW_TYPE) {
-      items.push(...toGroupEntries(row, actors, missingActorDids, skippedGroups));
+      const group = toGroupEntry(row, actors, missingActorDids);
+      if (group) items.push(group);
     }
   }
   for (const did of missingActorDids) {
@@ -295,13 +284,6 @@ export async function getNetworkFeed(query: NetworkFeedQuery): Promise<Page<Netw
       {
         did,
       },
-    );
-  }
-  if (skippedGroups.emptySubjects > 0) {
-    logError(
-      "[feed] endorsement groups with no listed subjects skipped",
-      new Error("endorsement group has no subjects to display"),
-      { count: skippedGroups.emptySubjects },
     );
   }
   return { items, cursor };
