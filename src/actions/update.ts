@@ -109,7 +109,7 @@ function getUpdateTags(subjectUri: string, repo: string) {
 }
 
 /** The access to `repo`, or the failed answer when the user may not write an update there. */
-async function authorizeUpdate(repo: string, role: "member" | "editor", messages = MESSAGES) {
+async function authorizeUpdate(repo: l.DidString, role: "member" | "editor", messages = MESSAGES) {
   const access = await authorizeWrite(repo, role);
   if (!access.ok) return buildFailure(access.reason, messages);
   return access;

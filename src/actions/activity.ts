@@ -196,17 +196,18 @@ export async function updateActivity(
   draft: ActivityDraft,
   kept: { description: boolean; workScope: boolean },
 ): Promise<SaveActivityResult> {
-  if (!parseInput(UPDATE_INPUT, { uri, expectedCid, draft, kept })) {
+  const checked = parseInput(UPDATE_INPUT, { uri, expectedCid, draft, kept });
+  if (!checked) {
     return buildFailure("invalid", EDIT_MESSAGES);
   }
-  const repo = getDidFromUri(uri);
+  const repo = getDidFromUri(checked.uri);
 
   const savedLocationUri = draft.location?.kind === "saved" ? draft.location.uri : null;
   try {
     const access = await authorizeWrite(repo, "editor");
     if (!access.ok) return buildFailure(access.reason, EDIT_MESSAGES);
     const { session } = access;
-    const repository = await getReadRepository(session, repo as l.DidString);
+    const repository = await getReadRepository(session, repo);
 
     const rows = await resolveContributorRows(draft);
     if (!rows.ok) return { ok: false, message: EDIT_MESSAGES.invalid, fields: rows.fields };
@@ -284,10 +285,11 @@ export async function updateActivity(
 
 /** Deletes the activity at `uri` (`org.hypercerts.claim.activity`). */
 export async function deleteActivity(uri: string): Promise<DeleteActivityResult> {
-  if (!parseInput(DELETE_INPUT, { uri })) {
+  const checked = parseInput(DELETE_INPUT, { uri });
+  if (!checked) {
     return buildFailure("invalid", DELETE_MESSAGES);
   }
-  const repo = getDidFromUri(uri);
+  const repo = getDidFromUri(checked.uri);
 
   try {
     const access = await authorizeWrite(repo, "editor");

@@ -62,7 +62,12 @@ async function readFollowSubjects(
           cursor: page.records.length > 0 ? page.cursor : undefined,
         };
       },
-      { pages: MAX_FOLLOW_PAGES, items: MAX_FOLLOW_SCAN },
+      {
+        pages: MAX_FOLLOW_PAGES,
+        items: MAX_FOLLOW_SCAN,
+        budgetMs: FOLLOW_SCAN_TIMEOUT_MS,
+        onLimit: "return-truncated",
+      },
     );
     return { subjects, truncated };
   } catch (err) {
@@ -85,7 +90,7 @@ export async function compareSocialGraph(
   const repoAccount = parseInput(validDid, repoDid);
   if (!repoAccount) return { ok: false, message: "Invalid account." };
   try {
-    const access = await authorizeWrite(repoDid, "member", { rateLimited: false });
+    const access = await authorizeWrite(repoAccount, "member", { rateLimited: false });
     if (!access.ok) {
       const message =
         access.reason === "signed-out"
@@ -171,18 +176,19 @@ export async function importBlueskyFollows(
   repoDid: string,
   subjectDids: string[],
 ): Promise<SocialGraphSyncBatchResult | ActionFailure> {
-  if (!parseInput(validDid, repoDid) || !parseInput(SUBJECT_LIST, subjectDids)) {
+  const repoAccount = parseInput(validDid, repoDid);
+  if (!repoAccount || !parseInput(SUBJECT_LIST, subjectDids)) {
     return { ok: false, message: "Invalid sync request." };
   }
   const uniqueDids = [...new Set(subjectDids)]
-    .filter((did): did is string => typeof did === "string" && isDid(did) && did !== repoDid)
+    .filter((did): did is string => typeof did === "string" && isDid(did) && did !== repoAccount)
     .slice(0, MAX_SYNC_BATCH);
   if (uniqueDids.length === 0) {
     return { ok: true, imported: 0, failed: 0, unknown: 0, errors: [] };
   }
 
   try {
-    const access = await authorizeWrite(repoDid, "member", { rateLimited: false });
+    const access = await authorizeWrite(repoAccount, "member", { rateLimited: false });
     if (!access.ok) {
       const message =
         access.reason === "signed-out"
@@ -193,7 +199,7 @@ export async function importBlueskyFollows(
     const { session } = access;
 
     const context = await getSdkContext(session);
-    const writeOptions = getWriteOptions(session, repoDid);
+    const writeOptions = getWriteOptions(session, repoAccount);
     let imported = 0;
     let unknownCount = 0;
     const errors: { subjectDid: string; message: string; unknown?: boolean }[] = [];
@@ -239,15 +245,16 @@ export async function revalidateBlueskySync(
   repoDid: string,
   importedDids: string[],
 ): Promise<void> {
-  if (!parseInput(validDid, repoDid) || !parseInput(SUBJECT_LIST, importedDids)) return;
-  const access = await authorizeWrite(repoDid, "member", { rateLimited: false });
+  const repoAccount = parseInput(validDid, repoDid);
+  if (!repoAccount || !parseInput(SUBJECT_LIST, importedDids)) return;
+  const access = await authorizeWrite(repoAccount, "member", { rateLimited: false });
   if (!access.ok) return;
   const subjects = [...new Set(importedDids)].filter((d) => typeof d === "string" && isDid(d));
   const last = subjects.at(-1);
   if (!last) return;
   await waitAndExpire(
-    async () => (await getIndexedFollow(repoDid, last)) !== null,
-    [repoDid, ...subjects.slice(0, 100)].flatMap((d) => [tags.follows(d), tags.feed(d)]),
+    async () => (await getIndexedFollow(repoAccount, last)) !== null,
+    [repoAccount, ...subjects.slice(0, 100)].flatMap((d) => [tags.follows(d), tags.feed(d)]),
   );
   await trackServerEvent("Bluesky sync", { props: { direction: "import" } });
 }

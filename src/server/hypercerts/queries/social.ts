@@ -42,7 +42,7 @@ export async function getIndexedEndorsements(
   actor: string,
   subject: string,
 ): Promise<EndorsementRef[]> {
-  const { items: refs } = await readPages(
+  return readPages(
     async (cursor) => {
       const page = await api.call(
         app.certified.badge.listBadgeAwards,
@@ -62,9 +62,8 @@ export async function getIndexedEndorsements(
       );
       return { items, cursor: page.cursor };
     },
-    { pages: 5 },
+    { pages: 5, onLimit: "throw" },
   );
-  return refs;
 }
 
 /**

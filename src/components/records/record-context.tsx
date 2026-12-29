@@ -28,10 +28,14 @@ function Files({ files }: { files: FileLink[] }) {
     <>
       {pictures.length > 0 && (
         <PictureGrid
-          pictures={pictures.map((file) => ({
-            src: file.href,
-            thumbnail: file.thumbnail ?? file.href,
-          }))}
+          pictures={pictures.map((file) => {
+            const thumbnail = file.thumbnail ?? file.href;
+            return {
+              src: thumbnail.startsWith("/api/image?") ? thumbnail : file.href,
+              thumbnail,
+              original: file.href,
+            };
+          })}
         />
       )}
       {sounds.map((file) => (

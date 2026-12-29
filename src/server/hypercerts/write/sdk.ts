@@ -81,8 +81,11 @@ export async function getSdkContext(session: OAuthSession): Promise<SDKContext> 
 }
 
 /** Where a write as `actor` goes: the user's own repository, or (through CGS) an organization's. */
-export function getWriteOptions(session: OAuthSession, actor: string): WriteOptions | undefined {
-  return actor === session.did ? undefined : { repo: actor as l.DidString };
+export function getWriteOptions(
+  session: OAuthSession,
+  actor: l.DidString,
+): WriteOptions | undefined {
+  return actor === session.did ? undefined : { repo: actor };
 }
 
 // upstream: sdk-swapcommit
@@ -97,7 +100,7 @@ export function getWriteOptions(session: OAuthSession, actor: string): WriteOpti
  */
 export async function getEditOptions(
   session: OAuthSession,
-  actor: string,
+  actor: l.DidString,
 ): Promise<WriteOptions | undefined> {
   const target = getWriteOptions(session, actor);
   if (!target?.repo) return target;

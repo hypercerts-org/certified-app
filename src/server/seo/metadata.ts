@@ -140,6 +140,8 @@ export function buildPageMetadata({
 // Structured data (JSON-LD) for search engines and AI retrieval (SEO/AEO/GEO).
 
 const toAbsoluteUrl = (path: string) => `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+const toAbsoluteImageUrl = (url: string | null | undefined) =>
+  url?.startsWith("/") ? toAbsoluteUrl(url) : url || undefined;
 
 /**
  * Serializes JSON-LD safely for embedding inside `<script type="application/ld+json">`.
@@ -240,7 +242,7 @@ export function buildProfileJsonLd(actor: ActorDetail): Record<string, unknown> 
     ...(actor.website ? [actor.website] : []),
     ...actor.urls.map((entry) => entry.url),
   ];
-  const image = actor.avatarFullUrl ?? actor.bannerUrl ?? undefined;
+  const image = toAbsoluteImageUrl(actor.avatarFullUrl ?? actor.bannerUrl);
 
   const entity: Record<string, unknown> = {
     "@type": actor.isOrganization ? "Organization" : "Person",
@@ -318,14 +320,13 @@ function buildRecordGraph(
 
 /** Public project structured data (`CreativeWork` + `BreadcrumbList`). */
 export function buildProjectJsonLd(project: ProjectDetail, canonicalPath: string) {
-  const image = project.bannerUrl ?? project.coverUrl ?? undefined;
   return buildRecordGraph(
     {
       "@type": "CreativeWork",
       name: project.title,
       identifier: project.uri,
       ...(project.summary ? { description: project.summary } : {}),
-      ...(image ? { image } : {}),
+      image: toAbsoluteImageUrl(project.bannerUrl ?? project.coverUrl),
       ...(project.createdAt ? { datePublished: project.createdAt } : {}),
     },
     project.author,
@@ -342,7 +343,7 @@ export function buildActivityJsonLd(activity: ActivityCard, canonicalPath: strin
       headline: activity.title,
       identifier: activity.uri,
       ...(activity.summary ? { description: activity.summary } : {}),
-      ...(activity.imageUrl ? { image: activity.imageUrl } : {}),
+      ...(activity.imageUrl ? { image: toAbsoluteImageUrl(activity.imageUrl) } : {}),
       ...(activity.createdAt ? { datePublished: activity.createdAt } : {}),
       ...(activity.scope ? { keywords: activity.scope } : {}),
     },
@@ -364,7 +365,7 @@ export function buildBadgeJsonLd(badge: BadgeDetail, canonicalPath: string) {
       identifier: badge.uri,
       ...(badge.description ? { description: badge.description } : {}),
       ...(badge.type ? { genre: badge.type } : {}),
-      ...(badge.iconUrl ? { image: badge.iconUrl } : {}),
+      ...(badge.iconUrl ? { image: toAbsoluteImageUrl(badge.iconUrl) } : {}),
     },
     badge.issuer,
     badge.title,

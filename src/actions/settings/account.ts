@@ -6,6 +6,7 @@
 // against CGS as admin/owner); omit `groupDid` for the signed-in personal account.
 
 import { isEmail, isHandle, normalizeHandle } from "@/lib/records/validate";
+import { getElevatedAccountEmail } from "@/server/auth/account-email";
 import { getOAuthSession, getOAuthSessionWithId, SessionUnavailableError } from "@/server/auth/dal";
 import {
   callOAuthPds,
@@ -208,17 +209,12 @@ export async function getGroupAccountEmail(groupDid: string): Promise<EmailInfoR
     "getGroupAccountEmail",
     "Couldn't read the group's email right now.",
     async (scope) => {
-      const answer = await callElevated(
-        scope,
-        "com.atproto.server.getSession",
-        "Couldn't read the group's email.",
-      );
+      const answer = await getElevatedAccountEmail(scope, "Couldn't read the group's email.");
       if (!answer.ok) return answer;
-      const body = (await answer.response.json()) as { email?: string; emailConfirmed?: boolean };
       return {
         ok: true,
-        email: typeof body.email === "string" ? body.email : null,
-        emailConfirmed: Boolean(body.emailConfirmed),
+        email: answer.info.email,
+        emailConfirmed: answer.info.confirmed,
       };
     },
   );

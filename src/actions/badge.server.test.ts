@@ -117,6 +117,21 @@ beforeEach(() => {
 });
 
 describe("respondToBadge", () => {
+  it("uses the explicit account for both the write and refresh even with extra input fields", async () => {
+    const input = { repo: ORG, awardUri: AWARD_URI, response: "accepted" as const };
+    expect(await respondToBadge(USER, input)).toMatchObject({ ok: true });
+    expect(mocks.respondToBadgeAward).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      undefined,
+    );
+    expect(mocks.updateTag.mock.calls.flat()).toEqual([
+      `badges:${USER}`,
+      `endorsements:${USER}`,
+      `feed:${USER}`,
+    ]);
+  });
+
   it("writes a response and expires actor, endorsement, feed, and definition tags", async () => {
     const result = await respondToBadge(USER, {
       awardUri: AWARD_URI,

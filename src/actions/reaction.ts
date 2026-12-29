@@ -11,6 +11,7 @@ import { isReactionKind, type ReactionKind } from "@/lib/records/reactions";
 import { tags } from "@/server/hypercerts/cache";
 import { getIndexedActorReaction } from "@/server/hypercerts/queries";
 import { atUri, did, knownUris, parseInput } from "@/server/hypercerts/write/action-input";
+import { findIndexed } from "@/server/hypercerts/write/index-lookup";
 import { waitAndExpire } from "@/server/hypercerts/write/index-refresh";
 import { getSdkContext, getWriteFailure, getWriteOptions } from "@/server/hypercerts/write/sdk";
 import { authorizeWrite } from "@/server/hypercerts/write/write-access";
@@ -20,7 +21,6 @@ import {
   buildFailure,
 } from "@/server/hypercerts/write/write-messages";
 import { trackServerEvent } from "@/server/telemetry/analytics";
-import { logError } from "@/server/telemetry/log";
 
 type Step = "add" | "remove";
 export type AddReactionResult = { ok: true; uri: string; indexed: boolean } | ActionFailed;
@@ -71,20 +71,6 @@ function getReactionTags(kind: ReactionKind, repo: string, subject: string) {
     : [tags.reposts(subject), tags.actorReposts(repo)];
 }
 
-/** The account's `kind` reaction on `subject` in the index, failing closed on error. */
-async function checkIndexedReaction(
-  kind: ReactionKind,
-  repo: string,
-  subject: string,
-): Promise<{ ok: true; reaction: { uri: string; cid: string } | null } | { ok: false }> {
-  try {
-    return { ok: true, reaction: await getIndexedActorReaction(repo, subject, kind) };
-  } catch (err) {
-    logError(`[${kind}] index check failed`, err, { repo, subject });
-    return { ok: false };
-  }
-}
-
 /**
  * Likes or reposts record `subject` (AT-URI) as `repo` (DID). Returns the
  * one the index already has rather than making a second.
@@ -106,9 +92,14 @@ export async function addReaction(input: {
     if (!access.ok) return buildFailure(access.reason, MESSAGES[kind].add, asOrganization);
     const { session } = access;
 
-    const existing = await checkIndexedReaction(kind, repo, subject);
-    if (!existing.ok) return buildFailure("unavailable", MESSAGES[kind].add, asOrganization);
-    if (existing.reaction) return { ok: true, uri: existing.reaction.uri, indexed: true };
+    const existing = await findIndexed(
+      () => getIndexedActorReaction(repo, subject, kind),
+      `[${kind}] index check failed`,
+      { repo, subject },
+    );
+    if (existing.status === "unavailable")
+      return buildFailure("unavailable", MESSAGES[kind].add, asOrganization);
+    if (existing.status === "found") return { ok: true, uri: existing.value.uri, indexed: true };
 
     const make = kind === "like" ? like : repost;
     const context = await getSdkContext(session);
@@ -152,12 +143,16 @@ export async function removeReaction(input: {
     if (!access.ok) return buildFailure(access.reason, MESSAGES[kind].remove, asOrganization);
     const { session } = access;
 
-    const shown = await checkIndexedReaction(kind, repo, subject);
+    const shown = await findIndexed(
+      () => getIndexedActorReaction(repo, subject, kind),
+      `[${kind}] index check failed`,
+      { repo, subject },
+    );
     // Without a known reaction there is nothing to delete, and "done" would be untrue.
-    if (!shown.ok && known.length === 0) {
+    if (shown.status === "unavailable" && known.length === 0) {
       return buildFailure("unavailable", MESSAGES[kind].remove, asOrganization);
     }
-    const found = shown.ok && shown.reaction ? [shown.reaction.uri] : [];
+    const found = shown.status === "found" ? [shown.value.uri] : [];
     const toRemove = [...new Set([...known, ...found])];
     const context = await getSdkContext(session);
     const writeOptions = getWriteOptions(session, repo);

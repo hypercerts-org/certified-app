@@ -3,14 +3,32 @@
 // The parts around a form's fields, on TanStack Form's form context: the
 // `<form>` itself, what went wrong, and the buttons. A form on a page ends in a
 // PublishBar, one inside a settings row in SaveActions, and one in a dialog is a
-// FormDialog. Submit is never disabled: with problems left, it names them and
-// moves to the first.
+// FormDialog. Once interactive, Submit is never disabled for invalid fields:
+// with problems left, it names them and moves to the first. Before hydration,
+// it stays disabled so a click or Enter cannot trigger a native POST to the
+// page URL.
 
 import { Banner, Button, ConfirmDialog, ResponsiveDialog } from "@hypercerts-org/ui-react";
 import { useSelector } from "@tanstack/react-form";
 import { useRouter } from "next/navigation";
-import { type ComponentProps, type ReactNode, useEffect, useId, useState } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useId,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useFormContext } from "@/components/forms/form-context";
+
+const subscribeToNothing = () => () => {};
+const isClient = () => true;
+const isServer = () => false;
+
+/** False during SSR and the hydration pass, then true once browser handlers are attached. */
+function useHydrated(): boolean {
+  return useSyncExternalStore(subscribeToNothing, isClient, isServer);
+}
 
 /** Forgets the server's last answer, on the form and its fields. */
 const NO_ERRORS = { onSubmit: { form: undefined, fields: {} } };
@@ -63,11 +81,20 @@ export function FormError() {
   ) : null;
 }
 
-/** Sends the form, and shows when it is on its way. */
-export function SubmitButton(props: ComponentProps<typeof Button>) {
+/** Sends the form, and shows when it is on its way. Disabled until hydrated so SSR forms cannot misfire. */
+export function SubmitButton({ disabled, ...props }: ComponentProps<typeof Button>) {
   const form = useFormContext();
+  const hydrated = useHydrated();
   const submitting = useSelector(form.store, (state) => state.isSubmitting);
-  return <Button type="submit" variant="primary" loading={submitting} {...props} />;
+  return (
+    <Button
+      type="submit"
+      variant="primary"
+      loading={submitting}
+      disabled={disabled || !hydrated}
+      {...props}
+    />
+  );
 }
 
 /** A form in a dialog, which stays open while it is sent. */

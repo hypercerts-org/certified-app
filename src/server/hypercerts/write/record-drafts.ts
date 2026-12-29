@@ -312,11 +312,11 @@ export async function readActivityDraft(repo: ReadRepository, rkey: string) {
     const handle = handleByDid.get(row.identity);
     return handle ? { ...row, identity: handle } : row;
   });
-  const picture = getStoredImageUrl(repo.did, stored.value.image, "card");
+  const { image } = stored.value;
   const initial: ActivityDraft = {
     ...fields,
     contributors,
-    image: picture ? { kept: picture } : null,
+    image: image == null ? null : { kept: getStoredImageUrl(repo.did, image, "card") },
     location: await getChosenPlace(location),
   };
   return { uri: stored.uri, cid: stored.cid, initial, kept };
@@ -332,12 +332,11 @@ export async function readProjectDraft(repo: ReadRepository, rkey: string) {
   const { fields, location, keptDescription, keptDescriptionPreview } = toProjectFields(
     stored.value,
   );
-  const avatar = getStoredImageUrl(repo.did, stored.value.avatar, "avatar");
-  const picture = getStoredImageUrl(repo.did, stored.value.banner, "banner");
+  const { avatar, banner } = stored.value;
   const initial: ProjectDraft = {
     ...fields,
-    avatar: avatar ? { kept: avatar } : null,
-    banner: picture ? { kept: picture } : null,
+    avatar: avatar == null ? null : { kept: getStoredImageUrl(repo.did, avatar, "avatar") },
+    banner: banner == null ? null : { kept: getStoredImageUrl(repo.did, banner, "banner") },
     location: await getChosenPlace(location),
   };
   return { uri: stored.uri, cid: stored.cid, initial, keptDescription, keptDescriptionPreview };

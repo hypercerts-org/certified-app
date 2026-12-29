@@ -21,6 +21,7 @@
 // in server-actions.json.
 
 import { describe, it } from "vitest";
+import { COUNTED_WRITE, calleeName, callsIn, reachability, topLevelBindings } from "./bindings";
 import {
   expectNone,
   type Node,
@@ -52,8 +53,6 @@ const PARSES = ["parseInput"];
  * that is only `groupDid`. Any other parameter still needs `parseInput`.
  */
 const PARSES_GROUP_DID = "runWithScope";
-/** `authorizeWrite` as `callsIn` records it when it counts the write. */
-const COUNTED_WRITE = "authorizeWrite, counted";
 /**
  * Calls that rate-limit. `authorizeWrite` counts every write, unless it is
  * told not to (`rateLimited: false`). `consumeGroupCreateLimit` (src/server/groups/create-limit.ts)
@@ -83,99 +82,6 @@ const WRITES = ["getWriteOptions", "getEditOptions", "createOrganization"];
  * page calls once after the last of many imports.
  */
 const WAITS = ["waitAndExpire", "waitForIndex"];
-
-type TopLevelFunction = { name: string; body: unknown; exported: boolean; params: string[] };
-
-/** A parameter's name, or "" for a pattern (`{ a }`, `x = 1`). */
-const paramName = (param: unknown) => {
-  const node = param as Node & { name?: string };
-  return node.type === "Identifier" ? (node.name ?? "") : "";
-};
-
-/** Top-level functions of a file, declared or assigned, with whether each is exported. */
-function topLevelFunctions(source: Source): TopLevelFunction[] {
-  const found: TopLevelFunction[] = [];
-  for (const statement of source.program.body) {
-    const exported = statement.type === "ExportNamedDeclaration";
-    const node = exported && statement.declaration ? statement.declaration : statement;
-    if (node.type === "FunctionDeclaration" && node.id) {
-      found.push({
-        name: node.id.name,
-        body: node.body,
-        exported,
-        params: node.params.map(paramName),
-      });
-    }
-    if (node.type !== "VariableDeclaration") continue;
-    for (const declaration of node.declarations) {
-      const init = declaration.init;
-      if (
-        declaration.id.type === "Identifier" &&
-        (init?.type === "ArrowFunctionExpression" || init?.type === "FunctionExpression")
-      ) {
-        found.push({
-          name: declaration.id.name,
-          body: init.body,
-          exported,
-          params: init.params.map(paramName),
-        });
-      }
-    }
-  }
-  return found;
-}
-
-function calleeName(node: Node): string | undefined {
-  const callee = node.callee as Node & { name?: string; property?: { name?: string } };
-  return callee.name ?? callee.property?.name;
-}
-
-/** Whether a call passes `{ rateLimited: false }`. */
-function turnsOffRateLimit(call: Node): boolean {
-  return (call.arguments as Node[]).some(
-    (argument) =>
-      argument.type === "ObjectExpression" &&
-      (argument.properties as Node[]).some(
-        (property) =>
-          (property.key as { name?: string } | undefined)?.name === "rateLimited" &&
-          (property.value as { value?: unknown }).value === false,
-      ),
-  );
-}
-
-function callsIn(node: unknown): Set<string> {
-  const names = new Set<string>();
-  walk(node, (inner) => {
-    if (inner.type === "CallExpression") {
-      const name = calleeName(inner);
-      if (name) names.add(name);
-      if (name === "authorizeWrite" && !turnsOffRateLimit(inner)) names.add(COUNTED_WRITE);
-    }
-    return undefined;
-  });
-  return names;
-}
-
-/**
- * Which functions of `source` reach one of `targets`: directly, or through
- * helpers defined in the same file. Helpers elsewhere count only when they
- * are themselves in `targets`, so a call into unrelated code can't pass.
- */
-function reachability(source: Source, targets: string[]): (name: string) => boolean {
-  const graph = new Map<string, Set<string>>();
-  for (const { name, body } of topLevelFunctions(source)) graph.set(name, callsIn(body));
-  const memo = new Map<string, boolean>();
-  const reaches = (name: string, seen: Set<string>): boolean => {
-    if (targets.includes(name)) return true;
-    if (memo.has(name)) return memo.get(name) as boolean;
-    if (seen.has(name)) return false;
-    seen.add(name);
-    const result = [...(graph.get(name) ?? [])].some((call) => reaches(call, seen));
-    memo.set(name, result);
-    return result;
-  };
-  return (name) => reaches(name, new Set());
-}
 
 const isServerActionFile = (source: Source) =>
   source.program.body.some(
@@ -234,24 +140,27 @@ function current(): Baseline {
     updatesWithWriteOptions: {},
   };
   for (const source of sourceFiles().filter(isServerActionFile)) {
-    const authenticates = reachability(source, AUTHENTICATES);
-    const parses = reachability(source, PARSES);
-    const rateLimits = reachability(source, RATE_LIMITS);
-    const writes = reachability(source, WRITES);
-    const waits = reachability(source, WAITS);
-    for (const { name, body, exported, params } of topLevelFunctions(source)) {
-      if (!exported) continue;
-      const calls = [...callsIn(body)];
-      if (!calls.some((call) => authenticates(call)))
-        result.unauthenticated.push(`${source.file}#${name}`);
-      const onlyGroupDid = params.length === 1 && params[0] === "groupDid";
-      const parsed =
-        calls.some((call) => parses(call)) || (onlyGroupDid && calls.includes(PARSES_GROUP_DID));
-      if (params.length > 0 && !parsed) result.unparsedInput.push(`${source.file}#${name}`);
-      if (!calls.some((call) => rateLimits(call)))
-        result.unrateLimited.push(`${source.file}#${name}`);
-      if (calls.some((call) => writes(call)) && !calls.some((call) => waits(call)))
-        result.unawaitedWrites.push(`${source.file}#${name}`);
+    const bindings = topLevelBindings(source);
+    const authenticates = reachability(bindings, AUTHENTICATES);
+    const parses = reachability(bindings, PARSES);
+    const rateLimits = reachability(bindings, RATE_LIMITS);
+    const writes = reachability(bindings, WRITES);
+    const waits = reachability(bindings, WAITS);
+    for (const { body, exports, params } of bindings) {
+      if (!params) continue;
+      for (const name of exports) {
+        const calls = [...callsIn(body)];
+        if (!calls.some((call) => authenticates(call)))
+          result.unauthenticated.push(`${source.file}#${name}`);
+        const onlyGroupDid = params.length === 1 && params[0] === "groupDid";
+        const parsed =
+          calls.some((call) => parses(call)) || (onlyGroupDid && calls.includes(PARSES_GROUP_DID));
+        if (params.length > 0 && !parsed) result.unparsedInput.push(`${source.file}#${name}`);
+        if (!calls.some((call) => rateLimits(call)))
+          result.unrateLimited.push(`${source.file}#${name}`);
+        if (calls.some((call) => writes(call)) && !calls.some((call) => waits(call)))
+          result.unawaitedWrites.push(`${source.file}#${name}`);
+      }
     }
     const updates = sdkUpdates(source);
     const writeOptions = namesOf(source, "getWriteOptions");

@@ -370,11 +370,11 @@ describe("structured data builders", () => {
 });
 
 describe("robots.ts", () => {
-  it("points to sitemap.xml, allows public pages, and disallows signed-in app paths", () => {
+  it("allows public pages and signed image URLs while disallowing other API and signed-in paths", () => {
     const config = robots();
     expect(config.sitemap).toBe(`${SITE_URL}/sitemap.xml`);
     const rules = Array.isArray(config.rules) ? config.rules[0] : config.rules;
-    expect(rules.allow).toBe("/");
+    expect(rules.allow).toEqual(["/", "/api/image?"]);
     expect(rules.disallow).toEqual(
       expect.arrayContaining(["/api/", "/oauth/", "/workspace", "/settings", "/*/workspace"]),
     );

@@ -41,7 +41,7 @@ async function readMembershipsFresh(
         cursor: result.cursor,
       };
     },
-    { pages: MAX_PAGES, budgetMs: CGS_PAGES_BUDGET_MS },
+    { pages: MAX_PAGES, budgetMs: CGS_PAGES_BUDGET_MS, onLimit: "return-truncated" },
   );
 }
 
@@ -119,7 +119,7 @@ export async function clearCachedMemberships(did: string): Promise<void> {
  * Throws when the membership list hit its page cap without finding `did`, so
  * truncation is never misread as "not a member".
  */
-export async function isMember(session: OAuthSession, did: string): Promise<boolean> {
+export async function isMember(session: OAuthSession, did: l.DidString): Promise<boolean> {
   if (did === session.did) return true;
   const { items, more } = await readMembershipsFresh(session);
   if (items.some((m) => m.groupDid === did)) return true;
@@ -134,7 +134,7 @@ export async function isMember(session: OAuthSession, did: string): Promise<bool
  * organization they manage. Throws when the membership list hit its page cap
  * without finding `did`, so truncation is never misread as "not allowed".
  */
-export async function canEdit(session: OAuthSession, did: string): Promise<boolean> {
+export async function canEdit(session: OAuthSession, did: l.DidString): Promise<boolean> {
   if (did === session.did) return true;
   const { items, more } = await readMembershipsFresh(session);
   const match = items.find((m) => m.groupDid === did);
@@ -159,7 +159,7 @@ async function readGroupMembersFresh(
       });
       return { items: [...result.items], cursor: result.cursor };
     },
-    { pages: MAX_PAGES, budgetMs: CGS_PAGES_BUDGET_MS },
+    { pages: MAX_PAGES, budgetMs: CGS_PAGES_BUDGET_MS, onLimit: "return-truncated" },
   );
 }
 

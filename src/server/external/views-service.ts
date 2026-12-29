@@ -14,7 +14,7 @@ import {
 } from "@/lib/records/feed-grouping";
 import { getItemUris } from "@/lib/records/lists";
 import { isAtUri, isDid, isHandle } from "@/lib/records/validate";
-import { toSafeUrl } from "@/lib/safe-url";
+import { signImageProxyUrl } from "@/server/external/image-proxy";
 import { toNonEmptyString, toRecordOrNull, toWirePage } from "@/server/external/views-response";
 import { tags } from "@/server/hypercerts/cache";
 import { getActorCards, getList, getRecordTitles } from "@/server/hypercerts/queries";
@@ -157,7 +157,8 @@ function toFeedActor(raw: Record<string, unknown>): ActorCard | null {
   // `avatarUrl` is the display URL. A string `avatar` is the older service's
   // shape; the current source-ref object is ignored.
   const avatarUrl =
-    toSafeUrl(toTrimmedString(raw.avatarUrl), true) ?? toSafeUrl(toTrimmedString(raw.avatar), true);
+    signImageProxyUrl(toTrimmedString(raw.avatarUrl)) ??
+    signImageProxyUrl(toTrimmedString(raw.avatar));
   const displayName = toTrimmedString(raw.displayName) || (handle ? `@${handle}` : did);
   const isOrganization = raw.isOrganization === true;
   return { did, handle, displayName, description: null, avatarUrl, isOrganization };
@@ -273,7 +274,7 @@ function toItemEntry(
   const view = records.get(uri);
   const title = toTrimmedString(view?.title);
   const summary = toTrimmedString(view?.shortDescription);
-  const mediaUrl = toSafeUrl(view?.imageUrl, true);
+  const mediaUrl = signImageProxyUrl(view?.imageUrl);
   const targetUri = getTargetUri(view, item);
   const target = targetUri ? (targetLinks.get(targetUri) ?? null) : null;
 
