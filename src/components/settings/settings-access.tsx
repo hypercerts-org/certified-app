@@ -10,9 +10,9 @@ import { PageHeader } from "@/components/ui/page-title";
 import { nameOf } from "@/lib/format";
 import { actorHref, groupSettingsHref } from "@/lib/navigation/routes";
 import { isDid, isHandle, safeDecode, signInHref } from "@/lib/records/validate";
+import { getAccountEmail } from "@/server/auth/account-email";
 import { CERTIFIED_PDS_URL } from "@/server/auth/config";
 import { getUser, readOAuthSession, SessionUnavailableError, type User } from "@/server/auth/dal";
-import { callOAuthPds } from "@/server/auth/elevated-session";
 import { getDid, getHandle } from "@/server/external/identity";
 import { getOwnershipTransferStatus, type OwnershipTransferStatus } from "@/server/groups/cgs";
 import type { Membership } from "@/server/groups/cgs-members";
@@ -146,22 +146,12 @@ export async function requirePersonalPage(path = "/settings") {
 export const readPersonalAccountDetails = cache(async (session: OAuthSession, did: string) => {
   const [resolvedHandle, sessionInfo] = await Promise.all([
     getHandle(did),
-    callOAuthPds(session, "com.atproto.server.getSession")
-      .then(async (res) => {
-        if (!res.ok) return null;
-        return (await res.json()) as {
-          handle?: string;
-          email?: string;
-          emailConfirmed?: boolean;
-        };
-      })
-      .catch(() => null),
+    getAccountEmail(session).catch(() => null),
   ]);
   return {
-    handle:
-      (typeof sessionInfo?.handle === "string" && sessionInfo.handle) || resolvedHandle || null,
-    email: typeof sessionInfo?.email === "string" ? sessionInfo.email : null,
-    emailConfirmed: sessionInfo?.emailConfirmed === true,
+    handle: sessionInfo?.handle || resolvedHandle || null,
+    email: sessionInfo?.email ?? null,
+    emailConfirmed: sessionInfo?.confirmed === true,
   };
 });
 
