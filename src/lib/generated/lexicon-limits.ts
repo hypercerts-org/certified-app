@@ -4,8 +4,8 @@
 /**
  * The limits of every record field that has one, by record (NSID) or
  * definition (NSID#name): `maxLength` (UTF-8 bytes) and `maxGraphemes` for
- * strings, `accept` and `maxSize` for blobs, `maxItems` for arrays. `optional`
- * marks a field the record may leave out.
+ * strings, `accept` and `maxSize` for blobs, `maxItems` for arrays and `items`
+ * for the limits of each one. `optional` marks a field the record may leave out.
  */
 export const lexiconLimits = {
   "app.bsky.richtext.facet#tag": {
@@ -26,7 +26,11 @@ export const lexiconLimits = {
     },
     "organizationType": {
       "optional": true,
-      "maxItems": 10
+      "maxItems": 10,
+      "items": {
+        "maxLength": 128,
+        "maxGraphemes": 100
+      }
     },
     "additionalLocations": {
       "optional": true,
@@ -603,7 +607,10 @@ export const lexiconLimits = {
     },
     "aliases": {
       "optional": true,
-      "maxItems": 50
+      "maxItems": 50,
+      "items": {
+        "maxLength": 200
+      }
     },
     "sameAs": {
       "optional": true,
@@ -644,11 +651,17 @@ export const lexiconLimits = {
     },
     "aliases": {
       "optional": true,
-      "maxItems": 50
+      "maxItems": 50,
+      "items": {
+        "maxLength": 200
+      }
     },
     "sameAs": {
       "optional": true,
-      "maxItems": 20
+      "maxItems": 20,
+      "items": {
+        "maxLength": 2048
+      }
     }
   },
   "pub.leaflet.blocks.image": {

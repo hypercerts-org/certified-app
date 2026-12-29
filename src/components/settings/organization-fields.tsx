@@ -7,7 +7,11 @@ import { Button, Checkbox, Text } from "@hypercerts-org/ui-react";
 import { withFieldGroup } from "@/components/forms/use-action-form";
 import { Plus, Trash } from "@/components/icons";
 import { textRule } from "@/lib/forms/form-rules";
-import { checkProfileField, MAX_ORGANIZATION_TYPES } from "@/lib/forms/profile-rules";
+import {
+  checkProfileField,
+  MAX_ORGANIZATION_TYPES,
+  profileLimits,
+} from "@/lib/forms/profile-rules";
 import { normalizeUrl } from "@/lib/safe-url";
 import type { OrganizationUrlItem } from "@/server/hypercerts/write/repo-reads";
 
@@ -78,10 +82,14 @@ export const OrganizationTypeFields = withFieldGroup({
       <group.AppField
         name="others"
         validators={{
-          onDynamic: () =>
-            toTypes(group.state.values).length > MAX_ORGANIZATION_TYPES
-              ? `Choose at most ${MAX_ORGANIZATION_TYPES} types.`
-              : undefined,
+          onDynamic: () => {
+            const types = toTypes(group.state.values);
+            if (types.length > MAX_ORGANIZATION_TYPES)
+              return `Choose at most ${MAX_ORGANIZATION_TYPES} types.`;
+            return types.some((value) => checkProfileField.organizationType({ value }))
+              ? `Use at most ${profileLimits.organizationType.maxGraphemes} characters for each type, and commas between them.`
+              : undefined;
+          },
         }}
       >
         {(field) => (
