@@ -39,7 +39,7 @@ describe("readPages", () => {
     expect(result).toEqual({ items: [10, 11, 20, 21], more: true, outOfTime: false });
   });
 
-  it("stops with more: false when the upstream repeats the same cursor", async () => {
+  it("marks a repeated cursor as incomplete instead of certifying a partial list", async () => {
     const load = vi
       .fn<Parameters<typeof readPages<string>>[0]>()
       .mockResolvedValueOnce({ items: ["a"], cursor: "stuck" })
@@ -47,7 +47,10 @@ describe("readPages", () => {
 
     const result = await readPages(load, { pages: 10, onLimit: "return-truncated" });
     expect(load).toHaveBeenCalledTimes(2);
-    expect(result).toEqual({ items: ["a", "b"], more: false, outOfTime: false });
+    expect(result).toEqual({ items: ["a", "b"], more: true, outOfTime: false });
+    await expect(
+      readPages(async () => ({ items: [], cursor: "stuck" }), { onLimit: "throw", pages: 10 }),
+    ).rejects.toMatchObject({ reason: "cursor", pages: 2 });
   });
 
   it("stops with more: true when budgetMs elapses while a cursor remains", async () => {

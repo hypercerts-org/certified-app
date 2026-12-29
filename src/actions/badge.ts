@@ -136,9 +136,9 @@ export async function respondToBadge(
     response: "accepted" | "rejected";
   },
 ): Promise<RespondBadgeResult> {
-  const checked = parseInput(RESPOND_INPUT, { repo, ...input });
+  const checked = parseInput(RESPOND_INPUT, { ...input, repo });
   if (!checked) return failed("invalid", MESSAGES.respond);
-  const { awardUri, badgeUri, response } = input;
+  const { awardUri, badgeUri, response } = checked;
 
   try {
     const access = await authorizeWrite(checked.repo, "member");
@@ -153,11 +153,15 @@ export async function respondToBadge(
       { award: { uri: awardUri }, response },
       writeTo(session, checked.repo),
     );
-    const expired = [tags.badges(repo), tags.endorsements(repo), tags.feed(repo)];
+    const expired = [
+      tags.badges(checked.repo),
+      tags.endorsements(checked.repo),
+      tags.feed(checked.repo),
+    ];
     if (badgeUri) {
       expired.push(tags.badge(badgeUri));
       const owner = didOf(badgeUri);
-      if (owner !== repo) expired.push(tags.badges(owner));
+      if (owner !== checked.repo) expired.push(tags.badges(owner));
     }
     const indexed = await waitAndExpire(
       async () => (await getIndexedBadgeAwardResponse(awardUri)) === response,

@@ -11,7 +11,7 @@ import { logError } from "@/server/telemetry/log";
  * - `"unavailable"`: the index call threw (logged via `logError`).
  */
 type IndexedLookup<T> =
-  { status: "found"; value: T } | { status: "absent" } | { status: "unavailable" };
+  { status: "found"; value: T } | { status: "absent" } | { status: "unavailable"; cause: unknown };
 
 /**
  * Runs a pre-write index check and separates absence (`null`/`undefined`) from
@@ -27,6 +27,6 @@ export async function lookupIndexed<T>(
     return value == null ? { status: "absent" } : { status: "found", value };
   } catch (err) {
     logError(label, err, context);
-    return { status: "unavailable" };
+    return { status: "unavailable", cause: err };
   }
 }

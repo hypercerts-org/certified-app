@@ -48,7 +48,7 @@ describe("lookupIndexed", () => {
       { actor: "did:plc:abc" },
     );
 
-    expect(result).toEqual({ status: "unavailable" });
+    expect(result).toEqual({ status: "unavailable", cause: err });
     expect(mocks.logError).toHaveBeenCalledWith("[follow] index check failed", err, {
       actor: "did:plc:abc",
     });

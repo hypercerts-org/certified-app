@@ -19,6 +19,7 @@ import {
   getIndexedEndorsement,
   getIndexedEndorsements,
 } from "@/server/hypercerts/queries";
+import { ReadPagesTruncatedError } from "@/server/hypercerts/read-pages";
 import { collectionOf, didOf, type EndorsementRef, rkeyOf } from "@/server/hypercerts/views";
 import { atUri, did, knownUris, parseInput, text } from "@/server/hypercerts/write/action-input";
 import { endorsementBadge, endorsementTags } from "@/server/hypercerts/write/endorsements";
@@ -197,8 +198,11 @@ export async function unendorse(input: {
       "[unendorse] index check failed",
       { actor, target },
     );
-    if (shown.status === "unavailable" && known.length === 0) {
-      // Without a known award there is nothing to delete, and "done" would be untrue.
+    if (
+      shown.status === "unavailable" &&
+      (known.length === 0 || shown.cause instanceof ReadPagesTruncatedError)
+    ) {
+      // An incomplete scan may have discarded other matching awards.
       return failed("unavailable", MESSAGES.unendorse, asOrg);
     }
     const removed = [
@@ -219,11 +223,11 @@ export async function unendorse(input: {
       await deleteBadgeAward(context, { award: { uri } }, targetOpt);
       definitions.push(definition);
     }
-    // Done once the index shows none of the removed awards.
+    // A duplicate still in the index means revocation isn't confirmed.
     const indexed = await waitAndExpire(
       async () => {
         const left = await getIndexedEndorsements(actor, target);
-        return left.every((award) => !removed.includes(award.uri));
+        return left.length === 0;
       },
       endorsementTags(actor, [target], definitions),
     );
