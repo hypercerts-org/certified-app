@@ -2,8 +2,8 @@
 
 // A project's activities as posts, with Load more.
 
+import { Activity } from "@hypercerts-org/ui-react/icons";
 import { useCallback } from "react";
-import { Activity } from "@/components/icons";
 import { Empty } from "@/components/ui/empty";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { useCursorPages } from "@/hooks/use-cursor-pages";

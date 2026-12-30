@@ -1,11 +1,11 @@
 // /sign-in: asks you to sign in before opening the page you wanted.
 
 import { Skeleton, Text } from "@hypercerts-org/ui-react";
+import { ArrowRight, LogIn } from "@hypercerts-org/ui-react/icons";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { SignInButton } from "@/components/accounts/sign-in-button";
-import { ArrowRight, LogIn } from "@/components/icons";
 import { getFirstParam, toReturnPath } from "@/lib/records/validate";
 import { getUser } from "@/server/auth/dal";
 import { getSignInDestination } from "./destination";

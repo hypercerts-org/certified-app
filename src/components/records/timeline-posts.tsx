@@ -6,6 +6,18 @@
 // added to the record or to one of a project's activities; and the gifts it
 // received, a day's in one post.
 
+import {
+  Activity,
+  Attachment,
+  Badge,
+  CalendarClock,
+  Evaluation,
+  Funding,
+  type HypercertsIcon,
+  Measurement,
+  Projects,
+  Update,
+} from "@hypercerts-org/ui-react/icons";
 import type { ReactNode } from "react";
 import { EventList } from "@/components/feed/event-list";
 import {
@@ -15,18 +27,6 @@ import {
   Post,
   type PostProvenance,
 } from "@/components/feed/profile-feed";
-import {
-  Activity,
-  Attachment,
-  Badge,
-  CalendarClock,
-  type CertifiedIcon,
-  Evaluation,
-  Funding,
-  Measurement,
-  Projects,
-  Update,
-} from "@/components/icons";
 import { PostShareButton } from "@/components/profile/profile-actions";
 import {
   AttachmentBody,
@@ -73,7 +73,7 @@ function formatKindWithArticle(kind: string): string {
 export type TimelineNoun = "project" | "activity";
 
 function getPostProvenance(item: TimelineItem): PostProvenance {
-  const tag = (tone: PostProvenance["tone"], label: string, Icon: CertifiedIcon) => ({
+  const tag = (tone: PostProvenance["tone"], label: string, Icon: HypercertsIcon) => ({
     tone,
     label,
     icon: <Icon size={14} strokeWidth={2.25} />,

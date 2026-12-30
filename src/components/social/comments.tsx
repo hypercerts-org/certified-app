@@ -15,6 +15,7 @@ import {
   Text,
   Tooltip,
 } from "@hypercerts-org/ui-react";
+import { MessageCircle, Trash } from "@hypercerts-org/ui-react/icons";
 import { type InfiniteData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
@@ -22,7 +23,6 @@ import { createContext, type ReactNode, useCallback, useContext, useMemo, useSta
 import { toast } from "sonner";
 import * as commentActions from "@/actions/comment";
 import { toAvatarProps, toIdentityProps } from "@/components/accounts/actor";
-import { MessageCircle, Trash } from "@/components/icons";
 import { getSkeletonKeys } from "@/components/records/cards";
 import { IntentLink } from "@/components/ui/intent-link";
 import { useSubjectBatches } from "@/hooks/use-subject-batches";

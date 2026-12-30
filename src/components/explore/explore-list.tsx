@@ -2,6 +2,7 @@
 
 // One full Explore list, as a gallery or rows, with Load more.
 
+import { Folder, SearchX, Users } from "@hypercerts-org/ui-react/icons";
 import { useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 import {
@@ -9,7 +10,6 @@ import {
   ExploreItems,
   getExploreItemKey,
 } from "@/components/explore/explore-items";
-import { Folder, SearchX, Users } from "@/components/icons";
 import { Empty } from "@/components/ui/empty";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";
 import { useCursorPages } from "@/hooks/use-cursor-pages";

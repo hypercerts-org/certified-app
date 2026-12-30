@@ -6,10 +6,10 @@
 // (see lib/navigation/explore-state).
 
 import { LoadingSpinner, SearchInput, SegmentedControl } from "@hypercerts-org/ui-react";
+import { LayoutGrid, List } from "@hypercerts-org/ui-react/icons";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTransition } from "react";
-import { LayoutGrid, List } from "@/components/icons";
 import { LinkPending } from "@/components/ui/link-pending";
 import { ProfileTabsSkeleton } from "@/components/ui/route-tabs";
 import {

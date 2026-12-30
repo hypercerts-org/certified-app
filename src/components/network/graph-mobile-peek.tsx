@@ -4,9 +4,9 @@
 // desktop shares.
 
 import { Avatar, Badge, Banner, Button } from "@hypercerts-org/ui-react";
+import { Evaluation, Focus, Loader, Minimize, X } from "@hypercerts-org/ui-react/icons";
 import type { ReactNode, RefObject } from "react";
 import { toAvatarProps } from "@/components/accounts/actor";
-import { Evaluation, Focus, Loader, Minimize, X } from "@/components/icons";
 import { getDegreeLabel } from "@/components/network/graph-meta";
 import { formatCount } from "@/lib/format";
 import type {

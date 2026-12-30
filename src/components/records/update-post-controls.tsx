@@ -13,11 +13,11 @@ import {
   MenuTrigger,
   ResponsiveDialog,
 } from "@hypercerts-org/ui-react";
+import { Pencil, Plus, Trash } from "@hypercerts-org/ui-react/icons";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import * as updateActions from "@/actions/update";
-import { Pencil, Plus, Trash } from "@/components/icons";
 import { getEditUpdateHref, getNewUpdateHref } from "@/lib/navigation/routes";
 import type { AtUri, Did } from "@/lib/records/identifiers";
 

@@ -3,7 +3,7 @@
 // A list's items, a page at a time: the first rendered on the server, the
 // rest loaded with "Load more" from /api/lists/items.
 
-import { ListChecks } from "@/components/icons";
+import { ListChecks } from "@hypercerts-org/ui-react/icons";
 import { ListItemRows } from "@/components/lists/list-items";
 import { Empty } from "@/components/ui/empty";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";

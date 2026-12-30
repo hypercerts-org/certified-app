@@ -2,7 +2,7 @@
 // (site-destinations.tsx) and the sidebar (sidebar-nav.tsx), as
 // workspace-sections.ts is for the workspace's.
 
-import { Apps, type CertifiedIcon, Explore, Feed, Graph } from "@/components/icons";
+import { Apps, Explore, Feed, Graph, type HypercertsIcon } from "@hypercerts-org/ui-react/icons";
 import {
   createPathMatcher,
   getWorkspaceSection,
@@ -13,7 +13,7 @@ import { isDid, isHandle } from "@/lib/records/validate";
 
 export type SitePage = {
   readonly label: string;
-  readonly icon: CertifiedIcon;
+  readonly icon: HypercertsIcon;
   readonly href: string;
   readonly isActive: (pathname: string) => boolean;
 };

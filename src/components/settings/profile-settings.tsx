@@ -5,11 +5,11 @@
 
 import type { l } from "@atproto/lex";
 import { Avatar, Button, Text } from "@hypercerts-org/ui-react";
+import { ArrowRight } from "@hypercerts-org/ui-react/icons";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { type ProfilePatch, saveOrganizationFields, saveProfileFields } from "@/actions/profile";
 import { toAvatarProps } from "@/components/accounts/actor";
-import { ArrowRight } from "@/components/icons";
 import { createOptionalUrlRule } from "@/lib/forms/form-rules";
 import type { Point } from "@/lib/forms/location-choice";
 import { checkProfileField, profileLimits } from "@/lib/forms/profile-rules";

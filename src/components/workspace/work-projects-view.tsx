@@ -7,10 +7,10 @@
 // synced All / My groups / Only mine filter on personal workspaces.
 
 import { Card, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, Folder } from "@hypercerts-org/ui-react/icons";
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { OwnerPill } from "@/components/accounts/owner-pill";
-import { ArrowDown, ArrowUp, ArrowUpDown, Folder } from "@/components/icons";
 import { ProjectCoverFallback } from "@/components/records/project-cover-fallback";
 import { Empty } from "@/components/ui/empty";
 import { IntentLink } from "@/components/ui/intent-link";

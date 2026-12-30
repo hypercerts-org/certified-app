@@ -68,7 +68,9 @@ function read(file: string): Source {
     comments,
     imports: module.staticImports.map((entry) => ({
       module: entry.moduleRequest.value,
-      names: entry.entries.map((item) => item.importName.name ?? "default"),
+      names: entry.entries.map(({ importName }) =>
+        importName.kind === "NamespaceObject" ? "*" : (importName.name ?? "default"),
+      ),
       typeOnly: entry.entries.length > 0 && entry.entries.every((item) => item.isType),
     })),
     lines: code.split("\n").length,

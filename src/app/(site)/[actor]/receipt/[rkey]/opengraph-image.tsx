@@ -1,7 +1,7 @@
 // The share image of a funding receipt.
 
+import { Funding } from "@hypercerts-org/ui-react/icons";
 import { cacheLife } from "next/cache";
-import { Funding } from "@/components/icons";
 import { getActorName } from "@/lib/format";
 import { getReceiptByRoute } from "@/server/routing/record-params";
 import { fetchOgImageDataUrl } from "@/server/seo/og/assets";

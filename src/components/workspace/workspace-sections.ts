@@ -1,20 +1,20 @@
 // The workspace's navigation items, shared by the sidebar and the phone menu.
 
 import {
-  type CertifiedIcon,
+  type HypercertsIcon,
   Overview,
   Profile,
   Projects,
   Recognition,
   Settings,
   Users,
-} from "@/components/icons";
+} from "@hypercerts-org/ui-react/icons";
 import { getGroupSettingsHref, getWorkspaceHref } from "@/lib/navigation/routes";
 import type { Did } from "@/lib/records/identifiers";
 
 export type WorkspaceNavItem = {
   readonly label: string;
-  readonly icon: CertifiedIcon;
+  readonly icon: HypercertsIcon;
   readonly href: string;
   readonly matchPrefix: string;
   /** Additional prefixes that mark this item active (e.g. Recognition covers Endorsements, Badges, Followers). */

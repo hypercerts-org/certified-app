@@ -3,10 +3,10 @@
 // actions), given (with Revoke), and the endorsement lists the account keeps.
 
 import { Avatar, Badge, Button, Card, Text } from "@hypercerts-org/ui-react";
+import { ChevronRight, ListChecks, ThumbsUp } from "@hypercerts-org/ui-react/icons";
 import type { ReactNode } from "react";
 import { ActorName, toAvatarProps } from "@/components/accounts/actor";
 import { PeopleListSkeleton } from "@/components/accounts/people-list";
-import { ChevronRight, ListChecks, ThumbsUp } from "@/components/icons";
 import {
   EndorsementsHeaderAction,
   EndorsementVisibilityButton,

@@ -4,12 +4,12 @@
 // owner-only Delete confirmation dialog.
 
 import { Menu, MenuButton, MenuContent, MenuItem, MenuTrigger } from "@hypercerts-org/ui-react";
+import { Evaluation as EvaluationIcon, Trash } from "@hypercerts-org/ui-react/icons";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import * as evaluationActions from "@/actions/evaluation";
 import { Name, PageLink, Post } from "@/components/feed/profile-feed";
-import { Evaluation as EvaluationIcon, Trash } from "@/components/icons";
 import { PostShareButton } from "@/components/profile/profile-actions";
 import { EvaluationBody } from "@/components/records/record-context";
 import { PostReactions, ReactionScope } from "@/components/social/reaction-button";

@@ -6,9 +6,9 @@
 // right, then Cancel and Post. The rules are in lib/forms/update-rules.
 
 import { Button, ErrorMessage, FileDropzone, formatFileSize } from "@hypercerts-org/ui-react";
+import { Crop, Plus, Trash, X } from "@hypercerts-org/ui-react/icons";
 import { useState } from "react";
 import { publishUpdate, saveUpdate, type UpdateDraft } from "@/actions/update";
-import { Crop, Plus, Trash, X } from "@/components/icons";
 import { DescriptionField } from "@/components/records/description-field";
 import { KeptField, useRecordForm } from "@/components/records/record-form";
 import { ImageCropDialog } from "@/components/ui/image-crop-dialog";

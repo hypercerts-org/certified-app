@@ -3,7 +3,7 @@
 
 import "server-only";
 
-import type { CertifiedIcon } from "@/components/icons";
+import type { HypercertsIcon } from "@hypercerts-org/ui-react/icons";
 import { CERTIFIED_PATHS } from "@/components/layout/wordmark";
 import { renderOgPng } from "./render";
 import { fitTitle, getInitial, OG_SIZE, shortenToWidth } from "./text";
@@ -75,7 +75,7 @@ export type EntityCardProps = {
   /** Also whether the card has a picture at all: without a shape, only the kind's icon (if any). */
   avatarShape?: AvatarShape;
   /** The kind's icon, as the app shows it: in the picture's place on a card with no picture of its own. */
-  kindIcon?: CertifiedIcon;
+  kindIcon?: HypercertsIcon;
   /** Who made it, shown in the footer as "By …". */
   footerActor?: FooterActor | null;
 };
@@ -179,7 +179,7 @@ function Medallion({
 }: {
   src?: string | null;
   name: string;
-  icon?: CertifiedIcon;
+  icon?: HypercertsIcon;
   size: number;
   shape: AvatarShape;
   palette: Palette;

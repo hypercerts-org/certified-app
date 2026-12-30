@@ -187,12 +187,12 @@ One of each, used everywhere:
 
 ## Icons
 
-All icons come from `@/components/icons` (`src/components/icons/`), following the
-**Pure Aperture** system documented in [`docs/icons.md`](icons.md) (`1.5px` pure
-ink, `butt` caps, `miter` joins, signature apertures, and NE checkmark exits on
-trust icons). Never import `lucide-react` directly. Automated invariants live in
-`src/components/icons/icons.unit.test.ts` and `src/components/icons/icons.component.test.tsx`. The canonical shared data also lives in
-`hypercerts-design` (`packages/shared/icons/`, `brand/10-icons.md`).
+Icons come from the toolkit, by name:
+`import { Check } from "@hypercerts-org/ui-react/icons"`. Only the imported
+ones reach the browser, so never import the whole set or `ICON_REGISTRY`, and
+never `lucide-react`. A missing icon is added in
+[`hypercerts-design`](https://github.com/hypercerts-org/hypercerts-design/blob/main/brand/10-icons.md),
+whose guide also has the drawing rules.
 
 ## Patterns
 

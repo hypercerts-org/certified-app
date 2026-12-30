@@ -1,8 +1,8 @@
 // /apps: the apps that work with the same account.
 
 import { Heading, Text } from "@hypercerts-org/ui-react";
+import { ArrowUpRight } from "@hypercerts-org/ui-react/icons";
 import Image from "next/image";
-import { ArrowUpRight } from "@/components/icons";
 import { FeedbackButton } from "@/components/layout/feedback-dialog";
 import { PageHeader } from "@/components/ui/page-title";
 import { APPS } from "@/lib/apps";

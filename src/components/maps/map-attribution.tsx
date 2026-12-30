@@ -2,8 +2,8 @@
 
 // The map's credits button.
 
+import { Info } from "@hypercerts-org/ui-react/icons";
 import { useState } from "react";
-import { Info } from "@/components/icons";
 
 /**
  * Compact design-system attribution toggle for MapLibre maps, replacing

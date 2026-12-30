@@ -1,7 +1,7 @@
 // The share image of a list.
 
+import { List } from "@hypercerts-org/ui-react/icons";
 import { cacheLife } from "next/cache";
-import { List } from "@/components/icons";
 import { getActorName } from "@/lib/format";
 import { getListByRoute } from "@/server/routing/record-params";
 import { fetchOgImageDataUrl } from "@/server/seo/og/assets";

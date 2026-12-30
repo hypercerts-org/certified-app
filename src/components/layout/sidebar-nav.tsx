@@ -6,10 +6,10 @@
 // that depend on who is signed in.
 
 import { Eyebrow } from "@hypercerts-org/ui-react";
+import type { HypercertsIcon } from "@hypercerts-org/ui-react/icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense, useId } from "react";
-import type { CertifiedIcon } from "@/components/icons";
 import { APPS_PAGE, FEED_PAGE, NETWORK_PAGES } from "@/components/layout/site-sections";
 import { LinkPending } from "@/components/ui/link-pending";
 import {
@@ -22,7 +22,7 @@ import { decodePathname } from "@/lib/records/validate";
 
 type Item = {
   label: string;
-  icon: CertifiedIcon;
+  icon: HypercertsIcon;
   href: string;
   isActive?: (pathname: string) => boolean;
 };

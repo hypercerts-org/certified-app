@@ -2,8 +2,8 @@
 // details (rail, network, transaction, net amount), and permanent record IDs.
 
 import { Card, CopyableId, Heading, IdentityLink, Text } from "@hypercerts-org/ui-react";
+import { CheckCircle, ChevronRight, ExternalLink, Info } from "@hypercerts-org/ui-react/icons";
 import { toIdentityProps } from "@/components/accounts/actor";
-import { CheckCircle, ChevronRight, ExternalLink, Info } from "@/components/icons";
 import { IntentLink } from "@/components/ui/intent-link";
 import { getActorName } from "@/lib/format";
 import { getActorHref, getReceiptHref } from "@/lib/navigation/routes";

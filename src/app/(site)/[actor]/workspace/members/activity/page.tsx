@@ -2,12 +2,12 @@
 // linked from Members.
 
 import { Banner, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { History, Lock } from "@hypercerts-org/ui-react/icons";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { SwitchToOrganizationAction } from "@/components/accounts/organization-workspace-switch";
 import { SignInAgain } from "@/components/accounts/sign-out-form";
-import { History, Lock } from "@/components/icons";
 import { getSkeletonKeys } from "@/components/records/cards";
 import { GroupAuditLogSection } from "@/components/settings/group-sections";
 import { SettingsSection } from "@/components/settings/settings-frame";

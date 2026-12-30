@@ -3,10 +3,10 @@
 // The Help menu in the sidebar, the tablet top bar and the phone dock.
 
 import { Button, Dialog, Popover, PopoverContent, PopoverTrigger } from "@hypercerts-org/ui-react";
+import { ArrowUpRight, CircleHelp, MessageSquare } from "@hypercerts-org/ui-react/icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, useState } from "react";
-import { ArrowUpRight, CircleHelp, MessageSquare } from "@/components/icons";
 import { useFeedbackDialog } from "@/components/layout/feedback-dialog";
 import { CloseOnRouteChange } from "@/components/ui/close-on-route-change";
 import { LinkPending } from "@/components/ui/link-pending";

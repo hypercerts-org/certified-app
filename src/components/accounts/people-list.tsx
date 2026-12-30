@@ -1,9 +1,9 @@
 // Lists of accounts as rows: avatar, name, a note, a date and an action.
 
 import { IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { type HypercertsIcon, Users } from "@hypercerts-org/ui-react/icons";
 import type { ReactNode } from "react";
 import { toIdentityProps } from "@/components/accounts/actor";
-import { type CertifiedIcon, Users } from "@/components/icons";
 import { getSkeletonKeys } from "@/components/records/cards";
 import { Empty } from "@/components/ui/empty";
 import { formatEndorsement } from "@/lib/format";
@@ -69,7 +69,7 @@ export function PeopleList({
   page: PeoplePage;
   empty: string;
   /** The empty list's icon: people for follows, a thumbs-up for endorsements. */
-  icon?: CertifiedIcon;
+  icon?: HypercertsIcon;
 }) {
   if (page.rows.length === 0) return <Empty icon={icon} title={empty} />;
   return (

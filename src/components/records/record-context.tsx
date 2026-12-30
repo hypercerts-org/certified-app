@@ -6,12 +6,12 @@ import { ExpandableText, Heading, Text } from "@hypercerts-org/ui-react";
 import {
   Attachment as AttachmentIcon,
   AudioLines,
-  type CertifiedIcon,
   ExternalLink,
   Feed,
   FileText,
+  type HypercertsIcon,
   Image as ImageIcon,
-} from "@/components/icons";
+} from "@hypercerts-org/ui-react/icons";
 import { PictureGrid } from "@/components/ui/picture-viewer";
 import { RichText } from "@/components/ui/rich-text";
 import type { Attachment, Evaluation, FileLink, Measurement } from "@/server/hypercerts/views";
@@ -150,7 +150,7 @@ export function UpdateBody({ update }: { update: Attachment }) {
 // Attachments ----------------------------------------------------------------
 
 /** An icon for what an attachment holds, by its type. */
-const KIND_ICON = new Map<string, CertifiedIcon>([
+const KIND_ICON = new Map<string, HypercertsIcon>([
   ["report", FileText],
   ["audit", FileText],
   ["methodology", FileText],

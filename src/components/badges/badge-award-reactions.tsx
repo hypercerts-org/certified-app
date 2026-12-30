@@ -4,9 +4,9 @@
 // answered, and who.
 
 import { IdentityLink } from "@hypercerts-org/ui-react";
+import { ChevronDown, ExternalLink } from "@hypercerts-org/ui-react/icons";
 import { useId, useState } from "react";
 import { toIdentityProps } from "@/components/accounts/actor";
-import { ChevronDown, ExternalLink } from "@/components/icons";
 import { IntentLink } from "@/components/ui/intent-link";
 import { formatCount } from "@/lib/format";
 import { getActorHref } from "@/lib/navigation/routes";

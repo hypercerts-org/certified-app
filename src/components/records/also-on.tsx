@@ -4,9 +4,9 @@
 // same project, open in several places. Shows nothing when no other app has
 // a page for it.
 
+import { ArrowUpRight } from "@hypercerts-org/ui-react/icons";
 import { connection } from "next/server";
 import { useId } from "react";
-import { ArrowUpRight } from "@/components/icons";
 import type { AtUri, Did } from "@/lib/records/identifiers";
 import { type AlsoOnLink, getAlsoOn } from "@/server/external/also-on";
 

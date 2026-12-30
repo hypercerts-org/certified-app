@@ -5,11 +5,11 @@
 // right what stays put: its figures, where it is, and its identifiers.
 
 import { Button, Eyebrow, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Plus } from "@hypercerts-org/ui-react/icons";
 import Image from "next/image";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { AuthorLink } from "@/components/accounts/author-link";
-import { Plus } from "@/components/icons";
 import { LocationCard } from "@/components/maps/location-card";
 import { FollowControl } from "@/components/profile/profile-actions";
 import { AlsoOn } from "@/components/records/also-on";

@@ -17,10 +17,10 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
+import { ChevronDown, Graph, Loader, Minimize, Search, X } from "@hypercerts-org/ui-react/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toAvatarProps } from "@/components/accounts/actor";
-import { ChevronDown, Graph, Loader, Minimize, Search, X } from "@/components/icons";
 import { GraphCanvas } from "@/components/network/graph-canvas";
 import { GraphSelectionInspector } from "@/components/network/graph-inspector";
 import {

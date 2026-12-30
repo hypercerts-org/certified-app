@@ -5,8 +5,8 @@
 // endorsement arrows, 1-hop neighborhood focus highlighting, node & edge
 // hit-testing, camera focus animation, and fullscreen mode.
 
+import { Maximize, Minimize, Minus, Plus, Scan } from "@hypercerts-org/ui-react/icons";
 import { type RefObject, useCallback, useEffect, useMemo, useRef } from "react";
-import { Maximize, Minimize, Minus, Plus, Scan } from "@/components/icons";
 import {
   createSimulation,
   type FilteredGraph,

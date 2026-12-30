@@ -11,13 +11,6 @@ import {
   MenuTrigger,
   Tooltip,
 } from "@hypercerts-org/ui-react";
-import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
-import type { ReactNode } from "react";
-import { Suspense, use, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
-import { toast } from "sonner";
-import * as endorsementActions from "@/actions/endorsement";
-import * as followActions from "@/actions/follow";
 import {
   Check,
   Copy,
@@ -28,7 +21,14 @@ import {
   Share,
   ThumbsUp,
   UserPlus,
-} from "@/components/icons";
+} from "@hypercerts-org/ui-react/icons";
+import { useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import type { ReactNode } from "react";
+import { Suspense, use, useEffect, useOptimistic, useRef, useState, useTransition } from "react";
+import { toast } from "sonner";
+import * as endorsementActions from "@/actions/endorsement";
+import * as followActions from "@/actions/follow";
 import { PhoneHeaderAction } from "@/components/layout/phone-header-action";
 import { AddToListPopover } from "@/components/lists/add-to-list-popover";
 import { queryKeys } from "@/lib/query-keys";

@@ -9,8 +9,8 @@
 // the ones the project form uses (record-form).
 
 import { Button, ErrorMessage, Heading, Text } from "@hypercerts-org/ui-react";
+import { Plus, Trash, UserPlus } from "@hypercerts-org/ui-react/icons";
 import { type ActivityDraft, type ContributorDraft, updateActivity } from "@/actions/activity";
-import { Plus, Trash, UserPlus } from "@/components/icons";
 import { LocationField } from "@/components/maps/location-picker";
 import { KeptField, useRecordForm } from "@/components/records/record-form";
 import { getPluralForm } from "@/lib/format";

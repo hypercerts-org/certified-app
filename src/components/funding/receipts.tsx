@@ -8,9 +8,9 @@
 // payment links to its transaction. A page loads at a time ("Load more").
 
 import { Banner, IdentityLink } from "@hypercerts-org/ui-react";
+import { ChevronRight, ExternalLink, Funding } from "@hypercerts-org/ui-react/icons";
 import { useCallback } from "react";
 import { toIdentityProps } from "@/components/accounts/actor";
-import { ChevronRight, ExternalLink, Funding } from "@/components/icons";
 import { Empty } from "@/components/ui/empty";
 import { IntentLink } from "@/components/ui/intent-link";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";

@@ -5,9 +5,9 @@
 // expired badge stays, marked and dimmed, after the ones in force.
 
 import { Badge, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Badge as BadgeMark, ExternalLink } from "@hypercerts-org/ui-react/icons";
 import type { ReactNode } from "react";
 import { toIdentityProps } from "@/components/accounts/actor";
-import { Badge as BadgeMark, ExternalLink } from "@/components/icons";
 import { getSkeletonKeys } from "@/components/records/cards";
 import { Empty } from "@/components/ui/empty";
 import { IntentLink } from "@/components/ui/intent-link";

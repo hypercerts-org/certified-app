@@ -1,7 +1,7 @@
 // The share image of a badge.
 
+import { Badge } from "@hypercerts-org/ui-react/icons";
 import { cacheLife } from "next/cache";
-import { Badge } from "@/components/icons";
 import { getActorName } from "@/lib/format";
 import { getResizedImageUrl } from "@/lib/images/blob-image";
 import { getBadgeByRoute, withAuthorHandle } from "@/server/routing/record-params";

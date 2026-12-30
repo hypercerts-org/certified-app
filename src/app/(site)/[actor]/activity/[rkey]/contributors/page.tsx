@@ -1,11 +1,11 @@
 // /[actor]/activity/[rkey]/contributors: who did the work, with their roles and
 // shares.
 
+import { Users } from "@hypercerts-org/ui-react/icons";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { PeopleListSkeleton } from "@/components/accounts/people-list";
-import { Users } from "@/components/icons";
 import { Contributors } from "@/components/records/activity-page";
 import { Empty } from "@/components/ui/empty";
 import { getActivityContributors } from "@/server/hypercerts/queries";

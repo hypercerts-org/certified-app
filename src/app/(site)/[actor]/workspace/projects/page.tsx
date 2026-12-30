@@ -2,10 +2,10 @@
 // List, or Map view.
 
 import { Banner, Button } from "@hypercerts-org/ui-react";
+import { Plus } from "@hypercerts-org/ui-react/icons";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
-import { Plus } from "@/components/icons";
 import { PhoneHeaderAction } from "@/components/layout/phone-header-action";
 import { SECTION_ACTION } from "@/components/ui/button-roles";
 import { WorkLanes, WorkLanesSkeleton } from "@/components/workspace/work-lists";

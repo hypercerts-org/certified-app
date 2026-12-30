@@ -6,9 +6,17 @@
 // Map view is active.
 
 import { Button, Card, Heading, SegmentedControl, Skeleton, Text } from "@hypercerts-org/ui-react";
+import {
+  ArrowRight,
+  Folder,
+  Map as MapIcon,
+  Satellite,
+  User,
+  Users,
+  X,
+} from "@hypercerts-org/ui-react/icons";
 import type { Map as MapLibreMap, Marker, StyleSpecification } from "maplibre-gl";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Folder, Map as MapIcon, Satellite, User, Users, X } from "@/components/icons";
 import { MapAttribution } from "@/components/maps/map-attribution";
 import { MapControls } from "@/components/maps/map-controls";
 import { BASEMAP_STYLE, loadMapLibre } from "@/components/maps/maplibre";

@@ -4,9 +4,9 @@
 // removable: who may award a badge, and who receives one.
 
 import { Avatar, Button, Field } from "@hypercerts-org/ui-react";
+import { Plus, X } from "@hypercerts-org/ui-react/icons";
 import { toAvatarProps } from "@/components/accounts/actor";
 import { ActorPicker } from "@/components/accounts/actor-picker";
-import { Plus, X } from "@/components/icons";
 import type { SearchActorHit } from "@/server/hypercerts/search";
 
 export type PickedAccount = {

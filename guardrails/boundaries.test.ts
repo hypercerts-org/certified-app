@@ -54,9 +54,15 @@ const BOUNDARIES: Boundary[] = [
     advice: "Hosting-specific code lives in src/server/http/client-ip.ts.",
   },
   {
+    module: /^@hypercerts-org\/ui-react\/icons$/,
+    names: ["*", "ICON_REGISTRY"],
+    allowed: [],
+    advice: "This bundles every icon. Import the ones you use by name.",
+  },
+  {
     module: /^lucide-react$/,
-    allowed: ["src/components/icons/**"],
-    advice: "Icons come from @/components/icons (docs/icons.md).",
+    allowed: [],
+    advice: "Icons come from @hypercerts-org/ui-react/icons (docs/design-system.md).",
   },
 ];
 

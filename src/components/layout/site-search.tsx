@@ -11,12 +11,12 @@
 // the fetch, the groups and the rows, after staging's global search.
 
 import { Avatar, Button, Combobox, ComboboxOption, Dialog } from "@hypercerts-org/ui-react";
+import { ArrowRight, Folder, Search } from "@hypercerts-org/ui-react/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { Fragment, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { toAvatarProps } from "@/components/accounts/actor";
-import { ArrowRight, Folder, Search } from "@/components/icons";
 import { CloseOnRouteChange } from "@/components/ui/close-on-route-change";
 import { useSettled } from "@/hooks/use-settled";
 import { getExploreHref } from "@/lib/navigation/explore-state";

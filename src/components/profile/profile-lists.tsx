@@ -4,7 +4,7 @@
 // managed in the workspace.
 
 import { Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { ChevronRight } from "@/components/icons";
+import { ChevronRight } from "@hypercerts-org/ui-react/icons";
 import { getSkeletonKeys } from "@/components/records/cards";
 import { IntentLink } from "@/components/ui/intent-link";
 import { getPluralForm } from "@/lib/format";

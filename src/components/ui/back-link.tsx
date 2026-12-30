@@ -2,8 +2,8 @@
 
 // A link back to the previous page, or to a fallback when there is none.
 
+import { ArrowLeft } from "@hypercerts-org/ui-react/icons";
 import { useRouter } from "next/navigation";
-import { ArrowLeft } from "@/components/icons";
 import { IntentLink } from "@/components/ui/intent-link";
 
 /**

@@ -2,12 +2,12 @@
 // management.
 
 import { Badge, Button, IdentityRow, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { History, Users } from "@hypercerts-org/ui-react/icons";
 import type { Metadata } from "next";
 import { unstable_rethrow } from "next/navigation";
 import { cache, Suspense } from "react";
 import { toIdentityProps } from "@/components/accounts/actor";
 import { SwitchToOrganizationAction } from "@/components/accounts/organization-workspace-switch";
-import { History, Users } from "@/components/icons";
 import { PhoneHeaderAction } from "@/components/layout/phone-header-action";
 import { getSkeletonKeys } from "@/components/records/cards";
 import { Empty } from "@/components/ui/empty";

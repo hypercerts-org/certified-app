@@ -281,8 +281,6 @@
     "src/components/forms/form-parts.tsx": 2,
     "src/components/funding/funding.tsx": 1,
     "src/components/funding/receipts.tsx": 1,
-    "src/components/icons/create-icon.tsx": 1,
-    "src/components/icons/registry.ts": 1,
     "src/components/landing/maya-walkthrough.tsx": 1,
     "src/components/layout/feedback-form.tsx": 1,
     "src/components/layout/sidebar-toggle.tsx": 1,
