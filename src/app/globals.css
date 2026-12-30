@@ -79,7 +79,7 @@
 
   /* Warm Stone Plate System (shared with hypercerts.org v2 & /welcome):
      warm stone outer tray (#f1f0eb) framing a crisp 22px rounded white app
-     plate, 16px card plates, rounded-full clickable chips, small-radius tags,
+     plate, 12px cards and controls, rounded-full clickable chips, small-radius tags,
      warm editorial ink, and Certified's dusk mineral-teal accent. */
   --hc-surface-tray: #f1f0eb;
   --hc-surface-alt: var(--hc-surface-tray);
@@ -97,7 +97,6 @@
   --hc-fill-solid-hover: #2a2a27;
   --hc-focus-ring: #0f6e74;
   --hc-radius-shell: 1.375rem;
-  --hc-radius-card: 1rem;
   --hc-radius-control: 0.75rem;
   --hc-radius-chip: 9999px;
   --hc-radius-tag: 0.375rem;
@@ -765,7 +764,7 @@ button.menu-row:disabled:not([aria-current]) {
   overflow: hidden;
   padding: var(--space-2);
   border: var(--divider);
-  border-radius: var(--hc-radius-card);
+  border-radius: var(--hc-radius-control);
   font-family: var(--hc-font-body);
   font-feature-settings: var(--look-font-features, normal);
   pointer-events: none;
@@ -774,11 +773,11 @@ button.menu-row:disabled:not([aria-current]) {
 
 .look-preview-sheet {
   padding: var(--space-2);
-  border-radius: max(0px, calc(var(--hc-radius-card) - var(--space-1)));
+  border-radius: max(0px, calc(var(--hc-radius-control) - var(--space-1)));
 }
 
 .look-preview-card {
-  border-radius: var(--hc-radius-card);
+  border-radius: var(--hc-radius-control);
   background: var(--look-dossier-bg);
   box-shadow: var(--hc-shadow-card);
 }
@@ -831,15 +830,32 @@ button.menu-row:disabled:not([aria-current]) {
   }
 }
 
+/* The frame of a card, and of a panel that stays flat in every look. */
+.about-card,
+.apps-showcase-card,
+.post-card,
+.work-gallery-card,
+.workspace-group-card {
+  border: var(--divider);
+  border-radius: var(--hc-radius-control);
+  background: var(--hc-surface-panel);
+  box-shadow: var(--hc-shadow-card);
+}
+
+.apps-showcase-builder,
+.faq-footer,
+.faq-toc,
+.legal-toc {
+  border: var(--divider);
+  border-radius: var(--hc-radius-control);
+  background: var(--hc-surface-panel);
+}
+
 .apps-showcase-card {
   display: block;
   min-inline-size: 0;
   block-size: 100%;
   overflow: hidden;
-  border: var(--divider);
-  border-radius: var(--hc-radius-card);
-  background: var(--hc-surface-panel);
-  box-shadow: var(--hc-shadow-card);
   transition:
     border-color var(--motion-fast) var(--hc-motion-ease),
     box-shadow var(--motion-base) var(--hc-motion-ease),
@@ -936,9 +952,6 @@ button.menu-row:disabled:not([aria-current]) {
   justify-content: space-between;
   gap: var(--space-3) var(--space-6);
   padding: var(--space-4) var(--space-5);
-  border: var(--divider);
-  border-radius: var(--hc-radius-card);
-  background: var(--hc-surface-panel);
 }
 
 .apps-showcase-builder-links {
@@ -1201,7 +1214,6 @@ button.menu-row:disabled:not([aria-current]) {
 
 .overview-box {
   padding: var(--space-6);
-  border-radius: var(--hc-radius-card);
   box-shadow: var(--hc-shadow-card);
 }
 
@@ -1407,7 +1419,7 @@ button.menu-row:disabled:not([aria-current]) {
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   border: var(--divider);
-  border-radius: var(--hc-radius-card);
+  border-radius: var(--hc-radius-control);
   background: var(--hc-surface-page);
 }
 
@@ -1537,7 +1549,7 @@ button.menu-row:disabled:not([aria-current]) {
   aspect-ratio: 3 / 1;
   max-block-size: 18rem;
   border: var(--divider);
-  border-radius: var(--hc-radius-card);
+  border-radius: var(--hc-radius-control);
   background: var(--hc-surface-tint);
 }
 
@@ -1933,14 +1945,6 @@ button.menu-row:disabled:not([aria-current]) {
   gap: var(--space-4);
 }
 
-.about-card,
-.post-card {
-  border: var(--divider);
-  border-radius: var(--hc-radius-card);
-  background: var(--hc-surface-panel);
-  box-shadow: var(--hc-shadow-card);
-}
-
 .about-card {
   overflow: hidden;
   display: flex;
@@ -2277,7 +2281,6 @@ a.post-amount:hover {
   max-block-size: calc(100dvh - var(--space-12));
   overflow-y: auto;
   padding: var(--space-5);
-  border-radius: var(--hc-radius-card);
   background: transparent;
 }
 
@@ -4726,7 +4729,7 @@ a.attachment-title:hover {
 .badge-hero,
 .overview-dossier {
   border: var(--divider);
-  border-radius: var(--hc-radius-card);
+  border-radius: var(--hc-radius-control);
   background: var(--look-dossier-bg);
   box-shadow: var(--hc-shadow-card);
 }
@@ -4952,7 +4955,7 @@ a.badge-title:hover {
 
 .badge-reaction-panel {
   border: var(--divider);
-  border-radius: var(--hc-radius-card);
+  border-radius: var(--hc-radius-control);
   background: var(--hc-surface-page);
   padding: var(--space-2) var(--space-3);
 }
@@ -5334,10 +5337,6 @@ a.badge-title:hover {
   block-size: 100%;
   padding: 0;
   overflow: hidden;
-  border: var(--divider);
-  border-radius: var(--hc-radius-card);
-  background: var(--hc-surface-panel);
-  box-shadow: var(--hc-shadow-card);
   transition:
     border-color var(--motion-fast) var(--hc-motion-ease),
     box-shadow var(--motion-base) var(--hc-motion-ease),
@@ -5629,7 +5628,6 @@ html[data-hc-look] .project-cover-plate[data-palette="4"] {
 .work-table-card {
   padding: 0;
   overflow: hidden;
-  border-radius: var(--hc-radius-card);
   box-shadow: var(--hc-shadow-card);
 }
 
@@ -5986,7 +5984,7 @@ html[data-hc-look] .project-cover-plate[data-palette="4"] {
   gap: var(--space-4);
   padding: var(--space-4);
   border: var(--divider);
-  border-radius: var(--hc-radius-card);
+  border-radius: var(--hc-radius-control);
   background: var(--hc-surface-panel);
 }
 
@@ -6144,7 +6142,6 @@ html[data-hc-look] .project-cover-plate[data-palette="4"] {
 .projects-map-card {
   padding: 0;
   overflow: hidden;
-  border-radius: var(--hc-radius-card);
   box-shadow: var(--hc-shadow-card);
 }
 
@@ -6886,10 +6883,6 @@ a.overview-dossier-link:hover .overview-dossier-label {
   flex-direction: column;
   min-inline-size: 0;
   overflow: hidden;
-  border: var(--divider);
-  border-radius: var(--hc-radius-card);
-  background: var(--hc-surface-panel);
-  box-shadow: var(--hc-shadow-card);
 }
 
 .workspace-group-card-body {
@@ -7255,7 +7248,7 @@ a.overview-dossier-link:hover .overview-dossier-label {
   aspect-ratio: 16 / 10;
   overflow: hidden;
   border: var(--divider);
-  border-radius: var(--hc-radius-shell);
+  border-radius: var(--hc-radius-control);
   background: var(--hc-surface-tint);
 }
 
@@ -7447,7 +7440,7 @@ a.overview-dossier-link:hover .overview-dossier-label {
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-4);
-  border-radius: var(--hc-radius-card);
+  border-radius: var(--hc-radius-control);
   box-shadow: var(--hc-shadow-card);
   transition:
     border-color var(--motion-fast) var(--hc-motion-ease),
@@ -7683,7 +7676,7 @@ html[data-hc-look] .avatar-tint-4 {
 .record-form-image--banner .record-form-image-dropzone {
   aspect-ratio: 3 / 1;
   max-block-size: 18rem;
-  border-radius: var(--hc-radius-card);
+  border-radius: var(--hc-radius-control);
 }
 
 .record-form-image--banner .record-form-image-dropzone {
@@ -8291,9 +8284,6 @@ html[data-hc-look] .avatar-tint-4 {
 
 .legal-toc {
   padding: var(--space-4) var(--space-5);
-  border: var(--divider);
-  border-radius: var(--hc-radius-control);
-  background: var(--hc-surface-panel);
 }
 
 .legal-toc ol {
@@ -8636,7 +8626,7 @@ html[data-hc-look] .avatar-tint-4 {
   inline-size: 100%;
   max-inline-size: 25rem;
   padding: var(--space-8) var(--space-6) var(--space-6);
-  border-radius: var(--hc-radius-shell);
+  border-radius: var(--hc-radius-control);
 }
 
 .sign-in-medallion {
@@ -8731,9 +8721,6 @@ html[data-hc-look] .avatar-tint-4 {
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-4) var(--space-5);
-  border: var(--divider);
-  border-radius: var(--hc-radius-card);
-  background: var(--hc-surface-panel);
 }
 
 .faq-toc-list {
@@ -8776,7 +8763,7 @@ html[data-hc-look] .avatar-tint-4 {
   display: flex;
   flex-direction: column;
   border: var(--divider);
-  border-radius: var(--hc-radius-card);
+  border-radius: var(--hc-radius-control);
   background: var(--hc-surface-panel);
   box-shadow: var(--hc-shadow-card);
   overflow: hidden;
@@ -8838,9 +8825,6 @@ html[data-hc-look] .avatar-tint-4 {
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-5);
-  border: var(--divider);
-  border-radius: var(--hc-radius-control);
-  background: var(--hc-surface-panel);
 }
 
 .faq-footer-links {
@@ -8899,7 +8883,7 @@ html[data-hc-look] .avatar-tint-4 {
   justify-content: center;
   min-block-size: 21.25rem;
   padding: var(--space-4);
-  border-radius: var(--hc-radius-card);
+  border-radius: var(--hc-radius-control);
   border: var(--divider);
   background:
     repeating-conic-gradient(var(--hc-surface-tint) 0% 25%, var(--hc-fill-subtle) 0% 50%) 50% / 16px
@@ -9241,8 +9225,8 @@ html[data-hc-look] .avatar-tint-4 {
 .post-comments-drawer {
   padding: var(--space-4) var(--space-5);
   border-block-start: var(--divider);
-  border-end-start-radius: max(0px, calc(var(--hc-radius-card) - 1px));
-  border-end-end-radius: max(0px, calc(var(--hc-radius-card) - 1px));
+  border-end-start-radius: max(0px, calc(var(--hc-radius-control) - 1px));
+  border-end-end-radius: max(0px, calc(var(--hc-radius-control) - 1px));
   background: var(--hc-surface-tint);
 }
 
@@ -9526,7 +9510,7 @@ html[data-hc-look] .avatar-tint-4 {
 /* Framed archival empty state with circular icon medallion. */
 .empty {
   border: var(--divider);
-  border-radius: var(--hc-radius-card);
+  border-radius: var(--hc-radius-control);
   background: var(--hc-surface-panel);
   box-shadow: var(--hc-shadow-card);
   padding: var(--space-12) var(--space-6);
@@ -9688,7 +9672,7 @@ html[data-hc-look] .avatar-tint-4 {
   max-block-size: calc(100dvh - var(--space-16) - var(--space-12));
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-radius: var(--hc-radius-shell);
+  border-radius: var(--hc-radius-control);
   background: var(--surface-dock-menu);
   -webkit-backdrop-filter: blur(22px) saturate(1.4);
   backdrop-filter: blur(22px) saturate(1.4);

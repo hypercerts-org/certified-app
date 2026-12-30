@@ -10,7 +10,7 @@
   "src/app/(site)/[actor]/workspace/endorsements/lists/page.tsx ⇄ src/app/(site)/[actor]/workspace/lists/page.tsx": 1,
   "src/app/(site)/[actor]/workspace/projects/edit-activity/[rkey]/page.tsx ⇄ src/app/(site)/[actor]/workspace/projects/edit-project/[rkey]/page.tsx": 1,
   "src/app/(site)/dsa/page.tsx ⇄ src/app/(site)/privacy/page.tsx": 1,
-  "src/app/globals.css": 26,
+  "src/app/globals.css": 23,
   "src/app/landing.css": 3,
   "src/app/network.css": 4,
   "src/components/accounts/people-list.tsx ⇄ src/components/lists/list-items.tsx": 1,
