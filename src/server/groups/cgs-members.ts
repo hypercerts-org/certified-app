@@ -32,6 +32,7 @@ const CGS_PAGES_BUDGET_MS = 15_000;
 
 async function readMembershipsFresh(
   session: OAuthSession,
+  stopAt?: Did,
 ): Promise<{ items: Membership[]; more: boolean }> {
   const context = await getSdkContext(session);
   return readPages(
@@ -39,7 +40,8 @@ async function readMembershipsFresh(
       const result = await listGroupMemberships(context, { limit: 100, cursor });
       return {
         items: result.items.map(({ groupDid, role }) => ({ groupDid, role })),
-        cursor: result.cursor,
+        cursor:
+          stopAt && result.items.some((m) => m.groupDid === stopAt) ? undefined : result.cursor,
       };
     },
     { pages: MAX_PAGES, budgetMs: CGS_PAGES_BUDGET_MS, onLimit: "return-truncated" },
@@ -122,10 +124,10 @@ export async function clearCachedMemberships(did: Did): Promise<void> {
  */
 export async function isMember(session: OAuthSession, did: l.DidString): Promise<boolean> {
   if (did === session.did) return true;
-  const { items, more } = await readMembershipsFresh(session);
+  const { items, more } = await readMembershipsFresh(session, did);
   if (items.some((m) => m.groupDid === did)) return true;
   if (more) {
-    throw new Error(`Membership check truncated after ${MAX_PAGES} pages; could not verify ${did}`);
+    throw new Error(`Membership check truncated; could not verify ${did}`);
   }
   return false;
 }
@@ -137,11 +139,11 @@ export async function isMember(session: OAuthSession, did: l.DidString): Promise
  */
 export async function canEdit(session: OAuthSession, did: l.DidString): Promise<boolean> {
   if (did === session.did) return true;
-  const { items, more } = await readMembershipsFresh(session);
+  const { items, more } = await readMembershipsFresh(session, did);
   const match = items.find((m) => m.groupDid === did);
   if (match) return canManage(match);
   if (more) {
-    throw new Error(`Edit check truncated after ${MAX_PAGES} pages; could not verify ${did}`);
+    throw new Error(`Edit check truncated; could not verify ${did}`);
   }
   return false;
 }

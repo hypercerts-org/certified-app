@@ -23,6 +23,7 @@ import { SessionUnavailableError } from "@/server/auth/dal";
 import { getGroupMembers, getMemberships } from "@/server/groups/memberships";
 import { getOrganizations, ROLE_ORDER, withActorCards } from "@/server/groups/organizations";
 import { getActorCards } from "@/server/hypercerts/queries";
+import { mapBounded } from "@/server/hypercerts/queries/client";
 import { logError } from "@/server/telemetry/log";
 
 export const metadata: Metadata = { title: "Organizations", robots: { index: false } };
@@ -89,20 +90,18 @@ async function WorkspaceGroups({ params }: { params: Promise<{ actor: string }> 
 
   const [organizations, rawMembersList] = await Promise.all([
     getOrganizations(memberships),
-    Promise.all(
-      memberships.map(async (m) => {
-        const raw = await getGroupMembers(m.groupDid).catch((err) => {
-          unstable_rethrow(err);
-          if (!(err instanceof SessionUnavailableError)) {
-            logError("[workspace/groups] group members lookup failed", err, {
-              groupDid: m.groupDid,
-            });
-          }
-          return null;
-        });
-        return [m.groupDid as string, Array.isArray(raw) ? raw : null] as const;
-      }),
-    ),
+    mapBounded(memberships, 5, async (m) => {
+      const raw = await getGroupMembers(m.groupDid).catch((err) => {
+        unstable_rethrow(err);
+        if (!(err instanceof SessionUnavailableError)) {
+          logError("[workspace/groups] group members lookup failed", err, {
+            groupDid: m.groupDid,
+          });
+        }
+        return null;
+      });
+      return [m.groupDid as string, Array.isArray(raw) ? raw : null] as const;
+    }),
   ]);
   const rawMembersByGroup = new Map(rawMembersList);
   const allMemberDids = [
