@@ -197,8 +197,8 @@ importers:
         specifier: 3.0.0-beta.1
         version: 3.0.0-beta.1(@atproto/lex@0.8.4)(@hypercerts-org/lexicon@2.1.0(@atproto/lex@0.8.4))
       '@hypercerts-org/ui-react':
-        specifier: 0.3.6
-        version: 0.3.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.3.7
+        version: 0.3.7(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@resvg/resvg-wasm':
         specifier: ^2.6.2
         version: 2.6.2
@@ -622,8 +622,8 @@ packages:
       '@atproto/lex': ^0.4.8
       '@hypercerts-org/lexicon': ^2.1.0
 
-  '@hypercerts-org/ui-react@0.3.6':
-    resolution: {integrity: sha512-56sH17JznwTDZVtKY5+d7x+V1RsG9lCIqgfueIuwmqXn78m7wijGb/N+uaNWRJnypwJRi2BpGO9T4vc/nwH55Q==}
+  '@hypercerts-org/ui-react@0.3.7':
+    resolution: {integrity: sha512-ZrfMP24s0J4kE+LWCgNWlmyYkOIPGpNHtVTOGdwSIz2T+8wdyOG4OswbXwhyLWRH14IwiLROMc8lKdmb5eREcw==}
     engines: {node: '>=20.12.0'}
     peerDependencies:
       react: ^19.0.0
@@ -3457,7 +3457,7 @@ snapshots:
       '@hypercerts-org/certified-group-service': 0.3.1(@atproto/lex@0.8.4)
       '@hypercerts-org/lexicon': 2.1.0(@atproto/lex@0.8.4)
 
-  '@hypercerts-org/ui-react@0.3.6(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@hypercerts-org/ui-react@0.3.7(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)

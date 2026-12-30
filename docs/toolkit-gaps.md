@@ -1,6 +1,6 @@
 # Toolkit gaps
 
-This tracks what Certified still builds around [Hypercerts UI](https://github.com/hypercerts-org/hypercerts-design). Reviewed with `@hypercerts-org/ui-react@0.3.5`, now on `0.3.6`, on 29 December 2026. Check the installed version first.
+This tracks what Certified still builds around [Hypercerts UI](https://github.com/hypercerts-org/hypercerts-design). Reviewed with `@hypercerts-org/ui-react@0.3.5`, now on `0.3.7`, on 30 December 2026. Check the installed version first.
 
 **Close a row in the adoption PR:** change `[ ]` to `[x]`, link the PR or test and remove the replaced CSS or component. If a toolkit release lands first, add its version and leave the row open. Split partial migrations by caller. Test keyboard operation, narrow screens and both themes using the [design review checklist](design-system.md#review-a-ui-change).
 
@@ -16,7 +16,7 @@ Keep toolkit overrides in the “Toolkit bridges” section of `src/app/globals.
 
 ## Shared behavior to prioritize
 
-- [ ] **Text action:** a `link` variant of `Button` for the quiet underlined "Edit" and "Delete". Replace `SettingsAction` in `settings/settings-frame.tsx`.
+- [ ] **Text action:** `Button` has a `link` variant since `0.3.7`. Replace `SettingsAction` in `settings/settings-frame.tsx`.
 - [ ] **Async confirmation:** let `ConfirmDialog` show progress and inline errors. Prevent double submission, handle dismissal during a request and restore focus. Replace the corresponding logic in `action-dialogs.tsx`.
 - [ ] **Open on mount:** make `ResponsiveDialog` keep its content and focus on first paint across sheet and desktop layouts. Remove `FormDialog`'s mounted flag in `forms/form-parts.tsx`.
 - [ ] **Sortable tables:** support a keyboard-operable sort header with direction indicators and `aria-sort`. Migrate `work-projects-view.tsx`; leave data ordering in the app.
