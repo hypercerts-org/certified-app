@@ -1,16 +1,13 @@
 // Settings → Appearance: color mode and visual style.
 
-import { Skeleton } from "@hypercerts-org/ui-react";
 import { ThemeModeControl } from "@/components/layout/theme-control";
-import { getSkeletonKeys } from "@/components/records/cards";
-import { LookPicker } from "@/components/settings/look-picker";
+import { LookPicker, LookPickerSkeleton } from "@/components/settings/look-picker";
 import {
   SettingsGroup,
   SettingsRow,
   SettingsRowsSkeleton,
   SettingsSection,
 } from "@/components/settings/settings-frame";
-import { LOOKS } from "@/lib/look/look-data";
 
 /**
  * Shared appearance settings body for personal and self-owned organization
@@ -38,25 +35,14 @@ export function AppearanceSettingsContent() {
   );
 }
 
-/** Loading placeholder shaped like Color mode + the 6-card style gallery. */
+/** Loading placeholder shaped like Color mode + the style gallery. */
 export function AppearanceSettingsSkeleton() {
   return (
-    <div className="settings-panel" aria-hidden>
-      <div className="settings">
+    <div aria-hidden>
+      <SettingsSection>
         <SettingsRowsSkeleton rows={1} />
-        <div className="settings-group">
-          <div className="settings-group-head">
-            <Skeleton variant="line" className="skeleton-label" />
-          </div>
-          <div className="look-picker-fieldset">
-            <div className="look-picker-grid">
-              {getSkeletonKeys(LOOKS.length).map((slot) => (
-                <Skeleton key={slot} variant="box" className="look-tile-skeleton" />
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
+        <LookPickerSkeleton />
+      </SettingsSection>
     </div>
   );
 }

@@ -6,6 +6,7 @@ import {
   Avatar,
   Banner,
   Button,
+  Card,
   Checkbox,
   SearchInput,
   Skeleton,
@@ -223,16 +224,14 @@ export function BlueskySyncSection({
   if (loading && !data) {
     return (
       <SettingsRow id="social-graph" label="Sync Bluesky follows" description={description}>
-        <div className="settings-sync-skeleton" aria-hidden>
-          <div className="settings-sync-skeleton-stats">
-            <Skeleton variant="box" className="settings-sync-skeleton-stat" />
-            <Skeleton variant="box" className="settings-sync-skeleton-stat" />
-            <Skeleton variant="box" className="settings-sync-skeleton-stat" />
-          </div>
-          <div className="settings-sync-actions">
-            <Skeleton variant="box" className="skeleton-button" />
-            {allowExport && <Skeleton variant="box" className="skeleton-button" />}
-          </div>
+        <div className="grid grid-cols-3 gap-4">
+          <Skeleton variant="box" className="max-h-12" />
+          <Skeleton variant="box" className="max-h-12" />
+          <Skeleton variant="box" className="max-h-12" />
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Skeleton variant="box" className="skeleton-button" />
+          {allowExport && <Skeleton variant="box" className="skeleton-button" />}
         </div>
       </SettingsRow>
     );
@@ -299,7 +298,7 @@ export function BlueskySyncSection({
           Your Certified and Bluesky follow lists are in sync.
         </Text>
       )}
-      <div className="settings-sync-actions">
+      <div className="flex flex-wrap items-center gap-2">
         <Button
           variant="secondary"
           size="sm"
@@ -323,14 +322,14 @@ export function BlueskySyncSection({
       </div>
 
       {direction !== null && (
-        <div className="settings-inline-panel">
-          <div className="settings-inline-panel-head">
-            <div className="settings-inline-panel-copy">
-              <Text as="p" size="body" tone="ink" className="settings-inline-panel-title">
+        <Card className="flex flex-col gap-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-col gap-1">
+              <Text as="span" tone="ink" className="font-hc-medium">
                 {direction === "import" ? "Import follows from Bluesky" : "Sync follows to Bluesky"}
               </Text>
               {!result && (
-                <Text as="p" size="body-sm" tone="muted">
+                <Text as="span" size="body-sm" tone="muted">
                   {direction === "import"
                     ? "Choose which accounts you follow on Bluesky to also follow on Certified."
                     : "Choose which accounts you follow on Certified to also follow on Bluesky."}
@@ -346,7 +345,7 @@ export function BlueskySyncSection({
 
           {result ? (
             <div className="stack">
-              <div className="settings-sync-result">
+              <div className="flex items-center gap-3">
                 <Users size={20} aria-hidden />
                 <Text tone="ink">
                   {direction === "import" ? "Imported" : "Added"}{" "}
@@ -360,7 +359,7 @@ export function BlueskySyncSection({
                     : ""}
                 </Text>
               </div>
-              <div className="settings-form-actions">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button variant="primary" size="sm" onClick={closePanel}>
                   Done
                 </Button>
@@ -368,7 +367,7 @@ export function BlueskySyncSection({
             </div>
           ) : (
             <div className="stack">
-              <div className="settings-sync-toolbar">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <SearchInput
                   label="Filter accounts"
                   placeholder="Filter by name or username"
@@ -376,7 +375,7 @@ export function BlueskySyncSection({
                   onChange={setQuery}
                   disabled={syncing}
                 />
-                <div className="settings-inline-actions">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     type="button"
                     variant="ghost"
@@ -397,17 +396,17 @@ export function BlueskySyncSection({
                   </Button>
                 </div>
               </div>
-              <ul className="divided settings-sync-list">
+              <ul className="max-h-88 divide-y divide-line overflow-y-auto">
                 {filtered.map((actor) => (
-                  <li key={actor.did} className="settings-sync-row">
+                  <li key={actor.did} className="py-2">
                     <Checkbox
                       checked={selected.has(actor.did)}
                       onChange={() => toggleDid(actor.did)}
                       disabled={syncing}
                       label={
-                        <span className="settings-sync-actor">
+                        <span className="inline-flex items-center gap-2">
                           <Avatar {...toAvatarProps(actor)} size="sm" />
-                          <span className="settings-sync-actor-text">
+                          <span className="flex min-w-0 flex-col">
                             <ActorName actor={actor} />
                             {actor.handle && (
                               <Text as="span" size="body-sm" tone="muted">
@@ -421,7 +420,7 @@ export function BlueskySyncSection({
                   </li>
                 ))}
               </ul>
-              <div className="settings-form-actions">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="primary"
                   size="sm"
@@ -441,7 +440,7 @@ export function BlueskySyncSection({
               </div>
             </div>
           )}
-        </div>
+        </Card>
       )}
     </SettingsRow>
   );

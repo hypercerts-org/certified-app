@@ -198,7 +198,7 @@ export function GroupOwnershipSection({
                 This organization has no other members yet. Add someone under Members above first.
               </Text>
             ) : (
-              <div className="settings-form">
+              <div className="flex w-full max-w-lg flex-col gap-4">
                 <Field label="Member">
                   {(field) => (
                     <Select
@@ -218,7 +218,7 @@ export function GroupOwnershipSection({
                     </Select>
                   )}
                 </Field>
-                <div className="settings-form-actions">
+                <div className="flex flex-wrap items-center gap-2">
                   <Button
                     variant="primary"
                     size="sm"
@@ -331,13 +331,11 @@ export function GroupAuditLogSection({
         </Text>
       ) : (
         <div className="stack">
-          <ul className="divided settings-list">
+          <ul className="divide-y divide-line">
             {entries.map((entry) => (
-              <li key={entry.id} className="settings-audit-item">
-                <div className="settings-audit-head">
-                  <Text as="span" tone="ink" className="settings-audit-action">
-                    {entry.action}
-                  </Text>
+              <li key={entry.id} className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <code className="font-hc-mono text-hc-body-sm text-ink">{entry.action}</code>
                   <Badge
                     variant={
                       entry.result === "permitted"
@@ -350,7 +348,7 @@ export function GroupAuditLogSection({
                     {entry.result}
                   </Badge>
                 </div>
-                <div className="settings-audit-meta">
+                <div className="flex flex-wrap gap-3">
                   <Text as="span" size="body-sm" tone="muted">
                     by{" "}
                     <IntentLink
@@ -365,9 +363,9 @@ export function GroupAuditLogSection({
                   </Text>
                 </div>
                 {(entry.collection || entry.rkey) && (
-                  <Text size="body-sm" tone="muted" className="settings-audit-code">
+                  <code className="wrap-anywhere font-hc-mono text-hc-body-sm text-muted">
                     {[entry.collection, entry.rkey].filter(Boolean).join(" / ")}
-                  </Text>
+                  </code>
                 )}
               </li>
             ))}

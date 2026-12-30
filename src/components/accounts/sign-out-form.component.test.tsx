@@ -22,7 +22,12 @@ describe("SignOutForm", () => {
     queryClient.setQueryData(["viewer", "profile"], { did: "did:plc:alice" });
     queryClient.setQueryData(["reactions", "at://did:plc:alice/post/1"], { count: 3 });
 
-    const { user } = renderWithQuery(<SignOutForm>Sign out</SignOutForm>, { queryClient });
+    const { user } = renderWithQuery(
+      <SignOutForm>
+        <button type="submit">Sign out</button>
+      </SignOutForm>,
+      { queryClient },
+    );
 
     expect(queryClient.getQueryCache().getAll()).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: "Sign out" }));
@@ -35,13 +40,13 @@ describe("SignOutForm", () => {
     expect(submitted?.get("next")).toBeNull();
   });
 
-  it("submits the optional next destination and supports plain menu button styling", async () => {
+  it("submits the optional next destination", async () => {
     const queryClient = createTestQueryClient();
     queryClient.setQueryData(["viewer", "orgs"], ["org-1"]);
 
     const { user } = renderWithQuery(
-      <SignOutForm next="/explore" buttonClassName="menu-row">
-        Log out
+      <SignOutForm next="/explore">
+        <button type="submit">Log out</button>
       </SignOutForm>,
       { queryClient },
     );

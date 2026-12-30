@@ -28,24 +28,24 @@ export function SettingsHeader({
     actor.handle && getActorName(actor) !== `@${actor.handle}` ? `@${actor.handle}` : null;
   const details = [handle, note].filter(Boolean).join(" · ");
   return (
-    <header className="settings-header">
-      <div className="settings-header-identity">
+    <header className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex min-w-0 items-center gap-4">
         <Avatar {...toAvatarProps(actor)} size="lg" />
-        <div className="settings-header-text">
+        <div className="flex min-w-0 flex-col gap-1">
           <PageTitle className="phone-compact-title">{title}</PageTitle>
-          <div className="settings-header-who">
-            <Text className="settings-header-name" dir="auto">
+          <div className="flex flex-col">
+            <Text as="span" className="font-hc-medium" dir="auto">
               {getActorName(actor)}
             </Text>
             {details && (
-              <Text size="body-sm" tone="muted">
+              <Text as="span" size="body-sm" tone="muted">
                 {details}
               </Text>
             )}
           </div>
         </div>
       </div>
-      {actions && <div className="settings-header-actions">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>
   );
 }
@@ -53,12 +53,12 @@ export function SettingsHeader({
 /** A settings page's head on its way: the same picture, title and lines. */
 export function SettingsHeaderSkeleton({ title }: { title: string }) {
   return (
-    <header className="settings-header">
-      <div className="settings-header-identity">
-        <Skeleton variant="circle" className="settings-header-avatar-skeleton" />
-        <div className="settings-header-text">
+    <header className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex min-w-0 items-center gap-4">
+        <Skeleton variant="circle" className="min-h-16 min-w-16" />
+        <div className="flex min-w-0 flex-col gap-1">
           <PageTitle className="phone-compact-title">{title}</PageTitle>
-          <Skeleton variant="text" lines={2} className="settings-header-lines-skeleton" />
+          <Skeleton variant="text" lines={2} className="w-56" />
         </div>
       </div>
     </header>

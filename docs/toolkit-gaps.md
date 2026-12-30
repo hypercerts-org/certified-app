@@ -23,7 +23,7 @@ Keep toolkit overrides in the “Toolkit bridges” section of `src/app/globals.
 
 ## Shared behavior to prioritize
 
-- [ ] **Settings:** give `SettingRow` separate value and action slots. Replace `SettingsRow` in `settings/settings-frame.tsx` after testing inline editing and narrow layouts.
+- [ ] **Text action:** a `link` variant of `Button` for the quiet underlined "Edit" and "Delete". Replace `SettingsAction` in `settings/settings-frame.tsx`.
 - [ ] **Async confirmation:** let `ConfirmDialog` show progress and inline errors. Prevent double submission, handle dismissal during a request and restore focus. Replace the corresponding logic in `action-dialogs.tsx`.
 - [ ] **Open on mount:** make `ResponsiveDialog` keep its content and focus on first paint across sheet and desktop layouts. Remove `FormDialog`'s mounted flag in `forms/form-parts.tsx`.
 - [ ] **Sortable tables:** support a keyboard-operable sort header with direction indicators and `aria-sort`. Migrate `work-projects-view.tsx`; leave data ordering in the app.
@@ -62,6 +62,7 @@ Keep toolkit overrides in the “Toolkit bridges” section of `src/app/globals.
 
 Check off a proposal when a second use justifies migration or a decision to keep it local is recorded.
 
+- [x] `SettingsRow` stays local: how a settings page is laid out is up to each app.
 - [ ] Compare workspace overview and group rows for a shared media row (`.overview-row`).
 - [ ] Compare `StatRow` links, capped counts and labels across products.
 - [ ] Compare label/value pairs in `record-rail.tsx`, workspace identity and new-group confirmation for a description list.

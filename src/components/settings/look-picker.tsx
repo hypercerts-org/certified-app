@@ -2,11 +2,13 @@
 
 // Settings: the gallery of visual styles, with live previews.
 
-import { Text } from "@hypercerts-org/ui-react";
+import { Skeleton, Text } from "@hypercerts-org/ui-react";
 import { useId } from "react";
 import { Check } from "@/components/icons";
 import { LOOKS } from "@/lib/look/look-data";
 import { useIsDarkMode, useLook } from "@/lib/look/looks";
+
+const LOOK_GRID = "grid gap-4 sm:grid-cols-2 xl:grid-cols-3";
 
 /**
  * Full-width gallery of built-in visual styles with live scoped previews.
@@ -22,9 +24,9 @@ export function LookPicker() {
   const groupName = `${baseId}-look`;
 
   return (
-    <fieldset className="look-picker-fieldset">
-      <legend className="visually-hidden">Visual style</legend>
-      <div className="look-picker-grid">
+    <fieldset className="pt-4">
+      <legend className="sr-only">Visual style</legend>
+      <div className={LOOK_GRID}>
         {LOOKS.map((preset) => {
           const selected = activeLook === preset.id;
           const inputId = `${baseId}-${preset.id}`;
@@ -33,13 +35,12 @@ export function LookPicker() {
           return (
             <div
               key={preset.id}
-              className="look-tile"
-              data-selected={selected ? "true" : undefined}
+              className="relative flex flex-col gap-3 rounded-hc-control border border-line bg-panel p-3 transition-colors hover:border-line-strong has-checked:border-focus has-focus-visible:outline-2 has-focus-visible:outline-focus has-focus-visible:outline-offset-2 has-checked:ring-3 has-checked:ring-focus/15 forced-colors:has-checked:border-2 forced-colors:has-checked:border-[Highlight]"
             >
               <input
                 id={inputId}
                 type="radio"
-                className="visually-hidden look-tile-input"
+                className="sr-only"
                 name={groupName}
                 value={preset.id}
                 checked={selected}
@@ -59,23 +60,23 @@ export function LookPicker() {
                 aria-hidden="true"
               >
                 <div className="look-preview-sheet">
-                  <div className="look-preview-card">
+                  <div className="look-preview-card relative isolate grid gap-2 overflow-hidden border border-line p-3">
                     <span className="look-preview-ornament" aria-hidden="true">
                       <span className="guilloche-plate-img" />
                     </span>
-                    <div className="look-preview-row">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="look-preview-title">Certified</span>
-                      <Text as="span" size="micro" className="look-preview-pill">
+                      <span className="rounded-hc-control bg-fill px-2 py-0.5 font-hc-medium text-hc-micro text-on-fill">
                         Action
-                      </Text>
+                      </span>
                     </div>
                     <Text as="span" size="body-sm">
                       Public work &amp; endorsements
                     </Text>
-                    <div className="look-preview-row look-preview-meta-row">
-                      <Text as="span" size="micro" tone="muted" className="look-preview-mono">
+                    <div className="flex items-center justify-between gap-2 border-line border-t pt-1">
+                      <span className="truncate rounded-hc-tag bg-fill-subtle px-1 py-0.5 font-hc-mono text-hc-micro text-muted">
                         did:plc:7x…9k
-                      </Text>
+                      </span>
                       <Text as="span" size="micro" tone="accent">
                         Verified
                       </Text>
@@ -83,18 +84,22 @@ export function LookPicker() {
                   </div>
                 </div>
               </div>
-              <div className="look-tile-meta">
-                <span className="look-preview-row">
-                  <label htmlFor={inputId} id={nameId} className="look-tile-name">
+              <div className="flex flex-col gap-1">
+                <span className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor={inputId}
+                    id={nameId}
+                    className="cursor-pointer font-hc-medium text-ink after:absolute after:inset-0"
+                  >
                     {preset.name}
                   </label>
                   {selected && (
-                    <span className="look-tile-check" aria-hidden="true">
+                    <span className="text-focus" aria-hidden="true">
                       <Check size={14} />
                     </span>
                   )}
                 </span>
-                <Text id={descriptionId} size="body-sm" tone="muted" className="look-tile-desc">
+                <Text id={descriptionId} size="body-sm" tone="muted">
                   {preset.description}
                 </Text>
               </div>
@@ -103,5 +108,16 @@ export function LookPicker() {
         })}
       </div>
     </fieldset>
+  );
+}
+
+/** The gallery on its way: one box for each style. */
+export function LookPickerSkeleton() {
+  return (
+    <div className={LOOK_GRID}>
+      {LOOKS.map(({ id }) => (
+        <Skeleton key={id} variant="box" className="min-h-52" />
+      ))}
+    </div>
   );
 }

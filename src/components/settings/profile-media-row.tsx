@@ -84,7 +84,7 @@ export function ProfileMediaRow({
         ref={inputRef}
         type="file"
         accept="image/jpeg,image/png,image/webp"
-        className="visually-hidden"
+        className="sr-only"
         aria-label={ariaLabel}
         onChange={handleUpload}
       />

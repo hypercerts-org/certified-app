@@ -3,7 +3,7 @@
 // The fields that creating an organization and editing its profile share: its
 // types and its links.
 
-import { Button, Checkbox, Text } from "@hypercerts-org/ui-react";
+import { Button, Checkbox, Eyebrow, Text } from "@hypercerts-org/ui-react";
 import { withFieldGroup } from "@/components/forms/use-action-form";
 import { Plus, Trash } from "@/components/icons";
 import { createTextRule } from "@/lib/forms/form-rules";
@@ -61,7 +61,7 @@ export const OrganizationTypeFields = withFieldGroup({
     <>
       <group.Field name="common">
         {(field) => (
-          <div className="settings-checkbox-grid">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2">
             {TYPES.map(({ value, label }) => (
               <Checkbox
                 key={value}
@@ -117,9 +117,9 @@ export const LinkFields = withFieldGroup({
   render: ({ group, max }) => (
     <group.Field name="links" mode="array">
       {(list) => (
-        <div className="org-extra-links">
-          <div className="org-extra-links-head">
-            <span className="record-form-legend">Additional links</span>
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <Eyebrow>Additional links</Eyebrow>
             {list.state.value.length < max && (
               <Button
                 variant="secondary"
@@ -139,8 +139,8 @@ export const LinkFields = withFieldGroup({
           {list.state.value.map((_, index) => (
             // Rows have no identity of their own until filled in.
             // biome-ignore lint/suspicious/noArrayIndexKey: TanStack Form addresses array rows by index
-            <div key={index} className="org-extra-link-row">
-              <div className="org-extra-link-inputs">
+            <div key={index} className="flex items-start gap-2">
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
                 <group.AppField
                   name={`links[${index}].label`}
                   validators={{ onDynamic: createTextRule(checkProfileField.linkLabel) }}

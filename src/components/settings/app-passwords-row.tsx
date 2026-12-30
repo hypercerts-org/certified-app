@@ -182,7 +182,7 @@ export function AppPasswordsRow() {
         ) : (
           <div className="stack">
             <form.AppForm>
-              <form.Form className="settings-form">
+              <form.Form>
                 <form.AppField
                   name="name"
                   validators={{
@@ -201,7 +201,7 @@ export function AppPasswordsRow() {
                   )}
                 </form.AppField>
                 <form.FormError />
-                <div className="settings-form-actions">
+                <div className="flex flex-wrap items-center gap-2">
                   <form.SubmitButton size="sm">Create password</form.SubmitButton>
                 </div>
               </form.Form>
@@ -216,10 +216,13 @@ export function AppPasswordsRow() {
               <Skeleton variant="text" lines={2} />
             ) : (
               items.length > 0 && (
-                <ul className="divided settings-list" aria-label="Your app passwords">
+                <ul className="divide-y divide-line" aria-label="Your app passwords">
                   {items.map((item) => (
-                    <li key={item.name} className="settings-list-row">
-                      <div className="settings-list-row-text">
+                    <li
+                      key={item.name}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                    >
+                      <div className="flex min-w-0 flex-col">
                         <Text as="span" tone="ink">
                           {item.name}
                         </Text>

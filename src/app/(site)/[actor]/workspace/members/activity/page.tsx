@@ -173,9 +173,9 @@ async function ActivityLogContent({ params }: { params: Promise<{ actor: string 
 
 function ActivityLogSkeleton() {
   return (
-    <div className="divided settings-list" aria-hidden>
+    <div className="divide-y divide-line" aria-hidden>
       {getSkeletonKeys(5).map((slot) => (
-        <div key={slot} className="settings-audit-item">
+        <div key={slot} className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0">
           <Skeleton variant="line" className="skeleton-heading" />
           <Skeleton variant="line" className="skeleton-meta" />
         </div>

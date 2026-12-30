@@ -181,7 +181,7 @@ function StartChange({
   });
   return (
     <form.AppForm>
-      <form.Form className="settings-form">
+      <form.Form>
         <Text size="body-sm" tone="muted">
           {email
             ? `If ${email} is confirmed, we'll send a verification code there before saving the new address.`
@@ -217,7 +217,7 @@ function ChangeEmail({
   });
   return (
     <form.AppForm>
-      <form.Form className="settings-form">
+      <form.Form>
         {tokenRequired && (
           <form.AppField
             name="token"
@@ -298,7 +298,7 @@ function ConfirmEmail({
   });
   return (
     <form.AppForm>
-      <form.Form className="settings-form">
+      <form.Form>
         <form.AppField
           name="token"
           validators={{

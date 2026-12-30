@@ -2,7 +2,7 @@
 
 // Settings: changing the account's username, or using your own domain.
 
-import { Banner, Button, CopyableId, Text } from "@hypercerts-org/ui-react";
+import { Banner, Button, Card, CopyableId, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -110,12 +110,12 @@ export function HandleRow({
           )}
 
           {step !== "view" && (
-            <div className="settings-inline-panel">
-              <div className="settings-inline-panel-copy">
-                <Text as="p" size="body" tone="ink" className="settings-inline-panel-title">
+            <Card className="flex flex-col gap-4">
+              <div className="flex flex-col gap-1">
+                <Text as="span" tone="ink" className="font-hc-medium">
                   Use your own domain
                 </Text>
-                <Text as="p" size="body-sm" tone="muted">
+                <Text as="span" size="body-sm" tone="muted">
                   {step === "domain"
                     ? "Use a web domain you control (such as example.org or team.example.org) as your username."
                     : step === "dns"
@@ -154,14 +154,14 @@ export function HandleRow({
                   <Banner tone="success">
                     Your username is now <strong>@{domain}</strong>.
                   </Banner>
-                  <div className="settings-form-actions">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button variant="primary" size="sm" onClick={cancel}>
                       Done
                     </Button>
                   </div>
                 </div>
               )}
-            </div>
+            </Card>
           )}
         </>
       )}
@@ -186,7 +186,7 @@ function SubdomainForm({
   });
   return (
     <form.AppForm>
-      <form.Form className="settings-form">
+      <form.Form>
         <form.AppField
           name="prefix"
           validators={{
@@ -228,7 +228,7 @@ function DomainForm({
   });
   return (
     <form.AppForm>
-      <form.Form className="stack">
+      <form.Form>
         <form.AppField
           name="domain"
           validators={{
@@ -263,7 +263,7 @@ function DnsForm({
   });
   return (
     <form.AppForm>
-      <form.Form className="stack">
+      <form.Form>
         <dl className="facts">
           <div className="fact">
             <dt>Type</dt>

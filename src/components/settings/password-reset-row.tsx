@@ -117,7 +117,7 @@ function SendCode({
   });
   return (
     <form.AppForm>
-      <form.Form className="settings-form">
+      <form.Form>
         {email ? (
           <Text size="body-sm" tone="muted">
             We&apos;ll email a code to <strong className="break-anywhere">{email}</strong> so you
@@ -164,7 +164,7 @@ function NewPassword({
   });
   return (
     <form.AppForm>
-      <form.Form className="settings-form">
+      <form.Form>
         <form.AppField
           name="token"
           validators={{

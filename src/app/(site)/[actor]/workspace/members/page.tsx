@@ -141,20 +141,23 @@ async function MembersContent({ params }: { params: Promise<{ actor: string }> }
         />
       ) : (
         <>
-          <ul className="divided settings-list">
+          <ul className="divide-y divide-line">
             {members.map(({ actor, role, roleLabel }) => {
               const isSelf = actor.did === callerDid;
               const canChangeRole = isOwner && role !== "owner";
               const canRemove =
                 !isSelf && role !== "owner" && (isOwner || (isAdmin && role === "member"));
               return (
-                <li key={actor.did} className="settings-list-row">
+                <li
+                  key={actor.did}
+                  className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                >
                   <IdentityRow
                     {...toIdentityProps(actor)}
                     href={getActorHref(actor)}
                     secondary={actor.handle ? `@${actor.handle}` : undefined}
                   />
-                  <div className="settings-inline-actions">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="neutral">{roleLabel}</Badge>
                     <MemberActions
                       groupDid={did}
@@ -170,7 +173,7 @@ async function MembersContent({ params }: { params: Promise<{ actor: string }> }
             })}
           </ul>
           {isAdmin && (
-            <div className="members-footer-action">
+            <div className="flex pt-2">
               <AddMemberDialog groupDid={did} triggerVariant="primary" />
             </div>
           )}
@@ -182,9 +185,12 @@ async function MembersContent({ params }: { params: Promise<{ actor: string }> }
 
 function MembersSkeleton() {
   return (
-    <div className="divided settings-list" aria-hidden>
+    <div className="divide-y divide-line" aria-hidden>
       {getSkeletonKeys(4).map((slot) => (
-        <div key={slot} className="settings-list-row">
+        <div
+          key={slot}
+          className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+        >
           <div className="skeleton-identity">
             <Skeleton variant="circle" className="skeleton-person-avatar" />
             <Skeleton variant="text" lines={2} />
