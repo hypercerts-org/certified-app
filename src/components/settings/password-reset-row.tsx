@@ -2,7 +2,7 @@
 
 // Settings: resetting the account's password by email.
 
-import { Banner, Text } from "@hypercerts-org/ui-react";
+import { Banner, Button, Text } from "@hypercerts-org/ui-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { confirmPasswordReset, requestPasswordReset } from "@/actions/settings/account";
@@ -10,7 +10,7 @@ import { useActionForm } from "@/components/forms/use-action-form";
 import { createRequiredRule } from "@/lib/forms/form-rules";
 import type { Did } from "@/lib/records/identifiers";
 import { isEmail } from "@/lib/records/validate";
-import { SettingsAction, SettingsRow } from "./settings-frame";
+import { SettingsRow } from "./settings-frame";
 
 const PERSONAL = {
   description: "Lets you sign in with your Certified account on connected apps and Bluesky.",
@@ -60,7 +60,9 @@ export function PasswordResetRow({
       description={description}
       actions={
         step === "idle" || step === "done" ? (
-          <SettingsAction onClick={() => setStep("asking")}>{words.edit}</SettingsAction>
+          <Button variant="link" size="lg" onClick={() => setStep("asking")}>
+            {words.edit}
+          </Button>
         ) : null
       }
     >

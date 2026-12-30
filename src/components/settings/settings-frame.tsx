@@ -1,7 +1,7 @@
-// Layout pieces for settings pages: sections, groups, rows and their actions.
+// Layout pieces for settings pages: sections, groups and rows.
 
 import { Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { type ComponentProps, type ReactNode, useId } from "react";
+import { type ReactNode, useId } from "react";
 import { getSkeletonKeys } from "@/components/records/cards";
 
 /** Full-width settings sub-page wrapper. */
@@ -103,27 +103,6 @@ export function SettingsRow({
       <div className={ROW_VALUE}>{children}</div>
       {actions !== undefined && <div className={ROW_ACTIONS}>{actions}</div>}
     </div>
-  );
-}
-
-const ACTION_TONE = {
-  default: "text-ink underline decoration-line-strong hover:decoration-current",
-  muted: "text-muted hover:text-ink hover:underline hover:decoration-line-strong",
-  danger: "text-danger underline decoration-danger-line hover:decoration-current",
-};
-
-/** Quiet underlined text action for the right column of a `SettingsRow`. */
-export function SettingsAction({
-  tone = "default",
-  type = "button",
-  ...rest
-}: { tone?: keyof typeof ACTION_TONE } & Omit<ComponentProps<"button">, "className">) {
-  return (
-    <button
-      type={type}
-      className={`cursor-pointer font-hc-medium text-hc-body underline-offset-2 transition-colors focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60 pointer-coarse:min-h-11 ${ACTION_TONE[tone]}`}
-      {...rest}
-    />
   );
 }
 

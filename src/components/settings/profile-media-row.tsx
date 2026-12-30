@@ -2,12 +2,12 @@
 
 // Profile settings: the avatar, banner and logo uploads.
 
-import { ErrorMessage } from "@hypercerts-org/ui-react";
+import { Button, ErrorMessage } from "@hypercerts-org/ui-react";
 import { type ChangeEvent, type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ImageCropDialog } from "@/components/ui/image-crop-dialog";
 import { type ImageCropPresetId, MAX_RAW_CROP_BYTES } from "@/lib/images/image-crop";
-import { SettingsAction, SettingsRow } from "./settings-frame";
+import { SettingsRow } from "./settings-frame";
 
 /** A row for a picture: uploads a new one (cropped first) or deletes the current one. */
 export function ProfileMediaRow({
@@ -70,13 +70,23 @@ export function ProfileMediaRow({
       actions={
         <>
           {hasImage && (
-            <SettingsAction tone="muted" onClick={() => void change(null)} disabled={busy !== null}>
+            <Button
+              variant="link"
+              size="lg"
+              onClick={() => void change(null)}
+              disabled={busy !== null}
+            >
               {busy === "remove" ? "Updating…" : "Delete"}
-            </SettingsAction>
+            </Button>
           )}
-          <SettingsAction onClick={() => inputRef.current?.click()} disabled={busy !== null}>
+          <Button
+            variant="link"
+            size="lg"
+            onClick={() => inputRef.current?.click()}
+            disabled={busy !== null}
+          >
             {busy === "upload" ? "Uploading…" : "Upload"}
-          </SettingsAction>
+          </Button>
         </>
       }
     >

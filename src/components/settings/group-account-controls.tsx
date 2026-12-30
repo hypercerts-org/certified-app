@@ -2,7 +2,7 @@
 
 // Organization settings: its username and email, for admins and owners.
 
-import { Banner, CopyableId, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Banner, Button, CopyableId, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -15,7 +15,7 @@ import {
 import type { Did } from "@/lib/records/identifiers";
 import { EmailRow } from "./email-row";
 import { HandleRow } from "./handle-row";
-import { SettingsAction, SettingsRow } from "./settings-frame";
+import { SettingsRow } from "./settings-frame";
 import { UnlockDialog } from "./unlock-session";
 
 /**
@@ -127,7 +127,9 @@ export function GroupAccountManager({
           label="Username"
           description="The @username people use to find this organization on Certified."
           actions={
-            <SettingsAction onClick={() => setUnlockOpen(true)}>Unlock to edit</SettingsAction>
+            <Button variant="link" size="lg" onClick={() => setUnlockOpen(true)}>
+              Unlock to edit
+            </Button>
           }
         >
           {currentHandle ? (
@@ -147,7 +149,11 @@ export function GroupAccountManager({
         <SettingsRow
           label="Email"
           description="Used to sign in directly to this organization's account and recover its password."
-          actions={<SettingsAction onClick={() => setUnlockOpen(true)}>Unlock</SettingsAction>}
+          actions={
+            <Button variant="link" size="lg" onClick={() => setUnlockOpen(true)}>
+              Unlock
+            </Button>
+          }
         >
           <Text size="body-sm" tone="muted">
             Locked — unlock with the organization&apos;s password to view or change
@@ -199,7 +205,11 @@ export function GroupAccountManager({
         <SettingsRow
           label="Email"
           description="Used to sign in directly to this organization's account and recover its password."
-          actions={<SettingsAction onClick={() => void loadEmail()}>Try again</SettingsAction>}
+          actions={
+            <Button variant="link" size="lg" onClick={() => void loadEmail()}>
+              Try again
+            </Button>
+          }
         >
           <Banner tone="danger">{emailError}</Banner>
         </SettingsRow>
@@ -211,9 +221,9 @@ export function GroupAccountManager({
           groupDid={groupDid}
           onLocked={relock}
           extraAction={
-            <SettingsAction tone="muted" disabled={locking} onClick={() => void handleLock()}>
+            <Button variant="link" size="lg" disabled={locking} onClick={() => void handleLock()}>
               Lock
-            </SettingsAction>
+            </Button>
           }
         />
       )}

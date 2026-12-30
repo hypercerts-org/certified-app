@@ -27,7 +27,7 @@ import { StatRow } from "@/components/ui/stat-row";
 import { getActorName, getPluralForm } from "@/lib/format";
 import type { Did } from "@/lib/records/identifiers";
 import type { ActorCard } from "@/server/hypercerts/views";
-import { SettingsAction, SettingsRow } from "./settings-frame";
+import { SettingsRow } from "./settings-frame";
 
 // Send one follow per call so counts and progress tick live one-by-one and Stop
 // halts immediately after the in-flight follow.
@@ -221,9 +221,11 @@ export function BlueskySyncSection({
     }
   };
 
+  const row = { id: "social-graph", label: "Sync Bluesky follows", description };
+
   if (loading && !data) {
     return (
-      <SettingsRow id="social-graph" label="Sync Bluesky follows" description={description}>
+      <SettingsRow {...row}>
         <div className="grid grid-cols-3 gap-4">
           <Skeleton variant="box" className="max-h-12" />
           <Skeleton variant="box" className="max-h-12" />
@@ -237,16 +239,15 @@ export function BlueskySyncSection({
     );
   }
 
-  const retryAction = <SettingsAction onClick={() => void load()}>Try again</SettingsAction>;
+  const retryAction = (
+    <Button variant="link" size="lg" onClick={() => void load()}>
+      Try again
+    </Button>
+  );
 
   if (error && !data) {
     return (
-      <SettingsRow
-        id="social-graph"
-        label="Sync Bluesky follows"
-        description={description}
-        actions={retryAction}
-      >
+      <SettingsRow {...row} actions={retryAction}>
         <Banner tone="danger">{error}</Banner>
       </SettingsRow>
     );
@@ -268,12 +269,7 @@ export function BlueskySyncSection({
   const inSync = liveOnlyBluesky === 0 && (!allowExport || liveOnlyCertified === 0);
 
   return (
-    <SettingsRow
-      id="social-graph"
-      label="Sync Bluesky follows"
-      description={description}
-      actions={error ? retryAction : null}
-    >
+    <SettingsRow {...row} actions={error ? retryAction : null}>
       {error && (
         <Banner tone="danger" role="alert">
           {error}

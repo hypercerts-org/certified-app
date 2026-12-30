@@ -18,7 +18,7 @@ import {
   PDS_HANDLE_MAX,
   PDS_HANDLE_MIN,
 } from "@/lib/records/validate";
-import { SettingsAction, SettingsRow } from "./settings-frame";
+import { SettingsRow } from "./settings-frame";
 
 function isSubdomainOfPds(handle: string | null, pdsDomain: string): boolean {
   if (!handle) return false;
@@ -74,16 +74,19 @@ export function HandleRow({
       actions={
         step !== "view" ? null : (
           <>
-            <SettingsAction
-              tone="muted"
+            <Button
+              variant="link"
+              size="lg"
               onClick={() => {
                 setDomain("");
                 setStep("domain");
               }}
             >
               Custom domain
-            </SettingsAction>
-            <SettingsAction onClick={() => setStep("subdomain")}>Edit</SettingsAction>
+            </Button>
+            <Button variant="link" size="lg" onClick={() => setStep("subdomain")}>
+              Edit
+            </Button>
           </>
         )
       }

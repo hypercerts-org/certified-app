@@ -8,7 +8,7 @@
 // only. The row opens inline, like Email and Password; managing them asks for
 // the account's password first (a short PDS session, closed again on Done).
 
-import { Banner, CopyableId, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Banner, Button, CopyableId, Skeleton, Text } from "@hypercerts-org/ui-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { lockAccountSession, unlockAccountSession } from "@/actions/settings/account";
@@ -22,7 +22,7 @@ import { useActionForm } from "@/components/forms/use-action-form";
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { getPluralForm } from "@/lib/format";
 import { createRequiredRule } from "@/lib/forms/form-rules";
-import { SettingsAction, SettingsRow } from "./settings-frame";
+import { SettingsRow } from "./settings-frame";
 import { UnlockDialog } from "./unlock-session";
 
 function formatDate(iso: string): string {
@@ -159,13 +159,13 @@ export function AppPasswordsRow() {
         description={DESCRIPTION}
         actions={
           open ? (
-            <SettingsAction disabled={closing} onClick={() => void done()}>
+            <Button variant="link" size="lg" disabled={closing} onClick={() => void done()}>
               Done
-            </SettingsAction>
+            </Button>
           ) : (
-            <SettingsAction disabled={unlocked === null} onClick={manage}>
+            <Button variant="link" size="lg" disabled={unlocked === null} onClick={manage}>
               {unlocked ? "Manage" : "Unlock"}
-            </SettingsAction>
+            </Button>
           )
         }
       >
@@ -210,7 +210,9 @@ export function AppPasswordsRow() {
             {loadError ? (
               <div className="stack">
                 <Banner tone="danger">{loadError}</Banner>
-                <SettingsAction onClick={() => void refresh()}>Try again</SettingsAction>
+                <Button variant="link" size="lg" onClick={() => void refresh()}>
+                  Try again
+                </Button>
               </div>
             ) : items === null ? (
               <Skeleton variant="text" lines={2} />
@@ -230,13 +232,14 @@ export function AppPasswordsRow() {
                           Created {formatDate(item.createdAt)}
                         </Text>
                       </div>
-                      <SettingsAction
-                        tone="danger"
+                      <Button
+                        variant="link"
+                        size="lg"
                         aria-label={`Revoke ${item.name}`}
                         onClick={() => setConfirmRevoke(item.name)}
                       >
                         Revoke
-                      </SettingsAction>
+                      </Button>
                     </li>
                   ))}
                 </ul>
@@ -248,7 +251,9 @@ export function AppPasswordsRow() {
           <Banner
             tone="warning"
             action={
-              <SettingsAction onClick={() => setCreated(null)}>I've copied it</SettingsAction>
+              <Button variant="link" size="lg" onClick={() => setCreated(null)}>
+                I've copied it
+              </Button>
             }
           >
             <div className="stack">
