@@ -81,6 +81,18 @@ describe("toFeedBatchData and toEventBatchData", () => {
     expect(batch.rows.get(SUBJ_A)?.comments).toBe(2);
   });
 
+  it("uses zero counts on later pages without refreshing stale counts or importing another viewer", () => {
+    const zero = engagement(VIEWER, 0, 0);
+    const feed = toEventBatchData(
+      { viewer: VIEWER, at: 1, rows: [[SUBJ_A, engagement(VIEWER, 1, 1)]] },
+      undefined,
+      { viewer: OTHER, at: 2, rows: [[SUBJ_B, engagement(OTHER, 7, 1)]] },
+      { viewer: VIEWER, at: FIXED_NOW_MS, rows: [[SUBJ_B, zero]] },
+    );
+    expect(feed?.rows.get(SUBJ_B)).toEqual(zero);
+    expect(feed?.updatedAt).toBe(1);
+  });
+
   it("builds event batch seed data filtered to seed.viewer and returns undefined when absent", () => {
     expect(toEventBatchData(undefined)).toBeUndefined();
 

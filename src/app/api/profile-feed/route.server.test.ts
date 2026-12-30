@@ -4,10 +4,12 @@ import { PRIVATE_NO_STORE_HEADERS } from "@/server/http/api-response";
 
 const mocks = vi.hoisted(() => ({
   getProfileFeed: vi.fn(),
+  getActingAs: vi.fn(),
   logError: vi.fn(),
 }));
 
 vi.mock("@/server/hypercerts/queries", () => ({ getProfileFeed: mocks.getProfileFeed }));
+vi.mock("@/server/auth/acting-as", () => ({ getActingAs: mocks.getActingAs }));
 vi.mock("@/server/telemetry/log", () => ({ logError: mocks.logError }));
 
 const { GET } = await import("./route");
@@ -41,8 +43,19 @@ describe("GET /api/profile-feed", () => {
     );
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
-    expect(mocks.getProfileFeed).toHaveBeenCalledWith(validDid, "views_abc_1");
+    expect(mocks.getProfileFeed).toHaveBeenCalledWith(validDid, "views_abc_1", undefined);
     expect(await res.json()).toEqual({ items: [{ id: "1" }], cursor: "next_1" });
+  });
+
+  it("rejects a page requested before an account switch", async () => {
+    mocks.getActingAs.mockResolvedValue("did:web:new.test");
+    const res = await GET(
+      new NextRequest(
+        `http://localhost/api/profile-feed?did=${validDid}&cursor=views_next&viewer=did:web:old.test`,
+      ),
+    );
+    expect(res.status).toBe(409);
+    expect(mocks.getProfileFeed).not.toHaveBeenCalled();
   });
 
   it("returns 409 InvalidCursor with private no-store for legacy cursors", async () => {

@@ -588,8 +588,9 @@ function getFeedLikeSubject(row: FeedRow): AtUri | null {
 /** The feed, with Load more. */
 export function ProfileFeed({ owner, initial }: { owner: ActorCard; initial: EventPage<FeedRow> }) {
   const nextPageUrl = useCallback(
-    (cursor: string) => `/api/profile-feed?${new URLSearchParams({ did: owner.did, cursor })}`,
-    [owner.did],
+    (cursor: string) =>
+      `/api/profile-feed?${new URLSearchParams({ did: owner.did, cursor, viewer: initial.seed?.viewer ?? "" })}`,
+    [owner.did, initial.seed?.viewer],
   );
   const { items, ...pages } = useCursorPages(initial, nextPageUrl, (row: FeedRow) => row.key);
   if (items.length === 0) {
@@ -606,7 +607,7 @@ export function ProfileFeed({ owner, initial }: { owner: ActorCard; initial: Eve
     return uri ? [uri] : [];
   });
   return (
-    <EventList likes={likeSubjects} seed={initial.seed} pages={pages}>
+    <EventList likes={likeSubjects} pages={pages}>
       <ul className="post-feed">
         {items.map((row) => (
           <FeedPost key={row.key} row={row} owner={owner} provenance={getFeedTag(row)} />
