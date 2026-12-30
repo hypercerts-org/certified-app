@@ -14,9 +14,9 @@ import {
   type FollowRef,
   getAwardSubject,
   isAllowedBadgeIssuer,
+  isPlainEndorsement,
   type Page,
   type PersonRow,
-  PLAIN_ENDORSEMENT,
   type ProjectCard,
   toActorCard,
   toEndorsementCard,
@@ -27,34 +27,49 @@ import { getActorCardsByDid } from "./actors";
 import { api, getRequestOptions, isCollectionView, PEOPLE_PAGE, withHandlesIn } from "./client";
 
 // upstream: api-badge-award-filters
-/**
- * Every plain endorsement ("Endorsement" badge of type "endorsement") that
- * `actor` gave `subject` in the index. Never cached: the write action asks it
- * before creating or revoking, and waits on it after.
- */
-export async function getIndexedEndorsements(actor: Did, subject: Did): Promise<EndorsementRef[]> {
+// A list needs just the first match per account. Revocation needs every copy.
+// Neither may infer absence from an incomplete read before writing.
+async function readPlainEndorsements(actor: Did, subjects: Did[], mode: "first" | "all") {
+  const pending = new Set<string>(subjects);
+  if (!pending.size) return [];
   return readPages(
     async (cursor) => {
       const page = await api.call(
         app.certified.badge.listBadgeAwards,
         {
           authors: [actor],
-          subjects: [subject],
+          subjects,
           badgeTypes: [ENDORSEMENT_BADGE_TYPE],
           limit: 100,
           cursor,
         },
         getRequestOptions(),
       );
-      const items = page.badgeAwards.flatMap((award): EndorsementRef[] =>
-        toEndorsementCard(award).badge === PLAIN_ENDORSEMENT
-          ? [{ uri: award.uri, cid: award.cid }]
-          : [],
-      );
-      return { items, cursor: page.cursor };
+      const items: [string, EndorsementRef][] = [];
+      for (const award of page.badgeAwards) {
+        const subject = getAwardSubject(award.record.subject);
+        if (
+          !subject ||
+          !pending.has(subject) ||
+          !isPlainEndorsement(award.badge?.record) ||
+          !isAllowedBadgeIssuer(award.badge?.record, award.author.did)
+        )
+          continue;
+        items.push([subject, { uri: award.uri, cid: award.cid }]);
+        if (mode === "first") pending.delete(subject);
+      }
+      return { items, cursor: pending.size ? page.cursor : undefined };
     },
     { pages: 5, onLimit: "throw" },
   );
+}
+
+export async function getIndexedEndorsementsOf(actor: Did, subjects: Did[]) {
+  return new Map(await readPlainEndorsements(actor, subjects, "first"));
+}
+
+export async function getIndexedEndorsements(actor: Did, subject: Did): Promise<EndorsementRef[]> {
+  return (await readPlainEndorsements(actor, [subject], "all")).map(([, ref]) => ref);
 }
 
 /**
@@ -65,7 +80,7 @@ export async function getIndexedEndorsement(
   actor: Did,
   subject: Did,
 ): Promise<EndorsementRef | null> {
-  return (await getIndexedEndorsements(actor, subject))[0] ?? null;
+  return (await getIndexedEndorsementsOf(actor, [subject])).get(subject) ?? null;
 }
 
 /** {@link getIndexedEndorsement}, cached with the actor's endorsements. */

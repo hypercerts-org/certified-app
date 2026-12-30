@@ -392,6 +392,14 @@ describe("addListItems on Endorsements lists", () => {
     );
   });
 
+  it("writes neither awards nor list items when the endorsement index is unavailable", async () => {
+    mocks.getReadRepository.mockResolvedValueOnce(repoReturning(endorsementsListValue(0)));
+    mocks.getIndexedEndorsementsOf.mockRejectedValueOnce(new Error("Index unavailable"));
+    expect((await addListItems(USER, "list1", [OTHER, SECOND])).ok).toBe(false);
+    expect(mocks.awardBadge).not.toHaveBeenCalled();
+    expect(mocks.addCollectionItems).not.toHaveBeenCalled();
+  });
+
   // Each pasted account is an endorsement written, which one call must not hide.
   it("counts every new endorsement against 200 a minute, and writes none past that", async () => {
     mocks.getReadRepository.mockResolvedValue(repoReturning(endorsementsListValue(0)));
