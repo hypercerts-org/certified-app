@@ -6,13 +6,13 @@
 // in lib/forms/badge-rules.
 
 import { Checkbox, Field, SegmentedControl, Select } from "@hypercerts-org/ui-react";
+import { Badge } from "@hypercerts-org/ui-react/icons";
 import { createBadge } from "@/actions/badge";
 import {
   AccountsField,
   type PickedAccount,
   splitEntries,
 } from "@/components/badges/accounts-field";
-import { Badge } from "@/components/icons";
 import { useRecordForm } from "@/components/records/record-form";
 import { useObjectUrl } from "@/hooks/use-object-url";
 import {

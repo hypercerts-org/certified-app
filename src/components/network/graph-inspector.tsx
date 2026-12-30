@@ -3,8 +3,8 @@
 // The graph's details panel for a selected account or connection.
 
 import { Avatar, Badge, Button, Eyebrow, Heading, Text } from "@hypercerts-org/ui-react";
+import { ArrowRight, ArrowUpRight, Evaluation, Focus, X } from "@hypercerts-org/ui-react/icons";
 import { toAvatarProps } from "@/components/accounts/actor";
-import { ArrowRight, ArrowUpRight, Evaluation, Focus, X } from "@/components/icons";
 import { getBadgeHrefFromUri, getHopLabel, KIND_META } from "@/components/network/graph-meta";
 import { getActorHref } from "@/lib/navigation/routes";
 import type { GraphEdge, GraphFocusDirection, GraphNode } from "@/lib/network/graph-model";

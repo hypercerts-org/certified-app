@@ -2,9 +2,9 @@
 
 // The map's zoom and fullscreen buttons.
 
+import { Maximize, Minimize, Minus, Plus } from "@hypercerts-org/ui-react/icons";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { type RefObject, useEffect, useState } from "react";
-import { Maximize, Minimize, Minus, Plus } from "@/components/icons";
 
 /**
  * A map's zoom buttons and, with `fullscreen`, a button that shows `stage`

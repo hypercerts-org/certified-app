@@ -1,7 +1,7 @@
 // A place on a page: a small map with its full name.
 
 import { Card, Heading } from "@hypercerts-org/ui-react";
-import { Location } from "@/components/icons";
+import { Location } from "@hypercerts-org/ui-react/icons";
 import { LocationMap } from "@/components/maps/location-map";
 import type { Place } from "@/server/hypercerts/views";
 

@@ -4,13 +4,19 @@
 // no page carries it.
 
 import { Checkbox } from "@hypercerts-org/ui-react";
+import {
+  Bug,
+  LifeBuoy,
+  Lightbulb,
+  MessageCircle,
+  MessageSquare,
+} from "@hypercerts-org/ui-react/icons";
 import { useSelector } from "@tanstack/react-form";
 import { useQuery } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { useActionForm } from "@/components/forms/use-action-form";
-import { Bug, LifeBuoy, Lightbulb, MessageCircle, MessageSquare } from "@/components/icons";
 import { getFeedbackEmailQueryOptions } from "@/lib/query-keys";
 
 export type FeedbackKind = "feedback" | "support" | "bug" | "idea" | "other";

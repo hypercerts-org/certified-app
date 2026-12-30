@@ -1,8 +1,8 @@
 // The shared content of a profile's Endorsements and Followers tabs.
 
+import { ThumbsUp } from "@hypercerts-org/ui-react/icons";
 import { Suspense } from "react";
 import { PeopleList, PeopleListSkeleton } from "@/components/accounts/people-list";
-import { ThumbsUp } from "@/components/icons";
 import {
   FollowAccountsList,
   FollowingLists,

@@ -4,8 +4,8 @@
 // types and its links.
 
 import { Button, Checkbox, Eyebrow, Text } from "@hypercerts-org/ui-react";
+import { Plus, Trash } from "@hypercerts-org/ui-react/icons";
 import { withFieldGroup } from "@/components/forms/use-action-form";
-import { Plus, Trash } from "@/components/icons";
 import { createTextRule } from "@/lib/forms/form-rules";
 import {
   checkProfileField,

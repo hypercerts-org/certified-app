@@ -20,9 +20,9 @@ import {
   SegmentedControl,
   Text,
 } from "@hypercerts-org/ui-react";
+import { Location, Pencil, X } from "@hypercerts-org/ui-react/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState } from "react";
-import { Location, Pencil, X } from "@/components/icons";
 import { LocationMap } from "@/components/maps/location-map";
 import { useSettled } from "@/hooks/use-settled";
 import { isKept } from "@/lib/forms/kept";

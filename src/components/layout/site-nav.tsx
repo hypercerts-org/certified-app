@@ -13,15 +13,6 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { usePrefetchQuery, useQuery } from "@tanstack/react-query";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { toast } from "sonner";
-import { ActorName, toAvatarProps } from "@/components/accounts/actor";
-import { SignInButton } from "@/components/accounts/sign-in-button";
-import { SignOutForm } from "@/components/accounts/sign-out-form";
-import { SwitchedToast, type SwitchIdentity } from "@/components/accounts/switched-toast";
 import {
   Check,
   ChevronDown,
@@ -33,7 +24,16 @@ import {
   Plus,
   Profile,
   Settings,
-} from "@/components/icons";
+} from "@hypercerts-org/ui-react/icons";
+import { usePrefetchQuery, useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { toast } from "sonner";
+import { ActorName, toAvatarProps } from "@/components/accounts/actor";
+import { SignInButton } from "@/components/accounts/sign-in-button";
+import { SignOutForm } from "@/components/accounts/sign-out-form";
+import { SwitchedToast, type SwitchIdentity } from "@/components/accounts/switched-toast";
 import { useFeedbackDialog } from "@/components/layout/feedback-dialog";
 import { CloseOnRouteChange } from "@/components/ui/close-on-route-change";
 import { LinkPending } from "@/components/ui/link-pending";

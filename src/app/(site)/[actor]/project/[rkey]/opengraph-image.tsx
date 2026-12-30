@@ -1,7 +1,7 @@
 // The share image of a project.
 
+import { Projects } from "@hypercerts-org/ui-react/icons";
 import { cacheLife } from "next/cache";
-import { Projects } from "@/components/icons";
 import { getActorName, isCoordinates, isPlusCode } from "@/lib/format";
 import { getResizedImageUrl } from "@/lib/images/blob-image";
 import { getProjectByRoute, withAuthorHandle } from "@/server/routing/record-params";

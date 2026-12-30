@@ -12,6 +12,7 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
+import { Users, X } from "@hypercerts-org/ui-react/icons";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -22,7 +23,6 @@ import {
 } from "@/actions/settings/bluesky-sync";
 import type { SocialGraphComparison } from "@/actions/settings/types";
 import { ActorName, toAvatarProps } from "@/components/accounts/actor";
-import { Users, X } from "@/components/icons";
 import { StatRow } from "@/components/ui/stat-row";
 import { getActorName, getPluralForm } from "@/lib/format";
 import type { Did } from "@/lib/records/identifiers";

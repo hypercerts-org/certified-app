@@ -6,12 +6,12 @@
 // receive null with zero private data or group-member lookups.
 
 import { Badge, Card, Heading, IdentityLink, Text } from "@hypercerts-org/ui-react";
+import { ChevronRight, Lock, Shield } from "@hypercerts-org/ui-react/icons";
 import { unstable_rethrow } from "next/navigation";
 import { cache } from "react";
 import { toIdentityProps } from "@/components/accounts/actor";
 import { OrganizationWorkspaceSwitchLink } from "@/components/accounts/organization-workspace-switch";
 import type { SwitchIdentity } from "@/components/accounts/switched-toast";
-import { ChevronRight, Lock, Shield } from "@/components/icons";
 import { getActorHref, getWorkspaceHref } from "@/lib/navigation/routes";
 import type { Did } from "@/lib/records/identifiers";
 import { getActingAs } from "@/server/auth/acting-as";

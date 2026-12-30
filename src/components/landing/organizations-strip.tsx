@@ -1,7 +1,7 @@
 // Landing page, section 06: what the infrastructure guarantees, with a link to
 // hypercerts.org.
 
-import { ArrowUpRight } from "@/components/icons";
+import { ArrowUpRight } from "@hypercerts-org/ui-react/icons";
 import ContactCta from "@/components/landing/contact-cta";
 import GradientField from "@/components/landing/gradient-field";
 import { GuillocheQuiet } from "@/components/landing/guilloche-art";

@@ -6,13 +6,13 @@
 // updates and deletes). The forms (list-forms) load when they are opened.
 
 import { Button, Text } from "@hypercerts-org/ui-react";
+import { ListPlus, Pencil, Trash } from "@hypercerts-org/ui-react/icons";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import * as listActions from "@/actions/list";
 import { useFormDialog } from "@/components/forms/use-form-dialog";
-import { ListPlus, Pencil, Trash } from "@/components/icons";
 import { ResponsiveSectionAction } from "@/components/layout/phone-header-action";
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { ROW_ACTION, SECTION_ACTION } from "@/components/ui/button-roles";

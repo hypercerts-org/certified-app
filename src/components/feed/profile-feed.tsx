@@ -4,9 +4,9 @@
 // on the server. Load more continues from its cursor.
 
 import { Avatar, AvatarStack, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Activity } from "@hypercerts-org/ui-react/icons";
 import { type ReactNode, useCallback } from "react";
 import { toAvatarProps, toIdentityProps } from "@/components/accounts/actor";
-import { Activity } from "@/components/icons";
 import { PostShareButton } from "@/components/profile/profile-actions";
 import { getSkeletonKeys } from "@/components/records/cards";
 import { UpdateBody } from "@/components/records/record-context";

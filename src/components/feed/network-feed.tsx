@@ -14,6 +14,7 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
+import { AlertCircle, Feed, Filter, Inbox } from "@hypercerts-org/ui-react/icons";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Suspense, use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toAvatarProps } from "@/components/accounts/actor";
@@ -26,7 +27,6 @@ import {
   ProfileFeedSkeleton,
   RecordText,
 } from "@/components/feed/profile-feed";
-import { AlertCircle, Feed, Filter, Inbox } from "@/components/icons";
 import { PostShareButton } from "@/components/profile/profile-actions";
 import { getSkeletonKeys } from "@/components/records/cards";
 import { CommentScope, PostCommentButton, PostCommentThread } from "@/components/social/comments";

@@ -6,10 +6,10 @@
 // the app shows it everywhere, with the award's date at the end.
 
 import { IdentityLink } from "@hypercerts-org/ui-react";
+import { Badge } from "@hypercerts-org/ui-react/icons";
 import { useCallback } from "react";
 import { toIdentityProps } from "@/components/accounts/actor";
 import { PersonRowItem, RowDate } from "@/components/accounts/people-list";
-import { Badge } from "@/components/icons";
 import { ActivityRow, ProjectRow } from "@/components/records/records";
 import { Empty } from "@/components/ui/empty";
 import { LoadMoreFooter } from "@/components/ui/load-more-footer";

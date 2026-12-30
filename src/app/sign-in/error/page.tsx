@@ -1,10 +1,10 @@
 // /sign-in/error: says why a sign-in failed, and offers another try.
 
 import { Skeleton, Text } from "@hypercerts-org/ui-react";
+import { AlertCircle, ArrowRight } from "@hypercerts-org/ui-react/icons";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { SignInButton } from "@/components/accounts/sign-in-button";
-import { AlertCircle, ArrowRight } from "@/components/icons";
 import { getFirstParam, toReturnPath } from "@/lib/records/validate";
 import { parseSignInErrorReason } from "../destination";
 import { SignInCard } from "../sign-in-card";

@@ -3,10 +3,16 @@
 // The navigation links in the tablet top bar and the phone dock.
 
 import { Dialog, Popover, PopoverContent, PopoverTrigger, Text } from "@hypercerts-org/ui-react";
+import {
+  Check,
+  ChevronDown,
+  Explore,
+  FolderOpen,
+  type HypercertsIcon,
+} from "@hypercerts-org/ui-react/icons";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { type ReactNode, Suspense, useState } from "react";
-import { type CertifiedIcon, Check, ChevronDown, Explore, FolderOpen } from "@/components/icons";
 import {
   APPS_PAGE,
   FEED_PAGE,
@@ -78,7 +84,7 @@ function DestinationMenu({
   renderContent,
 }: {
   label: string;
-  icon: CertifiedIcon;
+  icon: HypercertsIcon;
   variant: Variant;
   active: boolean;
   renderContent: (close: () => void) => ReactNode;

@@ -1,6 +1,6 @@
 // Landing page: the sign-up and Explore buttons.
 
-import { ArrowRight } from "@/components/icons";
+import { ArrowRight } from "@hypercerts-org/ui-react/icons";
 import { IntentLink } from "@/components/ui/intent-link";
 
 /**

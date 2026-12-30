@@ -1,7 +1,7 @@
 // Landing page hero: the account card linked to the apps that share it.
 
+import { ArrowUpRight } from "@hypercerts-org/ui-react/icons";
 import Image from "next/image";
-import { ArrowUpRight } from "@/components/icons";
 import { APPS } from "@/lib/apps";
 
 const HERO_APPS = APPS.filter((app) => app.featuredOnLanding);

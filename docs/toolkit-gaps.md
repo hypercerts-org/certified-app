@@ -6,13 +6,6 @@ This tracks what Certified still builds around [Hypercerts UI](https://github.co
 
 Keep toolkit overrides in the “Toolkit bridges” section of `src/app/globals.css`. Some existing exceptions live near their callers or in `network.css`. Avoid selectors that depend on toolkit internals. A local pattern is a candidate for sharing when another caller needs the same behavior.
 
-## Icons
-
-- [x] Compare the 164 named icons with [design #33](https://github.com/hypercerts-org/hypercerts-design/pull/33). All names match.
-- [x] The installed release exports `@hypercerts-org/ui-react/icons` (since `0.3.6`).
-- [ ] Compare aliases, types, accessible names, stroke behavior and [visual checks](icons.md) before switching.
-- [ ] Migrate imports and remove duplicate geometry and registry code in `src/components/icons/`. Update the authoring guide and keep consumer rendering tests.
-
 ## Use existing components first
 
 - [ ] Migrate ordinary tables in `follow-lists.tsx`, `explore-items.tsx` and `endorsement-controls.tsx` to `Table` where applicable. Supply captions, verify keyboard scrolling and remove unused `.work-table` rules.

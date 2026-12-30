@@ -5,12 +5,12 @@
 // creation lives on its own page (`badge-form.tsx`).
 
 import { Button } from "@hypercerts-org/ui-react";
+import { Badge, Check, X } from "@hypercerts-org/ui-react/icons";
 import dynamic from "next/dynamic";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import * as badgeActions from "@/actions/badge";
 import { useFormDialog } from "@/components/forms/use-form-dialog";
-import { Badge, Check, X } from "@/components/icons";
 import { ROW_ACTION } from "@/components/ui/button-roles";
 import type { AtUri, Did } from "@/lib/records/identifiers";
 

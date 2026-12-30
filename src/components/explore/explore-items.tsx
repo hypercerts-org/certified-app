@@ -3,9 +3,9 @@
 // on the server, later ones in the browser.
 
 import { Avatar, Card, Heading, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Folder } from "@hypercerts-org/ui-react/icons";
 import { ActorHandle, ActorName, toAvatarProps } from "@/components/accounts/actor";
 import { OwnerPill } from "@/components/accounts/owner-pill";
-import { Folder } from "@/components/icons";
 import { getSkeletonKeys } from "@/components/records/cards";
 import { hashSeed, ProjectCoverFallback } from "@/components/records/project-cover-fallback";
 import { RecordRowSkeleton } from "@/components/records/records";

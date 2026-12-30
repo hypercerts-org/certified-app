@@ -1,7 +1,7 @@
 // The card that the sign-in pages share.
 
+import type { HypercertsIcon } from "@hypercerts-org/ui-react/icons";
 import type { ReactNode } from "react";
-import type { CertifiedIcon } from "@/components/icons";
 import { PageTitle } from "@/components/ui/page-title";
 
 /**
@@ -14,7 +14,7 @@ export function SignInCard({
   description,
   children,
 }: {
-  icon: CertifiedIcon;
+  icon: HypercertsIcon;
   title: ReactNode;
   description: ReactNode;
   children: ReactNode;

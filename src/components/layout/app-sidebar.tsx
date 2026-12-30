@@ -1,10 +1,10 @@
 // The sidebar: the app's navigation on wide screens (from 64rem).
 
 import { Skeleton } from "@hypercerts-org/ui-react";
+import { User } from "@hypercerts-org/ui-react/icons";
 import Link from "next/link";
 import { Suspense } from "react";
 import { SignInButton } from "@/components/accounts/sign-in-button";
-import { User } from "@/components/icons";
 import { FeedbackButton } from "@/components/layout/feedback-dialog";
 import { HelpMenu } from "@/components/layout/help-menu";
 import { SidebarGroup, SidebarRows } from "@/components/layout/sidebar-nav";

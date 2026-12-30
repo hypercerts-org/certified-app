@@ -5,15 +5,14 @@
 // followed, newest first, with Load more pagination.
 
 import { Button, Skeleton, Text } from "@hypercerts-org/ui-react";
-import { useCallback } from "react";
 import {
   Activity,
   Attachment,
   Badge,
-  type CertifiedIcon,
   Evaluation,
   Heart,
   History,
+  type HypercertsIcon,
   List,
   Measurement,
   Megaphone,
@@ -23,7 +22,8 @@ import {
   Recognition,
   Search,
   UserPlus,
-} from "@/components/icons";
+} from "@hypercerts-org/ui-react/icons";
+import { useCallback } from "react";
 import { getSkeletonKeys } from "@/components/records/cards";
 import { Empty } from "@/components/ui/empty";
 import { IntentLink } from "@/components/ui/intent-link";
@@ -38,7 +38,7 @@ import type {
 } from "@/server/hypercerts/queries";
 import type { Page } from "@/server/hypercerts/views";
 
-const KIND_ICON: Record<WorkspaceHistoryKind, CertifiedIcon> = {
+const KIND_ICON: Record<WorkspaceHistoryKind, HypercertsIcon> = {
   activity: Activity,
   project: Projects,
   list: List,

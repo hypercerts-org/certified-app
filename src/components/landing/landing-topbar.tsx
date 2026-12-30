@@ -1,10 +1,10 @@
 // The landing page's top bar: wordmark, links and the account button.
 
 import { Avatar } from "@hypercerts-org/ui-react";
+import { ArrowUpRight } from "@hypercerts-org/ui-react/icons";
 import Link from "next/link";
 import { Suspense } from "react";
 import { toAvatarProps } from "@/components/accounts/actor";
-import { ArrowUpRight } from "@/components/icons";
 import LandingTopBarShell from "@/components/landing/landing-topbar-shell";
 import { getAccount } from "@/components/layout/site-header";
 import { Wordmark } from "@/components/layout/wordmark";

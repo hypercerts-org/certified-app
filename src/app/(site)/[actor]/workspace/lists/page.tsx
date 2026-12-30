@@ -1,9 +1,9 @@
 // /[actor]/workspace/lists: the account's lists, to open and manage.
 
 import { Text } from "@hypercerts-org/ui-react";
+import { ListChecks } from "@hypercerts-org/ui-react/icons";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { ListChecks } from "@/components/icons";
 import { NewListDialog } from "@/components/lists/list-dialogs";
 import { ListGroupsSkeleton } from "@/components/profile/profile-lists";
 import { Empty } from "@/components/ui/empty";

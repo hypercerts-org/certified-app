@@ -12,10 +12,10 @@ import {
   Heading,
   Text,
 } from "@hypercerts-org/ui-react";
+import { ArrowRight, Location, Organization } from "@hypercerts-org/ui-react/icons";
 import { useState } from "react";
 import { toast } from "sonner";
 import type { OrganizationPatch, saveOrganizationFields } from "@/actions/profile";
-import { ArrowRight, Location, Organization } from "@/components/icons";
 import { LocationMap } from "@/components/maps/location-map";
 import { LocationField, LocationPicker } from "@/components/maps/location-picker";
 import type { LocationChoice } from "@/lib/forms/location-choice";

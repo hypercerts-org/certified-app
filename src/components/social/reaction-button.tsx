@@ -6,6 +6,7 @@
 // `addReaction` / `removeReaction` (@hypercerts-org/sdk/social).
 
 import { Button, Tooltip } from "@hypercerts-org/ui-react";
+import { Heart, Repeat } from "@hypercerts-org/ui-react/icons";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -20,7 +21,6 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { addReaction, removeReaction } from "@/actions/reaction";
-import { Heart, Repeat } from "@/components/icons";
 import { ReactorsDialog } from "@/components/social/likes-dialog";
 import { useSubjectBatches } from "@/hooks/use-subject-batches";
 import { formatCount } from "@/lib/format";

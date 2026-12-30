@@ -6,8 +6,8 @@
 // (the author, the age, other projects it is in).
 
 import { Skeleton } from "@hypercerts-org/ui-react";
+import { Activity, Folder } from "@hypercerts-org/ui-react/icons";
 import type { ReactNode } from "react";
-import { Activity, Folder } from "@/components/icons";
 import { IntentLink } from "@/components/ui/intent-link";
 import { getActivityHref, getProjectHref } from "@/lib/navigation/routes";
 import type { ActivityCard, ProjectCard } from "@/server/hypercerts/views";

@@ -2,10 +2,10 @@
 // members.
 
 import { Button } from "@hypercerts-org/ui-react";
+import { Plus, Users } from "@hypercerts-org/ui-react/icons";
 import type { Metadata } from "next";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
-import { Plus, Users } from "@/components/icons";
 import { PhoneHeaderAction } from "@/components/layout/phone-header-action";
 import { SECTION_ACTION } from "@/components/ui/button-roles";
 import { Empty } from "@/components/ui/empty";

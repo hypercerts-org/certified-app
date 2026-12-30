@@ -15,6 +15,7 @@ import {
   type LinkComponentProps,
   UIProvider,
 } from "@hypercerts-org/ui-react";
+import { Folder, Users } from "@hypercerts-org/ui-react/icons";
 import { type ReactNode, useCallback } from "react";
 import {
   ActorHandle,
@@ -23,7 +24,6 @@ import {
   toIdentityProps,
 } from "@/components/accounts/actor";
 import { PeopleRows } from "@/components/accounts/people-list";
-import { Folder, Users } from "@/components/icons";
 import { FollowControl } from "@/components/profile/profile-actions";
 import { ProjectRow } from "@/components/records/records";
 import { Empty } from "@/components/ui/empty";

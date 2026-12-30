@@ -1,7 +1,7 @@
 // The footer shared by the app and the landing page.
 
+import { ArrowUpRight } from "@hypercerts-org/ui-react/icons";
 import Link from "next/link";
-import { ArrowUpRight } from "@/components/icons";
 import { Wordmark } from "@/components/layout/wordmark";
 
 const COPYRIGHT_YEAR = 2026;

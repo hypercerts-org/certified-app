@@ -1,8 +1,8 @@
 // The one empty state: icon, title, a line of text and at most one action.
 
 import { EmptyState } from "@hypercerts-org/ui-react";
+import type { HypercertsIcon } from "@hypercerts-org/ui-react/icons";
 import type { ComponentProps } from "react";
-import type { CertifiedIcon } from "@/components/icons";
 
 type EmptyStateProps = ComponentProps<typeof EmptyState>;
 
@@ -17,7 +17,7 @@ export function Empty({
   description,
   action,
 }: {
-  icon: CertifiedIcon;
+  icon: HypercertsIcon;
   title: EmptyStateProps["title"];
   description?: EmptyStateProps["description"];
   action?: EmptyStateProps["action"];

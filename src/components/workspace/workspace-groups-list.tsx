@@ -12,10 +12,10 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
+import { ChevronDown, Users } from "@hypercerts-org/ui-react/icons";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toAvatarProps } from "@/components/accounts/actor";
-import { ChevronDown, Users } from "@/components/icons";
 import { getSkeletonKeys } from "@/components/records/cards";
 import { IntentLink } from "@/components/ui/intent-link";
 import { useActAs } from "@/hooks/use-act-as";

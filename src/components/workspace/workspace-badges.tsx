@@ -5,10 +5,10 @@
 // visually consistent across Received and Awarded.
 
 import { Button, Card } from "@hypercerts-org/ui-react";
+import { Badge, Plus } from "@hypercerts-org/ui-react/icons";
 import { BadgeAwardReactions } from "@/components/badges/badge-award-reactions";
 import { AwardBadgeDialog, BadgeResponseButtons } from "@/components/badges/badge-dialogs";
 import { BadgeIcon, BadgeList } from "@/components/badges/badges";
-import { Badge, Plus } from "@/components/icons";
 import { SECTION_ACTION } from "@/components/ui/button-roles";
 import { Empty } from "@/components/ui/empty";
 import { IntentLink } from "@/components/ui/intent-link";

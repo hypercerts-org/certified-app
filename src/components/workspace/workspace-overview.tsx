@@ -22,10 +22,10 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
+import { ChevronRight, Link2 } from "@hypercerts-org/ui-react/icons";
 import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, Suspense, useId } from "react";
 import { ActorHandle, toAvatarProps, toIdentityProps } from "@/components/accounts/actor";
-import { ChevronRight, Link2 } from "@/components/icons";
 import { getSkeletonKeys } from "@/components/records/cards";
 import { RecordRowSkeleton } from "@/components/records/records";
 import { IntentLink } from "@/components/ui/intent-link";

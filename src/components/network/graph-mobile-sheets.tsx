@@ -3,8 +3,8 @@
 // The graph's search and filter sheets on phones.
 
 import { Button, Eyebrow, Input, Text } from "@hypercerts-org/ui-react";
+import { Search, X } from "@hypercerts-org/ui-react/icons";
 import type { ReactNode, RefObject } from "react";
-import { Search, X } from "@/components/icons";
 import { GraphNodeKey } from "@/components/network/graph-canvas";
 import {
   EveryoneWarningBanner,

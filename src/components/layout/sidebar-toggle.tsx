@@ -3,8 +3,8 @@
 // The button (and Ctrl/Cmd+B shortcut) that collapses the sidebar.
 
 import { Tooltip } from "@hypercerts-org/ui-react";
+import { ChevronLeft, ChevronRight } from "@hypercerts-org/ui-react/icons";
 import { useEffect, useSyncExternalStore } from "react";
-import { ChevronLeft, ChevronRight } from "@/components/icons";
 import { SIDEBAR_STORAGE_KEY } from "@/lib/look/theme";
 
 const COLLAPSED_ATTRIBUTE = "data-sidebar-collapsed";

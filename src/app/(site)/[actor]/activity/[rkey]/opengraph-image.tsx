@@ -1,7 +1,7 @@
 // The share image of an activity.
 
+import { Activity } from "@hypercerts-org/ui-react/icons";
 import { cacheLife } from "next/cache";
-import { Activity } from "@/components/icons";
 import { getActorName } from "@/lib/format";
 import { getActivityByRoute, withAuthorHandle } from "@/server/routing/record-params";
 import { fetchOgImageDataUrl } from "@/server/seo/og/assets";

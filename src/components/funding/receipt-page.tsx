@@ -14,8 +14,6 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
-import { toAvatarProps, toIdentityProps } from "@/components/accounts/actor";
-import { ReceiptRail } from "@/components/funding/receipt-rail";
 import {
   Activity,
   ArrowRight,
@@ -23,7 +21,9 @@ import {
   ExternalLink,
   Funding,
   Projects,
-} from "@/components/icons";
+} from "@hypercerts-org/ui-react/icons";
+import { toAvatarProps, toIdentityProps } from "@/components/accounts/actor";
+import { ReceiptRail } from "@/components/funding/receipt-rail";
 import { ShareButton } from "@/components/profile/profile-actions";
 import { ProfileRailSkeleton } from "@/components/profile/profile-rail";
 import { BackLink } from "@/components/ui/back-link";

@@ -3,9 +3,9 @@
 // Puts a page's main action in the phone's top bar.
 
 import { Button } from "@hypercerts-org/ui-react";
+import { Plus } from "@hypercerts-org/ui-react/icons";
 import { type ReactNode, useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Plus } from "@/components/icons";
 import { SECTION_ACTION } from "@/components/ui/button-roles";
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;

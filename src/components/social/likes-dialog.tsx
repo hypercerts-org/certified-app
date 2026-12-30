@@ -12,10 +12,10 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
+import { ChevronRight, Heart, Repeat, Users } from "@hypercerts-org/ui-react/icons";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { toAvatarProps } from "@/components/accounts/actor";
-import { ChevronRight, Heart, Repeat, Users } from "@/components/icons";
 import { getSkeletonKeys } from "@/components/records/cards";
 import { IntentLink } from "@/components/ui/intent-link";
 import { formatCount, getActorName, getPluralForm } from "@/lib/format";

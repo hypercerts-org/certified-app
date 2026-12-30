@@ -21,12 +21,12 @@ import {
   Textarea,
   toISODate,
 } from "@hypercerts-org/ui-react";
+import { Crop, X } from "@hypercerts-org/ui-react/icons";
 import { useSelector } from "@tanstack/react-form";
 import dynamic from "next/dynamic";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { ActorPicker } from "@/components/accounts/actor-picker";
 import { useFieldContext } from "@/components/forms/form-context";
-import { Crop, X } from "@/components/icons";
 import { useObjectUrl } from "@/hooks/use-object-url";
 import type { ImageChoice } from "@/lib/forms/image-choice";
 import { isKept } from "@/lib/forms/kept";

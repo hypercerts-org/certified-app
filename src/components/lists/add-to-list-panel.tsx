@@ -4,13 +4,13 @@
 // and a field to create one. Loaded when the popover opens.
 
 import { Banner, Button, Checkbox, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Plus, X } from "@hypercerts-org/ui-react/icons";
 import { useSelector } from "@tanstack/react-form";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { ListMembershipRow } from "@/actions/list";
 import * as listActions from "@/actions/list";
 import { useActionForm } from "@/components/forms/use-action-form";
-import { Plus, X } from "@/components/icons";
 import { getSkeletonKeys } from "@/components/records/cards";
 import { getPluralForm } from "@/lib/format";
 import { createRequiredRule, createTextRule } from "@/lib/forms/form-rules";

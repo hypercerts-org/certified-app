@@ -4,13 +4,13 @@
 // change role). Group creation lives on its own page (`new-group-form.tsx`).
 
 import { Button, Text } from "@hypercerts-org/ui-react";
+import { UserPlus } from "@hypercerts-org/ui-react/icons";
 import { useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import * as groupActions from "@/actions/group";
 import { useFormDialog } from "@/components/forms/use-form-dialog";
-import { UserPlus } from "@/components/icons";
 import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { queryKeys } from "@/lib/query-keys";
 import type { Did } from "@/lib/records/identifiers";

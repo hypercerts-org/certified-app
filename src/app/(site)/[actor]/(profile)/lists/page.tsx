@@ -1,9 +1,9 @@
 // /[actor]/lists: the lists the account keeps, by what they hold.
 
 import { Text } from "@hypercerts-org/ui-react";
+import { ListChecks } from "@hypercerts-org/ui-react/icons";
 import type { Metadata, ResolvingMetadata } from "next";
 import { Suspense } from "react";
-import { ListChecks } from "@/components/icons";
 import { ListGroups, ListGroupsSkeleton } from "@/components/profile/profile-lists";
 import { Empty } from "@/components/ui/empty";
 import { getAccountStats, getLists } from "@/server/hypercerts/queries";

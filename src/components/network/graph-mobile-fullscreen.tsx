@@ -3,9 +3,9 @@
 // The graph's fullscreen view on phones.
 
 import { Button, Heading, Text } from "@hypercerts-org/ui-react";
+import { Search, SlidersHorizontal, Users, X } from "@hypercerts-org/ui-react/icons";
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Search, SlidersHorizontal, Users, X } from "@/components/icons";
 import {
   GraphMobilePeekCard,
   GraphMobileTopBar,

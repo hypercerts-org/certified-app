@@ -12,10 +12,10 @@ import {
   Skeleton,
   Text,
 } from "@hypercerts-org/ui-react";
+import { Link2, Mail, Plus } from "@hypercerts-org/ui-react/icons";
 import { connection } from "next/server";
 import { Fragment, type ReactNode, Suspense } from "react";
 import { ActorName, toAvatarProps } from "@/components/accounts/actor";
-import { Link2, Mail, Plus } from "@/components/icons";
 import {
   CopyHandleButton,
   OwnerActions,

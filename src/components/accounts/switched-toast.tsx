@@ -3,8 +3,8 @@
 // The toast shown after switching which identity you act as.
 
 import { Avatar, Button, Text } from "@hypercerts-org/ui-react";
+import { X } from "@hypercerts-org/ui-react/icons";
 import { type ActorLike, ActorName, toAvatarProps } from "@/components/accounts/actor";
-import { X } from "@/components/icons";
 import { getActorName } from "@/lib/format";
 import type { Did } from "@/lib/records/identifiers";
 

@@ -4,6 +4,7 @@
 // render in the browser, for "Load more" and the workspace's selection.
 
 import { Avatar, IdentityLink, Skeleton, Text } from "@hypercerts-org/ui-react";
+import { ArrowRight, Badge } from "@hypercerts-org/ui-react/icons";
 import type { ReactNode } from "react";
 import {
   ActorHandle,
@@ -11,7 +12,6 @@ import {
   toAvatarProps,
   toIdentityProps,
 } from "@/components/accounts/actor";
-import { ArrowRight, Badge } from "@/components/icons";
 import { getSkeletonKeys } from "@/components/records/cards";
 import { ActivityRow, ProjectRow } from "@/components/records/records";
 import { IntentLink } from "@/components/ui/intent-link";

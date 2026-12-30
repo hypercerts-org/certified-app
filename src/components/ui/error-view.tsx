@@ -3,8 +3,8 @@
 // The card shown when a page fails to load.
 
 import { Button, Eyebrow, Heading, Text } from "@hypercerts-org/ui-react";
+import { ArrowLeft, Explore, RotateCw } from "@hypercerts-org/ui-react/icons";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Explore, RotateCw } from "@/components/icons";
 import GuillocheArt from "@/components/landing/guilloche-art";
 
 function getErrorDigest(error: unknown): string | null {

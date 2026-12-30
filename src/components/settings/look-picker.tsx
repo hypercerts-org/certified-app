@@ -3,8 +3,8 @@
 // Settings: the gallery of visual styles, with live previews.
 
 import { Skeleton, Text } from "@hypercerts-org/ui-react";
+import { Check } from "@hypercerts-org/ui-react/icons";
 import { useId } from "react";
-import { Check } from "@/components/icons";
 import { LOOKS } from "@/lib/look/look-data";
 import { useIsDarkMode, useLook } from "@/lib/look/looks";
 

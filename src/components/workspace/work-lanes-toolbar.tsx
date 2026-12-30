@@ -10,8 +10,14 @@ import {
   PopoverTrigger,
   SegmentedControl,
 } from "@hypercerts-org/ui-react";
+import {
+  Check,
+  ChevronDown,
+  LayoutGrid,
+  List,
+  Map as MapIcon,
+} from "@hypercerts-org/ui-react/icons";
 import { type ReactNode, useState } from "react";
-import { Check, ChevronDown, LayoutGrid, List, Map as MapIcon } from "@/components/icons";
 import type { ProjectRole, WorkspaceScope } from "@/server/hypercerts/queries";
 
 export type ProjectsViewMode = "gallery" | "list" | "map";

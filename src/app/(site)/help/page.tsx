@@ -1,7 +1,7 @@
 // /help: help and frequently asked questions.
 
 import { Eyebrow, Heading, Text } from "@hypercerts-org/ui-react";
-import { ArrowUpRight, Plus } from "@/components/icons";
+import { ArrowUpRight, Plus } from "@hypercerts-org/ui-react/icons";
 import { FeedbackButton } from "@/components/layout/feedback-dialog";
 import { PageHeader } from "@/components/ui/page-title";
 import { buildPageMetadata } from "@/server/seo/metadata";

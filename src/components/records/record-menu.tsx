@@ -14,12 +14,12 @@ import {
   MenuTrigger,
   ResponsiveDialog,
 } from "@hypercerts-org/ui-react";
+import { Copy, ListPlus, MessageSquarePlus, Pencil, Trash } from "@hypercerts-org/ui-react/icons";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { deleteActivity } from "@/actions/activity";
 import { deleteProject } from "@/actions/project";
-import { Copy, ListPlus, MessageSquarePlus, Pencil, Trash } from "@/components/icons";
 import { AddToListPopover } from "@/components/lists/add-to-list-popover";
 import { copyToClipboard, ShareButton } from "@/components/profile/profile-actions";
 import { ReactionButton } from "@/components/social/reaction-button";

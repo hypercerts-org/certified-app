@@ -1,6 +1,6 @@
 // The landing page's own footer.
 
-import { ArrowUpRight } from "@/components/icons";
+import { ArrowUpRight } from "@hypercerts-org/ui-react/icons";
 import { Wordmark } from "@/components/layout/wordmark";
 import { IntentLink } from "@/components/ui/intent-link";
 
