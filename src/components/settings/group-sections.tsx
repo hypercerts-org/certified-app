@@ -26,7 +26,7 @@ import type { Did } from "@/lib/records/identifiers";
 import { isDid } from "@/lib/records/validate";
 import type { OwnershipTransferStatus } from "@/server/groups/cgs";
 import type { GroupMemberRow } from "./settings-access";
-import { SettingsAction, SettingsGroup, SettingsRow } from "./settings-frame";
+import { SettingsGroup, SettingsRow } from "./settings-frame";
 
 const shortDateFmt = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" });
 const dateTimeFmt = new Intl.DateTimeFormat("en", {
@@ -148,17 +148,22 @@ export function GroupOwnershipSection({
             actions={
               isRecipient ? (
                 <>
-                  <SettingsAction tone="muted" disabled={busy} onClick={() => void cancel()}>
+                  <Button variant="link" size="lg" disabled={busy} onClick={() => void cancel()}>
                     Decline
-                  </SettingsAction>
-                  <SettingsAction disabled={busy} onClick={() => setConfirming("accept")}>
+                  </Button>
+                  <Button
+                    variant="link"
+                    size="lg"
+                    disabled={busy}
+                    onClick={() => setConfirming("accept")}
+                  >
                     Accept
-                  </SettingsAction>
+                  </Button>
                 </>
               ) : (
-                <SettingsAction disabled={busy} onClick={() => void cancel()}>
+                <Button variant="link" size="lg" disabled={busy} onClick={() => void cancel()}>
                   Cancel transfer
-                </SettingsAction>
+                </Button>
               )
             }
           >
@@ -437,9 +442,14 @@ export function GroupStatusSection({
           label="Turn back into a personal account"
           description="Teammates can no longer act for it and shared organization features go away. Nothing is deleted, and you can turn it back into an organization later."
           actions={
-            <SettingsAction disabled={destroying} onClick={() => setConfirmOpen(true)}>
+            <Button
+              variant="link"
+              size="lg"
+              disabled={destroying}
+              onClick={() => setConfirmOpen(true)}
+            >
               Turn back
-            </SettingsAction>
+            </Button>
           }
         >
           <Text size="body-sm" tone="muted">

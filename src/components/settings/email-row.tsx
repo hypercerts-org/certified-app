@@ -2,7 +2,7 @@
 
 // Settings: the account's email address, with its confirmation codes.
 
-import { Banner, Text } from "@hypercerts-org/ui-react";
+import { Banner, Button, Text } from "@hypercerts-org/ui-react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -17,7 +17,7 @@ import { useActionForm } from "@/components/forms/use-action-form";
 import { createRequiredRule } from "@/lib/forms/form-rules";
 import type { Did } from "@/lib/records/identifiers";
 import { isEmail } from "@/lib/records/validate";
-import { SettingsAction, SettingsRow } from "./settings-frame";
+import { SettingsRow } from "./settings-frame";
 import { UnlockDialog } from "./unlock-session";
 
 const NO_ANSWER = "Couldn't reach the server. Please try again.";
@@ -85,13 +85,13 @@ export function EmailRow({
             <>
               {extraAction}
               {!confirmed && email && (
-                <SettingsAction tone="muted" disabled={sending} onClick={() => void sendCode()}>
+                <Button variant="link" size="lg" disabled={sending} onClick={() => void sendCode()}>
                   Verify
-                </SettingsAction>
+                </Button>
               )}
-              <SettingsAction disabled={sending} onClick={() => setStep("asking")}>
+              <Button variant="link" size="lg" disabled={sending} onClick={() => setStep("asking")}>
                 Edit
-              </SettingsAction>
+              </Button>
             </>
           )
         }
@@ -113,9 +113,9 @@ export function EmailRow({
             {...shared}
             email={email}
             resend={
-              <SettingsAction tone="muted" disabled={sending} onClick={() => void sendCode()}>
+              <Button variant="link" size="lg" disabled={sending} onClick={() => void sendCode()}>
                 Resend code
-              </SettingsAction>
+              </Button>
             }
             onConfirmed={() => {
               setConfirmed(true);

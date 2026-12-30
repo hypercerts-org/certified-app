@@ -2,7 +2,7 @@
 
 // Settings: turning a personal account into an organization.
 
-import { Text } from "@hypercerts-org/ui-react";
+import { Button, Text } from "@hypercerts-org/ui-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -12,7 +12,7 @@ import { ConfirmDialog } from "@/components/ui/action-dialogs";
 import { getGroupSettingsHref } from "@/lib/navigation/routes";
 import { queryKeys } from "@/lib/query-keys";
 import type { Did } from "@/lib/records/identifiers";
-import { SettingsAction, SettingsRow } from "./settings-frame";
+import { SettingsRow } from "./settings-frame";
 import { UnlockFields, useUnlockForm } from "./unlock-session";
 
 /**
@@ -62,7 +62,9 @@ export function TurnAccountIntoGroupRow({ did, handle }: { did: Did; handle: str
         }
         actions={
           converting ? null : (
-            <SettingsAction onClick={() => setConverting(true)}>Convert</SettingsAction>
+            <Button variant="link" size="lg" onClick={() => setConverting(true)}>
+              Convert
+            </Button>
           )
         }
       >

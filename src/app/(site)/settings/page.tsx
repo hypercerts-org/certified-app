@@ -1,6 +1,6 @@
 // /settings: your account settings.
 
-import { CopyableId, Text } from "@hypercerts-org/ui-react";
+import { Button, CopyableId, Text } from "@hypercerts-org/ui-react";
 import { Suspense } from "react";
 import { SignOutForm } from "@/components/accounts/sign-out-form";
 import { AppPasswordsRow } from "@/components/settings/app-passwords-row";
@@ -14,12 +14,7 @@ import {
   requirePersonalSettings,
   SettingsRowsSkeleton,
 } from "@/components/settings/settings-access";
-import {
-  SettingsAction,
-  SettingsGroup,
-  SettingsRow,
-  SettingsSection,
-} from "@/components/settings/settings-frame";
+import { SettingsGroup, SettingsRow, SettingsSection } from "@/components/settings/settings-frame";
 
 async function AccountSettings() {
   const access = await requirePersonalSettings("/settings");
@@ -55,7 +50,9 @@ async function AccountSettings() {
           description="Sign this browser out of Certified. Other browsers stay signed in."
           actions={
             <SignOutForm>
-              <SettingsAction type="submit">Sign out</SettingsAction>
+              <Button variant="link" size="lg" type="submit">
+                Sign out
+              </Button>
             </SignOutForm>
           }
         >

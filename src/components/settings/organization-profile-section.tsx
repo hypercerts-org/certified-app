@@ -32,7 +32,7 @@ import {
   toTypes,
 } from "./organization-fields";
 import { ProfileMediaRow } from "./profile-media-row";
-import { SettingsAction, SettingsRow } from "./settings-frame";
+import { SettingsRow } from "./settings-frame";
 
 const dateFormat = new Intl.DateTimeFormat("en", { dateStyle: "medium" });
 
@@ -287,9 +287,14 @@ export function AdditionalLocationsRow({
       label="Additional locations"
       description="Further places where this organization operates, such as branches or field offices."
       actions={
-        <SettingsAction disabled={saving !== null} onClick={() => setPicking(true)}>
+        <Button
+          variant="link"
+          size="lg"
+          disabled={saving !== null}
+          onClick={() => setPicking(true)}
+        >
           Add location
-        </SettingsAction>
+        </Button>
       }
     >
       {uris.length > 0 ? (
@@ -304,8 +309,9 @@ export function AdditionalLocationsRow({
                     {label}
                   </Text>
                 </span>
-                <SettingsAction
-                  tone="muted"
+                <Button
+                  variant="link"
+                  size="lg"
                   disabled={saving !== null}
                   aria-label={`Remove ${label}`}
                   onClick={() =>
@@ -313,7 +319,7 @@ export function AdditionalLocationsRow({
                   }
                 >
                   {saving === uri ? "Removing…" : "Remove"}
-                </SettingsAction>
+                </Button>
               </li>
             );
           })}

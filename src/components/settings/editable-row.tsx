@@ -3,13 +3,13 @@
 // A settings row that shows a value and, while it is edited, a small form in
 // its place.
 
-import { Text } from "@hypercerts-org/ui-react";
+import { Button, Text } from "@hypercerts-org/ui-react";
 import { type ComponentProps, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import type { TextField } from "@/components/forms/fields";
 import { useActionForm } from "@/components/forms/use-action-form";
 import { createTextRule } from "@/lib/forms/form-rules";
-import { SettingsAction, SettingsRow } from "./settings-frame";
+import { SettingsRow } from "./settings-frame";
 
 export function NotSet({ label = "Not set" }: { label?: string }) {
   return (
@@ -54,7 +54,9 @@ export function EditableRow<Values extends object>({
       description={description}
       actions={
         readOnly || editing ? undefined : (
-          <SettingsAction onClick={() => setEditing(true)}>Edit</SettingsAction>
+          <Button variant="link" size="lg" onClick={() => setEditing(true)}>
+            Edit
+          </Button>
         )
       }
     >

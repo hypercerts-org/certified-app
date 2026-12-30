@@ -1,6 +1,6 @@
 // /[actor]/settings: an organization's account settings.
 
-import { CopyableId, Text } from "@hypercerts-org/ui-react";
+import { Button, CopyableId, Text } from "@hypercerts-org/ui-react";
 import { Suspense } from "react";
 import { SignOutForm } from "@/components/accounts/sign-out-form";
 import { BlueskySyncSection } from "@/components/settings/bluesky-sync-section";
@@ -18,12 +18,7 @@ import {
   requireGroupSettings,
   SettingsRowsSkeleton,
 } from "@/components/settings/settings-access";
-import {
-  SettingsAction,
-  SettingsGroup,
-  SettingsRow,
-  SettingsSection,
-} from "@/components/settings/settings-frame";
+import { SettingsGroup, SettingsRow, SettingsSection } from "@/components/settings/settings-frame";
 
 async function GroupAccountSettings({ params }: { params: Promise<{ actor: string }> }) {
   const access = await requireGroupSettings(params);
@@ -97,7 +92,9 @@ async function GroupAccountSettings({ params }: { params: Promise<{ actor: strin
             description="Sign this browser out of Certified. Other browsers stay signed in."
             actions={
               <SignOutForm>
-                <SettingsAction type="submit">Sign out</SettingsAction>
+                <Button variant="link" size="lg" type="submit">
+                  Sign out
+                </Button>
               </SignOutForm>
             }
           >
